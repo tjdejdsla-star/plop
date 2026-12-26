@@ -82,8 +82,8 @@ fn what_is_thrown_away_comes_back_to_where_it_was() {
     let d = page(&p);
     assert_eq!((keys(&d["found"]), keys(&d["kept"]), d["bin"].as_array().unwrap().len()), (vec![], vec![], 2), "담았다 버린 것도 하나로 보인다");
     assert!(d["bin"].as_array().unwrap().iter().all(|b| b["left"] == 30));
-    assert_eq!(act(&p, "s2", "back")["say"], "찾아 온 것으로 복구했어요");
-    assert_eq!(act(&p, "s1", "back")["say"], "담아 둔 것으로 복구했어요");
+    assert_eq!(act(&p, "s2", "back")["say"], "찾아온 것으로 복구했어요");
+    assert_eq!(act(&p, "s1", "back")["say"], "저장한 것으로 복구했어요");
     let d = page(&p);
     assert_eq!((keys(&d["found"]), keys(&d["kept"]), keys(&d["bin"])), (vec!["s1", "s2"], vec!["m1"], vec![]));
     assert_eq!((d["found"][0]["kept"].clone(), d["kept"][0]["talk"][0]["me"].clone()), (json!(true), json!("봄에 써 보기")), "덧붙인 말도 함께 돌아온다");
@@ -107,17 +107,34 @@ fn after_a_week_things_move_to_the_past_unless_they_wait() {
     );
     let d = page(&p);
     assert_eq!((keys(&d["kept"]), keys(&d["past"]["kept"])), (vec![asks.as_str()], vec![old.as_str()]));
-    assert_eq!((d["kept"][0]["day"].clone(), d["counts"]["ask"].clone()), (json!("답을 기다려요"), json!(1)));
+    assert_eq!((d["kept"][0]["day"].clone(), d["counts"]["ask"].clone()), (json!("답해 주세요"), json!(1)));
     assert_eq!(
         (keys(&d["installed"]), keys(&d["past"]["installed"]), d["past"]["installed"][0]["tool"].clone()),
         (vec![], vec![tool.as_str()], json!("drawbox"))
     );
     act(&p, &old, "front");
     assert_eq!(keys(&page(&p)["kept"]), [asks.as_str(), old.as_str()]);
+    // 도구가 아니어도 맡긴 것이면 '적용한 것'에 있다
+    let read = memo("읽고 정리한 글", json!({"state": "applied", "applied": json!({"line": "표로 정리하기", "jobs": [], "at": now()}).to_string()}));
+    let d = page(&p);
+    assert_eq!((keys(&d["installed"]), d["installed"][0]["used"].clone()), (vec![read.as_str()], json!(format!("{} 적용", item::date(now())))));
+    act(&p, &read, "drop");
+    assert_eq!(page(&p)["bin"][0]["from"], "적용한 것");
     act(&p, &old, "fold");
     s.ins("INSERT INTO jobs(raw, status, created) VALUES('drawbox 로 한 장 그려 줘', 'done', ?)", [now() - DAY]);
     let d = page(&p);
     assert_eq!((keys(&d["past"]["kept"]), keys(&d["installed"])), (vec![old.as_str()], vec![tool.as_str()]), "어제 쓴 도구는 다시 보인다");
+}
+
+#[test]
+fn a_title_cut_long_ago_ends_where_a_word_ends() {
+    let p = plop();
+    let body = "봄에 걷기 좋은 길을 여섯 곳 모아 놓은 글인데 강을 따라 걷는 길과 산을 넘는 길이 따로 나뉘어 있어서 주말에 고르기 좋았다고 적혀 있다";
+    let id = p.store().ins("INSERT INTO memos(title, body, state, created, updated) VALUES(?, ?, 'kept', ?, ?)", (head(body, 70), body, now(), now()));
+    let d = page(&p);
+    let title = st(&d["kept"][0]["title"]);
+    assert!(d["kept"][0]["key"] == format!("m{id}") && title.ends_with('…') && body.contains(&format!("{} ", title.trim_end_matches('…'))), "{title}");
+    assert_eq!(d["kept"][0]["name"], "");
 }
 
 #[test]

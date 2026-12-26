@@ -1,4 +1,4 @@
-// 메모의 담아 둔 것: 적기, plop 의 생각, 덧붙이기, 고치기, 알림, 맡기기, 지난 것으로 넘기기, 버리기와 복구.
+// 메모의 저장한 것: 적기, plop 의 생각, 덧붙이기, 고치기, 알림, 맡기기, 지난 자료로 옮기기, 버리기와 복구.
 import { does, WIN } from '../hand.mjs';
 import { hour } from '../plop.mjs';
 
@@ -9,7 +9,7 @@ export const thinks = (words, more = {}) => ({
   when: `(직접 적은 메모:\\n|주소: )${words}`,
   json: { gist: `${words}: 읽고 적은 생각이에요.`, line: `${words} 한 줄 생각`, where: '아직 없어요', cost: '10분쯤', block: '없어요', step: `${words} 자료 모으기`, act: '자료 모으기', read: 'all', ...more },
 });
-/// 목록의 한 줄. 찾아 온 것은 줄, 담아 둔 것은 그림 칸, 설치한 것은 이름 줄이지만 단추 이름은 같다.
+/// 목록의 한 줄. 찾아온 것은 줄, 저장한 것은 그림 칸, 적용한 것은 이름 줄이지만 단추 이름은 같다.
 export const rowOf = (t, words) => t.page.locator('#library ' + does('memo-one'), { hasText: words });
 export const headOf = (t, words) => t.page.locator('.dig-stage h1', { hasText: words });
 export const memoOf = async (t, words) => (await t.get('/memos?state=all')).items.find(m => m.title.includes(words));
@@ -75,7 +75,7 @@ async function writing(t) {
     await t.press('#rail ' + does('memo'));
     await t.same(() => t.page.inputValue('#memo-new'), '우유 사기', '쓰던 메모가 사라졌어요');
   });
-  await t.check('메모 적기: Enter 를 누르면 담아 둔 것에 생기고, 펼치면 plop 의 생각이 있음', async () => {
+  await t.check('메모 적기: Enter 를 누르면 저장한 것에 생기고, 펼치면 plop 의 생각이 있음', async () => {
     await jot(t, '우유 사기');
     await t.same(() => t.page.inputValue('#memo-new'), '', '담은 뒤에도 글이 남아 있어요');
     await openMemo(t, '우유 사기');
@@ -106,7 +106,7 @@ async function reading(t) {
     await t.gone('.dig-stage');
     await t.sees(rowOf(t, '벽지 고르기'));
   });
-  await t.check('이어서 말하기: 덧붙인 말 아래에 plop 의 답이 이어짐', async () => {
+  await t.check('이 자료에 대해 묻거나 시키기: 덧붙인 말 아래에 plop 의 답이 이어짐', async () => {
     t.acts([thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), ...SCRIPT]);
     await openMemo(t, '벽지 고르기');
     await t.write('#auto-ask', '작은 방이라 흰색이 좋겠어');
@@ -156,20 +156,20 @@ async function editing(t) {
 }
 
 async function putting(t) {
-  await t.check('지난 것으로 넘기기: 목록에서 빠지고, 되돌리기를 누르면 돌아옴', async () => {
+  await t.check('지난 자료로 옮기기: 목록에서 빠지고, 되돌리기를 누르면 돌아옴', async () => {
     await jot(t, '화분 물 주기');
     await openMemo(t, '화분 물 주기');
-    await more(t, '지난 것으로 넘기기');
-    await t.sees(/지난 것으로 넘겼어요/);
+    await more(t, '지난 자료로 옮기기');
+    await t.sees(/지난 자료로 옮겼어요/);
     await t.gone(rowOf(t, '화분 물 주기'));
     await t.same(async () => (await memoOf(t, '화분')).state, 'folded', '넘겨지지 않았어요');
     await t.press('#toast ' + does('undo'));
     await t.sees(rowOf(t, '화분 물 주기'));
     await t.same(async () => (await memoOf(t, '화분')).state, 'kept', '되돌려지지 않았어요');
   });
-  await t.check('지난 것 보기: 펼쳐서 다시 꺼내 두기를 누르면 담아 둔 것으로 돌아옴', async () => {
+  await t.check('지난 자료 보기: 펼쳐서 다시 꺼내기를 누르면 저장한 것으로 돌아옴', async () => {
     await openMemo(t, '화분 물 주기');
-    await more(t, '지난 것으로 넘기기');
+    await more(t, '지난 자료로 옮기기');
     await t.press(does('me-sub', { k: 'past' }));
     await t.press(rowOf(t, '화분 물 주기'));
     await t.sees(headOf(t, '화분 물 주기'));
@@ -200,14 +200,14 @@ async function putting(t) {
     await toMemos(t);
     await t.sees(rowOf(t, '화분 물 주기'));
   });
-  await t.check('휴지통: 버린 것이 며칠 남았는지 보이고, 복구를 누르면 담아 둔 것으로 돌아옴', async () => {
+  await t.check('휴지통: 버린 것이 며칠 남았는지 보이고, 복구를 누르면 저장한 것으로 돌아옴', async () => {
     await openMemo(t, '화분 물 주기');
     await more(t, '버리기');
     await t.until(async () => !(await memoOf(t, '화분')), '버려지지 않았어요');
     await t.press(does('me-sub', { k: 'bin' }));
     await t.sees(binned(t, '화분 물 주기').getByText('30일 남음'));
     await t.press(binned(t, '화분 물 주기').locator(act('back')));
-    await t.sees(/담아 둔 것으로 복구했어요/);
+    await t.sees(/저장한 것으로 복구했어요/);
     await t.gone(binned(t, '화분 물 주기'));
     await t.press(does('me-up'));
     await t.sees(rowOf(t, '화분 물 주기'));
@@ -246,7 +246,7 @@ async function handing(t) {
     await jot(t, '책장 정리');
     await openMemo(t, '책장 정리');
     t.acts([{ when: '책장 자료', plan: { title: '책장 자료 모으기' }, do: [{ wait: 8 }, { end: '요약: 책장 자료를 모았어요.\n파일: 없음' }] }, ...SCRIPT]);
-    const now = words => t.page.locator('.dig-meta em', { hasText: words });
+    const now = words => t.page.locator('.dig-note', { hasText: words });
     await t.press('.dig-acts ' + act('do'));
     await t.sees(/맡겼어요/);
     await t.sees(now('하는 중'), 15);
@@ -255,34 +255,35 @@ async function handing(t) {
     await t.sees('.dig-text >> text=책장 자료를 모았어요');
   });
   await t.check('스레드 보기: 메모로 맡긴 일의 스레드가 열림', async () => {
-    await openMemo(t, '책장 정리');
+    await openMemo(t, '책장 정리', 'installed');
     const { thread_id } = await memoOf(t, '책장');
     await t.press('.dig-acts ' + does('thread', { id: thread_id }));
     await t.sees('#log');
     await t.sees(/책장 자료 모으기/);
   });
-  await t.check('맡긴 것 되돌리기: 다시 맡길 수 있게 돌아옴', async () => {
-    await openMemo(t, '책장 정리');
-    await more(t, '맡긴 것 되돌리기');
+  await t.check('맡기기 취소: 다시 맡길 수 있게 돌아옴', async () => {
+    await openMemo(t, '책장 정리', 'installed');
+    await more(t, '맡기기 취소');
     await t.until(async () => (await memoOf(t, '책장')).state === 'kept', '되돌려지지 않았어요');
     await t.sees('.dig-acts ' + act('do'));
   });
 }
 
 async function tools(t) {
-  await t.check('설치한 것: 도구를 붙이는 메모를 맡기면 그 칸으로 옮겨 가고, 지난 것과 휴지통을 거쳐 돌아옴', async () => {
+  await t.check('적용한 것: 도구를 붙이는 메모를 맡기면 그 칸으로 옮겨 가고, 지난 것과 휴지통을 거쳐 돌아옴', async () => {
     t.acts([{ when: '번역기 도구 설치', plan: { title: '번역기 도구 설치' }, do: [{ wait: 3 }, { end: '요약: 번역기 도구를 설치했어요.\n파일: 없음' }] },
       thinks('번역기', { step: '번역기 도구 설치하기', act: '설치하기', install: '번역기 도구' })]);
     await toMemos(t, 'installed');
-    await t.sees(/아직 설치한 것이 없어요/);
+    await t.sees(/아직 적용한 것이 없어요/);
     await jot(t, '번역기 붙이기');
     await openMemo(t, '번역기 붙이기');
     await t.press('.dig-acts ' + act('do'));
-    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '설치한 것으로 옮겨 가지 않아요');
-    await t.sees(rowOf(t, '번역기 도구').getByText(/설치/), 20);
+    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '적용한 것으로 옮겨 가지 않아요');
+    await t.press('.dig-crumb');   // 연 채로 따라가므로 목록으로 돌아가서 본다
+    await t.sees(rowOf(t, '번역기 도구').getByText(/적용/), 20);
     await t.until(async () => (await memoOf(t, '번역기')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 30);
     await openMemo(t, '번역기 도구', 'installed').catch(() => t.sees(headOf(t, '번역기 붙이기')));   // 줄에는 도구 이름, 펼치면 메모 제목
-    await more(t, '지난 것으로 넘기기');
+    await more(t, '지난 자료로 옮기기');
     await t.gone(rowOf(t, '번역기 도구'));
     await t.press(does('me-sub', { k: 'past' }));
     await t.press(rowOf(t, '번역기 도구'));

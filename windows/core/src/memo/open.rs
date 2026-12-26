@@ -43,10 +43,10 @@ fn subject(m: &Row) -> &'static str {
 fn fill(s: &Store, m: &Row, p: &Page) {
     let mut cols = json!({"read_at": now(), "lack": p.lack, "source": head(&p.from, 48), "raw_notes": head(&notes(p), save::NOTES)});
     if !p.title.is_empty() && bare_title(m) {
-        cols["title"] = json!(head(&p.title, 100));
+        cols["title"] = json!(clip(&p.title, 100));
     }
     if !p.about.is_empty() && !m.b("summary") {
-        cols["summary"] = json!(head(&p.about, 500));
+        cols["summary"] = json!(clip(&p.about, 500));
     }
     table::set(s, m.i("id"), cols);
 }

@@ -90,6 +90,26 @@ pub fn head(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
+/// n 글자 안에서 맺되 말 가운데서 끊지 않는다: 문장 끝까지, 그것이 너무 짧으면 낱말 끝에 줄임표.
+pub fn clip(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.into();
+    }
+    let cut = head(s, n);
+    let half = cut.len() / 2;
+    let end = [". ", "! ", "? "].iter().filter_map(|e| s.get(..cut.len() + 1).unwrap_or(&cut).rfind(e)).max();
+    if let Some(i) = end.filter(|i| *i > half) {
+        return cut[..=i].into();
+    }
+    let word = cut.rfind(' ').filter(|i| *i > half).map_or_else(|| head(s, n.saturating_sub(1)), |i| cut[..i].into());
+    format!("{}…", word.trim_end_matches([' ', ',', '.', '·', ':', '(']))
+}
+
+/// AI 가 적은 한 줄: 코드 표시를 걷고, 길면 말이 끝나는 데서 맺는다.
+pub fn plain(v: &Value, most: usize) -> String {
+    clip(&one_line(&st(v).replace('`', "")), most)
+}
+
 /// 끝에서 n 글자.
 pub fn tail(s: &str, n: usize) -> String {
     s.chars().skip(s.chars().count().saturating_sub(n)).collect()
@@ -263,6 +283,14 @@ macro_rules! note {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_long_line_is_cut_where_its_words_end() {
+        assert_eq!(clip("짧은 말", 10), "짧은 말");
+        assert_eq!(clip("한 문장이에요. 둘째 문장은 길어요", 12), "한 문장이에요.");
+        assert_eq!(clip("판 1.16 에서 달라진 것을 모아 적은 글", 14), "판 1.16 에서 달라진…");
+        assert_eq!(clip("띄어쓰기없이이어지는말", 5), "띄어쓰기…");
+        assert_eq!(plain(&serde_json::json!(" `npx`  를\n쓴다 "), 20), "npx 를 쓴다");
+    }
     #[test]
     fn a_moved_clock_moves_only_the_thread_that_asked() {
         let real = now();

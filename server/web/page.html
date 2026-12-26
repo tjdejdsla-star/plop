@@ -887,24 +887,6 @@ a.mc-row .chev{flex:none}
 .md-cc-pre{margin:0;padding:8px 16px 15px;overflow-x:auto;-webkit-overflow-scrolling:touch;font:13px/1.62 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--s-ink);white-space:pre;letter-spacing:0;user-select:text;-webkit-user-select:text}
 .md-cc.clamp .md-cc-pre{max-height:260px;overflow-y:auto}
 .md-cc-more{display:block;width:100%;height:34px;font-size:12px;font-weight:500;color:var(--s-mute);background:transparent}
-.md-flow{margin:18px 0;padding:4px 0}
-.md-fs{position:relative;display:grid;grid-template-columns:24px 16px minmax(0,1fr);column-gap:10px;align-items:start;padding-bottom:20px}
-.md-fs:last-child{padding-bottom:0}
-.md-fs::after{content:"";position:absolute;left:41.5px;top:17px;bottom:-3px;width:1px;background:var(--s-line)}
-.md-fs:last-child::after{display:none}
-.md-fn{font:600 11.5px/20px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--s-mute);letter-spacing:.02em;font-variant-numeric:tabular-nums;text-align:right;opacity:.85}
-.md-fd{position:relative;z-index:1;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--s-ink);background:var(--s-bg);margin:6px auto 0;box-sizing:border-box}
-.md-fs:last-child .md-fd{background:var(--s-ink)}
-.md-fb{min-width:0}
-.md-ft{font-size:15px;font-weight:650;color:var(--s-ink);line-height:1.42;letter-spacing:-0.015em}
-.md-fsub{font-size:13.5px;color:var(--s-mute);line-height:1.55;margin-top:3px}
-.md-fbr{margin-top:10px;padding-left:2px;display:flex;flex-direction:column;gap:8px}
-.md-fbi{position:relative;padding-left:16px}
-.md-fbi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--s-line)}
-.md-fbi:last-child::before{height:10px}
-.md-fbi::after{content:"";position:absolute;left:0;top:10px;width:10px;height:1px;background:var(--s-line)}
-.md-fbi .md-ft{font-size:14px;font-weight:600}
-.md-fbi .md-fsub{font-size:13px;margin-top:1px}
 .tk-plop.rich{max-width:96%;white-space:normal}
 .tk-plop.rich .tx{display:block;width:100%}
 .tk-plop.rich .md>*+*{margin-top:11px}
@@ -916,9 +898,6 @@ a.mc-row .chev{flex:none}
 .tk-plop.rich .md-tbl th,.tk-plop.rich .md-tbl td{padding:11px 12px 11px 0}
 .tk-plop.rich .md-tbl th{padding-top:2px;padding-bottom:10px}
 .tk-plop.rich .md-cc{margin:13px 0}
-.tk-plop.rich .md-flow{margin:14px 0}
-.tk-plop.rich .md-fs{padding-bottom:16px}
-.tk-plop.rich .md-fs:last-child{padding-bottom:0}
 .tk-plop.rich .md-co{margin:13px 0}
 /* something written for the machine, folded away */
 .fold{margin-top:8px}
@@ -6352,15 +6331,6 @@ function mdFlowParse(lines){ var steps=[];
     if(bm&&steps.length&&(/^[ \t]/.test(raw)||(raw.indexOf('->')<0&&raw.indexOf('→')<0))){ var br=mdSplitStep(bm[1]); if(br){ steps[steps.length-1].branch=steps[steps.length-1].branch||[]; steps[steps.length-1].branch.push(br) } return }
     raw.trim().split(/\s*(?:->|→|=>|▶)\s*/).forEach(function(p){ var st=mdSplitStep(p); if(st) steps.push(st) }) });
   return (steps.length>=2||steps.some(function(s){ return s.branch&&s.branch.length }))?steps.slice(0,12):null }
-function mdFlowEl(steps){ var wrap=h('div','md-flow');
-  steps.forEach(function(st,idx){ var row=h('div','md-fs'), num=h('span','md-fn',(idx<9?'0':'')+(idx+1)), dot=h('span','md-fd'), bd=h('div','md-fb');
-    dot.setAttribute('aria-hidden','true'); row.append(num,dot,bd);
-    bd.appendChild(h('div','md-ft',st.title||''));
-    if(st.sub){ var sb=h('div','md-fsub'); mdInline(sb,st.sub); bd.appendChild(sb) }
-    if(st.branch&&st.branch.length){ var br=h('div','md-fbr');
-      st.branch.forEach(function(b){ var bi=h('div','md-fbi'); bi.appendChild(h('div','md-ft',b.title||'')); if(b.sub){ var bsb=h('div','md-fsub'); mdInline(bsb,b.sub); bi.appendChild(bsb) } br.appendChild(bi) });
-      bd.appendChild(br) }
-    wrap.appendChild(row) }); return wrap }
 function mdTableEl(rows,hasHead){ var wrap=h('div','md-tw'), tb=document.createElement('table'), cols=0, short=true;
   rows.forEach(function(r){ cols=Math.max(cols,r.length); if(r[0]&&mdPlain(r[0]).length>12) short=false });
   tb.className='md-tbl'+(short?' k':'');
@@ -6381,7 +6351,8 @@ function blocksInto(box,blocks){ box.textContent=''; box.classList.add('md');
     else if(t==='quote'){ mdInline(box.appendChild(h('div','md-q')),b.text||'') }
     else if(t==='callout'){ box.appendChild(mdCalloutEl(b.kind,b.label,b.text||'')) }
     else if(t==='code'){ mdCode(box,String(b.text||'').split('\n'),b.lang||'') }
-    else if(t==='flow'&&Array.isArray(b.steps)&&b.steps.length){ box.appendChild(mdFlowEl(b.steps)) }
+    else if(t==='flow'&&Array.isArray(b.steps)&&b.steps.length){ box.appendChild(glance.make(b.glance||glance.flow(b.steps))) }
+    else if(glance.knows(b.glance)) box.appendChild(glance.make(b.glance));
     else if(t==='table'&&Array.isArray(b.rows)&&b.rows.length){ box.appendChild(mdTableEl(b.rows,!!b.head)) } }); return box }
 function meterInto(slot,m,lv){ if(!m||!m.lines||!m.lines.length||lv==='easy') return;   // meter-1203 이 일에 쓴 양 (API: GET /jobs/:id -> job.meter.lines). 초급자에게는 숨김
   var fd=foldEl('쓴 양 · '+String(m.lines[0]).split(' · ')[0],'접기','','sh-said sh-meter'), fb=fd.querySelector('.fold-b'); m.lines.forEach(function(l){ fb.appendChild(h('div',null,String(l))) }); slot.appendChild(fd) }
@@ -6445,7 +6416,7 @@ function mdInto(box,text){ box.textContent=''; box.classList.add('md');
   function fresh(){ para=null; list=null; flushTbl() }
   for(var i=0;i<lines.length;i++){ var ln=lines[i];
     if(code){ if(/^\s*(```|~~~)/.test(ln)){
-        if(/^(?:flow|diagram|steps|구조도|흐름도)$/i.test(codeLang)){ var fl=mdFlowParse(code); if(fl) box.appendChild(mdFlowEl(fl)); else mdCode(box,code,codeLang) }
+        if(/^(?:flow|diagram|steps|구조도|흐름도)$/i.test(codeLang)){ var fl=mdFlowParse(code); if(fl) box.appendChild(glance.make(glance.flow(fl))); else mdCode(box,code,codeLang) }
         else mdCode(box,code,codeLang);
         code=null; codeLang='' } else code.push(ln); continue }
     if((m=/^\s*(?:```|~~~)\s*([A-Za-z0-9_+#.\-가-힣]*)/.exec(ln))){ fresh(); code=[]; codeLang=(m[1]||'').trim(); continue }
@@ -6469,7 +6440,7 @@ function mdInto(box,text){ box.textContent=''; box.classList.add('md');
     flushTbl(); list=null;
     if(para){ para.appendChild(document.createTextNode('\n')); mdInline(para,ln) } else { para=h('div','md-p'); mdInline(para,ln); box.appendChild(para) } }
   flushTbl();
-  if(code){ if(/^(?:flow|diagram|steps|구조도|흐름도)$/i.test(codeLang)){ var fl2=mdFlowParse(code); if(fl2) box.appendChild(mdFlowEl(fl2)); else mdCode(box,code,codeLang) } else mdCode(box,code,codeLang) }
+  if(code){ if(/^(?:flow|diagram|steps|구조도|흐름도)$/i.test(codeLang)){ var fl2=mdFlowParse(code); if(fl2) box.appendChild(glance.make(glance.flow(fl2))); else mdCode(box,code,codeLang) } else mdCode(box,code,codeLang) }
   return box }
 /* an answer in the conversation is one flow of writing that grows letter by letter: block marks use full visual UI (mdInto), inline marks stay light */
 var TK_MD=/\]\(|\*\*|`|^\s{0,3}#{1,6}\s|^\s*[-*+]\s|^\s*\d{1,3}[.)]\s|^\s*\|.+\|\s*$|^\s*(?:```|~~~)|^\s*>\s?/m;
@@ -6756,6 +6727,7 @@ function vidPoster(v,u){ if(!v||!u) return; var im=new Image(); im.onload=functi
 // piece previews.js
 // piece richtalk.js
 // piece graph.js
+// piece glance.js
 /* the example: two finished jobs carry writing of their own, so that a table and a piece of writing can be opened without a server (a real server's files are only ever read from its own paths) */
 if(!live) D.done.forEach(function(d){ var t=String(d.title||''); if(d.file) return;
   if(/질문 카드/.test(t)) d.file={kind:'text',name:'질문카드.md',text:'# 독서 모임 질문 카드\n\n책 한 권에 질문 세 개씩 만들었어요.\n\n## 어린 왕자\n\n- 가장 오래 남은 장면은 무엇인가요\n- 길들인다는 말은 어떤 뜻으로 읽혔나요\n- 내가 들른 별이 하나 더 있다면 어떤 별일까요\n\n## 노인과 바다\n\n- 노인은 왜 멀리까지 나갔을까요\n- 돌아온 뒤 노인에게 남은 것은 무엇일까요\n- 소년은 어떤 마음으로 기다렸을까요\n'};
@@ -8343,7 +8315,7 @@ function sugAct(it,what){ if(!live) return Promise.resolve({}); return post('/su
 function sugFill(){ var b=$('#shB'), f=$('#shF'), d=sug.data||{new:[],kept:[]}; b.textContent=''; f.textContent='';
   var tabs=h('div','sh-sub'); [['new','새로'],['kept','담은 것']].forEach(function(p){ var t=h('button',null,p[1]+(p[0]==='kept'&&d.kept.length?' '+d.kept.length:'')); t.type='button'; t.setAttribute('aria-selected',sug.part===p[0]?'true':'false'); t.onclick=function(){ if(sug.part===p[0]) return; sug.part=p[0]; haptic('select'); sugFill() }; tabs.appendChild(t) }); b.appendChild(tabs);
   var list=(sug.part==='new'?d.new:d.kept)||[];
-  if(!list.length) b.appendChild(h('p','sh-tx mute sm',sug.part==='new'?(d.busy?'찾는 중이에요. 다 되면 여기에 올라와요.':(d.last&&d.last.fail?d.last.fail:'새로 찾아 온 것이 없어요.')):'담은 것이 없어요.'));
+  if(!list.length) b.appendChild(h('p','sh-tx mute sm',sug.part==='new'?(d.busy?'찾는 중이에요. 다 되면 여기에 올라와요.':(d.last&&d.last.fail?d.last.fail:'새로 찾아온 것이 없어요.')):'담은 것이 없어요.'));
   list.forEach(function(it){ var row=h('div','rm sg'), bd=h('div','bd'), a=h('a',it.seen?'seen':null,it.title);
     a.href=it.url; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=function(){ if(!it.seen){ it.seen=true; a.classList.add('seen'); sugAct(it,'open') } };
     var done=it.more&&it.more.state==='done', kept=it.status==='kept', props=it.applied?[]:((done?sugParts(it.more).apply:[]).length?sugParts(it.more).apply:(it.apply?[it.apply]:[])), ask=(kept||props.length)&&!it.applied?sugAskEl(it,props):null;   // 1.16.5: 바로 해 볼 일이 있으면 새로 칸에서도 늘 펼쳐 보인다
@@ -9671,7 +9643,7 @@ const memoRead=freshRead(()=>jget('/memos?state=all'),r=>{ S.memoAt=Date.now(); 
 function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
   if(force||Date.now()-S.autoAt>=gap) autoRead.load(); }
 const autoRead=freshRead(()=>Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]),r=>{ S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() });
-/* 메모 화면 한 벌: 찾아 온 것, 담아 둔 것, 설치한 것, 휴지통 */
+/* 메모 화면 한 벌: 찾아온 것, 저장한 것, 적용한 것, 휴지통 */
 function digLoad(force){ if(force||Date.now()-S.digAt>=15000) digRead.load(); }
 const digPut=r=>{ S.digAt=Date.now(); if(!r||!Array.isArray(r.found)) return; S.dig=r; kick(); };
 const digRead=freshRead(()=>jget('/dig'),digPut);
@@ -12043,6 +12015,7 @@ a.mm-title:hover{text-decoration:underline;text-underline-offset:3px}
 /* piece pictureview.css */
 /* piece richtalk.css */
 /* piece graph.css */
+/* piece glance.css */
 </style><style id="cards-style">
 /* 스레드와 결과 화면의 카드는 문서 쪽에 놓여 그림자 속 화면에 꽂힌다 */
 /* piece turncard.css */

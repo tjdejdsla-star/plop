@@ -1,10 +1,10 @@
-// 메모의 찾아 온 것: 찾기, 넘겨 보기, 더 알아보기, 담기, 버리기, 설치 맡기기, 자료마다 그리는 그림, 설정의 메모.
+// 메모의 찾아온 것: 찾기, 넘겨 보기, 더 알아보기, 담기, 버리기, 설치 맡기기, 자료마다 그리는 그림, 설정의 메모.
 import { does } from '../hand.mjs';
 import { fits } from '../narrow.mjs';
 import { open, s3 } from '../settings.mjs';
 import { act, binned, headOf, memoOf, rowOf, standIn, toMemos } from './memo.mjs';
 
-export const title = '메모 찾아 온 것';
+export const title = '메모 찾아온 것';
 
 const FOUND = [
   { kind: '글', topic: '캠핑', title: '비 오는 날 텐트 치기', url: 'https://example.com/tent', one: '젖지 않게 치는 차례', sum: '바닥부터 깔면 젖지 않아요.', points: [{ t: '바닥 먼저', d: '방수포를 텐트보다 작게 깔아요.' }], why: '주말 캠핑에 바로 쓸 수 있어요', more: ['바람이 불면 어떻게 하나요?'], act: '목록 만들기', apply: '비 올 때 챙길 것을 목록으로 만들기' },
@@ -40,7 +40,7 @@ export async function run(t) {
 
 async function settings(t) {
   const on = () => t.get('/dig').then(d => d.on);
-  await t.check('설정의 메모: 먼저 찾아오기를 켜면 메모에 찾아 온 것 칸이 생기고, 끄면 없어짐', async () => {
+  await t.check('설정의 메모: 먼저 찾아오기를 켜면 메모에 찾아온 것 칸이 생기고, 끄면 없어짐', async () => {
     await toMemos(t);
     await t.gone(does('me-tab', { k: 'found' }));
     for (const want of [true, false, true]) {
@@ -55,30 +55,42 @@ async function settings(t) {
 }
 
 async function finding(t) {
-  await t.check('지금 찾아 보기: 아직 관심사를 모르면 왜 찾지 않았는지 말해 줌', async () => {
+  await t.check('새로 찾기: 아직 관심사를 모르면 왜 찾지 않았는지 말해 줌', async () => {
     await toMemos(t, 'found');
-    await t.sees(/아직 찾아 온 것이 없어요/);
+    await t.sees(/아직 찾아온 것이 없어요/);
     await t.press(does('me-find'));
     await t.sees(/아직 관심사를 몰라 찾지 않았어요/, 15);
   });
-  await t.check('지금 찾아 보기: 찾는 중이 보이다가 찾은 자료가 날짜 아래 줄로 생김', async () => {
+  await t.check('새로 찾기: 찾는 중이 보이다가 찾은 자료가 날짜 아래 줄로 생김', async () => {
     t.acts([FINDS, DRAWS]);
     await t.give('주말 캠핑 준비물 정리해 줘');
     await toMemos(t, 'found');
     await t.press(does('me-find'));
     await t.sees(/지금 찾고 있어요/, 3);
     for (const f of FOUND) await t.sees(line(t, f.title), 20);
-    await t.sees(/새 자료를 찾아 뒀어요/);
+    await t.sees(/새 자료를 찾았어요/);
     await t.sees('.dig-side h3 >> text=오늘');
   });
 }
 
 async function looking(t) {
-  await t.check('줄 고르기: 앞에 나온 자료에 내용, 까닭, 맡기면 할 일이 보임', async () => {
+  await t.check('줄 고르기: 앞에 나온 자료에 한 문장, 꼭 알 것, 자세한 내용, 맡기면 할 일이 처음부터 보임', async () => {
     for (const f of FOUND) {
       await pick(t, f.title);
-      for (const words of [f.sum, f.points?.[0].t, f.why, f.apply].filter(Boolean)) await t.sees('.dig-text >> text=' + words);
+      for (const words of [f.sum, f.points?.[0].t, f.why].filter(Boolean)) await t.sees('.dig-text >> text=' + words);
+      if (f.apply) await t.sees('.dig-note >> text=' + f.apply);
     }
+    await t.gone(does('me-deep'));
+  });
+  await t.check('자세히: 자리가 좁으면 접혀 있다가 누르면 그 자리에서 펴지고, 다시 누르면 접힘', async () => {
+    await t.size(1024, 768);
+    await pick(t, TENT);
+    await t.gone('.dig-deep');
+    for (const seen of [true, false]) {
+      await t.press(does('me-deep'));
+      await (seen ? t.sees('.dig-deep >> text=' + FOUND[0].why) : t.gone('.dig-deep'));
+    }
+    await t.size(1440, 900);
   });
   await t.check('메모의 단추: 창을 좁히고 넓혀도 넘치거나 두 줄로 갈라지지 않음', async () => {
     for (const f of [TENT, LIST]) {
@@ -87,7 +99,7 @@ async function looking(t) {
       await fits(t, '.dig-stage', [960, 1440]);
     }
   });
-  await t.check('화살표로 넘겨 보기: 끝까지 가면 오늘은 여기까지, 앞의 것 다시 보기를 누르면 돌아옴', async () => {
+  await t.check('화살표로 넘겨 보기: 끝까지 가면 오늘은 여기까지, 마지막 자료 다시 보기를 누르면 돌아옴', async () => {
     const all = await t.page.locator('.dig-row b').allTextContents();
     await pick(t, all[0]);
     for (const next of all.slice(1)) {
@@ -113,9 +125,9 @@ async function looking(t) {
   });
   await t.check('원본 열기: 쓰던 브라우저로 그 자료가 열림', async () => {
     await pick(t, TENT);
-    await t.outside(() => t.press('.dig-meta ' + does('me-url')), /example\.com\/tent/);
+    await t.outside(() => t.press('.dig-links ' + does('me-url')), /example\.com\/tent/);
   });
-  await t.check('찾기: 찾아 온 것도 나오고, 누르면 그것이 열림', async () => {
+  await t.check('찾기: 찾아온 것도 나오고, 누르면 그것이 열림', async () => {
     await pick(t, RICE);
     await t.press(does('search'));
     await t.write('#query', '텐트');
@@ -128,10 +140,10 @@ async function drawing(t) {
   const shown = (src, why) => t.until(() => t.page.locator('.dig-hero img').evaluate((i, src) => new RegExp(src).test(i.src) && i.complete && i.naturalWidth > 0, src), why, 10);
   await t.check('자료의 그림: AI 가 적은 모양대로 그려서 종류 그림 대신 보여 줌', async () => {
     const own = async () => (await t.get('/dig')).found.find(d => d.pic.own)?.title;
-    await t.until(own, '그림이 그려지지 않아요', 220);   // 다른 일을 느리게 하지 않게 조금씩 그려서 한 장에 1분쯤 걸린다
+    await t.until(own, '그림이 그려지지 않아요', 400);   // 다른 일을 느리게 하지 않게 조금씩 그려서 느린 기계에서는 한 장에 4분도 걸린다
     await pick(t, await own());
     await shown('/dig/pic/[0-9a-f]{16}-solid-', '그린 그림이 보이지 않아요');
-  }, { seconds: 240 });
+  }, { seconds: 420 });
   await t.check('설정의 메모: 그림을 선이나 입체로 고르면 자료의 그림도 그 그림체로 바뀜', async () => {
     for (const art of ['line', 'solid']) {
       const one = s3('digart', { v: art });
@@ -147,20 +159,20 @@ async function drawing(t) {
 }
 
 async function keeping(t) {
-  await t.check('담기: 담은 표시가 붙고 다음 것으로 넘어가며, 담아 둔 것에도 생김', async () => {
+  await t.check('담기: 담은 표시가 붙고 다음 것으로 넘어가며, 저장한 것에도 생김', async () => {
     await pick(t, TENT);
     await t.press('.dig-acts ' + act('keep'));
-    await t.sees(/담아 뒀어요/);
+    await t.sees(/저장했어요/);
     await t.sees(line(t, TENT).locator('.dig-check'));
     await t.gone(headOf(t, TENT));
     await t.until(async () => (await memoOf(t, TENT))?.url === FOUND[0].url, '메모가 생기지 않았어요');
     await toMemos(t);
     await t.sees(rowOf(t, TENT));
   });
-  await t.check('담기 취소: 찾아 온 것에는 남고 담아 둔 것에서는 빠짐', async () => {
+  await t.check('저장 취소: 찾아온 것에는 남고 저장한 것에서는 빠짐', async () => {
     await pick(t, TENT);
     await t.press('.dig-acts ' + act('unkeep'));
-    await t.sees(/담기를 취소했어요/);
+    await t.sees(/저장을 취소했어요/);
     await t.gone(line(t, TENT).locator('.dig-check'));
     await toMemos(t);
     await t.gone(rowOf(t, TENT));
@@ -206,24 +218,25 @@ async function dropping(t) {
       await t.page.unroute(PAGE);
     }
   });
-  await t.check('휴지통에서 복구: 찾아 온 것으로 돌아옴', async () => {
+  await t.check('휴지통에서 복구: 찾아온 것으로 돌아옴', async () => {
     await toMemos(t, 'found');
     await t.press(does('me-sub', { k: 'bin' }));
     await t.press(binned(t, RICE).locator(act('back')));
-    await t.sees(/찾아 온 것으로 복구했어요/);
+    await t.sees(/찾아온 것으로 복구했어요/);
     await t.press(does('me-up'));
     await t.sees(line(t, RICE));
   });
 }
 
 async function installing(t) {
-  await t.check('찾아 온 도구 설치 맡기기: 설치한 것에 그 도구가 생기고, 다 되면 언제 썼는지 보임', async () => {
+  await t.check('찾아온 도구 설치 맡기기: 적용한 것에 그 도구가 생기고, 다 되면 언제 썼는지 보임', async () => {
     t.acts([{ when: '짐 목록', plan: { title: '짐 목록 도구 설치' }, do: [{ wait: 3 }, { end: '요약: 짐 목록 도구를 설치했어요.\n파일: 없음' }] }, DRAWS]);
     await pick(t, LIST);
     await t.press('.dig-acts ' + act('do'));
-    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '설치한 것으로 옮겨 가지 않아요');
-    await t.sees(/설치하고 있어요/);
-    await t.sees(rowOf(t, '짐 목록').locator('time'), 40);
+    await t.sees('.dig-stage >> text=하는 중', 15);   // 보던 자리에 그대로 있어 다음 것을 이어서 본다
+    await toMemos(t, 'installed');
+    await t.sees(/적용하고 있어요|적용$/);
+    await t.sees(rowOf(t, '짐 목록').getByText(/^\d+월 \d+일 (적용|사용)$/), 40);
     await t.press(rowOf(t, '짐 목록'));
     await t.sees('.dig-text >> text=짐 목록 도구를 설치했어요');
   });
