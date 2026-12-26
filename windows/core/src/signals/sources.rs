@@ -38,11 +38,13 @@ pub fn about(id: &str, run: bool, servers: &[String]) -> String {
         "server" => format!("{} 서버가 1분 넘게 응답이 없으면 스레드를 열고 {then}.", servers.iter().take(4).cloned().collect::<Vec<_>>().join("·")),
         "github" => {
             // 남이 쓴 글은 '바로 맡기기'여도 묻기만 한다(issues.rs)
-            let then = if run { "빌드 실패와 내가 적은 이슈는 바로 맡겨요. 남이 쓴 글은 먼저 물어봐요" } else { then };
-            format!("내 저장소에서 빌드가 실패하거나 남이 이슈·PR 을 맡기면 스레드를 열고 {then}.")
+            let then = if run { "바로 맡겨요. 남이 쓴 글은 먼저 물어봐요" } else { then };
+            format!(
+                "내 저장소의 원본이 깨진 채 아무도 손대지 않거나 남이 이슈·PR 을 맡기면 스레드를 열고 {then}. 다른 AI 나 사람이 고치고 있으면 끼어들지 않아요."
+            )
         }
         "calendar" => format!("곧 시작하는 일정이 있으면 미리 스레드를 열고 {then}."),
-        "mail" => format!("답이 필요한 메일이 오면 스레드를 열고 {then}. 메일을 보내지는 않아요."),
+        "mail" => format!("답이나 할 일이 있는 메일이 오면 스레드를 열고 {then}. 메일을 보내지는 않아요."),
         _ => format!("단축어나 다른 앱이 plop 에 알리면 스레드를 열고 {then}."),
     }
 }

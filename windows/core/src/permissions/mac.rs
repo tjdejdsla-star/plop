@@ -376,6 +376,9 @@ pub fn compose(s: &str) -> String {
 
 /// 맨 앞에 있는 앱의 이름표(권한이 필요 없는 길). 무엇인지 읽지 못하면 "?".
 pub fn front() -> String {
+    if cfg!(test) {
+        return String::new(); // 시험의 답이 지금 이 Mac 에서 쓰는 앱에 따라 달라지지 않게
+    }
     static ID: LazyLock<Regex> = LazyLock::new(|| re(r#"(?:bundleID|CFBundleIdentifier)"?\s*=\s*"([^"]+)""#));
     let ask = |args: &[&str]| proc::output(Command::new("/usr/bin/lsappinfo").args(args), None, Duration::from_secs(3)).map(|o| o.out).unwrap_or_default();
     let said = ask(&["info", "-only", "bundleid", ask(&["front"]).trim()]);

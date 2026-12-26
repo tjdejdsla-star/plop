@@ -210,6 +210,11 @@ fn runs(all: impl Into<Vec<Value>>) -> Value {
 
 const RUNS: &str = "repos/me/app/actions/runs?branch=main";
 
+/// 실행 n 안의 일들. 시험의 다른 곳에서는 답이 비어 있어 설정 파일이 틀린 것(진짜 실패)으로 본다.
+fn jobs_of(site: &Site, n: &'static str, jobs: Value) {
+    put(site, n, json!({"jobs": jobs}));
+}
+
 #[test]
 fn only_a_new_failure_on_the_default_branch_is_told() {
     let (p, site) = (Plop::new(), site());
@@ -277,6 +282,40 @@ fn one_breakage_is_asked_about_once() {
 }
 
 #[test]
+fn a_run_that_never_began_is_not_a_failure() {
+    let (p, site) = (Plop::new(), site());
+    put(&site, RUNS, runs([]));
+    github_look(&p, &site);
+    let again = |id: i64, attempt: i64| {
+        let mut r = run(id, "failure", "main");
+        r["run_attempt"] = json!(attempt);
+        r
+    };
+    let sees = |all: Vec<Value>| {
+        put(&site, RUNS, runs(all));
+        github_look(&p, &site);
+        p.rows("").iter().map(|r| r.s("key").to_string()).collect::<Vec<_>>()
+    };
+    let idle = json!({"conclusion": "cancelled", "steps": []});
+    jobs_of(&site, "repos/me/app/actions/runs/91/jobs", json!([idle, {"conclusion": "skipped", "steps": []}]));
+    assert_eq!(sees(vec![again(91, 1)]), [""; 0], "돌릴 컴퓨터를 받지 못했다");
+    jobs_of(
+        &site,
+        "repos/me/app/actions/runs/91/jobs",
+        json!([{"conclusion": "success", "steps": [{"name": "짓기"}]}, {"conclusion": "failure", "steps": []}]),
+    );
+    assert_eq!(sees(vec![again(91, 2)]), [""; 0], "앞 일은 되고 다음 일이 시작을 못 했다");
+    jobs_of(&site, "repos/me/app/actions/runs/91/jobs", json!([{"conclusion": "failure", "steps": [{"name": "시험"}]}]));
+    assert_eq!(sees(vec![again(91, 2)]), [""; 0], "같은 번째의 실행은 한 번만 물어본다");
+    assert_eq!(sees(vec![again(91, 3)]), ["github:91"], "같은 번호로 다시 돌려 정말 깨지면 알린다");
+
+    p.store().x("DELETE FROM signals", []);
+    jobs_of(&site, "repos/me/app/actions/runs/93/jobs", json!([idle]));
+    assert_eq!(sees(vec![run(91, "success", "main"), run(92, "failure", "main"), run(93, "failure", "main")]), ["github:93"]);
+    assert!(p.rows("")[0].s("task").contains("runs/92"), "정말 돌다가 깨진 실행을 보인다");
+}
+
+#[test]
 fn words_of_others_on_github_never_start_work() {
     let (p, site) = (Plop::new(), site());
     p.set("github", json!({"do": "run", "on": true}));
@@ -310,7 +349,7 @@ fn github_starts_off_on_a_new_plop_and_what_is_not_ready_says_so() {
     let all = p.call("GET", "/signals", Value::Null).unwrap();
     let of = |id: &str| all["sources"].as_array().unwrap().iter().find(|x| x["id"] == id).unwrap().clone();
     assert_eq!(["server", "github", "calendar", "mail", "hook"].map(|i| of(i)["on"] == true), [true, false, false, false, true]);
-    assert!(st(&of("mail")["about"]).starts_with("답이 필요한 메일이 오면") && of("server")["empty"] == true);
+    assert!(st(&of("mail")["about"]).starts_with("답이나 할 일이 있는 메일이 오면") && of("server")["empty"] == true);
     let (code, why) = p.call_with("POST", "/signals/source/calendar", json!({"on": true}), &[]).unwrap_err();
     assert!(code == 409 && why.contains("연결"), "이어 둔 것이 없으면 어떻게 잇는지 말한다: {why}");
     p.store().del("born");
@@ -353,6 +392,30 @@ fn only_mail_that_came_after_turning_on_asks() {
     assert_eq!((rows.len(), rows[0].s("key"), rows[0].s("who")), (1, "mail:m2", "hana@example.com"));
     assert!(rows[0].s("ask").contains("답장 초안을 써 둘까요?") && rows[0].s("task").contains("보내지는 않아요"));
     assert_eq!(p.jobs().len(), 0, "묻기 전에 맡기지 않는다");
+}
+
+#[test]
+fn a_reply_is_offered_only_where_one_can_go() {
+    let p = Plop::new();
+    ask_mine(&p, "mail", Ok(json!([]))).unwrap();
+    let card = |id: &str, from: &str, addr: &str, subject: &str, reply: Value| {
+        ask_mine(&p, "mail", Ok(json!([{"id": id, "from": from, "addr": addr, "subject": subject, "gist": "할 일", "reply": reply}]))).unwrap();
+        let r = p.rows(&format!("WHERE key='mail:{id}'")).remove(0);
+        (r.s("ask").to_string(), r.s("task").to_string())
+    };
+    let long = "[가나 클라우드] 접속 열쇠와 하위 계정 관련 일부 기능 제한 안내, 임시 열쇠를 쓰는 분은 다시 받아 주세요";
+    for addr in ["no-reply-team@corp.test", "noreply@shop.test", "accounts-noreply@corp.test", "do_not_reply@bank.test", "MAILER-DAEMON@x.test"] {
+        let (ask, task) = card(addr, "가나 클라우드", addr, long, json!(true));
+        assert_eq!(ask, "가나 클라우드에서 '접속 열쇠와 하위 계정 관련 일부 기능 제한 안내, 임시 열쇠를 쓰는…' 메일이 왔어요. 하실 일이 있는지 확인해 볼까요?");
+        assert!(task.contains("다시 받아 주세요") && task.contains("답장은 쓰지 않아요"), "맡길 일에는 제목을 다 적는다: {task}");
+    }
+    let (ask, _) = card("a", "김하나", "boss@school.test", "[긴급] 내일 강당으로 모여 주세요", json!(false));
+    assert_eq!(ask, "김하나 님에게서 '[긴급] 내일 강당으로 모여 주세요' 메일이 왔어요. 하실 일이 있는지 확인해 볼까요?");
+    assert!(card("b", "공지", "info@x.test", "발신전용 안내", json!("False")).0.contains("확인해 볼까요?"));
+    for addr in ["noreen.reply@corp.test", "casino.reply@corp.test", "notification@corp.test"] {
+        let (ask, task) = card(addr, "이과장", addr, "견적 부탁드려요", json!(true));
+        assert!(ask.ends_with("답장 초안을 써 둘까요?") && task.contains("초안함"), "{ask}");
+    }
 }
 
 fn running(p: &Plop) {
@@ -454,6 +517,9 @@ fn every_sentence_has_its_english() {
     assert_eq!(without_english(sources::IDS.map(sources::label)), [""; 0]);
     assert_eq!(without_english(sources::IDS.map(sources::short)), [""; 0]);
     let said = [
+        "Hana 님에게서 'Q3 report' 메일이 왔어요. 답장 초안을 써 둘까요?",
+        "Hana 님에게서 'Meeting at 3' 메일이 왔어요. 하실 일이 있는지 확인해 볼까요?",
+        "Cloud에서 'Key notice' 메일이 왔어요. 하실 일이 있는지 확인해 볼까요?",
         "blog 서버 꺼짐",
         "blog 서버가 09:12쯤부터 응답이 없어요. 원인을 찾아 다시 켜 볼까요?",
         "blog 서버가 다시 켜졌어요(꺼져 있던 시간 약 3분).",

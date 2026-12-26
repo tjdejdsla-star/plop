@@ -6,7 +6,7 @@
 //!   found    이 PC 에서 도는데 아직 지켜보지 않는 서버
 //!   words    "블로그 멈추면 알려 줘"
 //!   github   내 저장소의 실행 실패(issues: 새 이슈, 내게 배정, 리뷰 부탁)
-//!   mine     곧 시작하는 일정과 답이 필요한 메일(AI 에 이어 둔 연결로 읽는다)
+//!   mine     곧 시작하는 일정과 답이나 할 일이 있는 메일(AI 에 이어 둔 연결로 읽는다)
 //!   hook     다른 프로그램이 보내는 알림(POST /signal)
 //!   pages    화면이 부르는 주소
 //!
@@ -50,6 +50,8 @@ struct Live {
     hits: Mutex<Vec<f64>>,
     /// gh 로 로그인한 계정
     github: Mutex<Option<String>>,
+    /// 깨졌다고 나온 실행(저장소, 번호, 몇 번째)이 정말 돌다가 깨졌는지
+    began: Mutex<HashMap<(String, i64, i64), bool>>,
 }
 
 const SCHEMA: &str = "
