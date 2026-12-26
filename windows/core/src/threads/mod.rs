@@ -27,7 +27,7 @@ mod rewind;
 pub mod room;
 pub mod rounds;
 mod saying;
-pub use rounds::typed;
+pub use rounds::{changed, typed};
 mod show;
 pub mod stopped;
 pub mod text;

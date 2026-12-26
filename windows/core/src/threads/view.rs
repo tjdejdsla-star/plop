@@ -5,7 +5,7 @@
 use super::card::{card, must};
 use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
-use super::text::{ask_text, bubble, doing, plain, process, report};
+use super::text::{ask_text, bubble, doing, plain, process, report, rx};
 use super::{finish, lay, results, who};
 use crate::models;
 use crate::permissions::START;
@@ -14,6 +14,8 @@ use crate::result::{dress::dress, pics};
 use crate::rich;
 use crate::work::before;
 use std::collections::{HashMap, HashSet};
+
+rx!(OLD_CHANGE, r"^「.*」는 앞서 맡긴 「(.*)」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요\.$");
 
 fn r_one(app: &A, rq: &Rq) -> Res {
     let (s, id) = (&app.store, rq.n(0));
@@ -295,6 +297,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
     }
     if truthy(&extra["amends"]) {
         it["amends"] = extra["amends"].clone(); // 이 말로 바꾼 앞 일
+        it["amended"] = extra["amended"].clone();
+    } else if let Some(job) = (!me).then(|| told_change(r, tl)).flatten() {
+        it["amends"] = json!(job);
     }
     if extra["note"] == true {
         it["note"] = json!(true); // 답이 아니라 있었던 일을 알리는 흐린 줄
@@ -310,6 +315,17 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["media"] = json!(media);
     }
     it
+}
+
+/// 표시 없이 글로만 적어 둔 옛 줄이 바꾼 앞 일: 적힌 일, 이름이 같은 일, 이 스레드에 하나뿐인 일(이어 하며 이름이 바뀌기도 한다).
+fn told_change(r: &Row, tl: &Timeline) -> Option<i64> {
+    let name = OLD_CHANGE.captures(r.s("text"))?.get(1)?.as_str().to_string();
+    if let Some(job) = r.v("extra")["job"].as_i64() {
+        return Some(job);
+    }
+    let jobs: Vec<&Row> = tl.rows.iter().filter(|r| r.s("kind") == "job").filter_map(|r| tl.jobs.get(&r.i("ref"))).filter(|j| visible(j)).collect();
+    let only = || jobs.first().filter(|_| jobs.len() == 1);
+    jobs.iter().rev().find(|j| j.s("title") == name).or_else(only).map(|j| j.i("id"))
 }
 
 /// 답 아래에 띄운 파일. 찾아 준 답이면 찾은 것 가운데 그림과 영상, 소리.
