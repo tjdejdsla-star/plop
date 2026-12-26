@@ -24,9 +24,10 @@ pub static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// 브라우저가 로그인과 확장의 자료를 두는 폴더(윈도우)
 static BROWSERS: LazyLock<Regex> = LazyLock::new(|| {
-    re(
-        r"(?i)/(google/chrome|microsoft/edge|bravesoftware/brave-browser|chromium|vivaldi|naver/naver whale)/user data\b|/opera software/|/mozilla/firefox/profiles",
-    )
+    re(concat!(
+        r"(?i)/(google/chrome|microsoft/edge|bravesoftware/brave-browser|chromium|vivaldi|naver/naver whale)/(user data\b|userda~\d)|/opera software/|/mozilla/firefox/profiles",
+        r"|/appdata/local/(google(/chrome)?|microsoft/edge|bravesoftware(/brave-browser)?|chromium|vivaldi|naver(/naver whale)?)/?$", // 통째로 옮기는 자리
+    ))
 });
 
 /// 브라우저나 메신저의 자료 폴더를 적었는가. 이름에 빈칸이 있어 길을 빈칸에서 나누면 놓친다.
@@ -38,6 +39,30 @@ pub fn vault(text: &str) -> bool {
     let w = JOINT.replace_all(&w, "/").replace(['"', '\'', '`'], "/");
     let w = SLASHES.replace_all(&w, "/");
     super::mac::secret(&w) || BROWSERS.is_match(&w)
+}
+
+/// 같은 줄에서 변수에 담은 값을 풀어 적은 낱말들. 셸마다 적는 법이 달라 글로 본다: D=…, $d = …, set D=…
+/// 여러 번 담았으면 어느 것이 쓰일지 모르니 모두 준다.
+pub fn filled(text: &str, word: &str) -> Vec<String> {
+    static SET: LazyLock<Regex> = LazyLock::new(|| re(r#"(?:^|[;&|({\s"$])(\w+)\s*=\s*("[^"\n]*"|'[^'\n]*'|[^\s;&|]+)"#));
+    static USE: LazyLock<Regex> = LazyLock::new(|| re(r"\$(?:\{(\w+)\}|(\w+))|%(\w+)%"));
+    let vals: Vec<(String, &str)> =
+        SET.captures_iter(text).map(|c| (c[1].to_lowercase(), c.get(2).map_or("", |m| m.as_str()).trim_matches(['"', '\'']))).collect();
+    let (mut out, mut k) = (vec![word.to_string()], 0);
+    while k < out.len() && out.len() < 60 {
+        let now = out[k].clone();
+        for c in USE.captures_iter(&now) {
+            let name = c.iter().skip(1).flatten().next().map_or(String::new(), |m| m.as_str().to_lowercase());
+            for (_, v) in vals.iter().filter(|(n, _)| *n == name) {
+                let next = now.replace(&c[0], v);
+                if next.len() < 1000 && !out.contains(&next) {
+                    out.push(next);
+                }
+            }
+        }
+        k += 1;
+    }
+    out.split_off(1)
 }
 
 /// 비밀 파일이 얽힌 낱말인가.
