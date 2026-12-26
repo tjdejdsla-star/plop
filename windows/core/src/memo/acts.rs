@@ -204,10 +204,26 @@ pub fn fold(app: &A, id: i64, on: bool) -> Result<Value, Bad> {
             ask::hide_thread(s, m.oi("out_thread"));
         }
     } else if !on && state == State::Folded {
-        table::set(s, id, json!({"state": table::unfolded(&m).name(), "archived": 0, "updated": now()}));
+        table::set(s, id, json!({"state": table::unfolded(&m).name(), "archived": 0, "updated": now(), "front_at": now()}));
         table::log(s, id, "다시 담으셨어요.");
     }
     done(app, id, "")
+}
+
+/// 지난 것에서 다시 꺼낸다. 이때부터 다시 일주일 동안 보인다.
+pub fn front(app: &A, id: i64) -> Result<Value, Bad> {
+    fold(app, id, false)?;
+    table::set(&app.store, id, json!({"front_at": now()}));
+    done(app, id, "")
+}
+
+/// 찾아 온 것을 담았다가 취소했을 때. 손대지 않은 메모면 없던 일로 하고, 덧붙인 말이나 맡긴 일이 있으면 지난 것으로 남긴다.
+pub fn forget(s: &Store, norm: &str) {
+    let Some(m) = s.one("SELECT * FROM memos WHERE norm_url=? AND norm_url!='' AND origin='found'", [norm]) else { return };
+    if table::talk(&m).is_empty() && !m.b("applied") && State::of(&m) == State::Kept {
+        remind::drop(s, &m);
+        s.x("DELETE FROM memos WHERE id=?", [m.i("id")]);
+    }
 }
 
 /// 메모에 생각을 덧붙인다. plop 이 그 말을 넣어 다시 본다. 글 없이 사진만 붙여도 된다.
@@ -273,6 +289,12 @@ pub fn edit(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
         }
     }
     if let Some(t) = title {
+        // 화면은 plop 이 붙인 쉬운 제목을 먼저 보이므로 함께 바꾼다
+        let mut think = m.json("think");
+        if think.is_object() {
+            think["title"] = json!(t);
+            cols["think"] = json!(think.to_string());
+        }
         cols["title"] = json!(t);
     }
     table::set(s, id, cols);

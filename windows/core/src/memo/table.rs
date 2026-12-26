@@ -11,7 +11,7 @@ CREATE INDEX IF NOT EXISTS memos_norm ON memos(norm_url);
 CREATE INDEX IF NOT EXISTS memos_upd ON memos(archived, pinned, updated);
 CREATE TABLE IF NOT EXISTS trash_memos(id INTEGER PRIMARY KEY, row TEXT, title TEXT, kind TEXT, deleted_at REAL);";
 /// 나중에 더한 칸.
-const COLS: [(&str, &str); 22] = [
+const COLS: [(&str, &str); 23] = [
     ("state", "TEXT"),
     ("origin", "TEXT"),
     ("body", "TEXT DEFAULT ''"),
@@ -35,6 +35,8 @@ const COLS: [(&str, &str); 22] = [
     // 링크를 읽어 둔 때. 비었으면 아직 열어 보지 않았다(윈도우 판)
     ("read_at", "REAL"),
     ("lack", "TEXT"),
+    // 접힌 것을 다시 꺼낸 때. 이때부터 다시 일주일을 센다
+    ("front_at", "REAL"),
 ];
 const LOG_MOST: usize = 24;
 /// 예전에는 덧붙인 말을 기록의 이 머리로만 알아보았다

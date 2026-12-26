@@ -101,6 +101,17 @@ pub fn pick(text: &str, seen: &Value, n: usize) -> Vec<Value> {
         let step = step(st(&x["apply"]));
         if !step.is_empty() {
             item["apply"] = json!(step);
+            item["act"] = json!(memo::button(st(&x["act"])));
+        }
+        for (k, most) in [("name", 60), ("one", 90), ("sum", 400), ("install", 30)] {
+            if !text(k, most).is_empty() {
+                item[k] = json!(text(k, most));
+            }
+        }
+        for (k, list) in [("points", memo::points(&x["points"])), ("more", memo::questions(&x["more"]))] {
+            if list.as_array().is_some_and(|l| !l.is_empty()) {
+                item[k] = list;
+            }
         }
         keys.push(link.key);
         out.push(item);
