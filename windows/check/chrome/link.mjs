@@ -27,7 +27,7 @@ await title('Chrome 을 연결해 주세요');
 await shot('link-1-before');
 await page.waitForTimeout(400);
 see('보기만 해서는 새 확장을 기다리지 않는다', !(await tell({ do: 'state' })).waiting);
-await press('만들기');
+await press('연결하기');
 await page.waitForFunction(() => document.querySelector('.foot .go').textContent === 'Chrome 열기');
 see('폴더를 만들면 다음 걸음으로 간다', fs.existsSync(path.join(on.folder, 'home.js')) && !(await tell({ do: 'state' })).waiting);
 await press('Chrome 열기');
