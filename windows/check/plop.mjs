@@ -34,7 +34,7 @@ function shell(file, ...args) {
   try {
     return call();
   } catch (e) {
-    if (!/Internal CLR error/.test(e.stderr)) throw e;
+    if (!/Internal CLR error|^Unhandled exception\. System\./m.test(e.stderr)) throw e;
     return call();
   }
 }
