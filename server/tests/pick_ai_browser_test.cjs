@@ -27,7 +27,7 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   const now=s=>s.getAttribute('aria-valuetext'),press=async(s,...keys)=>{for(const k of keys)await s.press(k);return now(s)},shut=()=>page.keyboard.press('Escape').then(()=>menu.waitFor({state:'detached'}));
   const say=async()=>(await at.innerText()).split(/\s+/).filter(Boolean).join(' '),stops=async s=>{const got=[await press(s,'Home')];for(let i=+await s.getAttribute('aria-valuemax');i>0;i--)got.push(await press(s,'ArrowRight'));return got};
   const send=async t=>{const n=sent.length;await page.locator('#entry').fill(t);await page.keyboard.press('Enter');for(let i=0;i<100&&sent.length===n;i++)await page.waitForTimeout(50);for(let i=0;i<100&&await page.locator('#entry').inputValue();i++)await page.waitForTimeout(50);const {engine,model,effort}=sent.at(-1);return [engine,model,effort]};
-  await open();assert.equal(await say(),'','automatic is the symbol alone');
+  await open();assert.equal(await say(),'','only the ring while plop chooses');assert.match(await at.getAttribute('aria-label'),/알아서/);
   assert.deepEqual(await send('하나'),[undefined,undefined,undefined],'automatic sends nothing');
   // 알아서 두고 노력만
   await at.click();await menu.locator('[aria-label="노력 정도"][aria-valuetext]').waitFor();
@@ -61,13 +61,13 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   assert.deepEqual(await send('셋'),want);assert.deepEqual(await send('넷'),want,'it stays until changed');
   // 완주는 보낸 말 하나에만
   await at.click();await press(effort,'End');assert.equal(await say(),'Opus 완주');await shut();
-  assert.deepEqual(await send('다섯'),['claude','opus','finish'],'the finish mode, for these words only');
+  assert.deepEqual(await send('다섯'),['claude','opus','finish']);
   assert.equal(await say(),'Opus 높음');assert.deepEqual(await send('여섯'),want);
   await open();assert.equal(await say(),'Opus 높음','and after a reload');
   await at.click();await pick('알아서');await press(effort,'Home');await shut();assert.deepEqual(await send('일곱'),[undefined,undefined,undefined]);
   await at.click();await pick('Gemini');await shut();
   engines=state.engines=engines.slice(0,1);await page.addInitScript(require('./stream_fixture.cjs'),state);await open();
-  for(let i=0;i<60&&await say()!=='';i++)await page.waitForTimeout(50);
+  for(let i=0;i<60&&await say();i++)await page.waitForTimeout(50);
   assert.equal(await say(),'','an AI that is gone goes back to automatic');
   assert.deepEqual(errors,[]);console.log('pick_ai_browser: ok');
  }finally{await browser.close()}

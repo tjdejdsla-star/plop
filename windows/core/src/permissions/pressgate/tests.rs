@@ -1136,6 +1136,8 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         "python3 tool_X.py",
         "python3 from_X.py",
         "python3 -c 'import X; X.go()'",
+        "python3 -c 'from tools import(X); X.go()'",
+        "python3 -c 'from tools import \\\n X; X.go()'",
         "python3 -m tools.X",
         "python3 -mtools.X",
         "cd tools && python3 -m X",

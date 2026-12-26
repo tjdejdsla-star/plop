@@ -5,6 +5,11 @@ use super::Hit;
 use fancy_regex::{Captures, Regex};
 
 rx! {
+    // 아래 것들에 드는 이름. 큰 글에 하나씩 맞춰 보면 느려서 이것부터 찾는다
+    ANY = concat!(
+        r"(?i)sendkeys|sendwait|sendinput|mouse_event|keybd_event|setcursorpos|autohotkey|autoit|nircmd|click_input|pydirectinput|(?:import|from)\s+keyboard|",
+        r"flaui|asbutton|(?:send|notify|post|thread)message|(?:invoke|toggle|selectionitem)pattern|dodefaultaction|pywinauto|uiautomation"
+    );
     // 좌표, 글쇠, 창에 보내는 신호로 누르는 것
     BLIND = concat!(
         r"(?i)\b(?:SendInput|mouse_event|keybd_event|SetCursorPos)\b|AutoHotkey|\bAutoIt|\bnircmdc?\b[^\n]*\bsend|\.click_input\b|\bclick_input\(|\bpydirectinput\b|",
@@ -32,6 +37,9 @@ fn said(rx: &'static Regex, text: &str) -> Vec<String> {
 
 /// 걸린 것들.
 pub fn read(text: &str) -> Vec<Hit> {
+    if !has(&ANY, text) {
+        return vec![];
+    }
     let mut out: Vec<Hit> = said(&SEND_KEYS, text).iter().filter(|t| !has(&TYPES, t)).map(|_| Hit::Unknown).collect();
     let rest = SEND_KEYS.replace_all(text, " ");
     if has(&BLIND, text) || has(&SEND_WAIT, &rest) {
