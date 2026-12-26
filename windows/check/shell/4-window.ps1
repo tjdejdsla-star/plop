@@ -121,7 +121,7 @@ Check '밖에서 스레드, 일, 끝난 일을 열면(--open): 그 결과가 보
 Check '창이 이미 떠 있을 때 밖에서 다른 자리를 열면: 그 창이 그리로 옮겨 감' {
     Fresh-Window
     Start-Process $exe '--open=memo'
-    Sees '아직 찾아 온 것이 없어요'
+    Sees '아직 찾아온 것이 없어요'
     $last = (Threads | Select-Object -First 1).id
     Start-Process $exe "--open=thread:$last"
     Sees '성산 일출봉부터 가요'
