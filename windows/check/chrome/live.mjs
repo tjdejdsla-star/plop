@@ -203,7 +203,7 @@ see('Chrome 이 열어 둔 문(포트)이 없다', pids.length > 0 && doors.leng
 
 // 사이에 끼어 있거나, plop 이 꺼진 사이 같은 자리에 앉은 다른 프로그램
 const chat = mid.seen.toSorted((a, b) => b.sizes.length - a.sizes.length)[0];
-see('사이에서 보이는 것은 잠긴 말뿐이다', chat.sizes.length > 20 && chat.sizes.every(([op]) => op === 2 || op === 10), chat.sizes.slice(0, 5));
+see('사이에서 보이는 것은 잠긴 말뿐이다', chat.sizes.length > 20 && chat.sizes.every(([op]) => op === 2 || op === 10), [chat.sizes.length, chat.sizes.filter(([op]) => op !== 2 && op !== 10)]);
 for (const how of ['bend', 'pose']) {
   mid.how = how;
   const from = mid.seen.length;
