@@ -5,6 +5,7 @@
 - 사진이 딸린 답은 글과 카드가 먼저 나오고, 사진은 찾는 대로 그 자리에 채워져요. 사진을 찾는 동안 기다리지 않아도 돼요.
 - 답이 담긴 물방울이 답의 길이에 맞게 커지고 작아져요.
 - 밝은 화면과 어두운 화면에서 잘 안 보이던 글과 표시를 또렷하게 고쳤어요. 켜진 스위치의 손잡이가 바탕과 같은 색이던 것도 고쳤어요.
+- 크게 보던 사진이나 영상을 닫은 뒤 가끔 화면이 눌리지 않던 것을 고쳤어요.
 - 처음 안내에서 다른 창에 다녀오며 누른 단추가 가끔 안 눌리던 것을 고쳤어요.
 - AI 가 돌리는 코드가 다른 파일을 불러 화면을 누르려 할 때도, 결제, 제출, 보내기, 지우기가 들어 있는지 더 꼼꼼히 살펴요.
 
@@ -32,6 +33,7 @@
 - Answers with photos show their text and cards first, and the photos fill in as they are found. You no longer wait for the search.
 - The droplet that holds an answer grows and shrinks to fit it.
 - Text and marks that were hard to see in light or dark mode are clearer. The knob of a switched-on switch no longer has the same color as the panel behind it.
+- Fixed: after closing a full-window photo or video, the screen sometimes stopped responding to clicks.
 - Fixed: in the first-run guide, a button pressed right after coming back from another window sometimes did nothing.
 - When code run by an AI loads other files to press things on screen, plop now looks more closely for paying, submitting, sending, and deleting in them too.
 

@@ -11245,7 +11245,8 @@ function syncWorkLayer(){
     workUnder=null; workOrigin=null;
   }
 }
-function liftWatch(){ const ph=doc.querySelector('.phone'); if(!ph) return; const chk=()=>{ let on=false; try{ on=!!((vwOn&&!VW.wide)||shOpen) }catch(_){} root.classList.toggle('wd-lift',on&&S.on&&(vwCovers()||S.settingsOpen||shOpen&&root.hasAttribute('data-studio')||!(S.page==='plop'&&!S.stack.length))); syncWorkLayer(); };
+/* 폰 화면 안에서 열린 것만 그 화면째 앞으로 올린다. 창 가득 보는 그림은 폰 화면 밖에 있어, 함께 올리면 닫은 뒤에도 남아 누름을 막는다 */
+function liftWatch(){ const ph=doc.querySelector('.phone'); if(!ph) return; const chk=()=>{ let inside=false, on=false; try{ inside=vwCovers()&&!VW.full; on=inside||shOpen }catch(_){} root.classList.toggle('wd-lift',on&&S.on&&(inside||S.settingsOpen||shOpen&&root.hasAttribute('data-studio')||!(S.page==='plop'&&!S.stack.length))); syncWorkLayer(); };
   new MutationObserver(chk).observe(ph,{subtree:true,attributes:true,attributeFilter:['class']}); }
 
 /* ---------- 켜고 끄기(넓은 창일 때만) ---------- */
