@@ -2,7 +2,7 @@
 //! 폴더는 넉넉히 잡는다. 엉뚱한 파일을 보아도 막는 쪽으로만 틀린다.
 use super::super::chrome::name::rx;
 use super::super::place::Ground;
-use super::{runs, Line, Reader, MANY};
+use super::{runs, Line, Reader};
 use crate::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,8 @@ rx! {
     LEAD = r"^.*(?:\$\([^)]*\)|\$\w+|\})/*";
 }
 
+/// 한 명령에서 읽어 볼, 불러 쓰는 파일의 수
+const PARTS: usize = 240;
 /// 끝 이름을 빼고 적은 파이썬 모듈에 붙여 볼 것들
 const PY: [&str; 3] = [".py", "/__init__.py", "/__main__.py"];
 
@@ -52,9 +54,12 @@ impl Reader<'_> {
         }
         scripts.iter().for_each(|(dir, code)| near.extend(self.beside(Some(dir), code)));
         // 오래된 것은 보지 않는다: 이 일이 적은 것이 아니라 프로젝트의 것이고, 불러 쓴다고 그 안의 누르기를 다 하지는 않는다
-        let mut seen = BTreeSet::new();
-        while let Some(path) = near.pop().filter(|_| seen.len() < MANY) {
+        // 읽은 것만 센다: 더한 폴더가 많으면 오래된 파일만으로 몫이 차서 정작 방금 적은 것을 못 본다.
+        // 새로 뜬 작업 자리에서는 프로젝트의 파일도 모두 방금 것이라 몫을 넉넉히 둔다
+        let (mut seen, mut read) = (BTreeSet::new(), 0);
+        while let Some(path) = near.pop().filter(|_| read < PARTS && seen.len() < PARTS * 10) {
             if seen.insert(path.clone()) && runs::recent(&path, now()) {
+                read += 1;
                 near.extend(self.part(&path));
             }
         }
