@@ -228,7 +228,7 @@ pub fn loads(p: &Prog) -> Vec<&str> {
 
 /// 주소로 적은 파일을 자리로: deno run file:///tmp/a%20b.js, 윈도우의 file:///C:/a.js
 pub fn unaddressed(f: &str) -> String {
-    let file = url::Url::parse(f).ok().filter(|u| u.scheme() == "file").and_then(|u| u.to_file_path().ok());
+    let file = url::Url::parse(f).ok().filter(|u| u.scheme() == "file" && u.host().is_none()).and_then(|u| u.to_file_path().ok());
     // file://$PWD/a.js 는 주소로는 읽히지 않는다
     file.map_or_else(|| f.strip_prefix("file://").unwrap_or(f).to_string(), |p| p.to_string_lossy().into_owned())
 }
