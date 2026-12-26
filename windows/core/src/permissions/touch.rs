@@ -245,11 +245,16 @@ impl<'a> Walk<'a> {
         self.seen.last().and_then(Option::as_ref)
     }
 
+    /// 처음 자리와 cd 로 지나온 폴더들.
+    pub fn been(&self) -> impl Iterator<Item = &Spot> {
+        self.seen.iter().flatten()
+    }
+
     /// 자리를 믿을 수 없을 때 속이라도 볼 자리들: 적힌 그대로, 그리고 모르는 앞을 뗀 나머지를 지나온 폴더와 집에서.
     pub fn near(&self, raw: &str) -> Vec<Spot> {
         static LEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^.*(?:\$\{[^}]*\}|\$\w+|~[+-]|\))/+").unwrap());
         let tail = if LEAD.is_match(raw) { LEAD.replace(raw, "") } else { raw.rsplit('/').next().unwrap_or(raw).into() };
-        let dirs = self.seen.iter().flatten().chain([&self.g.home]);
+        let dirs = self.been().chain([&self.g.home]);
         let named = dirs.filter(|_| !tail.is_empty()).filter_map(|d| self.g.spot(Some(d), &tail)).filter(|s| there(Path::new(&s.show)));
         self.g.spot(self.here(), raw).into_iter().chain(named).collect()
     }

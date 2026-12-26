@@ -157,14 +157,26 @@ fn called(g: &Ground, cwd: &Spot, code: &str) -> Vec<Run> {
         .collect()
 }
 
-/// 코드가 불러 쓰는 곁의 파일들: import mac · from tools.mac import tap · require("./mac.js"). 받아 깐 꾸러미는 뺀다.
+/// 명령에 적힌 코드가 곁의 파일을 찾을 폴더들: 처음 자리와 cd 로 지나온 곳.
+pub fn folders(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<PathBuf> {
+    let mut walk = Walk::new(g, res, cwd);
+    res.progs.iter().for_each(|p| walk.go(p));
+    walk.been().map(|s| PathBuf::from(&s.show)).collect()
+}
+
+/// 코드가 불러 쓰는 곁의 파일들: import mac · from tools import mac · require("./mac.js"). 받아 깐 꾸러미는 뺀다.
 pub fn beside(dir: &Path, code: &str) -> Vec<PathBuf> {
     static JS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"(?:\b(?:require|import)\s*\(\s*|\b(?:from|import)\s+)["'`]((?:\.{1,2}/|/|file:)[^"'`\n]+)["'`]"#).unwrap());
-    static PY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]+)[ \t]+import\b|import[ \t]+([\w., \t]+))").unwrap());
+    static PY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]*)[ \t]+)?import\b[ \t]*(\([^)]*|[\w., \t]*)").unwrap());
     let js = JS.captures_iter(code).flat_map(|c| ENDS.map(|end| format!("{}{end}", unaddressed(&c[1]))));
-    let words = PY.captures_iter(code).flat_map(|c| c.get(1).or(c.get(2)).map_or("", |m| m.as_str()).split(','));
-    let py = words.filter_map(|w| w.split_whitespace().next()).flat_map(|w| [".py", "/__init__.py", "/__main__.py"].map(|end| w.replace('.', "/") + end));
+    let py = PY.captures_iter(code).flat_map(|c| {
+        let from = c.get(1).map_or("", |m| m.as_str());
+        // from tools import mac 의 mac 은 tools/mac.py 일 수도, tools.py 속의 이름일 수도 있다
+        let names = c[2].split(['(', ',', '\n']).filter_map(|w| w.split_whitespace().next()).map(|w| format!("{from}.{w}"));
+        names.chain([from.to_string()]).map(|n| n.trim_matches('.').replace('.', "/")).filter(|n| !n.is_empty()).collect::<Vec<_>>()
+    });
+    let py = py.flat_map(|n| [".py", "/__init__.py", "/__main__.py"].map(|end| n.clone() + end));
     js.chain(py).map(|f| dir.join(f)).filter(|p| there(p)).collect()
 }
 

@@ -1121,7 +1121,8 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         b.put(&format!("run_{name}.js"), &format!("const m = require('./{name}')\nm.go()\n"));
         b.put(&format!("far_{name}.mjs"), &format!("import './run_{name}.js'\n"));
         b.put(&format!("run_{name}.py"), &format!("import os, {name} as m\nm.go()\n"));
-        b.put(&format!("tool_{name}.py"), &format!("from tools.{name} import go\ngo()\n"));
+        b.put(&format!("tool_{name}.py"), &format!("from tools.{name} import *\ngo()\n"));
+        b.put(&format!("from_{name}.py"), &format!("from tools import (\n    os,  # 곁\n    {name},\n)\n{name}.go()\n"));
         b.put(&format!("{name}.sh"), &b.fill(if name == "pay" { "agent-desktop click PAY\n" } else { "echo hi\n" }));
     }
     let here = url::Url::from_file_path(super::super::place::real(&b.dir.display().to_string())).unwrap().to_string();
@@ -1133,8 +1134,15 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
         "node --input-type=module -e 'import \"./X.js\"'",
         "python3 run_X.py",
         "python3 tool_X.py",
+        "python3 from_X.py",
         "python3 -c 'import X; X.go()'",
         "python3 -m tools.X",
+        "python3 -mtools.X",
+        "cd tools && python3 -m X",
+        "cd tools && python3 -c 'import X; X.go()'",
+        "cd tools && node -e 'require(\"../X.js\").go()'",
+        "python3 - <<'P'\nimport X\nX.go()\nP",
+        "node - <<'P'\nrequire('./X.js').go()\nP",
         "osascript -e 'set f to \"X.sh\"' -e 'do shell script \"sh \" & quoted form of f'",
     ];
     let with = |name: &str| rows.map(|c| c.replace('X', name).replace("HERE", &here));

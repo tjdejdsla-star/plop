@@ -347,12 +347,15 @@ impl Reader<'_> {
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
         let coders = res.progs.iter().any(|p| progs::has(progs::CODERS, &p.name));
-        let codes = res.code.iter().filter(|_| coders);
-        let mut near: Vec<_> = codes.flat_map(|c| runs::beside(Path::new(&cwd.show), c)).collect();
+        let dirs = runs::folders(g, res, cwd);
+        let beside = |code: &str| dirs.iter().flat_map(|d| runs::beside(d, code)).collect::<Vec<_>>();
+        let codes = res.code.iter().chain(res.docs.iter().map(|d| &d.1)).filter(|_| coders);
+        let mut near: Vec<_> = codes.flat_map(|c| beside(c)).collect();
         // python3 -m tools.mac 은 tools/mac.py 를 돌린다
-        for m in res.progs.iter().filter(|p| p.name == "python").flat_map(|p| p.args.windows(2)).filter(|w| w[0] == "-m") {
-            let runs = runs::beside(Path::new(&cwd.show), &format!("import {}", m[1]));
-            near.extend(runs.iter().flat_map(|f| self.part(f)));
+        for p in res.progs.iter().filter(|p| p.name == "python") {
+            let next = |k: usize, rest: &str| if rest.is_empty() { p.args.get(k + 1).cloned() } else { Some(rest.into()) };
+            let named = p.args.iter().enumerate().find_map(|(k, a)| next(k, a.strip_prefix("-m")?));
+            near.extend(named.into_iter().flat_map(|m| beside(&format!("import {m}"))).flat_map(|f| self.part(&f)));
         }
         for s in runs::opened(g, res, cwd, text) {
             if !s.laid && !self.fresh(&s.path, &s.args) {
