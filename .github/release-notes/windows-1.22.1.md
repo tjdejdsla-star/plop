@@ -4,6 +4,8 @@
 - 메모를 새로 만들었어요. 찾아온 것, 저장한 것, 적용한 것으로 나뉘고, 자료마다 plop 이 그린 그림이 붙어요. 자료를 열면 한 문장과 꼭 알 것 셋이 먼저 보여요. 화살표로 넘겨 보다 Enter 로 저장하고 Backspace 로 버려요. 버린 것은 휴지통에서 30일 안에 복구할 수 있어요.
 - 메모에 물으면 plop 이 그 자료를 읽고 바로 답해요. 나눈 대화는 버튼으로 접고 펴요.
 - 메모의 그림은 설정의 메모에서 입체와 선 가운데 고를 수 있어요. plop 이 먼저 찾아오는 것도 거기서 끌 수 있어요.
+- 결과의 미리보기에서 고칠 곳을 눌러 표시하고, 그 자리에서 바로 부탁할 수 있어요. 여러 곳을 표시하면 번호가 붙어요.
+- 진행 단계에 파일 주소 대신 지금 하는 일이 보여요. 하던 일을 바꾸는 말을 하면, 고친 과정과 결과가 그 말 뒤에 나와요.
 - 바뀐 점이나 순서처럼 한눈에 보면 좋은 답은 도식으로 보여요.
 - 모델과 노력을 고르는 막대를 밀면 점에 닿을 때마다 물방울 소리가 나요. 노력을 끝까지 밀어 완주에 닿으면 완주 소리가 나요.
 - 사진이 딸린 답은 글과 카드가 먼저 나오고, 사진은 찾는 대로 그 자리에 채워져요. 사진을 찾는 동안 기다리지 않아도 돼요.
@@ -42,6 +44,8 @@
 - Memo is new. It's split into Found, Saved and Applied, and plop draws a picture for each item. Open one to see a single sentence and the three things worth knowing first. Move with the arrow keys, press Enter to save and Backspace to throw away. What you throw away can be restored from the Recycle Bin for 30 days.
 - Ask about a memo and plop reads it and answers right there. The conversation folds and unfolds with a button.
 - In Settings, under Memo, you can choose 3D or line pictures, or stop plop from finding things on its own.
+- Click a spot in a result's preview to mark it and ask for a change right there. Mark several and they're numbered.
+- Progress steps say what's being done instead of showing file paths. When you change a request partway, the new steps and result follow that message.
 - Answers that read better at a glance, such as what changed or what comes next, are shown as a diagram.
 - Sliding the model or effort bar now makes a drop sound at each dot, and reaching Finish at the end of the effort bar has a sound of its own.
 - Answers with photos show their text and cards first, and the photos fill in as they are found. You no longer wait for the search.
