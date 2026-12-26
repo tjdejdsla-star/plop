@@ -23,6 +23,7 @@ const FOUND = [
 ];
 const SCRIPT = [
   thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
+  { when: '이 자료는 무엇이고', talk: JSON.stringify({ sum: '캠핑 갈 때 보는 자료예요', points: [], more: ['바람이 불면 어떻게 하나요'] }) },   // plop 이 뒤에서 미리 읽어 둔다
   { when: '자료 이어 보기', talk: JSON.stringify({ sum: '바람을 등지고 치면 돼요', points: [], why: '', url: '', source: '' }) },
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
   { when: /책장|캠핑|커튼/, plan: { title: '자료 모으기' }, do: [{ end: '요약: 모아 뒀어요.\n파일: 없음' }] },
@@ -237,6 +238,7 @@ async function finding(t) {
     await t.sees(CARD);
   });
   await t.check('찾아온 카드: 누르면 자세히 열리고, 더 알아볼 수 있음. 담으면 메모가 되며 다음 장이 나오고, 버리면 휴지통에 들어가고 되돌릴 수 있음', async () => {
+    await t.until(async () => (await found()).every(f => JSON.stringify(f).includes('바람이 불면')), '찾은 자료를 미리 읽지 않았어요', 20);
     const [a, b] = await found();
     await t.sees(`${CARD}:has-text("${a.title}")`);
     await t.press(`${CARD} .dg-art`);
