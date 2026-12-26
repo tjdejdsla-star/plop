@@ -12,6 +12,7 @@ fn serve_for_the_browser() {
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
     let app = App::with(rt.handle().clone(), memory_store());
     app.store.set("paused", true);
+    conf::save(json!({"talk_front": false})).unwrap(); // 맡긴 말을 AI 없이 규칙으로 가른다
     let door = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
     app.opened_at(door.local_addr().unwrap().port());
     rt.spawn(crate::http::serve(app.clone(), door));
@@ -47,6 +48,7 @@ fn serve_for_the_browser() {
             }
             "state" => look(&app),
             "asks" => json!(app.store.q("SELECT status, note, title FROM asks ORDER BY id", []).into_iter().map(|r| json!(r.0)).collect::<Vec<_>>()),
+            "said" => json!(app.store.q("SELECT text FROM entries ORDER BY id", []).into_iter().map(|r| json!(r.0)).collect::<Vec<_>>()),
             "drop" => {
                 *app.of::<Link>().line.lock() = None;
                 json!({})
