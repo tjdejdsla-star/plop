@@ -12,6 +12,9 @@ export async function run(t) {
   await account(t);
   await keyed(t);
   await t.stop();
+  await t.start({ env: { CLAUDE_CONFIG_DIR: join(t.plop.box, 'claude-home') } });   // 자료 폴더를 옮겨 로그인이 풀린 사람의 plop
+  await signedOut(t);
+  await t.stop();
   // Codex 와 Gemini 도 이 PC 에 있고 로그인한 사람의 plop. 셋 다 acted.py 가 로그인을 답하지만, 일은 Claude 노릇만 할 수 있어 여기서는 맡기지 않는다
   const actor = t.plop.own().PLOP_CLAUDE;
   await t.start({ env: { PLOP_CODEX: actor, PLOP_AGY: actor } });
@@ -25,6 +28,15 @@ const show = async t => { await t.reload(); await open(t, 'eng'); };
 const use = id => `#wdS [data-s3=use][data-v=${id}]`;
 const act = (name, id = '') => `#wdS [data-account=${name}]` + (id && `[data-id="${id}"]`);
 const SHEET = '#wdS .acct-sheet';
+async function signedOut(t) {
+  await t.check('로그인이 풀린 Claude: 계정에 로그인 단추가 있고, 누르면 로그인 창이 열리고 마치면 그 줄이 사라짐', async () => {
+    await show(t);
+    await more(t);
+    await t.press(act('login', 'claude'));
+    await t.until(async () => { await t.press(act('refresh')); return !await t.count(act('login', 'claude')); }, '로그인을 마쳤는데 단추가 남아 있어요', 30);
+  });
+}
+
 /// 로그인 대신 Google AI Studio 의 키로 쓰는 Gemini. 키가 맞는지는 처음 일을 맡길 때 Google 이 답한다.
 async function keyed(t) {
   const NAME = '키로 쓰는 것', KEY = 'AIza-check-key', mine = `#wdS .account-row:has-text("${NAME}")`;
