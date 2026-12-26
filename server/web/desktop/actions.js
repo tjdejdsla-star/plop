@@ -307,6 +307,7 @@ studioKeys=function(e){
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
+  else if(marker?.has())return true;   // 찍어 둔 핀이 있으면 한 곳씩 거두는 것이 먼저
   else if(X.locate){hit();X.locate=false;markHere()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}

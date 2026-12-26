@@ -1,11 +1,12 @@
 /* 미리보기에 찍어 보낸 말의 말풍선 속(mark.js 의 line) */
-.marked{display:grid;gap:12px;white-space:pre-wrap}
+.marked{display:grid;gap:16px;white-space:pre-wrap}
 .marked>div{display:grid;gap:8px}
+.marked p{margin:0}
 .marked img{display:block;width:240px;max-width:100%;height:auto;border-radius:12px}
-.marked q{quotes:none;padding-left:10px;border-left:2px solid currentColor;font-size:14px;line-height:1.5;opacity:.72;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.marked.many>div:has(img){grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center}
-.marked.many img{width:88px;height:64px;object-fit:cover;border-radius:8px}
-.marked i{grid-column:1;width:20px;height:20px;display:grid;place-items:center;border-radius:50% 50% 50% 4px;background:#1a1a1a;color:#fff;box-shadow:0 0 0 1.5px #fff;font-size:11px;font-style:normal;font-weight:650;line-height:1}
-.marked.many>div:has(i){grid-template-columns:20px minmax(0,1fr);gap:4px 10px;align-items:start}
-.marked.many>div:has(i)>:not(i){grid-column:2}.marked.many>div:has(i)>q{margin-bottom:2px}
-.marked.many>div:has(i)>:nth-child(2){grid-row:1}
+.marked .shots{display:grid;grid-template-columns:repeat(3,minmax(0,auto));gap:6px;justify-content:start}
+.marked.many img{width:96px;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:10px}
+.marked .spot{display:flex;align-items:flex-start;gap:8px}
+.marked q{quotes:none;min-width:0;font-size:14px;line-height:20px;opacity:.72;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.marked:not(.many) q{padding-left:10px;border-left:2px solid currentColor}
+.marked i{flex:none;width:18px;height:18px;margin-top:1px;display:grid;place-items:center;border-radius:50%;background:#1a1a1a;color:#fff;box-shadow:0 0 0 1px #fff3;font-size:11px;font-style:normal;font-weight:600;line-height:1;letter-spacing:0}
+.marked.light i{background:#fff;color:#1a1a1a;box-shadow:0 0 0 .5px #0003,0 1px 3px #0002}
