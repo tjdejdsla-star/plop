@@ -4,7 +4,7 @@
    One body, one drop, one list of tasks and one message box go all the way through; only their places change.
    The drop is the app's own: water.js is a copy of server/web/desktop/live.js, so it moves the same, is as clear,
    and bends what lies behind it. The screens are drawn from the Mac app and from the iPhone app 2.0.3.
-   Sound is the app's xylophone set (wood.wav beside this file): only from the water, only after a first touch, with a switch.
+   Sound is the app's water set (water.wav beside this file, in balance as it is): only from the water, only after a first touch, with a switch.
    Self-contained: brings its own CSS and builds its DOM inside <section id="plopHero">. The drawn screens live in a closed shadow
    tree: their words are part of a picture, and browser add-ons that mark every block of text would leave dots all over it. */
 (()=>{
@@ -437,11 +437,11 @@ function rowSeat(i,n=i){ // under the drop, then the task's line (n) in the wind
   return{x,y,r};
 }
 
-/* ---------- sound: the app's xylophone set, cut from its bank (11 kHz mono; places are [start, length] in samples) ----------
+/* ---------- sound: the app's water set, cut from its bank (44.1 kHz mono; places are [start, length] in samples) ----------
    Only the water makes a sound. A browser stays silent until a first press or key, so that is when it begins.
    It stops by itself when nobody has touched the page for a while: the loop runs on, the sound does not. */
-const SND={bloom:[0,4278],join:[4498,3126,7844,3084,11148,2991],think:[14359,3679,18258,3474,21952,3599],pinch:[25771,6167,32158,6167,38545,6167],land:[44932,3606,48758,3484,52462,3328],poke:[56010,2786]};
-const SND_G=2.6,SND_V={bloom:1,join:.8,think:.55,pinch:.8,land:.5,poke:.7},SND_IDLE=45;
+const SND={bloom:[0,3138],join:[3579,4228,8248,4254,12943,3614],think:[16998,3182,20621,4444,25506,4376,30323,4078],pinch:[34842,3972,39255,3930,43626,3948],land:[48015,4046,52502,4820,57763,3946],poke:[62150,4676]};
+const SND_G=2,SND_IDLE=45;
 let sndWant=false,actx=null,abank=null,aload=false,acache={},ajit=0,lastAct=-1e9;
 try{sndWant=localStorage.getItem("plop.hero.sound")==="1"}catch(_){}
 const sndLive=()=>sndWant&&!!actx&&actx.state==="running";
@@ -450,18 +450,18 @@ function sndOpen(){ // call from a press or a key
   if(!sndWant)return;
   try{if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;actx=new AC();actx.onstatechange=sndLabel}
     if(actx.state!=="running")actx.resume().then(sndLabel,()=>{});
-    if(!abank&&!aload){aload=true;fetch(file("wood.wav")).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>actx.decodeAudioData(b)).then(b=>{abank=b},()=>{aload=false})}
+    if(!abank&&!aload){aload=true;fetch(file("water.wav")).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>actx.decodeAudioData(b)).then(b=>{abank=b},()=>{aload=false})}
   }catch(_){}
   sndLabel();
 }
 function sfx(name,i=0){
   if(!abank||!sndLive()||document.hidden||!vis||manual||clock-lastAct>SND_IDLE)return;
   const sp=SND[name],k=i%(sp.length/2),key=name+k;let buf=acache[key];
-  if(!buf){const r=abank.sampleRate/11025,st=Math.floor(sp[k*2]*r),n=Math.min(Math.floor(sp[k*2+1]*r),abank.length-st);if(n<2)return;
+  if(!buf){const r=abank.sampleRate/44100,st=Math.floor(sp[k*2]*r),n=Math.min(Math.floor(sp[k*2+1]*r),abank.length-st);if(n<2)return;
     const src=abank.getChannelData(0),fi=abank.sampleRate*.0003,fo=Math.min(abank.sampleRate*.025,n*.4);
     buf=acache[key]=actx.createBuffer(1,n,abank.sampleRate);const d=buf.getChannelData(0);for(let j=0;j<n;j++)d[j]=src[st+j]*Math.min(1,j/fi,(n-1-j)/fo)}
   let j;do{j=(Math.random()*2-1)*.0075}while(Math.abs(j-ajit)<.0025);ajit=j; // never twice the same: pitch within 0.75%, level within 1 dB (as the app does)
-  const s=actx.createBufferSource(),g=actx.createGain();s.buffer=buf;s.playbackRate.value=1+j;g.gain.value=SND_G*SND_V[name]*Math.pow(10,(Math.random()*2-1)/20);
+  const s=actx.createBufferSource(),g=actx.createGain();s.buffer=buf;s.playbackRate.value=1+j;g.gain.value=SND_G*Math.pow(10,(Math.random()*2-1)/20);
   s.connect(g);g.connect(actx.destination);s.start();
 }
 
@@ -548,7 +548,7 @@ function send(idea){
     water.V.from={x:(G.w1.x+Cm.l+Math.min(90*Cm.u,(Cm.r-Cm.l)/4))/unit,y:(G.w1.y+Cm.b-Cm.h+14*Cm.u-NAV)/unit};water.play("send",{then:mine(()=>think(idea))});
   }
 }
-function think(idea){water.mood("work");sfx("think",nIdea);then(stop?2200:3300,600,()=>share(idea))}
+function think(idea){water.mood("think");sfx("think",nIdea);then(stop?2200:3300,600,()=>{water.mood("work");share(idea)})} // a ring while it thinks, a chain once the tasks are out
 function deal(idea){ // its tasks, written where each screen shows them
   tasks=idea.p.map((p,i)=>({...p,i,s:i,in:idea.in,el:rows[i],r:{id:i,x:0,y:0,b:null}}));placeTk();
   for(const t of tasks){
@@ -608,7 +608,7 @@ function tell(t,when=TX.now){nTold++;
   tally();
 }
 /* the file is on its way: whatever was out goes home, and the drop thinks until the page says it is there (data-got, see index.html) */
-const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="work");
+const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="spin");
 function clear(){
   epoch++;timers=[];waits=[];for(const t of tasks)if(t.r)strays.push(t.r);if(water.now()==="split")water.V.tempo=2.4;tasks=[];ask=null;shut(true);paintAsk();flag("busy",false);
   tks.forEach(e=>e.classList.remove("on","done"));rows.forEach(e=>e.classList.remove("on","done"));ideaEl.className="plh-idea";cmp.classList.remove("has","out");cmpT.style.transform="";
