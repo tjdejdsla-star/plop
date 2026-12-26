@@ -314,6 +314,15 @@ fn only_root_writes(dir: &Path) -> bool {
     inside && dir.is_absolute() && dir.ancestors().all(shut)
 }
 
+/// 파일이 지금 자리에서 마지막으로 바뀐 때(초). 고친 때는 옛날로 적어 넣을 수 있어, 그럴 수 없는 쪽(유닉스)이나 만든 때(윈도우)까지 본다.
+pub fn changed(path: &Path) -> Option<f64> {
+    let m = std::fs::metadata(path).ok()?;
+    #[cfg(unix)]
+    return Some(std::os::unix::fs::MetadataExt::ctime(&m) as f64);
+    #[cfg(not(unix))]
+    [m.modified().ok()?, m.created().ok()?].iter().map(|t| t.duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).reduce(f64::max)
+}
+
 /// 화면을 찍은 그림이라고 적혀 있나(이름이 바뀌어도 안다). macOS 만 적어 둔다.
 pub fn is_screenshot(path: &Path) -> bool {
     imp::is_screenshot(path)

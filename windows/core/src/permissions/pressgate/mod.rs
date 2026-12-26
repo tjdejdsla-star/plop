@@ -30,7 +30,7 @@ use super::shell::progs::{self, git_args, git_twisted, plain};
 use super::shell::{scan_with, Prog, Scan, Shell, LIST};
 use super::Call;
 use crate::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// 스크립트 속의 스크립트를 이만큼까지 따라간다
@@ -346,6 +346,14 @@ impl Reader<'_> {
             self.unknown();
         }
         let apple = res.progs.iter().any(|p| p.name == "osascript");
+        let coders = res.progs.iter().any(|p| progs::has(progs::CODERS, &p.name));
+        let codes = res.code.iter().filter(|_| coders);
+        let mut near: Vec<_> = codes.flat_map(|c| runs::beside(Path::new(&cwd.show), c)).collect();
+        // python3 -m tools.mac 은 tools/mac.py 를 돌린다
+        for m in res.progs.iter().filter(|p| p.name == "python").flat_map(|p| p.args.windows(2)).filter(|w| w[0] == "-m") {
+            let runs = runs::beside(Path::new(&cwd.show), &format!("import {}", m[1]));
+            near.extend(runs.iter().flat_map(|f| self.part(f)));
+        }
         for s in runs::opened(g, res, cwd, text) {
             if !s.laid && !self.fresh(&s.path, &s.args) {
                 continue;
@@ -354,9 +362,13 @@ impl Reader<'_> {
                 Some(sh) => self.shell(sh, &s.body, s.here.as_ref().unwrap_or(cwd), &s.args, deep + 1),
                 // 다른 글자 모음으로 적은 스크립트는 읽을 수 없다
                 None if apple && s.body.contains('\u{fffd}') => self.unknown(),
-                None => self.code(&s.body, apple),
+                None => {
+                    self.code(&s.body, apple);
+                    near.extend(s.path.parent().into_iter().flat_map(|dir| runs::beside(dir, &s.body)));
+                }
             }
         }
+        self.imports(near);
         // 방금 적어 osascript 로 돌리는 글: echo … | tee a.applescript
         for (k, _) in res.progs.iter().enumerate().filter(|(_, p)| apple && p.name == "tee") {
             let docs = res.docs.iter().filter(|d| d.0 == k).map(|d| d.1.clone());
@@ -366,6 +378,24 @@ impl Reader<'_> {
         let fed = feed::feed(g, res, cwd, text);
         self.hits.extend(fed.dark.then_some(Hit::Unknown));
         fed.files.iter().for_each(|f| self.look(f, cwd, apple));
+    }
+
+    /// 코드 파일 하나의 속. 그것이 또 불러 쓰는 곁의 파일들을 준다.
+    fn part(&mut self, path: &Path) -> Vec<PathBuf> {
+        let Some(body) = runs::body_of(path) else { return vec![] };
+        self.code(&body, false);
+        path.parent().map_or(vec![], |dir| runs::beside(dir, &body))
+    }
+
+    /// 코드가 불러 쓰는 곁의 파일들의 속. 누르는 글을 다른 파일에 두고 불러 쓰는 일이 흔하다.
+    /// 오래된 것은 보지 않는다: 이 일이 적은 것이 아니라 프로젝트의 것이고, 불러 쓴다고 그 안의 누르기를 다 하지는 않는다.
+    fn imports(&mut self, mut near: Vec<PathBuf>) {
+        let mut seen = BTreeSet::new();
+        while let Some(path) = near.pop().filter(|_| seen.len() < MANY) {
+            if seen.insert(path.clone()) && runs::recent(&path, now()) {
+                near.extend(self.part(&path));
+            }
+        }
     }
 }
 
