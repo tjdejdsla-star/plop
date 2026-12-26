@@ -231,6 +231,11 @@ pub fn listening() -> Vec<(u16, u32)> {
     all
 }
 
+/// 이 스레드가 하는 일은 급하지 않다고 알린다. 오래 세는 일이 사람이 쓰는 앱에 자리를 내주게.
+pub fn behind() {
+    imp::behind()
+}
+
 /// 일하는 동안 컴퓨터가 잠들지 않게(true), 다시 잠들어도 되게(false). 어느 스레드에서 불러도 된다.
 pub fn keep_awake(on: bool) {
     hands::keep_awake(on)

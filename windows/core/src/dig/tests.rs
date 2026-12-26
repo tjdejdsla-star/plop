@@ -43,7 +43,11 @@ fn a_find_shows_what_it_is_and_opening_it_clears_the_mark() {
         (json!("글로 적으면 영상이 되는 무료 도구"), json!("구성안 만들기"), json!("얼마나 걸려요?"))
     );
     assert_eq!((one["pic"]["own"].clone(), one["pic"]["l"].clone()), (json!(false), json!("/dig/pic/tool-solid-l")));
-    assert_eq!((d["found"][1]["one"].clone(), d["found"][1]["act"].clone()), (json!("까닭"), json!("")), "예전 자료에는 한 줄과 할 일이 없다");
+    assert_eq!(
+        (d["found"][1]["one"].clone(), d["found"][1]["why"].clone(), d["found"][1]["act"].clone()),
+        (json!("까닭"), json!(""), json!("")),
+        "예전 자료에는 한 줄과 할 일이 없다"
+    );
     act(&p, "s1", "open");
     assert_eq!(page(&p)["counts"]["new"], 1);
 }

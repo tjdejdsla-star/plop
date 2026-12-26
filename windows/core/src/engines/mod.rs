@@ -135,6 +135,8 @@ pub struct Req {
     pub limit: Duration,
     /// 일 번호(허용 카드와 기록에 쓴다)
     pub job: Option<i64>,
+    /// 쓴 양을 적을 때의 갈래. 비면 맡은 노릇의 이름
+    pub kind: &'static str,
     /// 글자가 늘어나는 대로 받기
     pub stream: bool,
     /// 가벼운 일: 딸린 도구를 덜 읽고 빨리 시작한다
@@ -171,6 +173,7 @@ impl Req {
             allow: vec![],
             limit: Duration::from_secs(180),
             job: None,
+            kind: "",
             stream: false,
             light: false,
             env: vec![],
@@ -463,7 +466,11 @@ pub fn heard(app: &A, e: &dyn Engine, req: &Req, on: &mut dyn FnMut(&Event)) -> 
     };
     let out = e.run(app, req, &mut hear, &Stop::default());
     let model = out.model.as_deref().unwrap_or(&req.model);
-    let kind = if req.role == Role::Plan && req.job.is_some() { "gate" } else { req.role.name() }; // 일이 이미 있으면 나누기가 아니라 그 일의 보고 다듬기
+    let kind = match req.role {
+        _ if !req.kind.is_empty() => req.kind,
+        Role::Plan if req.job.is_some() => "gate", // 일이 이미 있으면 나누기가 아니라 그 일의 보고 다듬기
+        role => role.name(),
+    };
     app.store.add_run(req.job, kind, started, &out.spent(started), Some(e.name()), Some(model));
     if out.fail == Some(Fail::Limit) {
         limited(app, e, &req.model, &out);

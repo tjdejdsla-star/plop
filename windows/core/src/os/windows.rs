@@ -407,6 +407,11 @@ pub fn version() -> String {
     }
 }
 
+pub fn behind() {
+    // SAFETY: 이 스레드의 차례만 바꾼다
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
+}
+
 /// 설치 파일(installer/plop.nsi)이 적어 둔 자리.
 pub fn note_version(version: &str) {
     let (key, name, value) = (wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\plop"), wide("DisplayVersion"), wide(version));
