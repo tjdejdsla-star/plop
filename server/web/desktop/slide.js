@@ -109,7 +109,7 @@ const slider=(()=>{
   // 점은 가만히 있고, 물방울이 덮고 지나간다
   cover(){this.dots.forEach((d,i)=>{d.r.t=i===this.over&&!this.drag?1.25:1})}
   hover(i){if(i===this.over)return;this.over=i;this.cover();this.wake()}
-  // 소리는 노력 막대에만. pass 는 멀리 가며 지나는 점
+  // pass 는 멀리 가며 지나는 점
   sing(i,pass){const n=this.tones[i];if(!this.sound||n==null)return;this.sound((pass||this.drag&&clock-this.sungAt<SOFT?'fast':'step')+n);this.sungAt=clock}
   stretch(){if(!reduce.matches)this.sound?.('stretch')}
   set(stops,i,now,crown,tones=[]){

@@ -1,4 +1,4 @@
-// The effort slider's sounds: one per dot it reaches, short ones when it flies past, and the finish sound with the ring.
+// The model and effort sliders' sounds: one per dot reached, short ones when flying past, and the finish sound with the ring.
 // The page's clock is stepped by hand, so what is heard does not depend on how fast this computer draws.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PW||'playwright');
@@ -59,7 +59,10 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
   assert.deepEqual(await heard(press,effort,'Home'),['fast4 fast3 fast2 fast1 step0',5]);
   assert.deepEqual(await heard(drag,effort,0,5,1800),['stretch step1 step2 step3 step4 finish',6],'by hand');
   assert.deepEqual(await heard(drag,effort,5,5,300),['',0],'holding still');
-  assert.deepEqual(await heard(press,model,'End'),['',0],'the model row, and the effort it changes, make no sound');
+  assert.deepEqual(await heard(press,model,'End'),['fast2 step4',2],'the model row spreads the same sounds over its dots; the effort it changes stays silent');
+  assert.deepEqual(await heard(press,model,'ArrowLeft'),['stretch step2',2]);
+  assert.deepEqual(await heard(press,model,'Home'),['stretch step0',2]);
+  assert.deepEqual(await heard(drag,model,0,2,1200),['stretch step2 step4',3],'by hand');
   assert.deepEqual(await heard(press,effort,'End'),['',0],'already at the highest this model has');
   assert.deepEqual(await heard(press,effort,'ArrowLeft'),['stretch step2',2],'by its name, not its place');
   await page.evaluate(()=>__plop.sndSet('s','off'));assert.deepEqual(await heard(press,effort,'Home'),['',0],'sound off');

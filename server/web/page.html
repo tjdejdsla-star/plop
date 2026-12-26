@@ -7895,7 +7895,7 @@ var dropCues=new Set(['press','burst','join','lift','drip','poke','open','shut',
   'send','rise','sip','gulp','bloom','think','gather','pinch','land','soak','back','answer']);
 function waterFx(name,o){ if(flowOn) sfx(name,o,'drop') }
 var alertCues=new Set(['note','due','warn','done']);
-// 노력 막대: 완주(finish), 닿은 점(step0~4), 한 번에 건너뛸 때 지나는 점(fast0~4), 떠날 때(stretch). 이 소리가 없는 테마는 완주에만 그 테마의 done 을 낸다.
+// 모델과 노력 막대: 완주(finish), 닿은 점(step0~4), 한 번에 건너뛸 때 지나는 점(fast0~4), 떠날 때(stretch). 이 소리가 없는 테마는 완주에만 그 테마의 done 을 낸다.
 var slideCues=/^(finish|(step|fast)[0-4]|stretch)$/;
 function slideFx(name){ if(!Object.prototype.hasOwnProperty.call(SPACK[SN.pk].table,name)){ if(name!=='finish') return; name='done' } sfx(name,null,'slide') }
 var SGAP={drip:110,think:140,step:400,note:500,due:500,warn:500,done:500}, SRUN={gap:90,win:600,max:3}, sLast=-1e9;
