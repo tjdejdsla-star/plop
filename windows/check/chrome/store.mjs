@@ -5,12 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pack } from '../../store/chrome/pack.mjs';
-import { opened, photo } from './agree.mjs';
+import { opened, photo, SIGNED } from './agree.mjs';
 import { serve } from './serve.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-// 번호가 bpecfmeclanlenabbpenkmefidnefmgn 이 된다(chrome/mod.rs 의 STORE, 시험할 때)
-const SIGNED = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+XRxxPfTRDslPMhsExtarhDDqkPIUrWRyu9epJ1ASFV5qzI+x7B1nOvu7t195EzPJpO3nBxyHNJJC9Sxw5F9XKlOz4T1A6WX4AqEUnKIAApjwiLxLuW/OtrySh6Zm++Bnqvv2HNiD4Qj7t9lqBKCl14ZBCOycTUq4ZDneIXsv4UA5TBcxTdN7wKIYrhJ692RCyDF0mf/sR9HlNsie/XV5qOXDqP9hytSrQb17obIYH90/3rqj7/Y2ImJb/jjTB8qMbRi8HXIz5mYAp2+gbTVh1x3iDL+VckwOlRPUWYKOEnG1AGh10pmftcbGobcM5vElsC8zdajrlMHd+zkpTRSzwIDAQAB';
 let bad = 0;
 const see = (name, fine) => (fine || (bad += 1), console.log(`${fine ? '됨  ' : '안 됨'} ${name}`));
 const { on, base, tell, stop } = await serve('bare');

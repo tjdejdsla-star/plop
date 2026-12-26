@@ -6,16 +6,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { opened, SIGNED } from '../../check/chrome/agree.mjs';
 import { serve } from '../../check/chrome/serve.mjs';
+import { pack } from './pack.mjs';
 import { scenes } from './scenes.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
-const ID = 'kgknfcdbcbnhkoipdpbkcohfhhinbigi';
 const [out = 'store-out', ...langs] = process.argv.slice(2);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const uri = (file, type) => `data:${type};base64,${fs.readFileSync(path.join(here, file)).toString('base64')}`;
-const ICON = uri('icons/icon-32.png', 'image/png');
+const ICON = uri('../../core/src/chrome/extension/icon-32.png', 'image/png');
 const FONT = uri('../../../server/web/fonts/pretendard-variable.woff2', 'font/woff2');
 const MARK = fs.readFileSync(path.join(here, '../../../site/assets/symbol-white.svg'), 'utf8');
 const LOGO = fs.readFileSync(path.join(here, '../../../site/assets/logo-white.svg'), 'utf8');
@@ -25,11 +26,13 @@ const SAY = {
     hand: { head: '보던 페이지를<br>그대로 맡겨요', typed: '행사를 날짜별 표로 정리해 줘' },
     work: { head: '새 탭에서 일하고<br>결제 앞에서 멈춰요', who: '한봄', where: '솔숲로 12, 3층', note: '문 앞에 놓아 주세요' },
     watch: { head: '기다리던 소식은<br>대신 지켜봐요', typed: '접수 열리면 알려 줘' },
+    agree: { head: '무엇이 어디로 가는지<br>먼저 보고 연결해요' },
   },
   en: {
     hand: { head: 'Hand over<br>the page you’re on', typed: 'Put the events in a table by date' },
     work: { head: 'Works in its own tabs,<br>stops before paying', who: 'Robin Hale', where: '12 Pine Street, 3F', note: 'Leave at the door' },
-    watch: { head: 'Waiting for something?<br>plop keeps watch', typed: 'Tell me when sign-up opens' },
+    watch: { head: 'Waiting for something?<br>plop keeps watch', typed: 'Let me know when sign-up opens' },
+    agree: { head: 'See what’s shared,<br>then connect' },
   },
 };
 
@@ -45,12 +48,15 @@ const STYLE = `@font-face{font-family:P;font-weight:45 920;src:url(${FONT})}
   .group{height:24px;margin:0 2px 6px 8px;padding:0 10px;border-radius:8px;background:#5f6368;color:#fff;line-height:24px;font-weight:500} .ours{box-shadow:inset 0 -2px #5f6368;border-radius:10px 10px 0 0}
   .bar{display:flex;align-items:center;height:46px;padding:0 14px;gap:14px;border-bottom:1px solid #e6e6e6}
   .url{flex:1;height:32px;border-radius:16px;background:#f1f1f1;padding:0 16px;font-size:14px;line-height:32px;color:#5f5f5f} .bar img{width:24px;height:24px} .bar .hit{padding:4px;border-radius:50%;background:#e4e4e4;display:flex}
-  .page{display:block;width:1152px} .pop{position:absolute;right:40px;top:96px;border-radius:12px;box-shadow:0 0 0 1px rgb(0 0 0/12%),0 18px 44px rgb(0 0 0/22%)}`;
+  .page{display:block;width:1152px} .pop{position:absolute;right:40px;top:96px;border-radius:12px;box-shadow:0 0 0 1px rgb(0 0 0/12%),0 18px 44px rgb(0 0 0/22%)}
+  .solo h1{top:50%;transform:translateY(-50%)} .solo img{position:absolute;right:88px;top:50%;width:528px;transform:translateY(-50%);border-radius:24px;box-shadow:0 24px 60px rgb(0 0 0/12%)}`;
 
 const frame = ({ head, title, others, url, page, pop, group }) => `<style>${STYLE}</style><div class="shot"><h1>${head}</h1><div class="win"><div class="dots"><i></i><i></i><i></i></div>
   <div class="tabs">${others.map((t) => `<div class="tab">${t}</div>`).join('')}${group ? '<div class="group">plop</div>' : ''}<div class="tab on ${group ? 'ours' : ''}">${title}</div></div>
   <div class="bar"><div class="url">${url}</div><span class="${pop ? 'hit' : ''}"><img src="${ICON}"></span></div>
   <img class="page" src="${page}">${pop ? `<img class="pop" width="${pop.w}" src="${pop.src}">` : ''}</div></div>`;
+
+const alone = ({ head, src }) => `<style>${STYLE}</style><div class="shot solo"><h1>${head}</h1><img src="${src}"></div>`;
 
 const data = (png) => `data:image/png;base64,${png.toString('base64')}`;
 
@@ -64,16 +70,31 @@ async function draw(browser, html, w, h, file) {
 }
 
 // ---------------------------------------------------------------- 진짜 확장
-const { on, base, tell, stop } = await serve();
 const site = await scenes();
 const browser = await chromium.launch();
 fs.mkdirSync(out, { recursive: true });
 
 async function shoot(lang) {
   const say = SAY[lang];
-  await tell({ do: 'start' });
+  const { on, base, tell, stop } = await serve('bare', lang);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-shots-'));
-  const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, locale: lang, args: [`--lang=${lang}`, `--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, '--host-resolver-rules=MAP *.test 127.0.0.1'] });
+  // 스토어에서 깐 것처럼 잇는다: 숫자가 나온 연결 화면을 찍고, plop 과 확장에서 한 번씩 누른다
+  const { dir } = pack(home, SIGNED);
+  const seat = path.join(dir, 'home.js');
+  fs.writeFileSync(seat, fs.readFileSync(seat, 'utf8').replace('8787', String(on.port)));
+  const chrome = await chromium.launchPersistentContext(path.join(home, 'profile'), { channel: 'chromium', headless: true, deviceScaleFactor: 2, locale: lang, env: { ...process.env, LANGUAGE: lang }, args: [`--lang=${lang}`, `--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--host-resolver-rules=MAP *.test 127.0.0.1'] });
+  const link = await opened(chrome);
+  const ID = new URL(link.url()).host;
+  const plop = await browser.newPage({ locale: lang });
+  await plop.goto(`${base}/welcome/#chrome`);
+  const press = (what) => plop.locator(`.foot .go[data-v=${what}]:not(:disabled)`).click();
+  await press('meet');
+  await link.locator('#code').waitFor();
+  await link.setViewportSize({ width: 640, height: 640 });
+  await draw(browser, alone({ head: say.agree.head, src: data(await link.locator('main').screenshot()) }), 1280, 800, `${lang}-4.png`);
+  await press('same');
+  await link.locator('#go').click();
+  await plop.close();
   for (let i = 0; i < 80 && !(await tell({ do: 'state' })).on; i += 1) await sleep(250);
 
   const open = async (name, height = 550) => {
@@ -122,6 +143,7 @@ async function shoot(lang) {
   const club = await open('club');
   await draw(browser, frame({ head: say.watch.head, title: word.club, others: [word.lib, word.mail], url: 'arts.example/pottery', page: data(await club.screenshot()), pop: await popup(club.url(), say.watch.typed, true) }), 1280, 800, `${lang}-3.png`);
   await chrome.close();
+  stop();
   fs.rmSync(home, { recursive: true, force: true });
 }
 
@@ -133,5 +155,4 @@ await draw(browser, promo(440, 280, 236, ''), 440, 280, 'promo-440x280.png');
 await draw(browser, promo(1400, 560, 520, ''), 1400, 560, 'promo-1400x560.png');
 await browser.close();
 site.close();
-stop();
 process.exit(0);
