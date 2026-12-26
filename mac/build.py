@@ -238,6 +238,8 @@ def pack(made, out, mac_app, send):
     if send and not team:
         raise SystemExit("멈춤: 공증은 Developer ID Application 인증서가 있어야 해요.")
     about = dict(release(), team=team)
+    for name in (*RUST, *SWIFT):
+        os.chmod(os.path.join(made, name), 0o755)   # GitHub 에서 받아 온 파일은 켤 수 있다는 표시가 빠져 있다
     built = run(os.path.join(made, "plop"), "version").strip()
     if built != about["version"]:
         raise SystemExit("멈춤: 본체는 %s 로 지었어요. 이번 판은 %s 예요." % (built, about["version"]))
