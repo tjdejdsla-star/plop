@@ -226,10 +226,14 @@ async function result(t) {
 }
 
 async function marking(t) {
-  await t.check('결과의 위치 표시: 고칠 글을 눌러 적어 보내면 대화로 돌아오고, 그 글이 보낸 말에 남음', async () => {
+  await t.check('결과의 위치 표시: 잘못 찍은 곳은 지우고, 고칠 글을 눌러 적어 보내면 대화로 돌아오고, 그 글이 보낸 말에 남음', async () => {
     await openTalk(t, '메뉴판 만들기');
     await t.press('.th-log .rc-file:has-text("메뉴판")');
     await t.press('.vw.on .vw-pin');
+    await t.press('.vw.on >> text=차 5,000원');
+    await t.page.keyboard.type('잘못 눌렀어요');
+    await t.press('.plop-mark .bin');
+    await t.gone('.plop-mark .pin');
     await t.press('.vw.on >> text=커피 4,000원');
     await t.sees('.plop-mark textarea');
     await t.page.keyboard.type('더 싸게 해 줘');

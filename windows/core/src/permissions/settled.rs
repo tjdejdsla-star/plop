@@ -19,15 +19,23 @@ pub fn fresh(path: &Path, now: f64) -> bool {
 fn kept(path: &Path, now: f64) -> Option<bool> {
     let objects = objects(path).filter(|_| runs::there(path))?;
     let body = std::fs::read(path).ok()?;
-    let id: [u8; ID] = Sha1::new().chain_update(format!("blob {}\0", body.len())).chain_update(&body).finalize().into();
-    let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    // 윈도우용 Git 은 꺼내며 줄 끝을 CRLF 로 바꾼다. 저장소에는 LF 로 적은 글이 있다
+    let plain = body.windows(2).any(|w| w == b"\r\n").then(|| unix_ends(&body));
+    let packs: Vec<PathBuf> = std::fs::read_dir(objects.join("pack")).into_iter().flatten().flatten().map(|e| e.path()).collect();
     // 이름만 그 글인 이음(symlink)이 옛 파일을 가리킬 수 있어 진짜 파일만 본다
     let old = |p: &Path| p.symlink_metadata().is_ok_and(|m| m.is_file()) && !runs::recent(p, now);
-    if old(&objects.join(&hex[..2]).join(&hex[2..])) {
-        return Some(true);
-    }
-    let packs = std::fs::read_dir(objects.join("pack")).ok()?.flatten().map(|e| e.path());
-    Some(packs.filter(|p| p.extension().is_some_and(|e| e == "idx") && old(p)).any(|p| lists(&p, &id).unwrap_or(false)))
+    let has = |body: &[u8]| {
+        let id: [u8; ID] = Sha1::new().chain_update(format!("blob {}\0", body.len())).chain_update(body).finalize().into();
+        let hex: String = id.iter().map(|b| format!("{b:02x}")).collect();
+        old(&objects.join(&hex[..2]).join(&hex[2..]))
+            || packs.iter().filter(|p| p.extension().is_some_and(|e| e == "idx") && old(p)).any(|p| lists(p, &id).unwrap_or(false))
+    };
+    Some(has(&body) || plain.is_some_and(|b| has(&b)))
+}
+
+fn unix_ends(body: &[u8]) -> Vec<u8> {
+    let last = body.len().saturating_sub(1);
+    body.iter().enumerate().filter(|&(i, b)| *b != b'\r' || i == last || body[i + 1] != b'\n').map(|(_, b)| *b).collect()
 }
 
 /// 이 파일이 든 저장소가 글을 담아 두는 폴더. 새로 뜬 작업 자리면 본 저장소의 것.
@@ -79,6 +87,7 @@ mod tests {
         std::fs::create_dir_all(&repo).unwrap();
         let run = |args: &[&str]| assert!(git(&repo).ok(args), "{args:?}");
         run(&["init", "-q"]);
+        run(&["config", "core.autocrlf", "true"]); // 윈도우용 Git 의 처음 값
         for k in 0..300 {
             std::fs::write(repo.join(format!("a{k}.py")), format!("print({k})\n")).unwrap();
         }
@@ -102,7 +111,8 @@ mod tests {
             }
             assert_eq!((kept(&new, later), kept(&old, now())), (Some(false), Some(false)));
         }
-        std::fs::write(&old, "print(7) \n").unwrap();
+        assert!(std::fs::read(&old).unwrap().ends_with(b"\r\n"), "꺼낸 글의 줄 끝이 다른데도 알아본다");
+        std::fs::write(&old, "print(7) \r\n").unwrap();
         assert_eq!(kept(&old, later), Some(false), "한 글자라도 고치면 새것이다");
         assert_eq!(kept(&dir.join("none.py"), later), None);
         #[cfg(unix)]

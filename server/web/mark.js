@@ -34,6 +34,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 .pin.sent b{width:10px;height:10px;border:1.5px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;border-radius:50%;animation:turn .8s linear infinite;text-indent:-99px;overflow:hidden}
 .pin.sent.ok b{animation:none;border:0;border-radius:0;width:12px;height:12px;background:currentColor;clip-path:polygon(14% 50%,40% 74%,86% 22%,94% 30%,41% 90%,6% 58%)}
 .pin.gone{opacity:0;scale:.8;transition:opacity .2s,scale .2s}
+/* 자리는 translate 로 준다. transform 이면 scale 이 자리까지 줄여 핀이 왼쪽 위에서 날아온다 */
 @keyframes drop{from{opacity:0;scale:.3}}
 @keyframes turn{to{rotate:360deg}}
 .card{position:absolute;left:0;top:0;width:256px;max-width:min(72%,calc(100% - 24px));min-width:236px;display:flex;align-items:flex-end;gap:4px;padding:6px 6px 6px 16px;border-radius:20px;background:var(--p);border:1px solid var(--l);box-shadow:0 12px 36px #0002,0 2px 6px #0001;pointer-events:auto}
@@ -48,7 +49,7 @@ textarea::placeholder{color:var(--m);opacity:1}
 .card:has(.wide){width:300px}.card .send.wide{width:auto;padding:0 14px}
 .card .send:disabled{opacity:.35;cursor:default}
 [hidden]{display:none!important}
-:host(.plop-mark-low) .card{left:12px;right:12px;width:auto;max-width:none;min-width:0;top:auto;border-radius:24px;padding:7px 7px 7px 18px;transform:none!important}
+:host(.plop-mark-low) .card{left:12px;right:12px;width:auto;max-width:none;min-width:0;top:auto;border-radius:24px;padding:7px 7px 7px 18px;translate:none!important}
 :host(.plop-mark-low) .many .pin.side{--d:16px!important;font-size:10px}
 :host(.plop-mark-low) textarea{height:36px;padding:7px 0;font-size:16px}
 :host(.plop-mark-low) .card button{width:36px;height:36px;border-radius:18px}:host(.plop-mark-low) .card .send.wide{width:auto}
@@ -209,8 +210,8 @@ textarea::placeholder{color:var(--m);opacity:1}
     m.seen=s;const c=s.clip,x=s.x-b.left,y=s.y-b.top;
     m.pin.style.visibility=c&&(s.x<c.left-2||s.x>c.right+2||s.y<c.top-2||s.y>c.bottom+2)?'hidden':'';
     m.pin.classList.toggle('side',!!s.side);
-    m.pin.style.transform=`translate(${Math.max(s.side?(dock()?9:14):4,Math.min(b.width-4,x))}px,${Math.max(4,Math.min(b.height-4,y))}px)`;
-    if(m.held)m.pin.style.transform=`translate(${m.held[0]-b.left}px,${m.held[1]-b.top}px)`;
+    m.pin.style.translate=`${Math.max(s.side?(dock()?9:14):4,Math.min(b.width-4,x))}px ${Math.max(4,Math.min(b.height-4,y))}px`;
+    if(m.held)m.pin.style.translate=`${m.held[0]-b.left}px ${m.held[1]-b.top}px`;
     if(!m.held&&m.pin.style.visibility!=='hidden'&&(m===cur||!s.lit?.[0]?.box))for(const l of s.lit||[])html+=lit(c?clipped(l,c):l,b);
    }
    if(lits.innerHTML!==html)lits.innerHTML=html;
@@ -232,7 +233,7 @@ textarea::placeholder{color:var(--m);opacity:1}
    const fits=at.filter(([X,Y])=>Y>=8&&Y<=my+4&&(at.length===2||X>=8&&X<=mx+4||X===x-w/2)).map(([X,Y])=>[on(X,mx),on(Y,my)]);
    const free=([X,Y])=>!marks.some(m=>{if(m===cur||!m.seen||m.pin.style.visibility==='hidden')return false;const px=m.seen.x-b.left,py=m.seen.y-b.top;return px>X-14&&px<X+w+14&&py>Y-14&&py<Y+h+14});
    const [X,Y]=fits.find(free)||fits[0]||[on(at[0][0],mx),on(at[0][1],my)];
-   card.style.transform=`translate(${Math.round(Math.max(12,Math.min(b.width-w-12,X)))}px,${Math.round(Math.max(12,Math.min(b.height-h-12,Y)))}px)`
+   card.style.translate=`${Math.round(Math.max(12,Math.min(b.width-w-12,X)))}px ${Math.round(Math.max(12,Math.min(b.height-h-12,Y)))}px`
   }
   const tick=()=>{draw();raf=performance.now()<till?requestAnimationFrame(tick):0};
   const follow=(ms=350)=>{if(!marks.length&&!raf)return;till=performance.now()+ms;raf=raf||requestAnimationFrame(tick)};
@@ -317,9 +318,9 @@ textarea::placeholder{color:var(--m);opacity:1}
    let g=0;const words=[];for(const m of list){m.g=g;if(m.text.trim()){words.push(m.text.trim());g++}}
    const out=list.map(m=>{const g=Math.min(m.g,words.length-1);return {n:m.n,g,text:words[g],kind:rd.kind,...rd.tell(m.at,m.n,list.length>1)}});
    busy=true;card.hidden=true;cur=null;o.fit?.(0);sess.arm(false);
-   for(const m of list){m.sent=true;m.pin.classList.add('sent');m.pin.setAttribute('aria-label','고치는 중')}draw();
+   for(const m of list){m.sent=m.pin.disabled=true;m.pin.classList.add('sent');m.pin.setAttribute('aria-label','고치는 중')}draw();
    try{await o.send(out)}
-   catch{for(const m of list){m.sent=false;m.pin.classList.remove('sent')}number();busy=false;sess.arm(true,true);open(list.at(-1));return}
+   catch{for(const m of list){m.sent=m.pin.disabled=false;m.pin.classList.remove('sent')}number();busy=false;sess.arm(true,true);open(list.at(-1));return}
    busy=false
   }
   card.onsubmit=e=>{e.preventDefault();send()};
