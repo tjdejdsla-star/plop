@@ -1,6 +1,6 @@
 //! 화면이 부르는 주소. 고치는 요청은 모두 고친 뒤의 목록으로 답해, 화면이 다시 묻지 않아도 되게 한다.
 use super::words::Done;
-use super::{card, found, hook, server, sources, words, Live};
+use super::{card, found, hook, server, sources, web, words, Live};
 use crate::prelude::*;
 
 /// 도는 서버를 찾았다는 물음을 닫은 때
@@ -33,6 +33,7 @@ fn listing(app: &A) -> Value {
         "allow": sources::IDS.map(|id| (id.to_string(), json!(sources::allowed(s, id)))).into_iter().collect::<Map<_, _>>(),
         "recent": recent.iter().map(|r| Value::Object(RECENT.iter().map(|k| (k.to_string(), r.v(k).clone())).collect())).collect::<Vec<_>>(),
         "servers": shown,
+        "pages": web::list(s),
         "found": found::public(&found),
         "offer": !found.is_empty() && !truthy(&s.get(OFFER)),
     })
@@ -49,6 +50,7 @@ fn source(app: &A, id: &'static str, servers: &[server::Server]) -> Value {
     });
     match id {
         "server" => d["empty"] = json!(servers.is_empty()), // 지켜볼 것이 없으면 화면이 줄을 숨긴다
+        "page" => d["empty"] = json!(web::list(s).is_empty()),
         "github" => d["events"] = json!(c.events()),
         "hook" => d["hook"] = hook::info(app),
         _ => {}
@@ -115,6 +117,22 @@ fn r_remove(app: &A, rq: &Rq) -> Res {
     with(app, json!({"removed": gone}))
 }
 
+/// 뺀 것을 되돌릴 때도 쓴다.
+fn r_page(app: &A, rq: &Rq) -> Res {
+    let d = rq.json()?;
+    let (url, title, want) = (st(&d["url"]), st(&d["title"]), st(&d["want"]));
+    let say = match d["every"].as_f64() {
+        Some(every) => web::keep(app, url, title, want, every)?,
+        None => web::add(app, url, title, want)?,
+    };
+    with(app, json!({"say": say}))
+}
+
+fn r_page_off(app: &A, rq: &Rq) -> Res {
+    let Some(gone) = web::remove(&app.store, rq.n(0)) else { return bad(404, "지켜보는 것 가운데 그런 항목은 없어요.") };
+    with(app, json!({"removed": gone}))
+}
+
 fn r_way(app: &A, rq: &Rq) -> Res {
     if !server::set_way(&app.store, rq.s(0), st(&rq.json()?["do"])) {
         return bad(400, "do 는 notify(알리기만) 또는 ask(맡길지 묻기)여야 하고, 지켜보는 항목이어야 해요.");
@@ -151,6 +169,8 @@ pub fn routes(r: &mut Router) {
     r.post("/signals/server/offer", r_offer);
     r.post("/signals/server/{s}/remove", r_remove);
     r.post("/signals/server/{s}", r_way);
+    r.post("/signals/page", r_page);
+    r.post("/signals/page/{n}/remove", r_page_off);
     r.post("/signals/source/{s}", r_source);
     r.post("/signals/allow", r_allow);
     r.get("/signals/hook", |app, _| Ok(hook::info(app).into()));

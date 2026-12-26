@@ -506,7 +506,7 @@ fn the_state_tells_how_many_wait() {
     card::fire(&p.app, plain("hook:1", "hook"));
     let mut out = Map::new();
     super::state(&p.app, &mut out);
-    assert_eq!(out["signals"], json!({"on": ["server", "hook"], "new": 1}));
+    assert_eq!(out["signals"], json!({"on": ["server", "page", "hook"], "new": 1}));
 }
 
 #[test]

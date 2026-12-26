@@ -10716,6 +10716,17 @@
   "앞의 것": "Previous",
   "다음 것": "Next",
   "전후 보는 법": "How to compare before and after",
-  "전후 손잡이": "Before and after handle"
+  "전후 손잡이": "Before and after handle",
+  "바라던 대로 바뀌면 폰으로 알려요. 신청하거나 사지는 않아요.": "Tells you on your phone when the page changes the way you wanted. It never applies or buys anything.",
+  "페이지가 바뀌면": "When a page changes",
+  "페이지 지켜보기": "Page watch",
+  "지켜볼게요. {1}마다 보고, 되면 폰으로 알려 드려요. Mac 과 Chrome 이 켜져 있는 동안 봐요.": "I'll watch it. I check every {1} and tell you on your phone when it happens. I can check while your Mac and Chrome are on.",
+  "이 페이지는 지켜볼 수 없어요.": "This page can't be watched.",
+  "무엇이 되면 알릴지 적어 주세요.": "Say what you want to hear about.",
+  "페이지는 {1}개까지 지켜볼 수 있어요. 자동화 > 지켜보기에서 하나를 빼 주세요.": "You can watch up to {1} pages. Remove one in Automations > Watching.",
+  "페이지를 읽지 못하고 있어요. 로그인이 풀렸는지 한 번 열어 봐 주세요.": "I can't read this page. Open it once to see whether you were signed out.",
+  "지켜보는 페이지": "Pages being watched",
+  "알려 드린 페이지": "Pages you were told about",
+  "읽지 못하고 있어요. 로그인이 풀렸는지 봐 주세요": "Can't read it. Check whether you were signed out"
  }
 }
