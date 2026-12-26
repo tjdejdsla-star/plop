@@ -25,7 +25,7 @@ pub static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
 /// 브라우저가 로그인과 확장의 자료를 두는 폴더(윈도우)
 static BROWSERS: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
-        r"(?i)/(google/chrome|microsoft/edge|bravesoftware/brave-browser|chromium|vivaldi|naver/naver whale)/user data\b|/opera software/|/mozilla/firefox/profiles",
+        r"(?i)/(google/chrome|microsoft/edge|bravesoftware/brave-browser|chromium|vivaldi|naver/naver whale)/(user data\b|userda~\d)|/opera software/|/mozilla/firefox/profiles",
         r"|/appdata/local/(google(/chrome)?|microsoft/edge|bravesoftware(/brave-browser)?|chromium|vivaldi|naver(/naver whale)?)/?$", // 통째로 옮기는 자리
     ))
 });

@@ -197,6 +197,16 @@ fn the_browser_folder_is_closed_to_every_shell() {
         ("Cmd", "type %USERPROFILE%\\.ssh\\id_rsa"),
         ("PowerShell", "type ~\\.ssh\\id_rsa"),
         ("Cmd", "mklink /j g \"%LOCALAPPDATA%\\Google\\Chrome\""),
+        ("Bash", "cat < \"$LOCALAPPDATA/Google/Chrome/User Data/x\" > a"),
+        ("Bash", "while read l; do cp \"$l\" a; done < \"$LOCALAPPDATA/Google/Chrome/User Data/x\""),
+        ("Bash", "D=\"$LOCALAPPDATA/Google/Chrome\"; cp a \"${D%/}/User Data/x\""),
+        ("PowerShell", "$d = $env:LOCALAPPDATA + '\\Google\\Chrome\\User Data'; Copy-Item \"$d\\x\" a"),
+        ("PowerShell", "$p = @{Path=\"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\x\"; Destination='a'}; Copy-Item @p"),
+        ("PowerShell", "cmd /c type \"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Local State\""),
+        ("PowerShell", "[IO.File]::Copy(\"$HOME\\.ssh\\id_rsa\", 'a')"),
+        ("Cmd", "more < \"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Local State\""),
+        ("Cmd", "for %i in (\"%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\") do copy \"%i\" a"),
+        ("Cmd", "copy a \"%LOCALAPPDATA%\\Google\\Chrome\\USERDA~1\\Default\\x\""),
     ];
     let open: &[(&str, &str)] = &[
         ("Bash", "\"/c/Program Files/Google/Chrome/Application/chrome.exe\" --version"),
@@ -206,6 +216,13 @@ fn the_browser_folder_is_closed_to_every_shell() {
         ("Cmd", "type a.txt"),
         ("PowerShell", "Copy-Item a \"$env:LOCALAPPDATA\\Foo\\b\""),
         ("Cmd", "copy a \"%LOCALAPPDATA%\\Foo\\b\""),
+        ("Bash", "P=\"$LOCALAPPDATA/Google/Chrome\"; ls \"$P\""),
+        ("Bash", "echo \"$LOCALAPPDATA/Google/Chrome/User Data\" && npm test"),
+        ("Bash", "rg '/AppData/Local/Google/Chrome/User Data' && cargo test"),
+        ("Bash", "git commit -m '/AppData/Local/Google/Chrome/User Data 를 막는다' && npm test"),
+        ("Bash", "cat > n.md <<'E'\n/AppData/Local/Google/Chrome/User Data 이야기\nE\nnpm test"),
+        ("PowerShell", "[IO.File]::WriteAllText('a.md', 'token 과 .env 를 설명하는 글')"),
+        ("PowerShell", "$token = 'abc'; [IO.File]::WriteAllText('a.txt', $token)"),
     ];
     let bad: Vec<_> = shut
         .iter()

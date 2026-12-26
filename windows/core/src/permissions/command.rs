@@ -250,7 +250,8 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
     }
     let mut out: Vec<String> = rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string).collect();
     if matches!(p.name.as_str(), "[read]" | "[file]") {
-        out.extend(res.words.iter().cloned());
+        // 적는 쪽은 적을 글도 낱말로 온다. 길로 적은 것만 본다
+        out.extend(res.words.iter().filter(|w| p.name == "[read]" || w.contains(['/', '\\'])).cloned());
     }
     out
 }
