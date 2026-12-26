@@ -38,7 +38,7 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
         Shelf::change(&a.store, |shelf| shelf.item(id).map(|i| i["more_res"] = found.clone()));
         tell(&a.store, &item, &found);
     });
-    Some((shown, "알아보기 시작했어요. 다 되면 담은 것의 이 자료 아래에 정리해 두고 알릴게요."))
+    Some((shown, "알아보기 시작했어요. 다 되면 저장한 것의 이 자료 아래에 정리해 두고 알릴게요."))
 }
 
 fn look(app: &A, i: &Value) -> Value {
@@ -99,18 +99,23 @@ pub fn dig(app: &A, id: i64, q: &str) -> Option<&'static str> {
 }
 
 fn answer(app: &A, i: &Value, q: &str) -> Value {
-    let prompt = fill(app, "suggest_dig.md", i).replace("{q}", if q.is_empty() { "이 자료를 더 자세히 알고 싶어요" } else { q });
-    let text = match find::ask(app, SYSTEM, &prompt) {
-        Ok((text, _)) => text,
-        Err(why) => return json!({"state": "failed", "fail": format!("{why}. 다시 눌러 주세요.")}),
-    };
+    read(app, i, if q.is_empty() { "이 자료를 더 자세히 알고 싶어요" } else { q })
+        .unwrap_or_else(|why| json!({"state": "failed", "fail": format!("{why}. 다시 눌러 주세요.")}))
+}
+
+/// 자료를 열어 읽고 물음에 답한다 → {state, sum, points, why, url, source, more, title, one, gets}
+pub fn read(app: &A, i: &Value, q: &str) -> Result<Value, String> {
+    let (text, _) = find::ask(app, SYSTEM, &fill(app, "suggest_dig.md", i).replace("{q}", q))?;
+    heard(&text).ok_or_else(|| "답을 받지 못했어요".into())
+}
+
+fn heard(text: &str) -> Option<Value> {
     let d = parse(text.find('{').zip(text.rfind('}')).and_then(|(a, b)| text.get(a..=b)).unwrap_or(""));
-    let t = |k: &str, most: usize| head(&one_line(st(&d[k])), most);
-    if t("sum", 9).is_empty() {
-        return json!({"state": "failed", "fail": "답을 받지 못했어요. 다시 눌러 주세요."});
-    }
+    let t = |k: &str, most: usize| plain(&d[k], most);
     let url = memo::link_of(st(&d["url"])).map(|l| l.url).unwrap_or_default();
-    json!({"state": "done", "sum": t("sum", 500), "points": memo::points(&d["points"]), "why": t("why", 160), "url": url, "source": t("source", 30)})
+    let out = json!({"state": "done", "sum": t("sum", 500), "points": memo::points(&d["points"]), "why": t("why", 160), "url": url,
+        "source": t("source", 30), "more": memo::questions(&d["more"]), "title": t("title", 80), "one": t("one", 90), "gets": t("gets", 60)});
+    Some(out).filter(|d| truthy(&d["sum"]))
 }
 
 /// 굵게와 머리말 표시를 걷고 빈 줄을 하나로 모은다.
@@ -160,7 +165,7 @@ fn tell(s: &Store, i: &Value, found: &Value) {
     let title = head(st(&i["title"]), 60);
     s.msg_send(NewMsg {
         agent: "plop".into(),
-        text: format!("\"{title}\" 자료를 더 알아봤어요. 메모의 담아 둠에서 볼 수 있어요.\n{first}"),
+        text: format!("\"{title}\" 자료를 더 알아봤어요. 메모의 저장한 것에서 볼 수 있어요.\n{first}"),
         kind: "report".into(),
         label: Some("plop".into()),
         card: json!({"v": 1, "title": "알아봤어요", "sub": title, "note": first}),

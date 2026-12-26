@@ -84,24 +84,24 @@ pub fn pick(text: &str, seen: &Value, n: usize) -> Vec<Value> {
     let mut out = vec![];
     for x in parse(inside)["items"].as_array().into_iter().flatten() {
         let Some(link) = memo::link_of(st(&x["url"])) else { continue };
-        let title = head(&one_line(st(&x["title"])), 80);
+        let title = plain(&x["title"], 80);
         let known = keys.contains(&link.key) || seen.as_array().is_some_and(|s| s.iter().any(|u| *u == link.key.as_str()));
         let here = sites.entry(link.site.clone()).or_default();
         if title.chars().count() < 2 || known || *here >= PER_SITE || out.len() >= n {
             continue;
         }
         *here += 1;
-        let text = |k: &str, most: usize| head(&one_line(st(&x[k])), most);
+        let text = |k: &str, most: usize| plain(&x[k], most);
         let source = if text("source", 30).is_empty() { link.site.clone() } else { text("source", 30) };
         let kind = KINDS.iter().find(|k| **k == st(&x["kind"])).copied().unwrap_or(if link.film { "영상" } else { "자료" });
         let mut item =
-            json!({"title": title, "why": text("why", 90), "url": link.url, "key": link.key, "source": source, "kind": kind, "topic": text("topic", 20)});
+            json!({"title": title, "why": text("why", 160), "url": link.url, "key": link.key, "source": source, "kind": kind, "topic": text("topic", 20)});
         let step = step(st(&x["apply"]));
         if !step.is_empty() {
             item["apply"] = json!(step);
             item["act"] = json!(memo::button(st(&x["act"])));
         }
-        for (k, most) in [("name", 60), ("one", 90), ("sum", 400), ("install", 30)] {
+        for (k, most) in [("name", 60), ("one", 90), ("sum", 500), ("gets", 60), ("install", 30)] {
             if !text(k, most).is_empty() {
                 item[k] = json!(text(k, most));
             }
@@ -139,7 +139,7 @@ fn tell(s: &Store, found: &[Value]) {
         text: format!("자료 {}개를 새로 찾아 왔어요.\n{}", found.len(), found.iter().take(5).map(title).collect::<Vec<_>>().join("\n")),
         kind: "report".into(),
         label: Some("plop".into()),
-        card: json!({"v": 1, "title": format!("찾아 온 것 {}개", found.len()), "sub": "찾아 온 것", "rows": rows}),
+        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows}),
         quiet: true,
         ..Default::default()
     });

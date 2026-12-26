@@ -42,7 +42,7 @@ pub fn set(app: &A, m: &Row, line: &str, at: &str) -> Result<Value, Bad> {
         ask::hide_thread(s, m.oi("out_thread"));
     }
     let on = if chosen { on } else { "내일 아침에".into() };
-    let mut out = acts::done(app, id, &format!("{on} 알려 드릴게요. 메모는 담아 둔 채로 있어요."))?;
+    let mut out = acts::done(app, id, &format!("{on} 알려 드릴게요. 메모는 저장한 것에 그대로 있어요."))?;
     out["to"] = json!("remind");
     Ok(out)
 }

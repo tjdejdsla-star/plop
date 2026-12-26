@@ -1,10 +1,12 @@
-//! 찾아 온 것(server/suggest.py): 원하실 만한 새 자료를 하루 한 번 인터넷에서 찾아 메모 화면의 '찾아 온 것'에 둔다. 담으면 메모가 된다.
+//! 찾아온 것(server/suggest.py): 원하실 만한 새 자료를 하루 한 번 인터넷에서 찾아 메모 화면의 '찾아온 것'에 둔다. 담으면 메모가 된다.
 //!
-//!   shelf  찾아 온 것을 두는 자리와 손짓(담기, 관심 없음, 맡기기)
+//!   shelf  찾아온 것을 두는 자리와 손짓(담기, 관심 없음, 맡기기)
 //!   find   아는 것을 모아 AI 에게 찾게 하고(know), 답을 걸러 둔다
 //!   more   하나를 골라 더 알아본다
+//!   ahead  내용이 빈 자료를 조용히 미리 읽어 채운다
 //!
 //! 스스로 "이렇게 적용해 볼까요?" 하고 묻는 카드는 내지 않는다. 먼저 묻는 길은 메모 하나뿐이다.
+mod ahead;
 mod find;
 mod know;
 mod more;
@@ -77,6 +79,7 @@ fn plan(s: &Store) {
 #[derive(Default)]
 struct Now {
     finding: Mutex<bool>,
+    reading: Mutex<bool>,
 }
 
 pub fn busy(app: &A) -> bool {
@@ -124,7 +127,7 @@ fn run(app: &A, _: &Rq) -> Res {
     let new = begin(app);
     app.store.changed();
     let say = if new { "원하실 만한 자료를 찾기 시작했어요." } else { "지금 찾고 있어요." };
-    Ok(json!({"ok": true, "say": format!("{say} 다 되면 메모의 '찾아 온 것'에 올려 둘게요."), "busy": true, "already": !new}).into())
+    Ok(json!({"ok": true, "say": format!("{say} 다 되면 메모의 '찾아온 것'에 올려 둘게요."), "busy": true, "already": !new}).into())
 }
 
 fn act(app: &A, rq: &Rq) -> Res {
@@ -182,6 +185,7 @@ fn start(app: &A) {
 }
 
 fn tick(app: &A) {
+    ahead::poke(app);
     let s = &app.store;
     let next = num(&s.get(NEXT));
     if next > now() {
