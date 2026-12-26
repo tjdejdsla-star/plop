@@ -217,6 +217,8 @@ pub fn is_cd(p: &Prog) -> bool {
 pub struct Walk<'a> {
     g: &'a Ground,
     seen: Vec<Option<Spot>>,
+    /// 자리를 알 수 없는 cd 가 갔을 만한 폴더. 스크립트를 찾아 읽을 때만 쓴다
+    maybe: Vec<Spot>,
     split: bool,
     shifty: bool,
 }
@@ -224,7 +226,7 @@ pub struct Walk<'a> {
 impl<'a> Walk<'a> {
     pub fn new(g: &'a Ground, res: &Scan, cwd: &Spot) -> Self {
         let split = res.forked || res.progs.iter().any(|p| p.deep && is_cd(p));
-        Walk { g, seen: vec![Some(cwd.clone())], split, shifty: res.shifty }
+        Walk { g, seen: vec![Some(cwd.clone())], maybe: vec![], split, shifty: res.shifty }
     }
 
     pub fn go(&mut self, p: &Prog) {
@@ -233,11 +235,16 @@ impl<'a> Walk<'a> {
         }
         let a = params(&p.args);
         let to = a.get(&["path", "literalpath"]).or_else(|| native(&plain(&p.args).into_iter().map(str::to_string).collect::<Vec<_>>()).first().cloned());
-        let now = match to {
-            Some(t) if t != "-" && !p.name.starts_with("pop") => self.spots(&t, false).and_then(|mut v| v.pop()),
+        let now = match &to {
+            Some(t) if t != "-" && !p.name.starts_with("pop") => self.spots(t, false).and_then(|mut v| v.pop()),
             None if matches!(p.name.as_str(), "cd") => Some(self.g.home.clone()),
             _ => None,
         };
+        // cd "$(git rev-parse --show-toplevel)/sub" && bash a.sh: 어디인지 몰라도 그럴 만한 폴더의 a.sh 는 본다
+        if let (None, Some(t)) = (&now, to) {
+            let near = self.close(&t, Path::is_dir);
+            self.maybe.extend(near);
+        }
         self.seen.push(now);
     }
 
@@ -245,13 +252,17 @@ impl<'a> Walk<'a> {
         self.seen.last().and_then(Option::as_ref)
     }
 
-    /// 처음 자리와 cd 로 지나온 폴더들.
+    /// 처음 자리와 cd 로 지나온 폴더들. 갔을 만한 곳도 든다: 읽어 볼 곳을 고를 때만 쓸 것.
     pub fn been(&self) -> impl Iterator<Item = &Spot> {
-        self.seen.iter().flatten()
+        self.seen.iter().flatten().chain(&self.maybe)
     }
 
     /// 자리를 믿을 수 없을 때 속이라도 볼 자리들: 적힌 그대로, 그리고 모르는 앞을 뗀 나머지를 지나온 폴더와 집에서.
     pub fn near(&self, raw: &str) -> Vec<Spot> {
+        self.close(raw, there)
+    }
+
+    fn close(&self, raw: &str, there: fn(&Path) -> bool) -> Vec<Spot> {
         static LEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^.*(?:\$\{[^}]*\}|\$\w+|~[+-]|\))/+").unwrap());
         let tail = if LEAD.is_match(raw) { LEAD.replace(raw, "") } else { raw.rsplit('/').next().unwrap_or(raw).into() };
         let dirs = self.been().chain([&self.g.home]);

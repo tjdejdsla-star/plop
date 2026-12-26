@@ -68,6 +68,8 @@ function macpRows(){
   const far=k==='accessibility'&&macp.st.control?.quick===false,dark=next?' dk':'';next=false;   // macOS 27.3 부터는 켜기 한 번으로 안 된다
   return s3r(macpName(k),`<button type="button" class="s3b${dark}" data-s3="macopen" data-v="${k}">${far?'열기':'켜기'}</button>`,far?'시스템 설정에서 + 로 plop 을 더하고, 다룰 앱을 골라요':why)}))
 }
+/* 보통 일에는 없어도 되는 권한이라 더 보기에 */
+const macpDisk=()=>macp.st?s3r('전체 디스크 접근',macpOn('disk')?'<span class="s3q s3on">'+ic('check')+'켜짐</span>':'<button type="button" class="s3b" data-s3="macopen" data-v="disk">설정 열기</button>','메일과 메시지처럼 잠긴 자료도 읽어요. 보통은 없어도 돼요'):'';
 async function macpOpen(k){
  try{await accountDirect({action:'settings',pane:k})}catch(e){message(failure(e,'시스템 설정을 열지 못했어요'));return}
  let n=0;clearInterval(macp.timer);
@@ -76,12 +78,20 @@ async function macpOpen(k){
   clearInterval(macp.timer);if(macpOn(k))light.show([{at:()=>setRow(macpName(k)),say:'켜졌어요',pad:2,round:12,life:1400}])
  },1000)
 }
+/* Chrome: 잇기, 새 판으로 바꾸기, 끊기는 모두 처음 안내의 그 장(/welcome/#chrome)에서 한다 */
+const webp={st:null,at:0};
+function webpRow(){
+ if(Date.now()-webp.at>15000){webp.at=Date.now();fetch('/internal/direct/chrome',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const was=JSON.stringify(webp.st);webp.st=d;if(JSON.stringify(d)!==was)redrawSettings()}).catch(()=>{})}
+ const w=webp.st;if(!w||!(w.have||w.paired))return '';
+ return `<button type="button" class="s3r s3a" data-s3="chrome"><span class="s3n"><b>Chrome</b></span><span class="s3v"><span class="s3q">${w.paired&&!w.laid?'업데이트':w.on?'연결됨':w.paired?'Chrome 꺼짐':'연결하기'}</span><i class="s3c"></i></span></button>`
+}
 const oldMac=s3Mac;
 s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
  if(own){own.querySelector('small')?.remove();own.querySelector('.two')?.classList.remove('two');own.remove()}
  const box=doc.createElement('div');box.append(parts);
  const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
+ if(macHere()){box.querySelector('[data-s3=hpdev]')?.insertAdjacentHTML('afterend',webpRow());if(own)own.insertAdjacentHTML('beforeend',macpDisk())}
  return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
 
@@ -103,6 +113,7 @@ ntBoxHTML=function(){
 /* 설정에서 누른 것 가운데 데스크탑이 받을 것 */
 doc.addEventListener('click',e=>{
  const k=e.target.closest?.('#wdS [data-s3]');if(!k)return;const a=k.dataset.s3;
+ if(a==='chrome'){e.stopPropagation();frGo('#chrome')}
  if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
  if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
  if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}

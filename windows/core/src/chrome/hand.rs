@@ -6,7 +6,7 @@
 use super::{line::Line, Doors, Own};
 use crate::channels;
 use crate::prelude::*;
-use crate::talk;
+use crate::{i18n, signals, talk};
 use base64::Engine;
 use std::sync::Arc;
 
@@ -43,6 +43,12 @@ impl Tray {
         App::thread("보던 페이지 받기", move || {
             let tell = move |ok: bool, say: &str| line.tell(&json!({"hand": n, "ok": ok, "say": say}));
             match read(&app, &v, &page, job) {
+                Ok(said) if !said.att.is_empty() && signals::web::wished(st(&v["say"])) => {
+                    match signals::web::add(&app, st(&v["url"]), st(&v["title"]), st(&v["say"])) {
+                        Ok(say) => tell(true, &i18n::note(&say)),
+                        Err(b) => tell(false, &b.msg),
+                    }
+                }
                 Ok(said) => channels::answer(&app, said, move |say| tell(true, say)),
                 Err(b) => tell(false, &b.msg),
             }

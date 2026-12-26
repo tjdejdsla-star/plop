@@ -42,13 +42,13 @@ function autoDoc(){
  }
  if(key==='addon'){if(it.w)facts.push(line('언제',esc(softTime(it.w))));if(!it.on)facts.push(line('상태','꺼 둠'));if(r.error)facts.push(line('문제',esc(r.error)))}
  if(key==='signal'){
-  facts.push(`<div class="line"><b>생기면</b><span class="grow"></span><span class="picks" role="group" aria-label="생기면">${[['ask','먼저 묻기'],['run','바로 맡기기']].map(([k,l])=>btn('au-do',l,l,r.do===k?'chosen':'',{k},`aria-pressed="${r.do===k}"`)).join('')}</span></div>`);
+  if(id!=='page')facts.push(`<div class="line"><b>생기면</b><span class="grow"></span><span class="picks" role="group" aria-label="생기면">${[['ask','먼저 묻기'],['run','바로 맡기기']].map(([k,l])=>btn('au-do',l,l,r.do===k?'chosen':'',{k},`aria-pressed="${r.do===k}"`)).join('')}</span></div>`);
   if(r.error)facts.push(line('문제',esc(r.error)))
  }
  const can=key==='sched'||r.editable&&r.prompt;
  const past=key==='sched'?AU.runs.get(id)||(r.last?[{at:r.last.at||r.last,note:r.last.note||r.last.text}]:[]):key==='addon'?(r.last?.at?[{at:r.last.at,note:r.last.note,failed:r.last.ok===false}]:[]):asList(S.sigX?.recent).filter(v=>v.source===id);
  return `<div class="doc">${docHead(it.t,run+more)}${facts.length?card(facts):''}
-  ${id==='server'?watchDoc():what?`<h3>하는 일</h3>`+(open?`<div class="card"><textarea id="auto-text" data-id="${key+id}" rows="3" maxlength="2000" aria-label="하는 일">${esc(AU.text.was)}</textarea><div class="acts">${textBtn('au-text-no','취소','soft')}${textBtn('au-text-yes','저장','primary')}</div></div>`
+  ${id==='server'?watchDoc():id==='page'?pagesDoc():what?`<h3>하는 일</h3>`+(open?`<div class="card"><textarea id="auto-text" data-id="${key+id}" rows="3" maxlength="2000" aria-label="하는 일">${esc(AU.text.was)}</textarea><div class="acts">${textBtn('au-text-no','취소','soft')}${textBtn('au-text-yes','저장','primary')}</div></div>`
    :card([can?btn('au-text','하는 일 고치기',`<span class="grow">${esc(what)}</span>${ic('pencil')}`,'line long'):`<div class="line long"><span class="grow">${esc(what)}</span></div>`])):''}
   ${past.length?`<h3>지난 기록</h3>`+card(past.slice(0,8).map(pastRow)):''}</div>
   ${key==='sched'?askBar('7시 반으로 바꿔 줘','말로 고치기'):key==='addon'?askBar('평일 아침 8시로 바꿔 줘','말로 고치기'):id==='server'?askBar('블로그 멈추면 알려 줘','지켜볼 서버 더하기'):''}`
@@ -59,6 +59,10 @@ function watchDoc(){
  const now=asList(x.servers),found=asList(x.found);
  return (now.length?`<h3>지켜보는 서버</h3>`+card(now.map(w=>row(w.label,w.down?'꺼짐 '+(w.since||''):w.url?host(w.url):'',textBtn('au-unwatch','빼기','soft',{id:w.id})))):'')+
   (found.length?`<h3>이 Mac 에서 켜져 있는 것</h3>`+card(found.map(f=>row(f.label,host(f.url),textBtn('au-watch','지켜보기','soft',{port:f.port})))):'')
+}
+function pagesDoc(){
+ const all=asList(S.sigX?.pages),part=(name,list,sub)=>list.length?`<h3>${name}</h3>`+card(list.map(p=>`<div class="line"><b class="truncate">${esc(p.label)}</b><small class="truncate">${esc(sub(p))}</small><span class="grow"></span>${textBtn('au-unpage','빼기','soft',{id:p.id})}</div>`)):'';
+ return part('지켜보는 페이지',all.filter(p=>p.on),p=>p.lost?'읽지 못하고 있어요. 로그인이 풀렸는지 봐 주세요':p.want)+part('알려 드린 페이지',all.filter(p=>!p.on),p=>p.said||p.want)
 }
 /* 새 자동화: 한 줄로 말하거나, 예시를 눌러 고쳐 쓴다 */
 const IDEAS=[
@@ -228,6 +232,11 @@ async function autoAct(a,d){
  }
  if(a==='unwatch'){
   try{const g=(await signal(encodeURIComponent(d.id)+'/remove',{}))?.removed;message('뺐어요',g?.url?()=>signal('add',{label:g.label,url:g.url}):null)}
+  catch(e){message(failure(e,'빼지 못했어요. 잠시 뒤에 다시 해 주세요'))}
+ }
+ if(a==='unpage'){
+  const send=async(path,body)=>{const r=await post('/signals/page'+path,body,15000);sigUse(r);renderTool();return r};
+  try{const g=(await send('/'+d.id+'/remove',{}))?.removed;message('뺐어요',g?.on?()=>send('',{url:g.url,title:g.title,want:g.want,every:g.every}):null)}
   catch(e){message(failure(e,'빼지 못했어요. 잠시 뒤에 다시 해 주세요'))}
  }
  if(a==='open'){

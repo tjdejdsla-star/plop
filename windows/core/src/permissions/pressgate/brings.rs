@@ -2,7 +2,7 @@
 //! 폴더는 넉넉히 잡는다. 엉뚱한 파일을 보아도 막는 쪽으로만 틀린다.
 use super::super::chrome::name::rx;
 use super::super::place::Ground;
-use super::{runs, Line, Reader, MANY};
+use super::{runs, Line, Reader};
 use crate::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 rx! {
     // require("./a.js") · import x from "a" · ruby 의 require_relative "a" · perl 의 do "a.pl"
     NAMED = r#"\b(?:require(?:_relative)?|import|from|load|do)\b\s*\(?\s*["'`]([^"'`\n]+)["'`]"#;
-    // import a, b · from tools import (a, b)
-    PYTHON = r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]*)[ \t]+)?import([ \t]*\([^)]*|[ \t](?:[\w., \t]|\\\n)*)";
+    // import a, b · from tools import (a, b) · from .import a · from a import* · try: import a
+    PYTHON = r"(?m)(?:^|[;:])[ \t]*(?:from[ \t]*\.*([\w.]*)[ \t]*)?import([ \t]*\([^)]*|[ \t]*\*|(?:[ \t]|\\\r?\n)(?:[\w., \t]|\\\r?\n)*)";
     MODULE = r#"\b(?:import_module|__import__|run_module)\s*\(\s*["']\.*([\w.]+)["']"#;
     LOADER = r"(?m)\b(?:spec_from_file_location|SourceFileLoader|load_source)\b.*$";
     // sys.path 에 더하는 말. 줄을 바꿔 들여 쓴 것까지
@@ -26,6 +26,8 @@ rx! {
     LEAD = r"^.*(?:\$\([^)]*\)|\$\w+|\})/*";
 }
 
+/// 한 명령에서 읽어 볼, 불러 쓰는 파일의 수
+const PARTS: usize = 240;
 /// 끝 이름을 빼고 적은 파이썬 모듈에 붙여 볼 것들
 const PY: [&str; 3] = [".py", "/__init__.py", "/__main__.py"];
 
@@ -52,9 +54,12 @@ impl Reader<'_> {
         }
         scripts.iter().for_each(|(dir, code)| near.extend(self.beside(Some(dir), code)));
         // 오래된 것은 보지 않는다: 이 일이 적은 것이 아니라 프로젝트의 것이고, 불러 쓴다고 그 안의 누르기를 다 하지는 않는다
-        let mut seen = BTreeSet::new();
-        while let Some(path) = near.pop().filter(|_| seen.len() < MANY) {
+        // 읽은 것만 센다: 더한 폴더가 많으면 오래된 파일만으로 몫이 차서 정작 방금 적은 것을 못 본다.
+        // 새로 뜬 작업 자리에서는 프로젝트의 파일도 모두 방금 것이라 몫을 넉넉히 둔다
+        let (mut seen, mut read) = (BTreeSet::new(), 0);
+        while let Some(path) = near.pop().filter(|_| read < PARTS && seen.len() < PARTS * 10) {
             if seen.insert(path.clone()) && runs::recent(&path, now()) {
+                read += 1;
                 near.extend(self.part(&path));
             }
         }
@@ -129,8 +134,9 @@ fn added(g: &Ground, from: &BTreeSet<PathBuf>, code: &str) -> BTreeSet<PathBuf> 
 /// 글로 적힌 조각들이 가리킬 수 있는 폴더들: 하나씩, 그리고 잇달아 적힌 것을 이어 붙여서.
 fn places(g: &Ground, bases: &BTreeSet<PathBuf>, said: &[String]) -> BTreeSet<PathBuf> {
     let home = PathBuf::from(&g.home.show);
-    let said: Vec<&str> = said.iter().map(|t| t.trim_start_matches("~/")).take(8).collect();
-    let runs = (0..said.len()).flat_map(|from| (from + 1..=said.len()).map(move |to| (from, to)));
+    let said: Vec<&str> = said.iter().map(|t| t.trim_start_matches("~/")).take(40).collect();
+    // 이어 붙여 보는 것은 앞의 열둘까지. 그 뒤로는 하나씩만 본다
+    let runs = (0..said.len()).flat_map(|from| (from + 1..=said.len().min(12).max(from + 1)).map(move |to| (from, to)));
     let mut out = BTreeSet::new();
     for (from, to) in runs {
         let whole = said[from..to].iter().fold(PathBuf::new(), |p, t| p.join(t)).to_string_lossy().into_owned();

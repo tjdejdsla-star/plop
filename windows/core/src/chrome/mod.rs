@@ -3,6 +3,7 @@
 //!   line    확장이 이어 오는 줄(웹소켓). 서로 같은 열쇠를 아는지 보이고 나서야 말을 나눈다
 //!   folder  확장의 파일을 관리자만 고칠 수 있는 곳에 두고, 그대로인지 본다
 //!   act     일이 부르는 도구(plop_chrome). 누르기마다 문(permissions/chrome)을 지난 뒤에만 확장에 시킨다
+//!   glance  지켜보는 페이지를 한 번 읽는다(signals/web)
 //!   hand    사용자가 보던 페이지와 거기에 적은 한 줄을 받는다. 확장이 먼저 거는 말은 이것뿐이다
 //!   bar     열지 않는 곳: plop 자신의 화면. 거기서는 제 허용 카드를 누를 수 있다
 //!   words   페이지에서 읽은 것을 문과 AI 가 읽는 줄로 적는다
@@ -13,11 +14,12 @@
 mod act;
 mod bar;
 mod folder;
+mod glance;
 mod hand;
 mod line;
 mod words;
 
-use crate::direct::{here, sheet};
+use crate::direct::here;
 use crate::link::noise::Raw;
 use crate::prelude::*;
 use crate::store::Finish;
@@ -25,6 +27,7 @@ use crate::{guard, os};
 pub use act::call;
 pub use bar::{Doors, Own};
 pub use folder::possible;
+pub use glance::{glance, shut, Glance};
 use line::Line;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -98,8 +101,11 @@ fn door(app: &A, rq: &Rq) -> Res {
 }
 
 fn look(app: &A) -> Value {
+    if !possible() {
+        return json!({"have": false});
+    }
     let waiting = *app.of::<Link>().until.lock() > now();
-    json!({"on": linked(app), "paired": os::secret_get(KEY).is_some(), "laid": folder::whole(), "waiting": waiting})
+    json!({"have": folder::browser(), "on": linked(app), "paired": os::secret_get(KEY).is_some(), "laid": folder::whole(), "waiting": waiting})
 }
 
 fn set(app: &A, rq: &Rq) -> Res {
@@ -112,6 +118,7 @@ fn set(app: &A, rq: &Rq) -> Res {
             folder::lay(app.port()).map_err(fail)?;
             cut(&link); // 확장이 새 판을 읽고 다시 이어 온다
         }
+        "page" => os::open_with("Google Chrome", "chrome://extensions").map_err(fail)?,
         "show" => os::reveal(&folder::place()).map_err(fail)?,
         "off" => {
             os::secret_del(KEY);
@@ -147,13 +154,12 @@ fn finished(app: &A, j: &Row, _: &Finish) {
 pub const PIECE: Piece = Piece {
     name: "chrome",
     routes: |r| {
+        r.get("/internal/direct/chrome", |app, rq| here(rq, false).map(|()| look(app).into()));
         if !possible() {
             return;
         }
         r.get(DOOR, door);
-        r.get("/internal/direct/chrome", |app, rq| here(rq, false).map(|()| look(app).into()));
         r.post("/internal/direct/chrome", set);
-        r.get("/internal/direct/chrome.js", |_, rq| sheet(rq, "chrome_panel.js"));
     },
     finished,
     ..Piece::NONE

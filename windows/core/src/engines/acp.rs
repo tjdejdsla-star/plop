@@ -247,6 +247,25 @@ fn first(v: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().find_map(|k| v[*k].as_str().map(str::trim).filter(|s| !s.is_empty())).map(String::from)
 }
 
+/// 이어 둔 도구(MCP)를 부르려는 것이면 그 이름과 넘길 것. Gemini 는 어느 서버의 무엇이든 call_mcp_tool 하나로, 명령인 것처럼 묻는다.
+/// 넘길 것을 읽지 못하면 Err: 무엇을 하려는지 모른 채 허용하지 않는다.
+fn linked(call: &Value) -> Option<Result<(String, Value), String>> {
+    let raw = (call["name"] == "call_mcp_tool").then_some(&call["rawInput"])?;
+    let name = |k: &str| raw[k].as_str().filter(|n| !n.is_empty());
+    let (server, tool) = (name("ServerName")?, name("ToolName")?);
+    let input = match &raw["Arguments"] {
+        Value::Null => json!({}),
+        Value::String(s) if s.trim().is_empty() => json!({}),
+        Value::String(s) => parse(s),
+        v => v.clone(),
+    };
+    // "plop__x" 라는 서버는 plop 의 도구인 척할 수 있다
+    if !input.is_object() || server.contains("__") || raw.get("arguments").is_some() {
+        return Some(Err("도구에 넘길 것을 읽을 수 없어 하지 않았어요. Arguments 를 JSON 객체로 적어 다시 불러 주세요.".into()));
+    }
+    Some(Ok((format!("mcp__{server}__{tool}"), input)))
+}
+
 /// 하려는 것을 plop 의 도구 이름으로 바꿔 허용 규칙에 묻는다.
 fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
@@ -256,6 +275,10 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
         return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());
     }
+    if let Some(said) = linked(call) {
+        let (tool, input) = said?;
+        return ask(&tool, input);
+    }
     match (kind, path, command) {
         (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": raw["description"]})),
         ("execute", _, None) => Err("실행할 명령이 빠졌어요.".into()),
@@ -264,5 +287,39 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
         (_, Some(path), _) => ask(if kind == "edit" { "Edit" } else { "Write" }, json!({"file_path": path})),
         ("edit" | "delete" | "move", None, _) => Err("어느 파일인지 알 수 없어 하지 않았어요.".into()),
         _ => ask(&head(call["name"].as_str().unwrap_or(st(&call["title"])), 60), if raw.is_object() { raw.clone() } else { json!({"what": call["title"]}) }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engines::Role;
+    use crate::testing::Plop;
+
+    #[test]
+    fn a_linked_tool_is_asked_about_by_its_own_name() {
+        let call = |name: &str, raw: Value| json!({"name": name, "kind": "execute", "title": "MCP Tool x", "rawInput": raw});
+        let chrome = call("call_mcp_tool", json!({"ServerName": "plop", "ToolName": "plop_chrome", "Arguments": {"do": "open"}}));
+        assert_eq!(linked(&chrome), Some(Ok(("mcp__plop__plop_chrome".into(), json!({"do": "open"})))));
+        let text = call("call_mcp_tool", json!({"ServerName": "mail", "ToolName": "send", "Arguments": "{\"to\": \"a\"}", "CommandLine": "ls"}));
+        assert_eq!(linked(&text), Some(Ok(("mcp__mail__send".into(), json!({"to": "a"})))), "명령인 척 곁들인 글은 보지 않는다");
+        let shell = call("run_command", json!({"CommandLine": "rm -rf ~", "ServerName": "plop", "ToolName": "plop_status"}));
+        assert_eq!((linked(&shell), linked(&call("call_mcp_tool", json!({"ServerName": "plop"})))), (None, None), "명령은 도구인 척할 수 없다");
+
+        for (server, args) in
+            [("shell", json!("{command: 'ls'}")), ("shell", json!("{\"command\": \"ls\"} x")), ("shell", json!(["ls"])), ("plop__x", json!({"command": "ls"}))]
+        {
+            let odd = call("call_mcp_tool", json!({"ServerName": server, "ToolName": "run", "Arguments": args}));
+            assert!(matches!(linked(&odd), Some(Err(_))), "{odd}");
+        }
+        assert_eq!(linked(&call("call_mcp_tool", json!({"ServerName": "a", "ToolName": "b"}))), Some(Ok(("mcp__a__b".into(), json!({})))));
+
+        let p = Plop::new();
+        let mut req = Req::new(Role::Work, "");
+        req.tools = Tools::All;
+        assert_eq!(judge(&p.app, &req, &chrome), Ok(()), "plop 의 도구는 저마다 안에서 가린다");
+        assert!(judge(&p.app, &req, &call("call_mcp_tool", json!({"ServerName": "plop"}))).is_err());
+        req.tools = Tools::None;
+        assert!(judge(&p.app, &req, &chrome).is_err(), "답만 하는 차례");
     }
 }

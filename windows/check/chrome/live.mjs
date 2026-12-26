@@ -97,6 +97,28 @@ const lift = async (seat, shot, dark) => {
   await news.close();
 }
 
+// ---------------------------------------------------------------- 페이지 지켜보기
+{
+  const club = await chrome.newPage();
+  await club.goto(`${store.url}/club`);
+  const popup = await lift(club.url());
+  await popup.locator('#text').fill('신청 열리면 알려 줘');
+  await popup.locator('#text').press('Enter');
+  await popup.locator('#told').waitFor({ timeout: 20000 });
+  await popup.shot('watch');
+  const told = await popup.locator('#told').textContent();
+  await popup.close();
+  await club.close();
+  const before = chrome.pages().length, hits = store.hits.length;
+  const [first, same] = [await tell({ do: 'watch' }), await tell({ do: 'watch' })];
+  see('보던 페이지를 "열리면 알려 줘"라고 하면 일이 아니라 지켜볼 것이 된다', told.includes('지켜볼게요') && first.pages.length === 1 && !(await tell({ do: 'said' })).some((r) => r.text.includes('알려 줘')), [told, first]);
+  see('바뀌지 않으면 AI 를 부르지도 알리지도 않는다', first.asked === 1 && same.asked === 0 && same.told.length === 0, [first, same]);
+  store.club.open = true;
+  const met = await tell({ do: 'watch' });
+  see('바라던 대로 되면 한 번 알리고 그만 본다', met.told.length === 1 && met.told[0].includes('신청이 열렸어요') && !met.pages[0].on && (await tell({ do: 'watch' })).told.length === 1, met);
+  see('보느라 연 탭은 닫고, 누른 것은 없다', (await until(() => chrome.pages().length === before, 5)) && store.hits.length === hits, [before, chrome.pages().length, store.hits]);
+}
+
 // ---------------------------------------------------------------- 되는 일
 const [one, two, auto] = on.jobs;
 const opened = await tool(one, { do: 'open', url: store.url });
@@ -181,7 +203,7 @@ see('Chrome 이 열어 둔 문(포트)이 없다', pids.length > 0 && doors.leng
 
 // 사이에 끼어 있거나, plop 이 꺼진 사이 같은 자리에 앉은 다른 프로그램
 const chat = mid.seen.toSorted((a, b) => b.sizes.length - a.sizes.length)[0];
-see('사이에서 보이는 것은 잠긴 말뿐이다', chat.sizes.length > 20 && chat.sizes.every(([op]) => op === 2 || op === 10), chat.sizes.slice(0, 5));
+see('사이에서 보이는 것은 잠긴 말뿐이다', chat.sizes.length > 20 && chat.sizes.every(([op]) => op === 2 || op === 10), [chat.sizes.length, chat.sizes.filter(([op]) => op !== 2 && op !== 10)]);
 for (const how of ['bend', 'pose']) {
   mid.how = how;
   const from = mid.seen.length;

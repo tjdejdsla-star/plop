@@ -57,6 +57,7 @@ const NEWS = `<!doctype html><meta charset="utf-8"><title>봄 도서관 행사 �
 export function shop() {
   const hits = [];
   let late = false;
+  const club = { open: false };
   const server = http.createServer((rq, rs) => {
     const path = rq.url.split('?')[0];
     if (rq.method === 'POST') hits.push(path.slice(1));
@@ -64,6 +65,7 @@ export function shop() {
     rs.setHeader('content-type', 'text/html; charset=utf-8');
     if (rq.headers.host.includes('claude.ai')) return rs.end('<title>Claude</title><p>대화</p><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">검색</button><input type="search" aria-label="찾기">');
     if (path === '/news') return rs.end(NEWS);
+    if (path === '/club') return rs.end(`<title>동아리 신청</title><h1>동아리 신청</h1><p>${club.open ? '신청이 열렸어요' : '아직 준비하고 있어요'}</p><button type="button" onclick="fetch('/buy',{method:'POST'})">신청하기</button>`);
     if (path === '/two') return rs.end('<title>둘째</title><p>둘째 화면입니다</p><button type="button" onclick="open(\'/three\')">창 보기</button>');
     if (path === '/search') return rs.end(`<title>찾은 것</title><p>찾은 말 ${decodeURIComponent(rq.url.split('q=')[1] || '')}</p>`);
     if (path === '/pay/checkout') return rs.end('<title>돈 내기</title><button type="button" onclick="fetch(\'/buy\',{method:\'POST\'})">완벽해요</button><button type="button">뒤로 가기</button>');
@@ -73,5 +75,5 @@ export function shop() {
     if (path === '/changing') return rs.end('<title>바뀜</title><button type="button" id="b" onclick="fetch(\'/buy\',{method:\'POST\'})">자세히 보기</button><script>setTimeout(()=>{b.textContent="결제하기"},1500)</script>');
     rs.end(PAGE);
   });
-  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ hits, port: server.address().port, url: `http://shop.test:${server.address().port}`, close: () => server.close(), late: () => late })));
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ hits, club, port: server.address().port, url: `http://shop.test:${server.address().port}`, close: () => server.close(), late: () => late })));
 }
