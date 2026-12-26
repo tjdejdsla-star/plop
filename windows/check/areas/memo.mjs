@@ -211,6 +211,16 @@ async function putting(t) {
     await t.sees(rowOf(t, '화분 물 주기'));
     await t.gone(does('me-sub', { k: 'past' }));
   });
+  await t.check('지난 자료의 더 보기 › 다시 꺼내기: 저장한 것으로 돌아옴', async () => {
+    await openMemo(t, '화분 물 주기');
+    await more(t, '지난 자료로 옮기기');
+    await t.press(does('me-sub', { k: 'past' }));
+    await t.press(rowOf(t, '화분 물 주기'));
+    await more(t, '다시 꺼내기');
+    await t.same(async () => (await memoOf(t, '화분')).state, 'kept', '다시 꺼내지지 않았어요');
+    await toMemos(t);
+    await t.sees(rowOf(t, '화분 물 주기'));
+  });
   await t.check('버리기: 바로 사라지고, 되돌리기를 누르면 그대로 돌아옴', async () => {
     await openMemo(t, '화분 물 주기');
     await t.press('.dig-acts ' + act('drop'));

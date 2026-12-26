@@ -93,6 +93,8 @@
     if (kind !== 'keydown' || e.composedPath()[0].matches?.('input,textarea,select,[contenteditable],[role=separator],[role=slider]')) note(e);
   }, true);
   setInterval(look, 200);
+  // 메뉴는 떴다가 곧 눌려 사라진다. 누르기 바로 앞에도 보아 두어야 함께 있던 것을 돌 때마다 똑같이 적는다
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, look, true);
   addEventListener('pagehide', () => sessionStorage.setItem(KEPT, JSON.stringify({ seen, used })));
   window.plopSeen = { take: () => { look(); return { seen, used }; } };
 })();
