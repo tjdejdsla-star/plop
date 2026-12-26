@@ -151,7 +151,9 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMe
             UserDefaults.standard.set([ko ? "ko" : "en"], forKey: "AppleLanguages")   // 다음에 열 때도, 새 판이 앱을 고를 때도(install.command) 고른 말로
             menu()
         case "api":
-            let got = await Server.call(ask["path"] as? String ?? "/", ask["body"] as? String)
+            let body = ask["body"] as? String
+            // 보내는 말은 Mac 암호를 칠 때까지 기다리기도 한다(Chrome 확장을 까는 걸음). 본체가 기다리는 5분보다 조금 길게
+            let got = await Server.call(ask["path"] as? String ?? "/", body, within: body == nil ? 20 : 330)
             return ["status": got.status, "text": got.text]
         case "install":
             let app = await Task.detached { Place.local() }.value
