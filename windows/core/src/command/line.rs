@@ -24,11 +24,27 @@ pub struct Plop {
 impl Plop {
     /// plop 터미널 안이면 PLOP_URL, 밖이면 자료 폴더에 적힌 포트.
     pub fn find() -> Plop {
-        let port = || std::fs::read_to_string(conf::data().join("port")).ok().and_then(|p| p.trim().parse::<u16>().ok()).unwrap_or(8787);
-        let url = std::env::var("PLOP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| format!("http://127.0.0.1:{}", port()));
+        Self::at(&std::env::var("PLOP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(Self::noted))
+    }
+
+    /// 자료 폴더에 적힌 포트의 plop. 띄운 쪽이 준 PLOP_URL 은 따르지 않는다.
+    pub fn own() -> Plop {
+        Self::at(&Self::noted())
+    }
+
+    fn noted() -> String {
+        let port = std::fs::read_to_string(conf::data().join("port")).ok().and_then(|p| p.trim().parse::<u16>().ok()).unwrap_or(8787);
+        format!("http://127.0.0.1:{port}")
+    }
+
+    fn at(url: &str) -> Plop {
         // 이 PC 안의 plop 에만 말하므로 회사 프록시를 거치지 않는다
         let agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).timeout_connect(Some(Duration::from_secs(5))).build().into();
         Plop { url: url.trim_end_matches('/').into(), agent }
+    }
+
+    pub fn port(&self) -> Option<u16> {
+        self.url.rsplit(':').next()?.parse().ok()
     }
 
     pub fn get(&self, path: &str) -> Result<Value, Fail> {

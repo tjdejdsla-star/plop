@@ -69,7 +69,7 @@ pub fn put(app: &A, line: &str) -> String {
     let marked = words::marked(line);
     let text = marked.as_deref().unwrap_or(line);
     // "할 일: 빨래 돌리기" 는 제목만 "빨래 돌리기" 로, 적은 말은 그대로 둔다
-    let title = Some(rules::mine_title(text)).filter(|t| !t.is_empty()).unwrap_or(head(&one_line(text), 70));
+    let title = Some(rules::mine_title(text)).filter(|t| !t.is_empty()).unwrap_or_else(|| clip(&one_line(text), 70));
     let said = match save::capture(s, New { text, ..Default::default() }) {
         Err(why) => return why.into(),
         Ok(k) => k,
@@ -203,9 +203,9 @@ fn draft(s: &Store, m: Marks, url: &str, words: &str, shown: &str, talk: Option<
     Draft {
         url: url.into(),
         kind: Some(kind),
-        title: or(m.title, head(&or(head_line, words.to_string()), 70)),
+        title: or(m.title, clip(&or(head_line, words.to_string()), 70)),
         source: m.source,
-        summary: or(m.summary, head(&lines.iter().take(3).cloned().collect::<Vec<_>>().join(" / "), 320)),
+        summary: or(m.summary, clip(&lines.iter().take(3).cloned().collect::<Vec<_>>().join(" / "), 320)),
         intent: or(m.intent, intent),
         apply: m.apply == Some(true) || (!program.is_empty() && APPLIES.is_match(words)),
         program,
@@ -218,11 +218,15 @@ fn draft(s: &Store, m: Marks, url: &str, words: &str, shown: &str, talk: Option<
 }
 
 /// 일의 결과 글에서 표시 줄을 떼고 메모로 남긴다 → 뗀 글. 표시가 없으면 None.
+/// 바깥 신호(GitHub 의 실패, 서버 꺼짐)로 시작한 일은 사람이 보낸 자료가 아니므로 표시만 떼고 담지 않는다.
 pub fn from_result(app: &A, job: &Row, text: &str) -> Option<String> {
     marks(text)?;
+    let entry = job.oi("entry_id").and_then(|id| app.store.one("SELECT src FROM entries WHERE id=?", [id]));
     let shown: Vec<&str> = text.lines().filter(|l| !l.contains(LINK) && !l.contains(OFFER)).collect();
     let shown = shown.join("\n").trim().to_string();
-    learn(app, job.s("raw"), &shown, text, job.oi("talk_id"));
+    if entry.is_none_or(|e| e.s("src") != "signal") {
+        learn(app, job.s("raw"), &shown, text, job.oi("talk_id"));
+    }
     Some(shown)
 }
 

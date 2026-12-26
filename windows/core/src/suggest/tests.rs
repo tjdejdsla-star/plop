@@ -30,7 +30,7 @@ fn a_kept_find_becomes_a_memo_and_goes_back() {
     let s = store();
     Shelf::change(&s, |shelf| shelf.put(find::pick(ANSWER, &json!([]), 5), "가짜"));
     let (item, say) = act(&s, 1, "keep").unwrap();
-    assert_eq!((item["status"].clone(), say), (json!("kept"), "메모에 담아 뒀어요. 비슷한 것을 더 찾을게요."));
+    assert_eq!((item["status"].clone(), say), (json!("kept"), "메모에 저장했어요. 비슷한 것을 더 찾을게요."));
     let memo = s.one("SELECT * FROM memos", []).unwrap();
     assert_eq!((memo.s("title"), memo.s("state"), memo.s("origin")), ("두 가지 색 표지", "kept", "found"));
     assert_eq!(Shelf::read(&s).0["more"]["표지"], 1);
@@ -49,6 +49,42 @@ fn what_is_not_wanted_is_hidden_and_can_come_back() {
     act(&s, 1, "unhide").unwrap();
     assert_eq!(Shelf::read(&s).fresh().len(), 3);
     assert!(act(&s, 99, "hide").is_none());
+}
+
+#[test]
+fn an_empty_find_is_read_ahead_and_its_memo_is_filled_too() {
+    let s = store();
+    let full = r#"{"items":[{"title":"내용이 있는 것","url":"https://c.example/1","sum":"이미 읽었어요."}]}"#;
+    Shelf::change(&s, |shelf| {
+        shelf.put(find::pick(ANSWER, &json!([]), 1), "가짜");
+        shelf.put(find::pick(full, &json!([]), 1), "가짜");
+    });
+    act(&s, 1, "keep").unwrap();
+    let i = ahead::next(&s).unwrap();
+    assert_eq!(i["id"], 1, "내용이 있는 것은 다시 읽지 않는다");
+    ahead::miss(&s, &i);
+    assert!(ahead::next(&s).is_none(), "못 읽었으면 바로 다시 하지 않는다");
+    ahead::put(
+        &s,
+        &i,
+        &json!({"title": "두 색 표지", "sum": "색 두 가지로 된 표지예요.", "points": [{"t": "색 둘", "d": "흰색과 검정"}], "why": "", "gets": "표지 시안을 만들어 드려요.", "more": ["무슨 색인가요?"]}),
+    );
+    let item = Shelf::read(&s).item(1).cloned().unwrap();
+    assert_eq!(
+        (item["sum"].clone(), item["one"].clone(), item["why"].clone()),
+        (json!("색 두 가지로 된 표지예요."), json!("바로 써 볼 만해요"), json!("바로 써 볼 만해요"))
+    );
+    assert_eq!((item["title"].clone(), item["name"].clone()), (json!("두 색 표지"), i["title"].clone()), "원래 제목은 이름으로 남는다");
+    let memo = s.one("SELECT * FROM memos", []).unwrap();
+    let think = memo.json("think");
+    assert_eq!(
+        (memo.s("title"), think["gist"].clone(), think["points"][0]["t"].clone(), think["gets"].clone(), think["more"][0].clone()),
+        ("두 색 표지", json!("색 두 가지로 된 표지예요."), json!("색 둘"), json!("표지 시안을 만들어 드려요."), json!("무슨 색인가요?"))
+    );
+    s.x("UPDATE memos SET title='내가 고친 제목'", []);
+    ahead::put(&s, &item, &json!({"title": "또 다른 제목"}));
+    assert_eq!(s.one("SELECT * FROM memos", []).unwrap().s("title"), "내가 고친 제목", "손으로 고친 제목은 바꾸지 않는다");
+    assert_eq!(s.n("SELECT COUNT(*) FROM msgs", []), 0, "미리 읽는 것은 알리지 않는다");
 }
 
 #[test]

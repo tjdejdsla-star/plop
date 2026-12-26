@@ -482,6 +482,7 @@ fn stopping_in_the_middle_puts_the_rest_back_on_a_card() {
 fn it_can_go_into_the_original_and_nowhere_else() {
     let s = shop("super");
     let (id, t) = s.finished("두 곳에 보내기");
+    s.card(id); // 카드가 온 뒤에 단추를 본다
     let only = s.need(t)["acts"][2]["call"].clone();
     let mut body = only["body"].clone();
     body["skip"] = json!([]); // 새 화면은 허락 단추마다 skip 을 함께 보낸다

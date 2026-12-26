@@ -61,7 +61,7 @@ impl Draft {
     }
 }
 
-/// 적은 메모의 번호와, 전에 담아 둔 것이었는지.
+/// 적은 메모의 번호와, 전에 저장한 것이었는지.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Put {
     pub id: i64,
@@ -98,7 +98,7 @@ fn add(s: &Store, d: &Draft, norm: &str) -> i64 {
     let kind = d.kind.unwrap_or_else(|| Kind::of(&d.url));
     let site = if d.url.is_empty() { "직접 적음".into() } else { link::site(&d.url) };
     let source = if d.source.is_empty() { &site } else { &d.source };
-    let title = [&d.title, &d.summary, &d.intent, source, &d.url].into_iter().find(|t| !t.is_empty()).map(|t| head(t, 100)).unwrap_or_default();
+    let title = [&d.title, &d.summary, &d.intent, source, &d.url].into_iter().find(|t| !t.is_empty()).map(|t| clip(t, 100)).unwrap_or_default();
     let (tags, offers, at) = (json!(tags(d.tags.iter())).to_string(), json!(d.offers).to_string(), now());
     let id =
         s.ins("INSERT INTO memos(url,norm_url,kind,state,created,updated,talk_id) VALUES(?,?,?,'kept',?,?,?)", (&d.url, norm, kind.name(), at, at, d.talk));
@@ -148,7 +148,7 @@ fn tags<'a>(raw: impl Iterator<Item = &'a String>) -> Vec<String> {
     out
 }
 
-/// 담았던 것을 물린다: 찾아 온 것으로 만든 메모만 보관으로 보낸다.
+/// 담았던 것을 물린다: 찾아온 것으로 만든 메모만 보관으로 보낸다.
 pub fn put_back(s: &Store, url: &str) {
     let sql = "SELECT id FROM memos WHERE norm_url=? AND origin='found' AND state IN ('kept','reading')";
     if let Some(m) = s.one(sql, [link::norm(url)]) {
@@ -203,7 +203,7 @@ pub fn capture(s: &Store, new: New) -> Result<Kept, &'static str> {
         let draft = match url {
             "" => Draft {
                 kind: Some(Kind::Note),
-                title: head(&one_line(&body), 70),
+                title: clip(&one_line(&body), 70),
                 summary: body.clone(),
                 notes: body.clone(),
                 talk: new.talk,
@@ -234,9 +234,9 @@ pub fn capture(s: &Store, new: New) -> Result<Kept, &'static str> {
     files::attach(s, first, &new.files);
     s.changed();
     let say = match (again && ids.len() == 1, applied) {
-        (true, true) => "전에 담아서 이미 적용한 거예요.",
-        (true, false) => "전에 담아 둔 거예요. 다시 볼게요.",
-        _ => "담아 뒀어요.",
+        (true, true) => "전에 저장해서 이미 적용한 거예요.",
+        (true, false) => "전에 저장한 거예요. 다시 볼게요.",
+        _ => "저장했어요.",
     };
     Ok(Kept { ids, again, say })
 }
@@ -256,7 +256,22 @@ fn once_more(s: &Store, id: i64, said: &str) -> State {
     state
 }
 
-/// plop 이 찾아 온 것 가운데 사용자가 담은 것(suggest)을 메모로 들인다.
+/// 찾아온 것을 나중에 읽어 채웠으면, 그것을 저장해 둔 메모에도 얹는다. 메모가 스스로 따져 본 뒤면 그대로 두고, 제목은 손대지 않았을 때(was 그대로일 때)만 바꾼다.
+pub fn fill(s: &Store, it: &Value, was: &str) {
+    let Some(m) = same(s, st(&it["key"])).filter(|m| m.s("origin") == "found") else { return };
+    let mut think = m.json("think");
+    if think["old"] != true {
+        return;
+    }
+    think["gist"] = it["sum"].clone();
+    think["line"] = it["one"].clone();
+    for k in ["why", "points", "more", "gets"] {
+        think[k] = it[k].clone();
+    }
+    table::set(s, m.i("id"), json!({"title": if m.s("title") == was { st(&it["title"]) } else { m.s("title") }, "think": think.to_string()}));
+}
+
+/// plop 이 찾아온 것 가운데 사용자가 담은 것(suggest)을 메모로 들인다.
 pub fn adopt(s: &Store, it: &Value) -> Option<i64> {
     let text = |k: &str| st(&it[k]).to_string();
     let put = put(s, Draft { url: text("url"), title: text("title"), summary: text("why"), source: text("source"), ..Default::default() }).ok()?;
@@ -264,8 +279,12 @@ pub fn adopt(s: &Store, it: &Value) -> Option<i64> {
     if m.s("origin") == "found" || (put.again && m.i("ponder_n") > 0) {
         return Some(put.id);
     }
-    let think = json!({"gist": head(&text("why"), 500), "line": "", "where": "아직 없어요", "step": head(&text("apply"), 200), "old": true});
+    let gist = if text("sum").is_empty() { text("why") } else { text("sum") };
+    let mut think = json!({"gist": head(&gist, 500), "line": text("one"), "where": "아직 없어요", "step": head(&text("apply"), 200), "old": true});
+    for k in ["act", "gets", "why", "points", "more", "install"] {
+        think[k] = it[k].clone();
+    }
     table::set(s, put.id, json!({"state": "kept", "origin": "found", "think": think.to_string(), "fresh": 0, "ponder_n": 0, "archived": 0, "log": "[]"}));
-    table::log(s, put.id, "plop 이 찾아 온 것을 담으셨어요.");
+    table::log(s, put.id, "plop 이 찾아온 것을 저장하셨어요.");
     Some(put.id)
 }

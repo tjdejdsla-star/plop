@@ -1285,7 +1285,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plop-app"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "base64",
  "image",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "plop-core"
-version = "1.22.0"
+version = "1.22.1"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -1327,6 +1327,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "tar",
  "tokio",

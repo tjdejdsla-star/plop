@@ -40,7 +40,7 @@ impl Ticket {
 
 /// 폰이 읽을 주소. 표(QR)와 계정으로 건네는 말(family)이 같은 꼴을 쓴다.
 pub fn address(home: &Home, word: &str, relay: &str, hints: &[String]) -> String {
-    // 옆에 다른 판이 함께 깔려 있으면 폰 카메라가 그 판을 열지 않게, 이 앱의 주소 앞말을 쓴다(apple/Mac/core.plist)
+    // 옆에 다른 판이 함께 깔려 있으면 폰 카메라가 그 판을 열지 않게, 이 앱의 주소 앞말을 쓴다
     let scheme = std::env::var("PLOP_SCHEME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "plop".into());
     let mut q = format!(
         "{scheme}://pair#v=1&k={}&r={}&t={word}&u={}&n={}",

@@ -199,7 +199,16 @@ fn r_test(app: &A, rq: &Rq) -> Res {
         return bad(409, "아이폰 앱을 한 번 열면 켜져요.");
     }
     let ev = Event { kind: "test".into(), title: String::new(), text: String::new(), extra: json!({"level": 2, "open": "set", "nid": "test"}) };
-    Ok(json!({"ok": true, "sent": send(app, &ev)}).into())
+    let sent = send(app, &ev);
+    Ok(json!({"ok": true, "sent": sent, "why": if sent > 0 { None } else { Some(why(link::of(app).and_then(|l| l.unsent()))) }}).into())
+}
+
+/// 한 대에도 가지 않은 까닭과 다음에 할 일.
+fn why(unsent: Option<&str>) -> String {
+    match unsent {
+        Some(w) => format!("{w}. 아이폰에서 plop 을 한 번 연 뒤 다시 보내 주세요"),
+        None => "알림을 전하는 곳에 닿지 않아요. 잠시 뒤 다시 보내 주세요".into(),
+    }
 }
 
 fn r_live(app: &A, rq: &Rq) -> Res {

@@ -68,6 +68,8 @@ function macpRows(){
   const far=k==='accessibility'&&macp.st.control?.quick===false,dark=next?' dk':'';next=false;   // macOS 27.3 부터는 켜기 한 번으로 안 된다
   return s3r(macpName(k),`<button type="button" class="s3b${dark}" data-s3="macopen" data-v="${k}">${far?'열기':'켜기'}</button>`,far?'시스템 설정에서 + 로 plop 을 더하고, 다룰 앱을 골라요':why)}))
 }
+/* 보통 일에는 없어도 되는 권한이라 더 보기에 */
+const macpDisk=()=>macp.st?s3r('전체 디스크 접근',macpOn('disk')?'<span class="s3q s3on">'+ic('check')+'켜짐</span>':'<button type="button" class="s3b" data-s3="macopen" data-v="disk">설정 열기</button>','메일과 메시지처럼 잠긴 자료도 읽어요. 보통은 없어도 돼요'):'';
 async function macpOpen(k){
  try{await accountDirect({action:'settings',pane:k})}catch(e){message(failure(e,'시스템 설정을 열지 못했어요'));return}
  let n=0;clearInterval(macp.timer);
@@ -76,14 +78,36 @@ async function macpOpen(k){
   clearInterval(macp.timer);if(macpOn(k))light.show([{at:()=>setRow(macpName(k)),say:'켜졌어요',pad:2,round:12,life:1400}])
  },1000)
 }
+/* Chrome: 잇기, 새 판으로 바꾸기, 끊기는 모두 처음 안내의 그 장(/welcome/#chrome)에서 한다 */
+const webp={st:null,at:0};
+function webpRow(){
+ if(Date.now()-webp.at>15000){webp.at=Date.now();fetch('/internal/direct/chrome',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{const was=JSON.stringify(webp.st);webp.st=d;if(JSON.stringify(d)!==was)redrawSettings()}).catch(()=>{})}
+ const w=webp.st;if(!w||!(w.have||w.paired))return '';
+ return `<button type="button" class="s3r s3a" data-s3="chrome"><span class="s3n"><b>Chrome</b></span><span class="s3v"><span class="s3q">${w.paired&&!w.laid?'업데이트':w.on?'연결됨':w.paired?'Chrome 꺼짐':'연결하기'}</span><i class="s3c"></i></span></button>`
+}
 const oldMac=s3Mac;
 s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
  if(own){own.querySelector('small')?.remove();own.querySelector('.two')?.classList.remove('two');own.remove()}
  const box=doc.createElement('div');box.append(parts);
  const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
+ if(macHere()){box.querySelector('[data-s3=hpdev]')?.insertAdjacentHTML('afterend',webpRow());if(own)own.insertAdjacentHTML('beforeend',macpDisk())}
  return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
+
+/* 메모: 먼저 찾아오기를 켜고 끄기, 자료마다 그리는 그림 고르기 */
+const ARTS=[['solid','입체'],['line','선']];
+s3Memo=function(){
+ const d=S.dig;if(!d){digLoad();setTimeout(()=>{if(S.dig)redrawSettings()},800);return '<p class="s3e" role="status">불러오는 중이에요</p>'}
+ const light=root.dataset.pc==='k'?'d':'l';
+ return s3box('찾아오기',[s3r('먼저 찾아오기',`<button type="button" class="s3sw" role="switch" data-s3="digon" aria-checked="${!!d.on}" aria-label="먼저 찾아오기"></button>`,'꺼도 링크를 넣으면 읽고 정리해 드려요')])+
+  `<p class="s3t">그림</p><div class="s3arts" role="radiogroup" aria-label="그림">${ARTS.map(([k,name])=>`<button type="button" role="radio" data-s3="digart" data-v="${k}" aria-checked="${d.art===k}"><img alt="" src="${API}/dig/pic/tool-${k}-${light}"><b>${name}</b></button>`).join('')}</div>`
+};
+async function digSet(body){
+ const was=S.dig;S.dig={...was,...body};redrawSettings();
+ try{const r=await post('/dig/settings',body,15000);if(r?.found)S.dig=r}catch(e){S.dig=was;message(failure(e,'바꾸지 못했어요. 다시 시도하세요'))}
+ redrawSettings()
+}
 
 ntBoxHTML=function(){
  const P=noticePrefs,n=P.current;if(!n)return '<p class="s3e" role="status">불러오는 중이에요</p>';
@@ -103,6 +127,9 @@ ntBoxHTML=function(){
 /* 설정에서 누른 것 가운데 데스크탑이 받을 것 */
 doc.addEventListener('click',e=>{
  const k=e.target.closest?.('#wdS [data-s3]');if(!k)return;const a=k.dataset.s3;
+ if(a==='chrome'){e.stopPropagation();frGo('#chrome')}
+ if(a==='digon'){e.stopPropagation();digSet({on:!S.dig?.on})}
+ if(a==='digart'){e.stopPropagation();digSet({art:k.dataset.v})}
  if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
  if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
  if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}

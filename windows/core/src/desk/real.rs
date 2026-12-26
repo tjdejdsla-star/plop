@@ -37,14 +37,15 @@ fn until<T: PartialEq + std::fmt::Debug>(what: &str, want: T, now: impl Fn() -> 
 fn see(phone: &mut Phone, at: (usize, usize), color: u32) -> (Duration, usize) {
     let (start, mut sum) = (Instant::now(), 0);
     loop {
-        phone.ask(true);
-        sum += phone.draw();
         let dot = phone.dots[at.1 * phone.size.0 + at.0];
         let is_near = dot.to_be_bytes().iter().zip(color.to_be_bytes()).all(|(a, b)| a.abs_diff(b) < 12);
         if is_near {
             return (start.elapsed(), sum);
         }
         assert!(start.elapsed() < Duration::from_secs(5), "{dot:06x} 이지 {color:06x} 가 아니다");
+        // 이미 그 색이면 묻지 않는다. 바뀌는 것이 없는 화면은 새 그림을 보내지 않는다
+        phone.ask(true);
+        sum += phone.draw();
     }
 }
 

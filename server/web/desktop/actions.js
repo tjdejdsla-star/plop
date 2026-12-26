@@ -89,7 +89,7 @@ async function action(b,e){
   case 'made-talk':if(X.avail<TALK&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
-  case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
+  case 'memo-one':if(b.matches('.dig-row'))memoGo(d.id);else showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'look':look(d);break;
   case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
@@ -147,12 +147,7 @@ async function action(b,e){
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
   case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
-  case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
-  case 'point':{
-   const r=b.getBoundingClientRect(),[width,height,kind]=viewports[X.device];
-   const x=e.detail?Math.round((e.clientX-r.left)*width/r.width):Math.round(width/2),y=e.detail?Math.round((e.clientY-r.top)*height/r.height):Math.round(height/2);
-   X.locate=false;renderInspector();insertFeedback('작업 #'+X.job+' · '+kind+' '+width+'×'+height+' · 위치 ('+x+', '+y+')\n');break
-  }
+  case 'locate':X.locate=!X.locate;markHere();break;
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
   case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
   case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
@@ -202,7 +197,7 @@ function setupEvents(){
  ui.addEventListener('contextmenu',e=>{
   const b=e.target.closest('[data-do=thread],[data-do=project],[data-do=memo-one],.work-row');if(!b||b.closest('#layer'))return;
   const el=b.matches('.work-row')?q('[data-id]',b):b,d=el?.dataset;if(!d)return;
-  if(d.do==='memo-one'){if(d.key!=='sug'&&d.key!=='hid'){e.preventDefault();showTool('memo',{key:'memo',id:d.id});X.from=q('#tool-list .item.chosen');memoMore()}return}
+  if(d.do==='memo-one'){const m=digOf(d.id);if(m?.memo){e.preventDefault();X.from=b;memoMore(m)}return}
   const kind=d.do==='project'?'proj':'thread',id=kind==='proj'?d.p:+d.id;
   if(id&&moreMenu(kind,id,e.clientX,e.clientY)){e.preventDefault();e.stopPropagation()}
  });
@@ -304,6 +299,7 @@ studioKeys=function(e){
   else if(k==='['||k===']'){hit();move(k==='['?-1:1)}
  }
  if(el?.id==='memo-new'&&key==='Enter'){hit();addMemo(el);return true}
+ if(X.tool==='memo'&&memoKey(e,el)){hit();return true}
  if(!mod&&!e.altKey&&/^(ArrowUp|ArrowDown|j|k)$/.test(key)&&!el?.matches('input,textarea,select')){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
@@ -311,7 +307,8 @@ studioKeys=function(e){
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
-  else if(X.locate){hit();X.locate=false;renderInspector()}
+  else if(marker?.has())return true;   // 찍어 둔 핀이 있으면 한 곳씩 거두는 것이 먼저
+  else if(X.locate){hit();X.locate=false;markHere()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}

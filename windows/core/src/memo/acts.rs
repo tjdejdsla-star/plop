@@ -1,10 +1,11 @@
 //! 메모에 하는 일(server/memo.py apply·unapply·later·fold·add_note·edit·seen·relook, server/linkmemo.py apply_memo).
 use super::table::{self, State};
-use super::{ask, card, desk, files, offers, remind, save, think};
+use super::{answer, ask, card, desk, files, offers, remind, save, think};
 use crate::prelude::*;
 use crate::{memory, talk, threads, work};
 
 const GONE: &str = "그런 메모는 없어요.";
+const NOBODY: &str = "일을 맡을 AI 가 아직 없어요. 설정의 AI 연결에서 이어 주세요.";
 const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요.";
 
 /// 그 번호의 메모. 없으면 404.
@@ -105,20 +106,47 @@ pub fn apply(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
         return remind::set(app, &m, st(&d["line"]), st(&d["when"]));
     }
     if talk::nobody(app) {
-        return bad(409, "일을 맡을 AI 가 아직 없어요. 설정의 AI 연결에서 이어 주세요.");
+        return bad(409, NOBODY);
     }
     hand(app, &m, d)
 }
 
 /// 메모의 한 걸음을 일로 세우고 적용함으로 바꾼다.
 pub(super) fn hand(app: &A, m: &Row, d: &Value) -> Result<Value, Bad> {
-    let (s, id, aim) = (&app.store, m.i("id"), Aim::read(m, d)?);
+    send(app, m, Aim::read(m, d)?, talk::hand_in)
+}
+
+/// 나눈 대화에서 시킨 말을 일로 세운다. 이미 적용한 메모면 그 스레드에 이어서 시킨다.
+pub(super) fn told(app: &A, m: &Row, line: &str) -> Result<(), Bad> {
+    if talk::nobody(app) {
+        return bad(409, NOBODY);
+    }
+    let (s, id, aim) = (&app.store, m.i("id"), Aim { line: head(&one_line(line), 300), ..Default::default() });
+    if State::of(m) != State::Applied {
+        return send(app, m, aim, talk::hand_on).map(drop);
+    }
+    let mut applied = m.json("applied");
+    let old: Vec<Row> = applied["jobs"].as_array().into_iter().flatten().filter_map(|j| s.job(int(j))).collect();
+    let thread = old.iter().find_map(|j| threads::of(s, "job", j.i("id")));
+    let new = talk::hand_on(app, &aim.words(m), "hub", thread.map_or(json!({}), |t| json!({"thread": t})));
+    // 앞에서 끝내지 못한 일은 이번 일로 갈음한다
+    let kept = old.iter().filter(|j| !["failed", "canceled"].contains(&j.s("status"))).map(|j| j.i("id"));
+    applied["jobs"] = json!(kept.chain(new).collect::<Vec<_>>());
+    applied["line"] = json!(aim.line);
+    applied["at"] = json!(now());
+    table::set(s, id, json!({"applied": applied.to_string(), "updated": now()}));
+    table::log(s, id, "이어서 맡겼어요.");
+    Ok(())
+}
+
+fn send(app: &A, m: &Row, aim: Aim, give: fn(&A, &str, &str, Value) -> Vec<i64>) -> Result<Value, Bad> {
+    let (s, id) = (&app.store, m.i("id"));
     // 두 번 눌러도 한 번만: 먼저 바꾼 쪽만 이어 간다
     if s.x("UPDATE memos SET state='applied', archived=0 WHERE id=? AND IFNULL(state,'kept')=?", (id, State::of(m).name())) == 0 {
         return bad(400, "이미 적용한 메모예요.");
     }
     let out = m.oi("out_thread").filter(|_| State::of(m) == State::Out);
-    let jobs = talk::hand_in(app, &aim.words(m), "hub", out.map_or(json!({}), |t| json!({"thread": t})));
+    let jobs = give(app, &aim.words(m), "hub", out.map_or(json!({}), |t| json!({"thread": t})));
     let mut applied = json!({"line": aim.line, "program": aim.program, "jobs": jobs, "at": now()});
     if let Some(i) = aim.offer {
         applied["proposal_index"] = json!(i);
@@ -161,7 +189,7 @@ pub fn unapply(app: &A, id: i64) -> Result<Value, Bad> {
     put_off(s, &m, &mut cols);
     table::set(s, id, cols);
     table::log(s, id, "적용을 되돌리셨어요.");
-    let mut say = "담아 둠으로 되돌렸어요.".to_string();
+    let mut say = "저장한 것으로 되돌렸어요.".to_string();
     if stopped > 0 {
         say.push_str(&format!(" 아직 시작하지 않은 일 {stopped}개는 그만뒀어요."));
     }
@@ -204,13 +232,29 @@ pub fn fold(app: &A, id: i64, on: bool) -> Result<Value, Bad> {
             ask::hide_thread(s, m.oi("out_thread"));
         }
     } else if !on && state == State::Folded {
-        table::set(s, id, json!({"state": table::unfolded(&m).name(), "archived": 0, "updated": now()}));
+        table::set(s, id, json!({"state": table::unfolded(&m).name(), "archived": 0, "updated": now(), "front_at": now()}));
         table::log(s, id, "다시 담으셨어요.");
     }
     done(app, id, "")
 }
 
-/// 메모에 생각을 덧붙인다. plop 이 그 말을 넣어 다시 본다. 글 없이 사진만 붙여도 된다.
+/// 지난 것에서 다시 꺼낸다. 이때부터 다시 일주일 동안 보인다.
+pub fn front(app: &A, id: i64) -> Result<Value, Bad> {
+    fold(app, id, false)?;
+    table::set(&app.store, id, json!({"front_at": now()}));
+    done(app, id, "")
+}
+
+/// 찾아온 것을 담았다가 취소했을 때. 손대지 않은 메모면 없던 일로 하고, 덧붙인 말이나 맡긴 일이 있으면 지난 것으로 남긴다.
+pub fn forget(s: &Store, norm: &str) {
+    let Some(m) = s.one("SELECT * FROM memos WHERE norm_url=? AND norm_url!='' AND origin='found'", [norm]) else { return };
+    if table::talk(&m).is_empty() && !m.b("applied") && State::of(&m) == State::Kept {
+        remind::drop(s, &m);
+        s.x("DELETE FROM memos WHERE id=?", [m.i("id")]);
+    }
+}
+
+/// 메모에 대고 한 말. plop 이 바로 답한다(answer). 사진이나 파일을 붙였으면 그것까지 넣어 다시 따져 본다.
 pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     let s = &app.store;
     let m = need(s, id)?;
@@ -222,12 +266,18 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     if memory::secret(&said) {
         return bad(400, NO_SECRET);
     }
-    let mut cols = json!({"redo": 1, "try_at": null, "updated": now()});
-    if !empty {
-        cols["body"] = json!(format!("{}\n{said}", m.s("body")).trim());
-        table::log_mine(s, id, &said);
+    let mut cols = json!({"updated": now()});
+    if !new.is_empty() {
+        cols["redo"] = json!(1);
+        cols["try_at"] = Value::Null;
     }
-    // 접은 메모는 다시 보지 않는다. 말을 덧붙였으면 다시 담아 두고 본다
+    if !empty {
+        table::log_mine(s, id, &said);
+        cols["ask_at"] = json!(now());
+        cols["ask_try"] = Value::Null;
+        cols["ask_n"] = json!(0);
+    }
+    // 접어 둔 메모에 말을 걸었으면 다시 꺼내 둔다
     let back = !empty && State::of(&m) == State::Folded && table::unfolded(&m) == State::Kept;
     if back {
         cols["state"] = json!("kept");
@@ -235,9 +285,12 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     }
     table::set(s, id, cols);
     if back {
-        table::log(s, id, "덧붙이셔서 다시 담아 뒀어요.");
+        table::log(s, id, "덧붙이셔서 다시 저장했어요.");
     }
     files::attach(s, id, new);
+    if !empty {
+        answer::start(app, id);
+    }
     desk::poke(app);
     done(app, id, "")
 }
@@ -261,9 +314,9 @@ pub fn edit(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
                 return bad(400, "메모 글이 비어 있어요.");
             }
             // 글의 앞부분을 제목으로 쓰던 메모면 제목도 따라 바꾼다
-            let auto = [m.s("body"), m.s("summary"), ""].iter().any(|t| head(&one_line(t), 70) == one_line(m.s("title")));
-            title = title.or_else(|| auto.then(|| head(&one_line(&b), 70)));
-            cols["summary"] = json!(head(&one_line(&b), 500));
+            let auto = [m.s("body"), m.s("summary"), ""].iter().any(|t| [head(&one_line(t), 70), clip(&one_line(t), 70)].contains(&one_line(m.s("title"))));
+            title = title.or_else(|| auto.then(|| clip(&one_line(&b), 70)));
+            cols["summary"] = json!(clip(&one_line(&b), 500));
             cols["raw_notes"] = json!(head(&b, save::NOTES));
         }
         cols["body"] = json!(b);
@@ -273,6 +326,12 @@ pub fn edit(app: &A, id: i64, d: &Value) -> Result<Value, Bad> {
         }
     }
     if let Some(t) = title {
+        // 화면은 plop 이 붙인 쉬운 제목을 먼저 보이므로 함께 바꾼다
+        let mut think = m.json("think");
+        if think.is_object() {
+            think["title"] = json!(t);
+            cols["think"] = json!(think.to_string());
+        }
         cols["title"] = json!(t);
     }
     table::set(s, id, cols);

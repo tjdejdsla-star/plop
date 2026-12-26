@@ -1,10 +1,16 @@
 // plop 과 이어져 있다가, plop 이 맡은 일을 plop 이 연 탭에서만 한다.
 // 사용자의 탭은 위쪽 단추로 맡겼을 때만 그 글을 한 번 읽는다.
 // 이 컴퓨터의 plop 에 이쪽에서 먼저 잇는다. 기다리는 문을 열지 않으므로 다른 프로그램이 들어올 자리가 없다.
-// plop 의 공개 열쇠(home.js)는 이 폴더에 함께 있고 이 폴더는 관리자만 고칠 수 있다. 그래서 plop 인 척하는 프로그램의 말은 풀리지 않는다.
+// plop 의 공개 열쇠는 관리자만 고칠 수 있는 이 폴더에 함께 있거나(home.js), Chrome 이 띄운 plop 에게서 받은 것이다(meet).
+// 그래서 plop 인 척하는 프로그램의 말은 풀리지 않는다. 연결 화면에서 동의하기 전에는 잇지도, 페이지를 읽지도 않는다.
 import { HOME, MARK, PORT } from './home.js';
 import { Initiator, b64u, rawStatic, unb64u, x25519 } from './noise.js';
+import { near } from './near.js';
 import { page } from './page.js';
+import { t } from './words.js';
+
+// plop 과 주고받는 말의 판(chrome/line.rs 의 TALK)
+const TALK = 1;
 
 const text = new TextEncoder();
 const none = new Uint8Array(0);
@@ -28,17 +34,31 @@ async function me() {
   return rawStatic(unb64u(key));
 }
 
-// 폰이 plop 에 잇는 것과 같은 악수(link/web/src/noise.js). 답이 풀리면 home.js 에 적힌 그 plop 이다
-async function greet(port) {
+// 이을 plop 의 열쇠와 마지막에 이은 자리
+async function door() {
+  const kept = await chrome.storage.local.get(['agreed', 'home', 'port']);
+  return { agreed: !!kept.agreed, home: HOME || kept.home || '', port: kept.port || PORT };
+}
+
+// 스토어의 확장이 plop 의 열쇠와 자리를 받는다. Chrome 이 이 컴퓨터에 깔린 plop 을 직접 띄워 주므로 다른 프로그램이 낄 수 없다.
+// plop 은 사용자가 plop 에서 연결을 누른 동안에만 답한다(chrome/meet.rs)
+async function meet() {
+  const key = b64u((await me()).pub);
+  const got = await chrome.runtime.sendNativeMessage('app.plop.chrome', { key }).catch(() => null);
+  return got?.home ? got : null;
+}
+
+// 폰이 plop 에 잇는 것과 같은 악수(link/web/src/noise.js). 답이 풀리면 그 열쇠의 plop 이다
+async function greet(home, port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/chrome/link`);
   ws.binaryType = 'arraybuffer';
   try {
     await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = ws.onclose = () => no(new Error('away')))));
-    const hello = new Initiator(await me(), unb64u(HOME));
-    ws.send(await hello.write1(text.encode(JSON.stringify({ mark: MARK }))));
+    const hello = new Initiator(await me(), unb64u(home));
+    ws.send(await hello.write1(text.encode(JSON.stringify({ mark: MARK, talk: TALK }))));
     const { tx, rx } = await hello.read2(await hear(ws));
     const say = (v) => ws.readyState === 1 && ws.send(tx.encrypt(none, text.encode(JSON.stringify(v))));
-    keep(ws, say, (b) => JSON.parse(new TextDecoder().decode(rx.decrypt(none, new Uint8Array(b)))));
+    keep(ws, home, port, say, (b) => JSON.parse(new TextDecoder().decode(rx.decrypt(none, new Uint8Array(b)))));
     say({ ready: true });
   } catch (e) {
     ws.onclose = ws.onerror = null;
@@ -47,9 +67,10 @@ async function greet(port) {
   }
 }
 
-function keep(ws, say, open) {
+function keep(ws, home, port, say, open) {
   line = ws;
   speak = say;
+  let known = !!HOME;
   ws.onmessage = async (e) => {
     let m;
     try {
@@ -57,6 +78,9 @@ function keep(ws, say, open) {
     } catch {
       return ws.close(); // 고쳤거나 차례가 어긋난 말
     }
+    // 이어진 뒤에야 온 첫 말이다. 열쇠는 이제 적어 둔다
+    if (!known) known = await chrome.storage.local.set({ home, port }).then(() => true);
+    if (m.forget) return chrome.storage.local.remove('home');
     if (m.ping) return say({ pong: true });
     if (m.hand) return told(m);
     let out;
@@ -75,44 +99,54 @@ function keep(ws, say, open) {
   };
 }
 
-// plop 이 폴더에 새 판을 두었나. 열쇠도 그때마다 바뀌므로 새로 읽어야 다시 이어진다
+// plop 이 폴더에 새 판을 두었나(스토어의 것은 Chrome 이 바꾼다). 열쇠도 그때마다 바뀌므로 새로 읽어야 다시 이어진다
 async function stale() {
+  if (!HOME) return false;
   const now = await fetch(chrome.runtime.getURL('home.js'), { cache: 'no-store' }).then((r) => r.text(), () => '');
   return now.includes('PORT') && !(now.includes(`'${HOME}'`) && now.includes(`'${MARK}'`));
 }
 
-// plop 은 쓰던 포트가 막히면 그다음 자리로 간다
-const PORTS = [PORT, ...Array.from({ length: 20 }, (_, i) => 8787 + i).filter((p) => p !== PORT)];
+// 이은 적이 있으면 그 plop 만 찾는다. 처음이거나, 사용자가 연결 화면에서 눌렀을 때(pressed)만 새로 소개받는다
 let trying = null;
-function connect() {
+function connect(pressed) {
   if (line) return Promise.resolve(true);
   trying ||= (async () => {
+    const { agreed, home, port } = await door();
+    if (!agreed) return false;
     if (await stale()) return chrome.runtime.reload();
-    for (const port of PORTS) {
-      if (await greet(port).then(() => true, () => false)) return true;
-    }
-    return false;
+    const fine = (key, p) => greet(key, p).then(() => true, () => false);
+    for await (const p of home ? near(port) : []) if (await fine(home, p)) return true;
+    const plop = !HOME && (!home || pressed === true) && (await meet());
+    return !!plop && fine(plop.home, plop.port);
   })().finally(() => (trying = null));
   return trying;
 }
 
 chrome.runtime.onMessage.addListener((m, from, reply) => {
   if (from.origin !== self.location.origin) return false; // 페이지 안에서 온 말은 듣지 않는다
-  if (m.do === 'state') connect().then(reply);
-  else if (m.do === 'hand') hand(m).then(reply, () => reply({ ok: false, say: 'plop 에 보내지 못했어요. 다시 해 주세요.' }));
+  if (m.do === 'state') connect().then(async (on) => reply(on ? 'on' : (await door()).agreed ? 'off' : 'new'));
+  else if (m.do === 'join') join().then(reply);
+  else if (m.do === 'hand') hand(m).then(reply, () => reply({ ok: false, say: t('plop 에 보내지 못했어요. 다시 해 주세요.', 'Couldn’t send it to plop. Please try again.') }));
   else return false;
   return true;
 });
 
+// 사용자가 연결 화면에서 동의했다
+async function join() {
+  await trying;
+  await chrome.storage.local.set({ agreed: true });
+  return connect(true);
+}
+
 // ---------------------------------------------------------------- 보던 페이지 맡기기
 // 사용자가 위쪽의 plop 단추를 누르고 한 줄을 적었을 때만, 그 탭을 한 번 읽어 plop 에 넘긴다
 const PIECE = 10000; // 잠긴 말 하나는 64KB 까지다. 글자 하나가 길어도 6바이트다
-const CUT = { ok: false, say: 'plop 과 연결이 끊겼어요. plop 에 들어왔는지 보고 다시 보내 주세요.' };
+const CUT = { ok: false, say: t('plop 과 연결이 끊겼어요. plop 에 들어왔는지 보고 다시 보내 주세요.', 'The connection to plop was lost. Check whether plop got it, then send it again.') };
 let hands = 0;
 let waits = null;
 
 async function hand({ say, tab }) {
-  if (!(await connect())) return { ok: false, say: 'plop 과 이어져 있지 않아요.' };
+  if (!(await connect())) return { ok: false, say: t('plop 과 이어져 있지 않아요.', 'Not connected to plop.') };
   const { text: all = '', ...seat } = tab ? await look(tab) : {};
   const k = (hands += 1);
   for (let i = 0; i < all.length; i += PIECE) speak({ hand: k, page: all.slice(i, i + PIECE) });
@@ -275,7 +309,10 @@ function act(m) {
 // ---------------------------------------------------------------- 켜져 있기
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
 chrome.alarms.create('connect', { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener(connect);
-chrome.runtime.onStartup.addListener(connect);
-chrome.runtime.onInstalled.addListener(connect);
+chrome.alarms.onAlarm.addListener(() => connect());
+chrome.runtime.onStartup.addListener(() => connect());
+// 막 깔았거나, 동의를 받기 전의 판에서 올라왔다
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason !== 'chrome_update' && !(await chrome.storage.local.get('agreed')).agreed) await chrome.tabs.create({ url: 'connect.html' });
+});
 connect();

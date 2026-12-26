@@ -147,7 +147,7 @@ function searchDialog(files=false){
  const s=popup('search',files?'파일 내용 검색':'찾기',
   `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'이름이나 할 일로 찾기'}" autocomplete="off" autofocus></label>
   <div id="matches"></div><div id="chats"></div><div id="hits"></div>`,'',true);
- s.onlyFiles=files;q('#layer').dataset.find='1';search('')
+ s.onlyFiles=files;q('#layer').dataset.find='1';if(!files)digLoad();search('')
 }
 function search(value){
  const only=/^\s*>/.test(value),word=value.replace(/^\s*>/,'').trim().toLowerCase(),s=X.popup;
@@ -155,10 +155,10 @@ function search(value){
  const match=(...arr)=>arr.join(' ').toLowerCase().includes(word);
  const projects=names().filter(p=>p&&word&&match(p)).slice(0,5),threads=ids().filter(t=>match(t.title,t.project,t.engine,t.sub)).slice(0,word?10:7),
  results=!word?[]:made().filter(f=>match(f.t,f.p)&&!threads.some(t=>t.job===+f.id)).slice(0,5);
- const memos=!word?[]:S.memos.filter(m=>m.state!=='deleted'&&match(m.title,m.src,m.say,m.p)).slice(0,5),autosHit=!word?[]:autoRows().map(r=>({...r,t:(autos()[r.key]||[]).find(v=>String(v.id)===r.id)})).filter(r=>r.t&&match(r.t.t)).slice(0,5);
+ const memos=!word?[]:digAll().filter(({tab,sub,d})=>!(tab==='found'&&d.kept)&&match(d.title,d.name,d.src,d.say,d.one,d.sum,d.why)).slice(0,8),autosHit=!word?[]:autoRows().map(r=>({...r,t:(autos()[r.key]||[]).find(v=>String(v.id)===r.id)})).filter(r=>r.t&&match(r.t.t)).slice(0,5);
  const common=projects.map(p=>option('project',p,'deskFolder',{p})).join('')+threads.map(threadOption).join('');
  const files=results.map(r=>option('look',r.t,'doc',{job:r.id},r.p)).join('');
- const notes=memos.map(m=>option('memo-one',m.title||'메모','note',{key:'memo',id:m.id},m.line||m.gist)).join('')+autosHit.map(r=>option('manage-auto',r.t.t,'loop',{key:r.key,id:r.id},r.key==='sched'?r.t.raw?.say:'')).join('');
+ const notes=memos.map(({tab,sub,d})=>option('memo-one',d.title,'note',{key:'memo',id:d.key},sub==='bin'?'휴지통':digTab(tab))).join('')+autosHit.map(r=>option('manage-auto',r.t.t,'loop',{key:r.key,id:r.id},r.key==='sched'?r.t.raw?.say:'')).join('');
  const cmds=CMDS().filter(c=>!word||[c[0],tl(c[0])].some(v=>flat(v).includes(flat(word)))),sets=only?[]:findSettings(word).slice(0,6),show=only?cmds:word?cmds.slice(0,5):common?[]:cmds.slice(0,10);
  const part=(name,html)=>html?`<h3>${name}</h3>`+html:'';
  setHtml('#matches',s.onlyFiles?'':(only?'':word?part('프로젝트와 스레드',common)+part('만든 것',files)+part('메모와 자동화',notes):part('최근',common))+part('명령',show.map(cmdRow).join(''))+part('설정',sets.map(setRowHit).join(''))||'<p class="muted">찾은 것이 없어요</p>');
@@ -328,7 +328,7 @@ function menu(kind){
 }
 function projectNote(){
  const p=projectList().find(t=>t.name===X.project);
- const memos=newest(S.memos.filter(t=>t.p===X.project&&!['folded','deleted'].includes(t.state)));
+ const memos=S.memos.filter(t=>t.p===X.project&&!['folded','deleted'].includes(t.state)).sort((a,b)=>b.id-a.id);
  popup('note',X.project+' 메모',(p?.about?`<p class="said">${esc(p.about)}</p>`:'')+
   (memos.map(t=>option('memo-one',t.title||t.src||'메모','',{key:'memo',id:t.id},t.line||t.gist)).join('')||(p?.about?'':'<p class="muted">아직 없어요</p>')))
 }
@@ -340,7 +340,7 @@ async function details(job){
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
-  for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{mdInto(box,v);el.replaceWith(box)}catch{}}
+  for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{wordsInto(box,v);el.replaceWith(box)}catch{}}
  }catch{if(sheet===X.popup)setHtml('#dialog-body',empty('기록을 불러오지 못했어요'))}
 }
 // Keep unfinished edits in memory only. The original etag travels with the
@@ -383,7 +383,7 @@ function showTool(name,pick,mode='push',of=''){
  if(name==='main'&&names().length){goWork(mode);return}
  if(name!=='made'||!madeIn(of).length)of='';
  const again=X.tool===name&&X.of===of;if(X.of!==of)X.kind='';X.of=of;if(!again)X.keep=new Set(ids().filter(t=>t.phase==='new').map(t=>t.id));
- if(name==='memo'){memoLoad(true);sugLoad(true)}
+ if(name==='memo'){digLoad(true);memoLoad(true)}
  if(name==='inbox')ibLoad(true);
  if(name==='auto')autoLoad(true);
  if(name==='made'&&!(again&&X.job)){const first=madeIn(of)[0];if(first){X.tool=name;pickMade(first.id,mode);return}}
@@ -393,18 +393,16 @@ function showTool(name,pick,mode='push',of=''){
  }
  if(X.aux)leaveAux();
  rememberPosition();X.tool=name;X.project='';X.thread=0;X.log=X.room=null;X.pick=null;
- if(name==='memo'||name==='auto'){
-  const rows=name==='memo'?memoRows():autoRows();
-  X.pick=pick&&{key:'memo',...pick,id:String(pick.id)}||rows[0]||(name==='auto'?{key:'new',id:'new',idle:true}:null)
- }
+ if(name==='memo'){X.pick=memoPick(pick);if(ME.edit&&ME.edit.id!==X.pick.id)ME.edit=null}
+ if(name==='auto')X.pick=pick&&{...pick,id:String(pick.id)}||autoRows()[0]||{key:'new',id:'new',idle:true};
  if(mode==='push')step({tool:name,p:'',id:0,pick:X.pick,of});
  sidebar();renderTool();if(X.pick)showPick();else if(name!=='main')setTimeout(()=>{if(X.tool===name)wakeTool()},500)
 }
 /* 비어 있던 목록에 첫 줄이 생기면 바로 연다 */
-function wakeTool(){if(!X.pick&&paneOf()==='blank'&&({main:names,inbox:inboxRows,history:historyRows,made,memo:memoRows,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
+function wakeTool(){if(!X.pick&&paneOf()==='blank'&&({main:names,inbox:inboxRows,history:historyRows,made,auto:autoRows}[X.tool]?.()||[]).length)showTool(X.tool,null,'pop',X.of)}
 function showPick(){
  const {key,id}=X.pick;
- AU.text=null;if(X.tool==='memo')seeMemo();
+ AU.text=null;
  layout();renderTool();q('#library').scrollTop=0
 }
 function pickMade(job,mode='push'){
@@ -417,7 +415,7 @@ function pickMade(job,mode='push'){
 async function addMemo(el){
  const text=el.value.trim();if(!text||el.disabled)return;
  el.disabled=true;
- try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');memoAgain();setTimeout(()=>X.pick?renderTool():wakeTool(),400)}
+ try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');digPut(await jget('/dig'));if(X.tool==='memo')showTool('memo',nook('kept'));memoLoad(true)}
  catch(e){message(failure(e,'저장하지 못했어요'))}
  finally{el.disabled=false;el.focus()}
 }
@@ -425,7 +423,6 @@ const threadOption=t=>btn('thread',t.title+' 열기',`<span class="grow"><b clas
 const blank=k=>k==='inbox'&&turnN()?empty('왼쪽에서 바로 답할 수 있어요'):empty(...({
  main:['아직 프로젝트가 없어요','',textBtn('home','맡기러 가기')],
  inbox:['다 확인했어요'],
- memo:['아직 메모가 없어요','',textBtn('manage-memo','메모 쓰기')],
  made:['아직 만든 것이 없어요','',textBtn('home','맡기러 가기')],
  auto:['아직 자동화가 없어요','',textBtn('new-auto','새 자동화')],
  history:['아직 기록이 없어요']}[k]));
@@ -459,10 +456,6 @@ function renderTool(){
   if(X.kinds)body=`<div class="picks wide kinds" role="group" aria-label="종류">${[['','모두'],['doc','문서'],['img','그림'],['app','화면']].filter(([k])=>!k||kinds.has(k)).map(([k,l])=>btn('kind',l,l,X.kind===k?'chosen':'',{k},`aria-pressed="${X.kind===k}"`)).join('')}</div>`;
   body+=all.filter(t=>!X.kind||mkind(t)===X.kind).map(t=>itemRow('made-one',t.t,t.thumb?`<img class="tile" alt="" src="${esc(t.thumb)}">`:`<span class="tile">${ic({sian:'photo',app:'webwin',sound:'wave'}[t.k]||'doc')}</span>`,esc(t.t),[X.of?'':t.p,t.d].filter(Boolean).join(' · '),'',{job:t.id},+t.id===X.job)).join('')
  }
- if(X.tool==='memo'){
-  extra=`<label class="jot">${ic('plus')}<input id="memo-new" placeholder="링크나 생각 적기" aria-label="링크나 생각 적기" maxlength="4000" autocomplete="off"></label>`;
-  body=memoList()
- }
  if(X.tool==='auto'){
   if(X.pick?.idle&&autoRows().length&&!q('#auto-new')?.value){showTool('auto',null,'pop');return}
   const a=autos(),names={sched:'예약',addon:'내 기능',signal:'지켜보기'},on=(key,id)=>X.pick?.key===key&&X.pick.id===String(id);
@@ -474,10 +467,10 @@ function renderTool(){
  if(q('#tool-head').dataset.of!==X.tool+X.of+beside){q('#tool-head').dataset.of=X.tool+X.of+beside;
   setHtml('#tool-head',`<div class="row"><h1${X.of?' class="of"':''}>${X.of?`<span class="truncate">${esc(X.of)}</span><i>·</i><span>${title}</span>`:title}</h1>${beside||'<div class="grow"></div>'}${X.tool==='auto'?icon('new-auto','새 자동화','plus'):''}</div>${extra}`)}
  setHtml('#tool-list',body);
- const sheet=X.pick&&{auto:autoDoc,memo:memoDoc}[X.tool];
- lib.classList.toggle('sheeted',!!sheet);
+ const sheet=X.tool==='memo'?memoPage:X.pick&&{auto:autoDoc}[X.tool];
+ lib.classList.toggle('sheeted',X.tool==='auto'&&!!sheet);lib.classList.toggle('is-memo',X.tool==='memo');
  if(!lib.hidden)setHtml(lib,sheet?sheet():blank(X.tool));
- putJots()
+ putJots();if(X.tool==='memo')memoPaint()
 }
 // Specialist forms retain the existing permission, notification and attachment
 // workflows. Open them above the workspace, with a single return point.

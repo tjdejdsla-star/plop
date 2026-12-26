@@ -5,8 +5,9 @@
 //!   ```비교    첫 줄 `| 가 | 나`(셋까지), 다음부터 `따질 것 | 가의 값 | 나의 값`
 //!   ```숫자    값 | 무엇 | 한 줄
 //!   ```차트    첫 줄 `제목 | 단위 | 종류 | 값의 이름…`, 다음부터 `이름 | 값…`. 종류와 고르는 법은 graph
+//!   ```한눈에  도식. 종류와 적는 법은 glance
 //! 바란 모양은 이름 뒤에 적는다: ```곳 목록
-use super::{graph, look, on};
+use super::{glance, graph, look, on};
 use crate::result::plain;
 use crate::util::{head, one_line, st};
 use regex::{Captures, Regex};
@@ -24,7 +25,7 @@ macro_rules! rx {
 }
 
 rx! {
-    FENCE = r"(?ms)^[ \t]*(?:```|~~~)[ \t]*(곳|장소|카드|일정|비교|숫자|차트)(?:[ \t]+(\S+))?[ \t]*\n(.*?)(?:^[ \t]*(?:```|~~~)[ \t]*$|\z)";
+    FENCE = r"(?ms)^[ \t]*(?:```|~~~)[ \t]*(곳|장소|카드|일정|비교|숫자|차트|한눈에)(?:[ \t]+([^\n`]*?))?[ \t]*\n(.*?)(?:^[ \t]*(?:```|~~~)[ \t]*$|\z)";
     ITEM = r"^\s*(?:[-*+•]\s+|\d{1,2}[.)]\s+)";
     WEB = URL;
     NUMBER = r"[-+−–]?\d[\d,]*(?:\.\d+)?";
@@ -38,6 +39,7 @@ pub(super) enum Kind {
     Versus,
     Stat,
     Chart,
+    Glance,
 }
 
 impl Kind {
@@ -49,6 +51,7 @@ impl Kind {
             "비교" => Kind::Versus,
             "숫자" => Kind::Stat,
             "차트" => Kind::Chart,
+            "한눈에" => Kind::Glance,
             _ => return None,
         })
     }
@@ -99,12 +102,12 @@ fn cells(line: &str) -> Vec<&str> {
     line.trim().trim_matches('|').split('|').map(str::trim).collect()
 }
 
-fn plain(s: &str) -> String {
+pub(super) fn plain(s: &str) -> String {
     one_line(&plain::inline(s, true))
 }
 
 /// 글이 있는 줄. 빈 줄과 표의 가름줄(|---|)은 뺀다.
-fn lines(body: &str) -> impl Iterator<Item = &str> {
+pub(super) fn lines(body: &str) -> impl Iterator<Item = &str> {
     body.split('\n').filter(|l| l.contains(|c: char| !c.is_whitespace() && !"|-:".contains(c)))
 }
 
@@ -165,7 +168,7 @@ struct Chart {
     hot: Option<usize>,
 }
 
-fn number(s: &str) -> Option<f64> {
+pub(super) fn number(s: &str) -> Option<f64> {
     NUMBER.find(s)?.as_str().replace(',', "").replace(['−', '–'], "-").parse().ok()
 }
 
@@ -227,6 +230,7 @@ pub fn block(top: &str, body: &str) -> Option<Value> {
             }
             out
         }
+        Kind::Glance => glance::make(body, want)?,
         Kind::Versus => {
             let mut rows = versus(body)?;
             if rows[0][0] == "사진" {
@@ -244,7 +248,7 @@ pub fn block(top: &str, body: &str) -> Option<Value> {
         kind => return card_block(kind, want, body),
     };
     if !on() {
-        ["graph", "chart", "versus", "stat"].iter().for_each(|k| drop(out.as_object_mut().and_then(|b| b.shift_remove(*k))));
+        ["graph", "glance", "chart", "versus", "stat"].iter().for_each(|k| drop(out.as_object_mut().and_then(|b| b.shift_remove(*k))));
     }
     Some(out)
 }
@@ -279,7 +283,8 @@ pub fn flatten(s: &str) -> String {
         return s.into();
     }
     let one = |c: &Captures| {
-        let Some(b) = block(&c[1], &c[3]) else { return c[3].to_string() };
+        let top = format!("{} {}", &c[1], c.get(2).map_or("", |m| m.as_str()));
+        let Some(b) = block(&top, &c[3]) else { return c[3].to_string() };
         if let Some(rows) = b["rows"].as_array() {
             let row = |r: &Value| format!("| {} |\n", r.as_array().into_iter().flatten().map(st).collect::<Vec<_>>().join(" | "));
             let bar = "---|".repeat(rows[0].as_array().map_or(0, Vec::len));

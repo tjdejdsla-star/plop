@@ -5,6 +5,9 @@ use crate::util::*;
 use serde_json::Value;
 
 const COPY: &str = r#"<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>"#;
+/// 도식을 그리는 것은 화면(server/web)의 것 하나뿐이다
+const GLANCE_JS: &str = include_str!("../../../../server/web/glance.js");
+const GLANCE_CSS: &str = include_str!("../../../../server/web/glance.css");
 /// 첫 칸이 이보다 짧은 표는 첫 칸을 줄바꿈하지 않는다
 const KEY_COLUMN: usize = 12;
 
@@ -64,10 +67,19 @@ pub fn page(title: &str, blocks: &[Value]) -> String {
     }
     let title = escape(if title.is_empty() { "결과" } else { title });
     let head = if blocks.first().is_some_and(|b| b["t"] == "h") { String::new() } else { format!("<h1>{title}</h1>") };
-    let script = if blocks.iter().any(|b| b["t"] == "code") { format!("<script>{}</script>", include_str!("page.js")) } else { String::new() };
+    let (mut style, mut script) = (include_str!("page.css").to_string(), String::new());
+    if blocks.iter().any(|b| b["t"] == "code") {
+        script += include_str!("page.js");
+    }
+    if blocks.iter().any(|b| !b["glance"].is_null()) {
+        style += GLANCE_CSS;
+        style += ".gl-box{--gl-ink:var(--ink);--gl-bg:var(--bg);margin:26px 0}@media (prefers-color-scheme:dark){.gl-box{--gl-a:8%;--gl-b:12%}}";
+        script += GLANCE_JS;
+        script += "document.querySelectorAll('[data-glance]').forEach(n=>n.replaceWith(glance.make(JSON.parse(n.dataset.glance))));";
+    }
+    let script = if script.is_empty() { script } else { format!("<script>{script}</script>") };
     format!(
-        r#"<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{}</style></head><body>{head}{body}{script}</body></html>"#,
-        include_str!("page.css")
+        r#"<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{style}</style></head><body>{head}{body}{script}</body></html>"#
     )
 }
 
@@ -88,24 +100,25 @@ fn block(b: &Value) -> String {
             escape(&lang_name(st(&b["lang"]))),
             escape(st(&b["text"]))
         ),
-        "flow" => format!(r#"<div class="flow-card">{}</div>"#, list(&b["steps"]).enumerate().map(|(i, s)| step(i, s)).collect::<String>()),
-        "table" => table(b),
+        "flow" => drawn(&b["glance"], format!("<ol>{}</ol>", list(&b["steps"]).map(step).collect::<String>())),
+        "table" => drawn(&b["glance"], table(b)),
         "img" => format!(r#"<img src="{}" alt="{}">"#, escape(st(&b["url"])), escape(st(&b["alt"]))),
         _ => String::new(),
     }
 }
 
-fn step(i: usize, s: &Value) -> String {
-    let more = |v: &Value| if truthy(&v["sub"]) { format!(r#"<div class="flow-s">{}</div>"#, inline(&v["sub"])) } else { String::new() };
-    let branch: String =
-        list(&s["branch"]).map(|b| format!(r#"<div class="flow-bi"><div class="flow-t">{}</div>{}</div>"#, escape(st(&b["title"])), more(b))).collect();
-    let branch = if branch.is_empty() { branch } else { format!(r#"<div class="flow-br">{branch}</div>"#) };
-    format!(
-        r#"<div class="flow-step"><span class="flow-num">{:02}</span><span class="flow-dot" aria-hidden="true"></span><div><div class="flow-t">{}</div>{}{branch}</div></div>"#,
-        i + 1,
-        escape(st(&s["title"])),
-        more(s)
-    )
+/// 도식 자리. 화면과 같은 glance.js 가 그리고, 그리지 못하는 곳에는 안에 둔 글이 남는다.
+fn drawn(g: &Value, plain: String) -> String {
+    if g.is_null() {
+        return plain;
+    }
+    format!(r#"<div data-glance="{}">{plain}</div>"#, escape(&g.to_string()))
+}
+
+fn step(s: &Value) -> String {
+    let one = |v: &Value| [escape(st(&v["title"])), inline(&v["sub"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(": ");
+    let kids: String = list(&s["branch"]).map(|b| format!("<li>{}</li>", one(b))).collect();
+    format!("<li>{}{}</li>", one(s), if kids.is_empty() { kids } else { format!("<ul>{kids}</ul>") })
 }
 
 fn table(b: &Value) -> String {
@@ -144,5 +157,12 @@ mod tests {
     #[test]
     fn a_page_without_code_needs_no_script() {
         assert!(!page("", &blocks("## 머리\n글", false, None)).contains("<script"));
+    }
+
+    #[test]
+    fn a_picture_is_drawn_by_the_screen_and_leaves_its_words() {
+        let html = page("", &blocks("```한눈에 전후\n바뀐 것\n가 & 나 | 6초 | 1초\n```\n\n```flow\n받기 -> 하기\n  - 급하면 | 바로\n```", false, None));
+        assert!(html.contains(r#"<div data-glance="{&quot;"#) && html.contains("const glance=") && html.contains(".gl-box{"));
+        assert!(html.contains("<td>가 &amp; 나</td>") && html.contains("<li>하기<ul><li>급하면: 바로</li></ul></li>"));
     }
 }

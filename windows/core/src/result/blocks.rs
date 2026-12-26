@@ -256,7 +256,12 @@ fn flow_of(lines: &[&str], places: bool) -> Option<Value> {
     }
     steps.truncate(12);
     let text = steps.iter().map(|s| st(&s["title"])).collect::<Vec<_>>().join(" → ");
-    Some(json!({"t": "flow", "steps": steps, "text": text}))
+    let glance = crate::rich::flow(&steps);
+    let mut out = json!({"t": "flow", "steps": steps, "text": text});
+    if let Some(g) = glance {
+        out["glance"] = g;
+    }
+    Some(out)
 }
 
 // ---------------------------------------------------------------- 정돈: 코드 자리뿐인 표 열 빼기, 기술 메모 접기

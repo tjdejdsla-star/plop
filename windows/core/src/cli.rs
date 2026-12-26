@@ -22,6 +22,8 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
         Some("film") => Some(crate::os::media::main(&args[1..])),
         Some("seek") => Some(crate::command::client::main()),
         Some("listen") => Some(crate::listen::main(&args[1..])),
+        // Chrome 은 부른 확장의 주소만 붙여 띄운다
+        Some(who) if who.starts_with("chrome-extension://") => Some(crate::chrome::meet::main(who)),
         // 설치와 지우기(mac/install.command, mac/uninstall.command)가 부른다. 이 컴퓨터에서 도는지도 이것으로 안다
         Some("version") => {
             println!("{}", crate::app::VERSION);

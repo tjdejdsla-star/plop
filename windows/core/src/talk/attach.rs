@@ -139,6 +139,34 @@ pub fn save(files: &Value) -> Result<(String, usize), Bad> {
     Ok((format!("{MARK}{}{LOOK}", lines.join("\n")), got.len()))
 }
 
+/// 받아 둔 그림 한 장: 자리와, 화면이 여는 주소.
+pub(super) struct Pic {
+    pub path: PathBuf,
+    pub url: String,
+}
+
+/// 화면이 그려 보낸 작은 JPEG 들(data: 주소)을 저장한다. 빈 칸은 None. 하나라도 틀리면 아무것도 남기지 않는다.
+pub(super) fn pictures(sent: Vec<&str>) -> Result<Vec<Option<Pic>>, Bad> {
+    let read = |s: &str| {
+        let raw = s.strip_prefix("data:image/jpeg;base64,").and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+        raw.filter(|r| r.starts_with(&[0xff, 0xd8, 0xff])).map(Some).ok_or(Bad::new(400, "표시한 곳의 그림을 읽지 못했어요."))
+    };
+    let got = sent.into_iter().map(|s| if s.is_empty() { Ok(None) } else { read(s) }).collect::<Result<Vec<_>, _>>()?;
+    let at = now();
+    let (dir, stamp) = (conf::attach_dir().join(day(at)), fmt("%H%M%S", at));
+    let keep = |(i, raw): (usize, Option<Vec<u8>>)| {
+        let Some(raw) = raw else { return Ok(None) };
+        let path = free_name(&dir, &format!("{stamp}-{}", i + 1), "jpg");
+        if let Err(e) = write_file(&path, &raw) {
+            note!("표시한 곳의 그림을 저장하지 못했어요: {e}");
+            return bad(500, "첨부를 저장하지 못했어요. 작업 폴더에 쓸 수 있는지 확인해 주세요.");
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok(Some(Pic { url: format!("/att/{}/{name}", day(at)), path }))
+    };
+    got.into_iter().enumerate().map(keep).collect()
+}
+
 /// 이 컴퓨터에서 찾은 그림을 첨부 폴더로 베껴 와 첨부 덩어리를 만든다. (자리, 그 그림을 이르는 말)
 pub fn bring_in(found: &[(PathBuf, String)]) -> Option<String> {
     let at = now();

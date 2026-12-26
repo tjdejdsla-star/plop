@@ -14,6 +14,7 @@ export async function run(t) {
   t.acts([
     { when: /오래/, plan: { title: '오래 걸리는 일' }, do: [{ say: '[단계 1]\n자료를 읽고 있어요.' }, { wait: 600 }] },
     { when: /설치/, plan: { title: '사진 도구 설치하기' }, do: [{ ask: 'winget install --id ImageMagick.ImageMagick', why: '사진 크기를 줄이는 도구를 깔려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음', refused: '요약: 깔지 않았어요.\n파일: 없음' }] },
+    { when: /싸게/, do: [{ end: '요약: 값을 내렸어요.\n파일: 없음' }] },
     { when: /쉽게/, do: [{ end: '요약: 쉬운 말로 고쳤어요.\n파일: 없음' }] },
     { when: /메뉴/, plan: { title: '메뉴판 만들기' }, do: [{ write: '메뉴판.md', text: '# 메뉴판\n\n- 커피 4,000원\n- 차 5,000원\n' }, { end: '요약: 메뉴판을 만들었어요.\n파일: {file}' }] },
   ]);
@@ -25,6 +26,7 @@ export async function run(t) {
   await menus(t);
   await talking(t);
   await result(t);
+  await marking(t);
   await rewinding(t);
   await threadMenu(t);
 }
@@ -220,6 +222,26 @@ async function result(t) {
     await t.sees(/커피 4,000원/, 12);
     await t.keys('Escape');
     await t.sees(TALK);
+  });
+}
+
+async function marking(t) {
+  await t.check('결과의 위치 표시: 잘못 찍은 곳은 지우고, 고칠 글을 눌러 적어 보내면 대화로 돌아오고, 그 글이 보낸 말에 남음', async () => {
+    await openTalk(t, '메뉴판 만들기');
+    await t.press('.th-log .rc-file:has-text("메뉴판")');
+    await t.press('.vw.on .vw-pin');
+    await t.press('.vw.on >> text=차 5,000원');
+    await t.page.keyboard.type('잘못 눌렀어요');
+    await t.press('.plop-mark .bin');
+    await t.gone('.plop-mark .pin');
+    await t.press('.vw.on >> text=커피 4,000원');
+    await t.sees('.plop-mark textarea');
+    await t.page.keyboard.type('더 싸게 해 줘');
+    await t.press('.plop-mark .send');
+    await t.heard('표시 1: 글', '“커피 4,000원”', '더 싸게 해 줘');
+    await t.gone('.vw.on');
+    await t.sees('.th-log .th-me .marked >> text=커피 4,000원');
+    await t.sees('.th-log >> text=값을 내렸어요', 20);
   });
 }
 

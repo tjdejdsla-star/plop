@@ -12,7 +12,7 @@ const LATER: f64 = 3.0 * DAY;
 const NEAR: i64 = 3;
 const TUNE: &str = "memo_tune";
 const OUT: &str = "memo_out";
-const ASK: &str = "담아 둔 메모를 지금 해 볼까요?";
+const ASK: &str = "저장한 메모를 지금 해 볼까요?";
 
 /// 이 메모의 한 걸음을 누가 할까. mine 은 몸으로 하는 일이라 AI 에게 맡기지 않고 알림으로 건다.
 pub fn who(m: &Row) -> &'static str {
@@ -142,7 +142,7 @@ pub(super) fn pick(s: &Store) -> Option<(Row, String)> {
 pub(super) fn surface(app: &A, m: &Row, when: &str) -> i64 {
     let (s, id, mut think) = (&app.store, m.i("id"), m.json("think"));
     let or = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };
-    let title = head(&or(m.s("title"), &or(st(&think["topic"]), "담아 둔 메모")), 40);
+    let title = head(&or(m.s("title"), &or(st(&think["topic"]), "저장한 메모")), 40);
     let ask = or(st(&think["ask"]), ASK);
     let thread = threads::open(s, think["project"].as_str(), &title);
     think["out_why"] = json!(head(&or(st(&think["why"]), when), 200));
@@ -151,7 +151,7 @@ pub(super) fn surface(app: &A, m: &Row, when: &str) -> i64 {
     let out = s.get(OUT);
     let n = if st(&out["day"]) == today() { int(&out["n"]) } else { 0 };
     s.set(OUT, json!({"day": today(), "n": n + 1}));
-    let line = s.add_talk("hub", &format!("담아 둔 메모에서 꺼냈어요. {ask}"), true, json!({"memo": {"id": id}}));
+    let line = s.add_talk("hub", &format!("저장한 메모에서 꺼냈어요. {ask}"), true, json!({"memo": {"id": id}}));
     threads::attach(s, "talk", line, thread);
     threads::inbox::add_news(s, thread);
     s.notify("turn", &title, &ask, json!({"level": 1, "open": format!("thread:{thread}"), "nid": format!("memo-{id}"), "thread": thread, "flow": true}));

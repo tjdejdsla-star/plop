@@ -7,6 +7,8 @@ const settle=(busy,then,n=0)=>busy()&&n<200?setTimeout(()=>settle(busy,then,n+1)
 const reload=(busy,load)=>settle(busy,()=>{load(true);settle(busy,()=>{if(X.tool)renderTool()})});
 const autoAgain=()=>reload(autoRead.busy,autoLoad);
 const dropSched=id=>{const l=schedList(),i=l.findIndex(s=>s.id===id);if(i>=0)l.splice(i,1)};
+/* 지운 것의 다음 것. 끝을 지웠으면 남은 마지막 */
+const nextOf=(rows,left)=>{const i=rows.findIndex(r=>r.key===X.pick?.key&&r.id===X.pick.id),l=left();return i<0?null:l[Math.min(i,l.length-1)]||null};
 const putSched=row=>{const l=schedList();if(!l.some(s=>s.id===row.id)){l.push(row);l.sort((a,b)=>a.id-b.id)}};
 const clock=at=>{const [h,m]=at.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'')};
 /* 보이는 시각. clock 은 서버에도 보내는 한국어 그대로 */

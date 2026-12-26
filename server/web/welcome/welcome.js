@@ -1,8 +1,8 @@
-/* plop 을 처음 만나는 창 (welcome-1222): 인사 → 준비 → AI 연결 → Mac 권한 → 얼마나 알아서 → iPhone → 홈. 새 판으로 바꾸기와 지우기도 여기서 한다.
+/* plop 을 처음 만나는 창 (welcome-1222): 인사 → 준비 → AI 연결 → Mac 권한 → Chrome → 얼마나 알아서 → iPhone → 홈. 새 판으로 바꾸기와 지우기도 여기서 한다.
    장마다 그림 하나, 말 한 줄, 단추 하나. 물방울은 기다리는 장에만 나온다. 같은 화면을 둘이 연다.
    - plop 앱(mac/setup): 서버가 없을 때부터. 설치, 시스템 설정 옆 안내, 홈 열기는 앱이 맡고, 서버에 묻는 말도 앱이 대신 전한다.
    - plop 서버(/welcome/): 브라우저로 열었을 때와 "처음 안내 다시 보기". 설치는 끝났으니 AI 연결부터.
-     /welcome/#ai 는 AI 연결만, /welcome/#remove 는 지우기. */
+     /welcome/#ai 는 AI 연결만, /welcome/#chrome 은 Chrome 만, /welcome/#remove 는 지우기. */
 (()=>{
 'use strict';
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -22,7 +22,7 @@ async function api(path,body){
 async function env(){
  if(MAC)return native('env');
  const say=await api('/i18n').catch(()=>null);
- return{lang:say?.lang||navigator.language,mode:{'#remove':'remove','#ai':'ai'}[location.hash]||'resume'}
+ return{lang:say?.lang||navigator.language,mode:{'#remove':'remove','#ai':'ai','#chrome':'chrome'}[location.hash]||'resume'}
 }
 /* plop 을 지운다. 브라우저에서는 서버에 맡기고, 그 서버가 꺼질 때까지 지켜본다 */
 async function drop(){
@@ -85,9 +85,9 @@ const sea=(()=>{
 })();
 
 /* ---------- 한 장 ---------- */
-const MARK=['ai','mac','level','phone'],WAITS=['wait','install','bye'];let suT=0;
-const only=()=>S.env.mode==='ai';
-const marks=()=>only()?[]:MARK.filter(m=>m==='ai'||m==='level'||S.here!==false);   // 다른 기기의 브라우저에서는 이 Mac 의 권한과 QR 을 다룰 수 없다
+const MARK=['ai','mac','chrome','level','phone'],WAITS=['wait','install','bye'];let suT=0;
+const only=()=>['ai','chrome'].includes(S.env.mode);
+const marks=()=>only()?[]:MARK.filter(m=>m==='chrome'?S.web:m==='ai'||m==='level'||S.here!==false);   // 다른 기기의 브라우저에서는 이 Mac 의 권한과 Chrome, QR 을 다룰 수 없다
 const next=k=>{const m=marks(),i=m.indexOf(k);return m[i+1]||'home'},prev=k=>marks()[marks().indexOf(k)-1];
 function su(step,v,quick){
  const el=$('#su'),inn=$('.in',el),k=marks().indexOf(step),waits=WAITS.includes(step);if(S.step==='mac'&&step!=='mac')native('front');S.step=step;clearTimeout(suT);if(!waits)sea.rest();   // 권한 장을 어떻게 떠나든 시스템 설정과 그 옆 안내를 치운다
@@ -105,6 +105,10 @@ const words=(h,p)=>{const a=$('.words h2'),b=$('.words p');if(a&&h!=null)a.textC
 /* 달라졌을 때만 다시 그린다. innerHTML 로 견주면 브라우저가 고쳐 적은 글과 늘 달라, 지켜볼 때마다 다시 그려져 그 사이 누른 단추가 버려진다 */
 const drawn=new WeakMap(),draw=(el,html)=>{if(el&&drawn.get(el)!==html){drawn.set(el,html);el.innerHTML=html}};
 const foot=html=>draw($('.foot'),html);
+/* 그림(scene.js)과 줄. 나눠 그려야 아래의 줄이 바뀌어도 그림이 처음부터 다시 움직이지 않는다 */
+const duo=(pic,under)=>`<div class="pic">${pic}</div><div class="under">${under}</div>`;
+const suDuo=async(ok,step,v,pic,under)=>{await ok(su(step,{...v,body:duo(pic,under)}));drawn.set($('.pic'),pic);drawn.set($('.under'),under)};
+const drawDuo=(pic,under)=>{draw($('.pic'),pic);draw($('.under'),under)};
 /* 홈으로 간다. 앱을 제자리에 놓고 여는 데 시간이 걸리면 그동안 기다리는 장을 보인다 */
 const leave=()=>{MAC?native('home'):location.replace('/');flow(async ok=>{await ok(500);await ok(su('wait',{h:t('plop 을 열고 있어요','Opening plop')}))})};
 
@@ -151,7 +155,8 @@ const aiList=()=>{const none=!on().length,list=AIS.filter(a=>a.id!=='local'||aiO
  return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`+(S.join?`<div class="alt">${btn('go',t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),'tx','join')}</div>`:'')};
 const aiWords=()=>on().length?[S.first?t('이제 맡길 수 있어요','You’re ready'):t('AI를 연결해 주세요','Connect your AIs'),t('하나만 있어도 돼요','One is enough')]:[t('AI 하나만 연결해 주세요','Connect one AI'),t('쓰고 있는 것을 고르세요','Pick one you already use')];
 const aiFoot=()=>{const say=only()?t('완료','Done'):t('계속','Continue');return on().length?btn('go',say,'go',next('ai')):btn('go',t('나중에','Later'),'tx',next('ai'))+btn('go',say,'go',next('ai'),'disabled')};
-function aiDraw(){if(S.step!=='ai')return;draw($('.body'),aiList());words(...aiWords());foot(aiFoot())}
+const aiPic=()=>{const mine=on();return S.join&&!mine.length?'':scene('ai',t,(mine.length?mine:AIS).map(a=>a.c),mine.length)};
+function aiDraw(){if(S.step!=='ai')return;drawDuo(aiPic(),aiList());words(...aiWords());foot(aiFoot())}
 
 /* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */
 /* 집에 있는 plop 의 화면을 이 컴퓨터에서 연다. 일은 그 컴퓨터가 하므로 여기에는 AI 가 없어도 된다 */
@@ -174,7 +179,27 @@ const perms=()=>PERMS.filter(p=>S.mac.quick||p.id!=='accessibility'),left=()=>pe
 const macList=now=>`<div class="card">${perms().map(p=>`<div class="row" data-perm="${p.id}"><div><b>${t(...p.n)}</b><small>${p.id===now&&(p.id!=='files'||S.mac.asked)?t('시스템 설정에서 plop 을 켜 주세요','Turn on plop in System Settings'):t(...p.s)}</small></div><span class="end">${S.mac[p.id]?yes('켜짐','On'):p.id===now?`<span class="st">${spin}</span>`:`<span class="st" style="color:color-mix(in srgb,var(--t1) 26%,transparent)">${ic('ring',20,1.5)}</span>`}</span></div>`).join('')}</div>`;
 const macFoot=now=>now?btn('skip',t('건너뛰기','Skip'),'tx')+btn('grant',t('켜기','Turn on'),'go','','disabled'):!left().length?btn('go',t('계속','Continue'),'go',next('mac')):S.skip?btn('grant',t('켜기','Turn on'),'tx')+btn('go',t('계속','Continue'),'go',next('mac')):btn('go',t('나중에','Later'),'tx',next('mac'))+btn('grant',t('켜기','Turn on'),'go');
 const macWords=()=>!left().length?[t('권한을 모두 켰어요','Permissions are on'),t('이제 밖에서 맡겨도 멈추지 않아요','Work keeps going while you’re away')]:S.skip?[t('나머지는 나중에 켜도 돼요','You can do the rest later'),t('설정 > Mac 에 있어요','It’s in Settings > Mac')]:[t('Mac 권한을 켜 주세요','Turn on Mac permissions'),t('켜 두면 밖에서 맡겨도 멈추지 않아요','So work keeps going while you’re away')];
-const macDraw=now=>{if(S.step!=='mac')return;draw($('.body'),macList(now));foot(macFoot(now));if(!now)words(...macWords())};
+/* 켜는 동안에는 macOS 의 창에서 누를 자리를 보인다 */
+const macPic=now=>!now?scene('mac',t):now==='files'&&!S.mac.asked?scene('allow',t):scene('set',t,t(...PERMS.find(p=>p.id===now).n));
+const macDraw=now=>{if(S.step!=='mac')return;drawDuo(macPic(now),macList(now));foot(macFoot(now));if(!now)words(...macWords())};
+
+/* ---------- Chrome ---------- */
+/* 확장 프로그램을 까는 세 걸음. 이은 뒤에는 이 장에서 끊거나 새 판으로 바꾼다. Chrome 이 없거나 확장을 둘 자리가 없는 컴퓨터에서는 web 이 비어 장을 건너뛴다 */
+async function loadWeb(action){
+ let d;try{d=await api('/internal/direct/chrome',action?{action}:undefined)}catch(e){if(action||S.web)throw e}   // 잠깐 답이 없으면 보던 대로 둔다
+ S.web=d&&(d.have||d.paired)?d:null
+}
+const WEB=[['plop 폴더 만들기','Make the plop folder'],['개발자 모드 켜기','Turn on Developer mode'],['plop 폴더 끌어다 놓기','Drag the plop folder in']],WEBHOW=[['Mac 암호를 한 번 물어요','Asks for your Mac password once'],['열린 Chrome 화면의 오른쪽 위에 있어요','At the top right of the Chrome page that opens'],['골라져 있는 chrome-plop 을 놓고 ‘동의하고 연결’을 눌러요','Drop chrome-plop, then press “Agree and connect”']];
+/* 이음: on 이어짐, old 새 판으로 바꿔야 함, off 이었지만 Chrome 이 꺼짐, 숫자는 할 걸음. 웹 스토어에 있으면 걸음은 하나고, 나머지는 Chrome 이 보여 준다 */
+const webAt=()=>{const w=S.web;return w.on&&w.laid?'on':w.paired&&!w.laid?'old':w.paired&&!S.anew?'off':w.store?(w.waiting?1:0):!w.laid?0:S.went?2:1};
+const webWords=()=>({on:[t('Chrome 을 연결했어요','Chrome is connected'),''],old:[t('확장 프로그램을 바꿔 주세요','Update the extension'),t('새 판이 있어요. Mac 암호를 한 번 물어요','There’s a new version. Asks for your Mac password once')],
+ off:[t('Chrome 이 꺼져 있어요','Chrome is closed'),t('켜면 저절로 다시 이어져요','It reconnects when you open Chrome')]})[webAt()]||[t('Chrome 을 연결해 주세요','Connect Chrome'),S.web.store&&S.web.waiting?S.web.here?t('연결하고 있어요','Connecting'):t('Chrome 에서 추가한 뒤 ‘동의하고 연결’을 눌러 주세요','Add it in Chrome, then press “Agree and connect”'):S.web.store||webAt()?'':t('Mac 암호를 한 번 물어요','Asks for your Mac password once')];
+const webSteps=n=>`<ol class="card">${WEB.map((w,i)=>`<li class="row${i>n?' yet':''}"${i===n?' aria-current="step"':''}><i class="num">${i+1}</i><div><b>${t(...w)}</b><small>${t(...WEBHOW[i])}</small></div><span class="end">${i<n?(i?btn('webdo',t('다시 열기','Reopen'),'sm','page'):yes('만들었어요','Done')):i===n&&S.busy||i===2&&S.shown?`<span class="st">${spin}</span>`:''}</span></li>`).join('')}</ol>`;
+const webPic=()=>{const n=webAt(),store=S.web.store;return typeof n!=='number'?scene('web',t,n==='on'):!n||store&&S.web.here?scene('do',t):scene(store?'add':'drop',t)};
+const webUnder=()=>{const n=webAt();return typeof n==='number'?S.web.store||!n?'':webSteps(n):`<div class="card"><div class="row"><div><b>${S.cut?t('Chrome 연결을 해제할까요?','Disconnect Chrome?'):t('plop 확장 프로그램','plop extension')}</b></div><span class="end">${S.cut?btn('cut',t('취소','Cancel'),'sm','')+btn('webdo',t('해제','Disconnect'),'sm dk1','off'):(n==='on'?yes('연결됨','Connected'):'')+(only()?btn('cut',t('해제','Disconnect'),'sm','1'):'')}</span></div></div>`};
+const webFoot=()=>{const n=webAt(),off=S.busy?'disabled':'',go=(cls,say)=>btn('go',say,cls,next('chrome')),later=go('tx',t('나중에','Later')),end=go('go',only()?t('완료','Done'):t('계속','Continue'));
+ return n==='on'?end:n==='off'?btn('anew',t('다시 설치','Install again'),'tx')+end:later+(n==='old'?btn('webdo',t('업데이트','Update'),'go','lay',off):S.web.store?(n?S.web.here?'':btn('webdo',t('다시 열기','Reopen'),'tx','store',off):btn('webdo',S.web.here?t('연결하기','Connect'):t('Chrome 에 추가','Add to Chrome'),'go','store',off)):btn('webdo',[t('연결하기','Connect'),t('Chrome 열기','Open Chrome'),t('폴더 보기','Show folder')][n],'go',['lay','page','show'][n],off))};
+const webDraw=say=>{if(S.step!=='chrome')return;drawDuo(webPic(),webUnder());foot(webFoot());const[h,p]=webWords();words(h,say||p)};
 
 /* ---------- 얼마나 알아서 ---------- */
 const LEVELS=[['basic','Basic',['처음 한 번만 묻고 기억해요','Asks once, then remembers']],['manual','Manual',['종류마다 내가 정한 대로 해요','Follows the rules you set']],['auto','Auto',['묻지 않고 해요. 설치는 AI가 먼저 검토해요','Doesn’t ask. AI reviews installs first']],['super','Super',['설치까지 바로 해요. 삭제와 결제는 물어봐요','Installs too. Asks before deleting or paying']]];
@@ -190,14 +215,14 @@ function qr(text){
 }
 /* 앱이 없는 iPhone 도 카메라만으로 열리게 웹 주소에 짝 표를 싣는다. # 뒤는 서버로 가지 않는다 */
 const pairText=(p,web)=>web?web.replace(/\/+$/,'')+'/#'+p.qr.split('#')[1]:p.qr;
-const phoneOk=()=>su('phone',{h:t('iPhone 이 연결됐어요','Your iPhone is connected'),p:t('이제 밖에서도 맡길 수 있어요','Now you can ask from anywhere'),body:`<div class="card"><div class="row">${ic('phone',22)}<div><b>${esc(S.phone)}</b><small>${t('방금 연결했어요','Connected just now')}</small></div><span class="end">${yes('연결됨','Connected')}</span></div></div>`,foot:btn('go',t('plop 시작하기','Start using plop'),'go','home')});
+const phoneOk=()=>su('phone',{h:t('iPhone 이 연결됐어요','Your iPhone is connected'),p:t('이제 밖에서도 맡길 수 있어요','Now you can ask from anywhere'),body:duo(scene('phone',t),`<div class="card"><div class="row">${ic('phone',22)}<div><b>${esc(S.phone)}</b><small>${t('방금 연결했어요','Connected just now')}</small></div><span class="end">${yes('연결됨','Connected')}</span></div></div>`),foot:btn('go',t('plop 시작하기','Start using plop'),'go','home')});
 
 /* ---------- 장마다 ---------- */
 const GO={
  /* Mac 을 막 켜서 서버가 아직 답하지 않는다. 다 켜지면 앱이 ready 를 부른다 */
  wait(){flow(async ok=>{await ok(su('wait',{h:t('plop 을 켜고 있어요','Starting plop')},true))})},
  hello(){flow(async ok=>{
-  await ok(su('hello',{face:108,h:t('아이디어만 똑,<br>나머지는 알아서','Drop an idea.<br>plop does the rest.'),body:btn('go',t('시작하기','Get started'),'go','install','style="width:100%"')},true))
+  await ok(su('hello',{face:64,h:t('아이디어만 똑,<br>나머지는 알아서','Drop an idea.<br>plop does the rest.'),body:scene('hello',t)+btn('go',t('시작하기','Get started'),'go','install','style="width:100%;margin-top:28px"')},true))
  })},
  install(){flow(async ok=>{
   await ok(su('install',{h:t('준비하고 있어요','Getting ready'),bar:1,p:'&nbsp;'}));begin();
@@ -212,11 +237,12 @@ const GO={
   await ok(su('fail',{h:t(...h),p:t(...p),body:'<div id="log"></div>',foot:(S.log?btn('log',t('자세히','Details'),'tx'):'')+btn('go',t('다시 하기','Try again'),'go',{update:'updating',remove:'remove'}[S.env.mode]||'install')}))
  })},
  ai(){flow(async ok=>{
+  if(S.web===undefined&&!only())await ok(loadWeb());
   if(!S.ai){
    const got=loadAI().catch(()=>{});   // 답이 늦으면 기다리는 장부터 보인다
    if(await ok(Promise.race([got,wait(500).then(()=>1)]))){await ok(su('wait',{h:t('AI를 찾고 있어요','Looking for your AIs')}));await ok(Promise.all([got,wait(900)]))}
   }
-  S.first=!on().length;await ok(su('ai',{h:aiWords()[0],p:aiWords()[1],body:aiList(),foot:aiFoot()}));
+  S.first=!on().length;await suDuo(ok,'ai',{h:aiWords()[0],p:aiWords()[1],foot:aiFoot()},aiPic(),aiList());
   for(let n=1;;n++){   // 이 장에 있는 동안 지켜본다. 로그인을 마치고 돌아오면 바로 다시 찾는다
    const busy=AIS.some(a=>a.id!=='local'&&doing(a.id)&&aiOf(a.id).state!=='ready'),was=on().map(a=>a.id);
    await ok(Promise.race([wait(busy?2500:6000),S.back=new Promise(r=>{S.wake=r})]));await ok(loadAI(S.again||(busy&&n%2===0)).catch(()=>{}));S.again=false;aiDraw();
@@ -228,7 +254,7 @@ const GO={
  })},
  mac(){flow(async ok=>{
   S.skip=0;try{await ok(loadMac())}catch(e){if(e===STOP)throw e;S.here=false;GO[next('ai')]();return}
-  await ok(su('mac',{h:macWords()[0],p:macWords()[1],body:macList(),foot:macFoot()}));
+  await suDuo(ok,'mac',{h:macWords()[0],p:macWords()[1],foot:macFoot()},macPic(),macList());
   for(;;){await ok(3000);const n=left().length;await ok(loadMac().catch(()=>{}));if(left().length!==n)macDraw()}
  })},
  /* 켜기 한 번이면 남은 권한을 차례로 연다. 켜진 것은 저절로 알아채고 다음으로 간다 */
@@ -243,8 +269,20 @@ const GO={
   }
   native('front');macDraw()
  })},
+ /* 폴더를 놓으면 저절로 이어진다. 이 장을 보며 걸음을 밟는 동안만 새 확장을 받는다 */
+ chrome(){flow(async ok=>{
+  Object.assign(S,{went:0,shown:0,anew:0,cut:0,busy:0});if(!S.web)await ok(loadWeb());
+  if(!S.web){GO[next('mac')]();return}
+  const[h,p]=webWords();await suDuo(ok,'chrome',{h,p,foot:webFoot()},webPic(),webUnder());
+  for(;;){
+   await ok(Promise.race([wait(typeof webAt()==='number'?1500:4000),new Promise(r=>{S.wake=r})]));const was=webAt();
+   if(!S.busy)await ok(loadWeb(S.went&&!S.web.store&&typeof webAt()==='number'&&S.web.laid&&!S.web.on&&!S.web.waiting?'start':'').catch(()=>{}));
+   if(webAt()==='on')S.went=S.shown=S.anew=0;   // 이었으면 끝이다. Chrome 을 꺼도 새 확장을 다시 받지 않는다
+   if(webAt()!==was){S.said='';if(webAt()==='on')native('front')}webDraw(S.said)
+  }
+ })},
  level(){flow(async ok=>{
-  await ok(su('level',{h:t('얼마나 알아서 할까요?','How much should it ask?'),p:t('언제든 바꿀 수 있어요','You can change this anytime'),body:lvList(),foot:btn('go',next('level')==='home'?t('plop 시작하기','Start using plop'):t('계속','Continue'),'go',next('level'))}))
+  await suDuo(ok,'level',{h:t('얼마나 알아서 할까요?','How much should it ask?'),p:t('언제든 바꿀 수 있어요','You can change this anytime'),foot:btn('go',next('level')==='home'?t('plop 시작하기','Start using plop'):t('계속','Continue'),'go',next('level'))},scene('level',t,S.level),lvList())
  })},
  phone(){flow(async ok=>{
   if(S.phone){await ok(phoneOk());return}
@@ -253,7 +291,7 @@ const GO={
   await ok(su('phone',{h:t('iPhone 에서도 맡겨 보세요','Ask from your iPhone too'),p:t('카메라로 비추면 연결돼요','Point its camera here to connect'),body:`<div class="qr" role="img" aria-label="${t('연결 QR 코드','Pairing QR code')}" style="opacity:0"></div>`,foot:btn('go',t('나중에','Later'),'tx','home')}));
   for(;;){
    let p=st.pairing;if(!p||p.expires_in<20)p=(await ok(api('/internal/link/pair',{}))).pairing;
-   const text=pairText(p,st.web),q=$('.qr');if(text!==shown){shown=text;q.innerHTML=qr(text);q.style.opacity=1}
+   const text=pairText(p,st.web),q=$('.qr');if(text!==shown){shown=text;q.innerHTML=qr(text)+'<svg class="aim" viewBox="0 0 234 234" aria-hidden="true"><path class="look" d="M2 34v-10q0-22 22-22h10M200 2h10q22 0 22 22v10M232 200v10q0 22-22 22h-10M34 232h-10q-22 0-22-22v-10"/></svg>';q.style.opacity=1}
    await ok(1500);st=await ok(api('/internal/link').catch(()=>st));const d=(st.devices||[]).find(x=>!had.has(x.id));
    if(d){q.style.opacity=.25;S.phone=d.name||'iPhone';await ok(380);await ok(phoneOk());return}
   }
@@ -306,13 +344,20 @@ const ACT={
   S.wait[id]=Date.now();S.ask=id;aiDraw();   // ask: 마지막으로 누른 것. 로그인이 끝나면 이 창이 브라우저 앞으로 온다
   try{await api('/engines/connect',{id,do:x.action?.do||'install'});S.wake?.()}catch{delete S.wait[id];aiDraw();words(null,t('열지 못했어요. 다시 눌러 주세요','That didn’t open. Please try again'))}
  },
+ cut(v){S.cut=v;webDraw()},anew(){S.anew=1;webDraw()},
+ async webdo(act){
+  if(S.busy)return;S.said='';S.busy=1;S.cut=0;webDraw();
+  try{await loadWeb(act);if(act==='page')S.went=1;if(act==='show')S.shown=1;if(act==='off')S.went=S.shown=S.anew=0}
+  catch(e){S.said=e.say||(act==='lay'?'':t('열지 못했어요. 다시 눌러 주세요','That didn’t open. Please try again'))}
+  S.busy=0;webDraw(S.said);S.wake?.()
+ },
  async join(){
   const a=$('#addr'),qr=a.value.trim();if(!qr)return;
   a.disabled=true;foot(joinFoot(true));words(...joinWords());
   try{const r=await api('/peers',{qr});S.to=(await api('/peers/'+encodeURIComponent(r.peer.name)+'/open',{})).url;GO.home()}
   catch(e){a.disabled=false;words(null,e.say||t('연결하지 못했어요. 주소를 다시 확인해 주세요','That didn’t connect. Check the address and try again'));foot(joinFoot());a.focus()}
  },
- pick(v){S.level=v;const f=document.activeElement?.dataset?.a==='pick';$('.body').innerHTML=lvList();if(f)$(`[data-v=${v}]`).focus()},
+ pick(v){S.level=v;const f=document.activeElement?.dataset?.a==='pick';drawDuo(scene('level',t,v),lvList());if(f)$(`[data-v=${v}]`).focus()},
  keep(v,b){S.keep=!S.keep;b.setAttribute('aria-checked',S.keep)},
  log(){const l=$('#log');if(l.firstChild){l.innerHTML='';return}l.innerHTML='<pre class="log"></pre>';l.firstChild.textContent=S.log}
 };
@@ -338,7 +383,7 @@ async function start(){
  if(!MAC||S.env.mode==='resume'){const f=await api('/firstrun').catch(()=>null);S.seen=!!f?.done_at;if(f&&LEVELS.some(l=>l[0]===f.perm))S.was=S.level=f.perm}
  if(!MAC){const h=await api('/health').catch(()=>null);S.join=!!h?.features?.peers_open&&S.env.mode!=='ai'&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)}
  if(!MAC&&!await api('/internal/direct/access').then(()=>1,()=>0))S.here=false;
- GO[{first:'hello',wait:'wait',update:'update',remove:'remove',repair:'install'}[S.env.mode]||'ai']()
+ GO[{first:'hello',wait:'wait',update:'update',remove:'remove',repair:'install',chrome:'chrome'}[S.env.mode]||'ai']()
 }
 start()
 })();

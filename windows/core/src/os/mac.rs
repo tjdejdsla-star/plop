@@ -338,6 +338,11 @@ pub fn version() -> String {
 /// portable-pty 가 띄우기 전에 신호를 처음대로 돌려놓아 따로 할 것이 없다.
 pub fn hear_ctrl_c() {}
 
+pub fn behind() {
+    // SAFETY: 이 스레드의 차례만 바꾼다
+    unsafe { libc::pthread_set_qos_class_self_np(libc::qos_class_t::QOS_CLASS_UTILITY, 0) };
+}
+
 /// 판은 앱 묶음의 Info.plist 에 적혀 있어 따로 적어 둘 곳이 없다.
 pub fn note_version(_version: &str) {}
 

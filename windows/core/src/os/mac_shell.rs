@@ -46,18 +46,28 @@ pub fn shell() -> PathBuf {
 }
 
 fn account() -> Option<PathBuf> {
+    user(|who| who.pw_shell).filter(|p| p.is_file())
+}
+
+/// 이 사용자의 진짜 집. HOME 은 띄운 쪽이 바꿀 수 있다.
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn house() -> Option<PathBuf> {
+    user(|who| who.pw_dir)
+}
+
+/// 사용자 정보에 적힌 길 하나.
+fn user(which: fn(&libc::passwd) -> *mut libc::c_char) -> Option<PathBuf> {
     let mut buf = vec![0; 4096];
     // SAFETY: 답이 적힐 자리와 그 속의 글이 놓일 자리를 준다. 글은 buf 가 살아 있는 동안 베낀다
-    let own = unsafe {
+    unsafe {
         let mut who: libc::passwd = std::mem::zeroed();
         let mut found = std::ptr::null_mut();
         libc::getpwuid_r(libc::getuid(), &mut who, buf.as_mut_ptr(), buf.len(), &mut found);
-        if found.is_null() || who.pw_shell.is_null() {
+        if found.is_null() || which(&who).is_null() {
             return None;
         }
-        PathBuf::from(OsStr::from_bytes(CStr::from_ptr(who.pw_shell).to_bytes()))
-    };
-    own.is_file().then_some(own)
+        Some(PathBuf::from(OsStr::from_bytes(CStr::from_ptr(which(&who)).to_bytes())))
+    }
 }
 
 /// 지난번에 적어 둔 것을 바로 쓰고, 뒤에서 다시 묻는다. 켤 때 한 번 부른다.
