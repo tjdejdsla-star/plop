@@ -2,6 +2,9 @@
 // 이름은 "자리 › 하는 일" 이다. 줄마다 다른 번호는 # 으로 바꿔, 같은 단추가 줄 수만큼 늘어나지 않게 한다.
 (() => {
   if (top !== self || window.plopSeen) return;
+  // 누름이 끝나지 않았을 때 화면이 멈춰 있었는지 알 수 있게 오래 붙잡은 일을 적어 둔다
+  const held = window.plopHeld = [];
+  new PerformanceObserver(l => held.push(...l.getEntries().map(e => [performance.timeOrigin + e.startTime, e.duration]))).observe({ type: 'longtask', buffered: true });
   const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"]:not(.rt-rail,.tc-more),'
     + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];

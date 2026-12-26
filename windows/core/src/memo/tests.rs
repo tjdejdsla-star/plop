@@ -123,7 +123,7 @@ fn a_title_someone_wrote_stays_when_the_memo_is_read_again() {
     think::write(s, &memo(s, id), read(), now());
     assert_eq!(shown(id), ("Spring walks".into(), json!("봄에 걷는 길")), "쉬운 제목은 plop 이 붙인다");
     let before = memo(s, id);
-    acts::edit(&app, id, &json!({"title": "토요일에 걷기"})).unwrap();
+    acts::edit(app, id, &json!({"title": "토요일에 걷기"})).unwrap();
     for seen in [before, memo(s, id)] {
         think::write(s, &seen, read(), now());
         assert_eq!(shown(id), ("토요일에 걷기".into(), json!("토요일에 걷기")), "읽는 사이에 고쳤어도, 그 뒤에 다시 읽어도");
