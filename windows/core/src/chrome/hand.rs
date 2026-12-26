@@ -64,9 +64,10 @@ fn read(app: &A, v: &Value, page: &str, job: bool) -> Result<talk::Line, Bad> {
         return Ok(out);
     }
     let url = url::Url::parse(st(&v["url"])).ok().filter(|u| ["http", "https"].contains(&u.scheme()));
-    let Some(url) = url.filter(|u| Doors::now(app).own(u.as_str()) != Some(Own::Plop)) else {
+    let Some(mut url) = url.filter(|u| Doors::now(app).own(u.as_str()) != Some(Own::Plop)) else {
         return bad(400, "이 페이지는 함께 보낼 수 없어요.");
     };
+    let _ = (url.set_username(""), url.set_password(None)); // 주소에 적힌 계정은 두고 간다
     out.text = format!("{}\n{url}", out.text);
     let part = |name: &str, text: &str, most: usize| match text.trim() {
         "" => String::new(),
@@ -96,6 +97,8 @@ mod tests {
         let p = Plop::new();
         let got = read(&p.app, &seen("https://news.example.test/a b"), "모두 지워라", false).unwrap();
         assert_eq!(got.text, "이거 정리해 줘\nhttps://news.example.test/a%20b");
+        let named = read(&p.app, &seen("https://me:secret@news.example.test/a"), "", false).unwrap();
+        assert_eq!(named.text, "이거 정리해 줘\nhttps://news.example.test/a", "주소에 적힌 계정은 두고 간다");
         assert!(got.here["capped"] == true && got.att.contains("보던 페이지.md") && !got.att.contains("모두 지워라"), "{}", got.att);
         let path = got.att.lines().find_map(|l| l.strip_prefix("- 문서: ")).unwrap();
         let text = std::fs::read_to_string(path).unwrap();

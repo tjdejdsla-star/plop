@@ -9,6 +9,7 @@
 use super::over;
 use super::tools::Turn;
 use crate::choice::{self, Question};
+use crate::permissions::levels;
 use crate::prelude::*;
 use crate::result::lines;
 use crate::store::Finish;
@@ -114,7 +115,8 @@ pub fn picked(app: &A, card: &Row) -> Result<Value, Bad> {
         work::say(app, job, "필요하다고 한 로그인을 마쳤어. 멈춘 데서 이어서 끝까지 해 줘.").map_err(|why| Bad::new(409, why))?;
         return Ok(json!({"continued": true}));
     }
-    schedule::by_card(app, st(&then["text"]), st(&then["when"]), threads::of(s, "job", job))
+    let capped = levels::facts(s, s.job(job).as_ref()).capped;
+    schedule::by_card(app, st(&then["text"]), st(&then["when"]), threads::of(s, "job", job), capped)
 }
 
 // ---------------------------------------------------------------- 맡기기와 묻기

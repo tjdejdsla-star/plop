@@ -55,8 +55,10 @@ pub fn find<'t>(re: &Regex, t: &'t str) -> Option<Captures<'t>> {
 }
 
 /// 때나 예약 얘기가 있는 말인가. 링크나 웹처럼 남이 쓴 글을 읽은 차례에, 그 글이 시켜서 생긴 예약을 가려내는 데 쓴다.
+/// 주소에 든 낱말(dailymail, /remind)은 때를 말한 것이 아니라서 빼고 본다.
 pub fn asks_time(said: &str) -> bool {
-    has(&TIMED, said)
+    let words: Vec<&str> = said.split_whitespace().filter(|w| !w.contains("://")).collect();
+    has(&TIMED, &words.join(" "))
 }
 
 /// "약 먹으라고"의 알릴 말은 "약 먹기", "회의 있다고"는 "회의 있다", "쉬는 날이라고"는 "쉬는 날".
