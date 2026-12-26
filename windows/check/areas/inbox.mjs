@@ -1,5 +1,5 @@
 // 내 차례: 비었을 때, 고르는 카드에 답하기(보기, 직접 적기), 멈춘 일 다시 하기, 내 차례에서 빼기.
-import { does } from '../hand.mjs';
+import { WIN, does } from '../hand.mjs';
 import { HOME, answer, card, choose, ended, home, nothingLeft } from './asks.mjs';
 
 export const title = '내 차례와 고르는 카드';
@@ -17,6 +17,7 @@ export async function run(t) {
   });
   await choosing(t);
   await wanted(t);
+  await signedIn(t);
   await stopped(t);
 }
 
@@ -53,11 +54,16 @@ async function choosing(t) {
 
 /// 일하던 AI 가 결과 끝에 적어 청한 것.
 async function wanted(t) {
-  await t.check('AI 가 결과 끝에 청한 예약: 만들지 묻고, 만들기를 누르면 자동화에 생김', async () => {
+  await t.check('AI 가 결과 끝에 청한 예약: 만들지 묻고, 만들지 않기를 누르면 생기지 않으며, 만들기를 누르면 자동화에 생김', async () => {
     t.acts([{ when: '지표 정리', plan: { title: '지표 정리' }, do: [{ end: '정리했어요.\n\n요약: 지표를 정리했어요.\n파일: 없음\n예약: 매주 월요일 9시 | 지표 다시 보기' }] }]);
-    const { id } = await t.give('지표 정리 해 줘', { want: 'me' });
+    let { id } = await t.give('지표 정리 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=/지표 다시 보기/');
-    if ((await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기')) throw Error('묻기 전에 예약이 생겼어요');
+    const made = async () => (await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기');
+    if (await made()) throw Error('묻기 전에 예약이 생겼어요');
+    await t.press(`${HOME} ${answer('만들지 않기')}`);
+    await nothingLeft(t);
+    if (await made()) throw Error('만들지 않기로 했는데 예약이 생겼어요');
+    ({ id } = await t.give('지표 정리 또 해 줘', { want: 'me' }));
     await t.press(`${HOME} ${answer('예약 만들기')}`);
     await t.until(async () => (await t.get('/schedule')).schedule.some(s => s.text === '지표 다시 보기' && s.thread === id), '그 스레드의 예약이 생기지 않아요');
     await nothingLeft(t);
@@ -72,6 +78,22 @@ async function wanted(t) {
     await t.outside(() => t.press('[data-rc^="next:"]:has-text("링크 열기")'), /^https:\/\/github\.com\/login$/);
     await home(t);
     await t.press(`${HOME} ${answer('나중에')}`);
+    await nothingLeft(t);
+  });
+}
+
+/// 로그인만 남은 일에서 나아가는 쪽. 브라우저는 plop 이 이 PC 에서 연다.
+async function signedIn(t) {
+  if (WIN) await t.check('로그인 열기: 브라우저에 그 주소가 열리고, 마쳤는지 물어 이어 하기를 누르면 멈춘 데서 이어서 끝냄', async () => {
+    t.acts([
+      { when: '로그인을 마쳤어', do: [{ end: '요약: 저장소까지 올렸어요.\n파일: 없음' }] },
+      { when: '저장소 올리기', plan: { title: '저장소 올리기' }, do: [{ end: '요약: 로그인만 남았어요.\n파일: 없음\n로그인: https://github.com/login | GitHub' }] },
+    ]);
+    const { id } = await t.give('저장소 올리기 해 줘', { want: 'me' });
+    await home(t);
+    await t.outside(() => t.press(`${HOME} ${answer('로그인 열기')}`), /^https:\/\/github\.com\/login/);
+    await t.press(`${HOME} ${answer('이어 하기')}`);
+    await ended(t, id, '저장소까지 올렸어요');
     await nothingLeft(t);
   });
 }

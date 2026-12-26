@@ -93,6 +93,9 @@ async function shapes(t) {
   await t.check('답에 표와 코드가 있으면: 표와 코드 칸으로 보이고, 코드 복사를 누르면 그 코드가 그대로 복사됨', async () => {
     await t.give('치수 표 보여 줘', { room: ROOM });
     await open(t, '치수 표 만들기');
+    await t.outside(() => t.press('#messages .rc a:has-text("치수 안내")'), /example\.com\/chart/);
+    await t.press('#messages .rc [aria-label="코드 복사"]');
+    await t.sees('#messages .rc >> text=복사됨');
     await beside(t);
     await t.sees('#inspect table >> text=거실');
     await t.sees('#inspect a[href="https://example.com/chart"]');
