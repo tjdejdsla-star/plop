@@ -19,7 +19,7 @@ mod hand;
 mod line;
 mod words;
 
-use crate::direct::{here, sheet};
+use crate::direct::here;
 use crate::link::noise::Raw;
 use crate::prelude::*;
 use crate::store::Finish;
@@ -101,8 +101,11 @@ fn door(app: &A, rq: &Rq) -> Res {
 }
 
 fn look(app: &A) -> Value {
+    if !possible() {
+        return json!({"have": false});
+    }
     let waiting = *app.of::<Link>().until.lock() > now();
-    json!({"on": linked(app), "paired": os::secret_get(KEY).is_some(), "laid": folder::whole(), "waiting": waiting})
+    json!({"have": folder::browser(), "on": linked(app), "paired": os::secret_get(KEY).is_some(), "laid": folder::whole(), "waiting": waiting})
 }
 
 fn set(app: &A, rq: &Rq) -> Res {
@@ -115,6 +118,7 @@ fn set(app: &A, rq: &Rq) -> Res {
             folder::lay(app.port()).map_err(fail)?;
             cut(&link); // 확장이 새 판을 읽고 다시 이어 온다
         }
+        "page" => os::open_with("Google Chrome", "chrome://extensions").map_err(fail)?,
         "show" => os::reveal(&folder::place()).map_err(fail)?,
         "off" => {
             os::secret_del(KEY);
@@ -150,13 +154,12 @@ fn finished(app: &A, j: &Row, _: &Finish) {
 pub const PIECE: Piece = Piece {
     name: "chrome",
     routes: |r| {
+        r.get("/internal/direct/chrome", |app, rq| here(rq, false).map(|()| look(app).into()));
         if !possible() {
             return;
         }
         r.get(DOOR, door);
-        r.get("/internal/direct/chrome", |app, rq| here(rq, false).map(|()| look(app).into()));
         r.post("/internal/direct/chrome", set);
-        r.get("/internal/direct/chrome.js", |_, rq| sheet(rq, "chrome_panel.js"));
     },
     finished,
     ..Piece::NONE

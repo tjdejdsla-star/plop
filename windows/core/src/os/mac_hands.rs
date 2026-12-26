@@ -63,6 +63,11 @@ pub fn open(target: &str) -> Result<(), String> {
     finder(&[target.as_ref()])
 }
 
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn open_with(app: &str, target: &str) -> Result<(), String> {
+    finder(&["-a".as_ref(), app.as_ref(), target.as_ref()])
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     finder(&["-R".as_ref(), path.as_os_str()])
 }
