@@ -144,7 +144,7 @@ fn merge(w: &World, s: &mut Site, job: i64, min_ago: f64) {
 }
 
 fn keep(w: &World, job: i64, site: Site) {
-    rec::save(&w.app, &Rec { job, sites: vec![site], hub: vec![] });
+    rec::save(&w.app, &Rec { job, sites: vec![site], ..Default::default() });
 }
 
 /// 합친 결과: 바뀐 파일, 고치기 앞뒤 화면, 판단 한 줄. 새로 끝났다.
