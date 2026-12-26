@@ -5,7 +5,7 @@
 .scene .dark{fill:var(--t2)}.scene .ink{fill:var(--btn)}.scene .edge{stroke:var(--line);fill:none}.scene .paper.edge{fill:var(--paper)}.scene .rule{stroke:var(--line);fill:none}
 .scene text{font-size:13px;font-weight:500;fill:var(--t1)}.scene .on{fill:var(--btnt);font-weight:600}.scene .dim{fill:var(--t3)}
 .scene .arrow,.scene .tick{fill:none;stroke:var(--btnt);stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}.scene .tick{stroke:var(--t1);stroke-width:2}
-.scene .case{fill:var(--floor);stroke:color-mix(in srgb,var(--t1) 28%,var(--paper));stroke-width:3}.scene .strong{fill:var(--t1)}.scene .plus{fill:none;stroke:var(--t2);stroke-width:1.500;stroke-linecap:round}
+.scene .case{fill:var(--paper);stroke:var(--t2);stroke-width:2;stroke-linecap:round}.scene .thin{stroke-width:1.500}.scene .wire{fill:none;stroke:color-mix(in srgb,var(--t1) 30%,var(--paper));stroke-width:2;stroke-linecap:round;stroke-dasharray:1}.scene .strong{fill:var(--t1)}.scene .plus{fill:none;stroke:var(--t2);stroke-width:1.500;stroke-linecap:round}
 .scene .ring{fill:none;stroke:var(--t2);stroke-width:2;stroke-linecap:round;stroke-dasharray:29 15}.scene .bold{font-weight:600}.scene .small{font-size:12px}
 .scene .grab{transform:translate(204px,108px)}.scene :is(.hand:not(.grab),.v0,.v1,.ring,.ph){opacity:0}.scene :is(.cover,.cover2){transform:scaleX(0)}   /* 멈춰 있을 때는 손이 없다 */
 :is(.scene,.aim) .look{fill:none;stroke:var(--t2);stroke-width:2.500;stroke-linecap:round}.scene .tick.on{stroke:var(--btnt)}
@@ -36,6 +36,7 @@
  .b1{animation-name:b1}.b2{animation-name:b2}.b3{animation-name:b3}.b4{animation-name:b4}.b5{animation-name:b5}.b6{animation-name:b6}.b7{animation-name:b7}
  .g3{animation-name:g3}.g4{animation-name:g4}.g5{animation-name:g5}.g3,.g4,.g5,.m1{transform-origin:0 50%}
  .cover2{animation-name:type2;transform-origin:100% 50%;animation-timing-function:linear}.press{animation-name:press}
+ .scene :is(.wire,.met){animation-duration:5s}.wire{animation-name:wire}.met{animation-name:met;transform-origin:50% 50%}
  .ph{animation-name:ph}.said{animation-name:said}.done{animation-name:done;transform-origin:50% 50%}.scene .ring{animation:ring 8s linear infinite;transform-origin:50% 50%}.press{transform-origin:50% 50%}
  .v0{animation-name:v0}.v1{animation-name:v1}.w0{animation-name:w0}.w1{animation-name:w1}
  .d0{animation-name:d0}.d1{animation-name:d1}.d2{animation-name:d2}.m1{animation-name:m1}.m2{animation-name:m2}.m3{animation-name:m3}.mb{animation-name:mb}.mh{animation-name:mh}.look{animation-name:look;transform-origin:50% 50%}
@@ -81,3 +82,4 @@
 /* 도는 고리는 끝날 때 사라지고 끝난 표시가 그 자리에 앉는다 */
 @keyframes ring{0%{opacity:1;transform:none}60%{opacity:1;transform:rotate(5turn)}61%,100%{opacity:0;transform:rotate(5turn)}}@keyframes done{0%,60%{opacity:0;transform:scale(.6)}65%,96%{opacity:1;transform:none}100%{opacity:0;transform:none}}
 @keyframes said{0%,13.500%{opacity:1}15.500%,100%{opacity:0}}@keyframes ph{0%,15.500%{opacity:0}18%,96%{opacity:1}100%{opacity:0}}
+@keyframes wire{0%,6%{opacity:1;stroke-dashoffset:1}28%,94%{opacity:1;stroke-dashoffset:0}100%{opacity:0;stroke-dashoffset:0}}@keyframes met{0%,20%{opacity:0;transform:scale(.5)}28%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
