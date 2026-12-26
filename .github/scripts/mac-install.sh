@@ -94,7 +94,8 @@ want "서버를 돌리는 묶음의 서명이 온전하다" /usr/bin/codesign --
 want "앞 판이 찾는 이름이 plop.app 을 가리킨다" test "$(readlink "$OUT/new/plop 설치.app")" = plop.app
 want "디스크 창에는 plop 하나만 보인다" test "$(ls "$OUT/new")" = "$(printf 'plop 설치.app\nplop.app')"   # 앞의 것은 숨긴 이름
 want "본체가 제 번호를 안다" test "$("$NEW/plop.app/Contents/MacOS/plop" version)" = "$VERSION"
-for f in plop plop-hwp plop-listen plop-places bin/plop; do want "두 칩에서 모두 돈다: $f" /usr/bin/lipo "$NEW/plop.app/Contents/MacOS/$f" -verify_arch arm64 x86_64; done
+both() { local said; said="$(/usr/bin/file "$1")"; case "$said" in *x86_64*) case "$said" in *arm64*) return 0 ;; esac ;; esac; echo "$said"; return 1; }   # lipo 는 개발자 도구라 새 macOS 에서 돌지 않을 수 있다
+for f in plop plop-hwp plop-listen plop-places bin/plop; do want "두 칩에서 모두 돈다: $f" both "$NEW/plop.app/Contents/MacOS/$f"; done
 open_disk; shot 0-dmg
 /usr/bin/osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true; sleep 3; shot 0-dmg-dark
 /usr/bin/osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
