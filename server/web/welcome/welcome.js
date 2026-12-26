@@ -95,13 +95,16 @@ function su(step,v,quick){
   el.dataset.step=step;
   $('.top',el).innerHTML=`<div class="l">${k>0?btn('go',ic('back',20,1.8),'ib',prev(step),`aria-label="${t('뒤로','Back')}"`):''}</div>${k>=0?`<div class="mk" role="img" aria-label="${t(`${k+1}단계, 모두 ${marks().length}단계`,`Step ${k+1} of ${marks().length}`)}">${marks().map((m,i)=>`<i class="${i<k?'d':i===k?'c':''}"></i>`).join('')}</div>`:''}<div class="r">${step==='hello'?btn('langs',`${S.en?'English':'한국어'}${ic('chev',15,2)}`,'lang','','aria-haspopup="menu"'):S.seen&&k>=0?btn('leave',ic('x',20,1.8),'ib','',`aria-label="${t('닫기','Close')}"`):''}</div>`;
   inn.innerHTML=`<div class="words">${v.face?`<svg class="face" width="${v.face}" height="${v.face}" aria-hidden="true"><use href="#ap"/></svg>`:''}<h2 tabindex="-1">${v.h}</h2>${v.bar?'<div class="bar4"><i></i></div>':''}${v.p!=null?`<p role="status">${v.p}</p>`:''}</div>${v.body!=null?`<div class="body">${v.body}</div>`:''}${v.foot!=null?`<div class="foot">${v.foot}</div>`:''}`;
+  if(v.body!=null)drawn.set($('.body',inn),v.body);if(v.foot!=null)drawn.set($('.foot',inn),v.foot);
   inn.classList.remove('out');if(waits)sea.think($('.zone',el))
  };
  if(quick||REDUCE.matches){put();return Promise.resolve()}
  inn.classList.add('out');return new Promise(r=>{suT=setTimeout(()=>{put();r()},110)})
 }
 const words=(h,p)=>{const a=$('.words h2'),b=$('.words p');if(a&&h!=null)a.textContent=h;if(b&&p!=null)b.textContent=p};
-const foot=html=>{const f=$('.foot');if(f&&f.innerHTML!==html)f.innerHTML=html};
+/* 달라졌을 때만 다시 그린다. innerHTML 로 견주면 브라우저가 고쳐 적은 글과 늘 달라, 지켜볼 때마다 다시 그려져 그 사이 누른 단추가 버려진다 */
+const drawn=new WeakMap(),draw=(el,html)=>{if(el&&drawn.get(el)!==html){drawn.set(el,html);el.innerHTML=html}};
+const foot=html=>draw($('.foot'),html);
 /* 홈으로 간다. 앱을 제자리에 놓고 여는 데 시간이 걸리면 그동안 기다리는 장을 보인다 */
 const leave=()=>{MAC?native('home'):location.replace('/');flow(async ok=>{await ok(500);await ok(su('wait',{h:t('plop 을 열고 있어요','Opening plop')}))})};
 
@@ -148,7 +151,7 @@ const aiList=()=>{const none=!on().length,list=AIS.filter(a=>a.id!=='local'||aiO
  return`<div class="card">${list.map((a,i)=>`<div class="row" data-ai="${a.id}"><i class="dot" style="background:${a.c}"></i><div><b>${t(...a.n)}</b><small>${esc(aiSay(a))}</small></div><span class="end">${aiEnd(a,none&&!i)}</span></div>`).join('')}</div>`+(S.join?`<div class="alt">${btn('go',t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),'tx','join')}</div>`:'')};
 const aiWords=()=>on().length?[S.first?t('이제 맡길 수 있어요','You’re ready'):t('AI를 연결해 주세요','Connect your AIs'),t('하나만 있어도 돼요','One is enough')]:[t('AI 하나만 연결해 주세요','Connect one AI'),t('쓰고 있는 것을 고르세요','Pick one you already use')];
 const aiFoot=()=>{const say=only()?t('완료','Done'):t('계속','Continue');return on().length?btn('go',say,'go',next('ai')):btn('go',t('나중에','Later'),'tx',next('ai'))+btn('go',say,'go',next('ai'),'disabled')};
-function aiDraw(){if(S.step!=='ai')return;const b=$('.body'),h=aiList();if(b.innerHTML!==h)b.innerHTML=h;words(...aiWords());foot(aiFoot())}
+function aiDraw(){if(S.step!=='ai')return;draw($('.body'),aiList());words(...aiWords());foot(aiFoot())}
 
 /* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */
 /* 집에 있는 plop 의 화면을 이 컴퓨터에서 연다. 일은 그 컴퓨터가 하므로 여기에는 AI 가 없어도 된다 */
@@ -171,7 +174,7 @@ const perms=()=>PERMS.filter(p=>S.mac.quick||p.id!=='accessibility'),left=()=>pe
 const macList=now=>`<div class="card">${perms().map(p=>`<div class="row" data-perm="${p.id}"><div><b>${t(...p.n)}</b><small>${p.id===now&&(p.id!=='files'||S.mac.asked)?t('시스템 설정에서 plop 을 켜 주세요','Turn on plop in System Settings'):t(...p.s)}</small></div><span class="end">${S.mac[p.id]?yes('켜짐','On'):p.id===now?`<span class="st">${spin}</span>`:`<span class="st" style="color:color-mix(in srgb,var(--t1) 26%,transparent)">${ic('ring',20,1.5)}</span>`}</span></div>`).join('')}</div>`;
 const macFoot=now=>now?btn('skip',t('건너뛰기','Skip'),'tx')+btn('grant',t('켜기','Turn on'),'go','','disabled'):!left().length?btn('go',t('계속','Continue'),'go',next('mac')):S.skip?btn('grant',t('켜기','Turn on'),'tx')+btn('go',t('계속','Continue'),'go',next('mac')):btn('go',t('나중에','Later'),'tx',next('mac'))+btn('grant',t('켜기','Turn on'),'go');
 const macWords=()=>!left().length?[t('권한을 모두 켰어요','Permissions are on'),t('이제 밖에서 맡겨도 멈추지 않아요','Work keeps going while you’re away')]:S.skip?[t('나머지는 나중에 켜도 돼요','You can do the rest later'),t('설정 > Mac 에 있어요','It’s in Settings > Mac')]:[t('Mac 권한을 켜 주세요','Turn on Mac permissions'),t('켜 두면 밖에서 맡겨도 멈추지 않아요','So work keeps going while you’re away')];
-const macDraw=now=>{if(S.step!=='mac')return;const b=$('.body'),h=macList(now);if(b.innerHTML!==h)b.innerHTML=h;foot(macFoot(now));if(!now)words(...macWords())};
+const macDraw=now=>{if(S.step!=='mac')return;draw($('.body'),macList(now));foot(macFoot(now));if(!now)words(...macWords())};
 
 /* ---------- 얼마나 알아서 ---------- */
 const LEVELS=[['basic','Basic',['처음 한 번만 묻고 기억해요','Asks once, then remembers']],['manual','Manual',['종류마다 내가 정한 대로 해요','Follows the rules you set']],['auto','Auto',['묻지 않고 해요. 설치는 AI가 먼저 검토해요','Doesn’t ask. AI reviews installs first']],['super','Super',['설치까지 바로 해요. 삭제와 결제는 물어봐요','Installs too. Asks before deleting or paying']]];
