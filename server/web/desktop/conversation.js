@@ -69,11 +69,12 @@ function plopLine(text,at,waiting=false,a='',model='',media=[],blocks=null){
 }
 /* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다. _said 는 꾸미기 전의 글: 그대로면 다시 만들지 않는다(core.js 의 morph) */
 function dressAnswers(root){
- for(const a of qa('.answer',root)){const rich=a.dataset.rich||'';if(a._said!=null&&(a._rich||'')===rich)continue;const v=a._said??a.textContent;a._said=v;a._rich=rich;try{rich?dressRich(a,JSON.parse(rich)):mdInto(a,v)}catch{a.textContent=v}}
+ for(const a of qa('.answer',root)){const rich=a.dataset.rich||'';if(a._said!=null&&(a._rich||'')===rich)continue;const v=a._said??a.textContent;a._said=v;a._rich=rich;try{rich?dressRich(a,JSON.parse(rich)):wordsInto(a,v)}catch{a.textContent=v}}
  for(const a of qa('.with-answer',root)){if(a._said!=null)continue;a._said='';putMedia(a,JSON.parse(a.dataset.k))}
 }
 const mediaLook=()=>{const look=q('#media-style');if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent};   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
 const dressRich=(el,blocks)=>{mediaLook();richInto(el,blocks)};
+const wordsInto=(el,text)=>{mediaLook();mdInto(el,text)};
 const putMedia=(el,list)=>{
  const box=mediaListEl(list,{compact:true});if(!box)return;
  mediaLook();

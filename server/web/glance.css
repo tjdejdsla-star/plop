@@ -1,0 +1,88 @@
+/* 한눈에 도식 (glance.js). 색은 글 색 하나의 진하기로만: 칸 4%, 더 진한 칸 6%(까만 바탕에서는 8%, 12%), 가는 선 18%, 화살표 60%. 이름은 모두 gl- 로 시작한다 */
+.gl-box{--gl-ink:var(--s-ink);--gl-bg:var(--gr-bg,var(--s-bg));--gl-mute:color-mix(in srgb,var(--gl-ink) 72%,var(--gl-bg));--gl-face:color-mix(in srgb,var(--gl-ink) var(--gl-a,4%),var(--gl-bg));--gl-face2:color-mix(in srgb,var(--gl-ink) var(--gl-b,6%),var(--gl-bg));--gl-edge:color-mix(in srgb,var(--gl-ink) 18%,var(--gl-bg));--gl-wire:color-mix(in srgb,var(--gl-ink) 60%,var(--gl-bg));--gap:8px;--pad:12px;position:relative;width:680px;max-width:100%;box-sizing:border-box;color:var(--gl-ink);font-size:14px;line-height:20px;font-weight:400;letter-spacing:-.01em;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.md>.gl-box.gl-box.gl-box{margin-block:20px}.md>.gl-box.gl-box.gl-box:first-child{margin-top:4px}.md>.gl-box.gl-box.gl-box:last-child{margin-bottom:0}
+.phone[data-c="k"] .gl-box{--gl-a:8%;--gl-b:12%}   /* 까만 바탕에서는 같은 진하기가 덜 보인다 */
+.gl-box.gl-wide{--gap:12px;--pad:16px}
+.gl-box div,.gl-box span{box-sizing:border-box;min-width:0;margin:0}
+.gl-box>:not(.gl-ink){position:relative}
+.gl-box>.gl-ink.gl-ink{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.gl-box .gl-ink *{fill:none;stroke:none;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.gl-box .gl-ink .gl-face{fill:var(--gl-face)}.gl-box .gl-ink .gl-face2{fill:var(--gl-face2)}.gl-box .gl-ink .gl-key-face{fill:var(--gl-bg);stroke:var(--gl-ink)}
+.gl-box .gl-ink .gl-wire{stroke:var(--gl-wire)}.gl-box .gl-ink .gl-wire.gl-dark{stroke:var(--gl-ink)}.gl-box .gl-ink .gl-edge{stroke:var(--gl-edge);stroke-width:1}.gl-box .gl-ink .gl-edge.gl-thick{stroke-width:1.25}
+.gl-box .gl-ink .gl-full{fill:var(--gl-ink)}.gl-box .gl-ink .gl-hole{fill:var(--gl-face);stroke:var(--gl-wire)}
+/* 글 */
+.gl-title{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:baseline;margin-bottom:20px!important}
+.gl-h{font-size:15px;font-weight:640;line-height:24px;letter-spacing:-.02em}
+.gl-total{font-size:22px;font-weight:640;line-height:24px;letter-spacing:-.03em;white-space:nowrap}
+.gl-note,.gl-foot{display:block;grid-column:1/-1;color:var(--gl-mute);font-size:13px;line-height:20px}.gl-box .gl-foot{margin-top:16px}
+.gl-n{display:block;font-weight:500}.gl-key .gl-n{font-weight:640}.gl-name{display:block;font-weight:640}
+.gl-box .gl-s{display:block;margin-top:2px;color:var(--gl-mute);font-size:13px;line-height:18px}
+.gl-v{font-weight:640;white-space:nowrap}.gl-cap{color:var(--gl-mute);font-size:13px;line-height:18px}
+.gl-cell{padding:12px var(--pad)}.gl-panel{padding:20px var(--pad)}
+.gl-box:not(.gl-wide) .gl-head{display:none}
+/* 전후 */
+.gl-change{display:grid;row-gap:16px}
+.gl-change>.gl-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:32px;row-gap:8px}.gl-change .gl-cap{grid-column:1/-1}.gl-was .gl-n{color:var(--gl-mute)}
+.gl-wide .gl-change{row-gap:var(--gap)}
+.gl-wide .gl-change>.gl-row{grid-template-columns:112px minmax(0,1fr) minmax(0,1fr);column-gap:0;align-items:center}
+.gl-wide .gl-change .gl-cell{align-self:stretch}.gl-wide .gl-change .gl-was{margin-right:20px}.gl-wide .gl-change .gl-now{margin-left:20px}
+.gl-wide .gl-change .gl-cap{grid-column:1;padding-right:12px}
+.gl-wide .gl-change .gl-head .gl-cap{grid-column:2;padding:0 0 0 var(--pad)}.gl-wide .gl-change .gl-head .gl-cap+.gl-cap{grid-column:3;margin-left:20px}
+/* 견주기 */
+.gl-compare{display:grid;row-gap:var(--gap)}.gl-side{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:12px;padding-top:8px}.gl-side .gl-cap{padding-top:1px}
+.gl-wide .gl-compare>.gl-row{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr);column-gap:12px}.gl-wide .gl-compare .gl-name{align-self:center}
+.gl-wide .gl-compare .gl-head .gl-cap{padding-left:var(--pad)}.gl-wide .gl-compare .gl-head .gl-cap:first-child{grid-column:2}
+.gl-wide .gl-head{margin-bottom:-4px!important}
+/* 되는 것 */
+.gl-can{display:grid;gap:var(--gap)}.gl-wide .gl-can{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.gl-can .gl-cell{padding:16px var(--pad)}
+.gl-box .gl-can .gl-name{margin-bottom:8px}.gl-item{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:10px;padding:4px 0}.gl-mark{height:20px}
+/* 비중 */
+.gl-bar{display:flex;gap:3px;height:12px}.gl-bit{flex:1 1 0;min-width:6px;border-radius:4px}
+.gl-t0{background:var(--gl-ink)}.gl-t1{background:color-mix(in srgb,var(--gl-ink) 52%,var(--gl-bg))}.gl-t2{background:color-mix(in srgb,var(--gl-ink) 38%,var(--gl-bg))}.gl-t3{background:color-mix(in srgb,var(--gl-ink) 27%,var(--gl-bg))}.gl-t4{background:color-mix(in srgb,var(--gl-ink) 18%,var(--gl-bg))}
+.gl-box .gl-list{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:12px 10px;align-items:baseline;margin-top:20px}.gl-list>.gl-row{display:contents}.gl-chip{width:10px;height:10px;border-radius:3px}
+.gl-box .gl-list>.gl-row>.gl-s{margin:0;text-align:right}.gl-list .gl-v{text-align:right}
+/* 수 */
+.gl-number{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:baseline}.gl-number>.gl-row{display:contents}
+.gl-label{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}.gl-box .gl-label .gl-s{margin:0}
+.gl-number .gl-v{font-weight:500;text-align:right}.gl-number .gl-key .gl-v{font-weight:640}
+.gl-box .gl-track{grid-column:1/-1;height:4px;margin:8px 0 16px;border-radius:2px;background:color-mix(in srgb,var(--gl-ink) 10%,var(--gl-bg))}.gl-box .gl-row:last-child>.gl-track{margin-bottom:0}
+.gl-fill{width:var(--v);min-width:4px;height:100%;border-radius:2px;background:color-mix(in srgb,var(--gl-ink) 50%,var(--gl-bg))}.gl-key .gl-fill{background:var(--gl-ink)}
+.gl-wide .gl-number{grid-template-columns:fit-content(40%) minmax(0,1fr) auto;row-gap:16px;align-items:center}.gl-box.gl-wide .gl-track{grid-column:2;margin:0}.gl-wide .gl-number .gl-label{grid-column:1}.gl-wide .gl-number .gl-v{grid-column:3}.gl-wide .gl-number{grid-auto-flow:row dense}
+/* 달라진 수 */
+.gl-gain{display:grid;row-gap:24px}.gl-gain>.gl-row{display:grid;row-gap:4px}
+.gl-line{position:relative;height:48px}.gl-line .gl-dot{position:absolute;top:28px;margin-left:-5px!important}.gl-dot{width:10px;height:10px}
+.gl-v0,.gl-v1{position:absolute;top:2px;white-space:nowrap}.gl-v0{color:var(--gl-mute)}.gl-v1{font-weight:640}
+.gl-legend{display:flex;flex-wrap:wrap;gap:4px 16px}.gl-legend .gl-cap{display:flex;align-items:center;gap:6px}
+.gl-wide .gl-gain>.gl-row{grid-template-columns:112px minmax(0,1fr);column-gap:16px;align-items:end}.gl-wide .gl-gain>.gl-row>:first-child{padding-bottom:5px}.gl-wide .gl-legend{padding-left:128px}
+/* 차례와 갈래 */
+.gl-box .gl-part+.gl-part{margin-top:28px}.gl-box .gl-partname{display:flex;justify-content:space-between;align-items:baseline;column-gap:16px;margin-bottom:12px}
+.gl-chain{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));column-gap:20px}.gl-wide .gl-chain{column-gap:40px}.gl-box:not(.gl-wide) .gl-chain .gl-cell{padding:12px 10px}
+.gl-wide .gl-chain.gl-count{column-gap:28px}.gl-wide .gl-count .gl-cell{padding:12px 14px}.gl-box .gl-count .gl-cap{display:block;margin-bottom:4px}
+.gl-stack{display:grid;row-gap:8px}.gl-stack .gl-step{display:grid;grid-template-columns:minmax(12px,auto) minmax(0,1fr);column-gap:12px}.gl-stack .gl-step>.gl-cap{line-height:20px}.gl-stack>.gl-kids{padding:4px 0 4px 44px}
+.gl-kids{display:grid;row-gap:var(--gap)}.gl-branch{display:grid;grid-template-columns:minmax(0,1fr) fit-content(45%);column-gap:12px;align-items:center}.gl-branch>.gl-v{white-space:normal;text-align:right}
+.gl-fan{display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:36px;align-items:center}.gl-box:not(.gl-wide) .gl-fan>.gl-cell{padding:12px 10px}
+.gl-wide .gl-fan{grid-template-columns:repeat(var(--n),minmax(0,1fr)) minmax(0,2fr);column-gap:48px}
+/* 되풀이 */
+.gl-back{padding-top:22px;text-align:center}.gl-stack+.gl-back{padding-top:12px}
+/* 진행 */
+.gl-progress>div{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:12px;padding-bottom:22px}.gl-progress>div:last-child{padding-bottom:0}.gl-dot.gl-big{width:20px;height:20px}
+.gl-across.gl-progress{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}.gl-across.gl-progress>div{grid-template-columns:none;align-content:start;justify-items:center;row-gap:10px;padding:0 4px;text-align:center}
+/* 경위 */
+.gl-story{display:grid;grid-template-columns:fit-content(96px) 12px minmax(0,1fr);gap:20px 12px}.gl-story>.gl-row{display:contents}.gl-story .gl-cap{line-height:20px;text-align:right}.gl-box .gl-dot.gl-mid{width:12px;height:12px;margin-top:4px}
+/* 판단 */
+.gl-decide{display:grid;row-gap:12px;justify-items:start}.gl-decide .gl-kids{width:100%;padding-left:44px}.gl-if{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);column-gap:12px;align-items:center}
+/* 시간 */
+.gl-time{display:grid;grid-template-columns:fit-content(96px) minmax(0,1fr);gap:4px 12px}.gl-time>.gl-row{display:contents}.gl-time .gl-cap{padding-top:13px}
+.gl-time .gl-cell{display:flex;justify-content:space-between;align-items:center;column-gap:12px;min-height:max(44px,var(--h))}.gl-box .gl-time .gl-s{margin:0;text-align:right}
+.gl-time .gl-end .gl-cap{height:18px;margin-top:-8px;padding:0}
+.gl-time.gl-across{display:flex;gap:4px;padding-bottom:26px}.gl-across>.gl-row{position:relative;display:flex;flex:var(--s) 1 0}.gl-across>.gl-row .gl-cap{position:absolute;left:0;bottom:-26px;padding:0;white-space:nowrap}
+.gl-across .gl-cell{display:block;flex:1;padding:12px 8px 12px 10px;min-height:0}.gl-box .gl-across .gl-cell .gl-s{margin-top:2px;font-size:12px;line-height:16px;text-align:left}
+.gl-across>.gl-row.gl-end{position:static;flex:none}.gl-across>.gl-end .gl-cap{left:auto;right:0;bottom:0;margin:0}
+/* 이어짐과 구성 */
+.gl-hub{display:grid;row-gap:32px;text-align:center}.gl-line3{display:grid;width:100%;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:var(--gap)}.gl-box:not(.gl-wide) .gl-hub .gl-line3 .gl-cell{padding:12px 8px}
+.gl-tree{display:grid;row-gap:36px;justify-items:center}.gl-root{min-width:120px!important}.gl-tree>.gl-root{text-align:center}
+.gl-top{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}.gl-box:not(.gl-wide) .gl-tree .gl-top{grid-template-columns:none;row-gap:4px}
+.gl-items{display:grid;row-gap:4px;padding-top:10px;color:var(--gl-mute);font-size:13px;line-height:18px}
+/* 주고받기 */
+.gl-talk{display:grid;grid-template-columns:repeat(calc(var(--n)*2),minmax(0,1fr));row-gap:12px;padding-bottom:12px;text-align:center}
+.gl-box .gl-who{margin:0 4px 4px}.gl-box:not(.gl-wide) .gl-talk .gl-cell{padding:10px 6px}.gl-say{padding:4px 8px 14px;font-size:13px}.gl-box .gl-self{margin:0 10%;padding:8px;font-size:13px;line-height:18px}.gl-box:not(.gl-wide) .gl-self{margin:0}

@@ -340,7 +340,7 @@ async function details(job){
   setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
-  for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{mdInto(box,v);el.replaceWith(box)}catch{}}
+  for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{wordsInto(box,v);el.replaceWith(box)}catch{}}
  }catch{if(sheet===X.popup)setHtml('#dialog-body',empty('기록을 불러오지 못했어요'))}
 }
 // Keep unfinished edits in memory only. The original etag travels with the

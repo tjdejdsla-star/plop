@@ -93,8 +93,8 @@ function renderInspector(){
 }
 /* 서버가 나눠 준 덩이가 있으면 그것으로 그린다. said 는 줄을 이은 글이라 표와 코드가 한 줄로 뭉개진다 */
 function written(box,text,r){
- if(!asList(r?.said_blocks).length)return mdInto(box,text);
- blocksInto(box,[...(r.head?[{t:'p',text:r.head}]:[]),...r.said_blocks])
+ if(!asList(r?.said_blocks).length)return wordsInto(box,text);
+ mediaLook();blocksInto(box,[...(r.head?[{t:'p',text:r.head}]:[]),...r.said_blocks])
 }
 function requestContext(info){
  if(!info?.path&&!info?.permission)return '';
@@ -181,7 +181,7 @@ async function readTextFile(id){
   if(ext==='txt'||ext==='log'){
    const pre=doc.createElement('pre');pre.className='plain-pre';pre.textContent=body;el.replaceChildren(pre);return
   }
-  try{mdInto(el,body)}catch{el.textContent=body}
+  try{wordsInto(el,body)}catch{el.textContent=body}
  }catch{
   if(id!==X.job||!el.isConnected)return;
   if(inspectorRequest?.signal!==sig)return readTextFile(id);   // 새로 고치느라 끊겼는데 그릴 것이 그대로면 이 자리가 남는다

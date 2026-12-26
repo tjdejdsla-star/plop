@@ -76,7 +76,7 @@ function sayAtHome(text,ms=5200,id=0,tap=false,media=[],blocks=null){
 }
 function fillSay(text,media=[],blocks=null){
  const el=q('#home-say'),now=text+JSON.stringify([media,blocks]);if(now===sayText&&el.childNodes.length)return;
- sayText=now;el.classList.toggle('rt',!!blocks);el.classList.toggle('wide',!!blocks);try{blocks?dressRich(el,blocks):mdInto(el,text)}catch{el.textContent=text}
+ sayText=now;el.classList.toggle('rt',!!blocks);el.classList.toggle('wide',!!blocks);try{blocks?dressRich(el,blocks):wordsInto(el,text)}catch{el.textContent=text}
  putMedia(el,richRest(media,blocks))
 }
 const mediaOf=a=>normMedia(a.media,a.extra);
