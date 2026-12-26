@@ -5,13 +5,14 @@ function richText(t){ return t.rich||t.text||'' }
 /* 카드에 이미 나온 사진은 답 아래에 되풀이하지 않는다 */
 function richRest(media,blocks){ return blocks?(media||[]).filter(m=>m.in!=='cards'):media||[] }
 function richInto(box,blocks){
+  const set=pvSet(blocks.concat(JSON.parse(box.dataset.rest||'[]')));   // 크게 본 화면에서 옆으로 넘길 줄. 접혀 아직 그리지 않은 것까지
   box.textContent=''; box.classList.add('md','rt');
   for(const b of blocks){
-    if(b.t==='cards') box.append(...rtCards(b));
+    if(b.t==='cards') box.append(...rtCards(b,set));
     else if(b.graph) box.append(grChart(b.graph,b.rows));
-    else if(b.versus) box.append(rtVersus(b));
+    else if(b.versus) box.append(rtVersus(b,set));
     else if(b.stat) box.append(rtStat(b.stat));
-    else if(b.t==='pics') box.append(rtPics(b));
+    else if(b.t==='pics') box.append(rtPics(b,set));
     else if(rtWords(b)) box.append(rtPaper(b));
     else{
       const solo=b.link||b.video&&b.video.solo;
@@ -33,8 +34,8 @@ function rtPic(url,name,no,gone){
   im.onerror=()=>{ f.remove(); if(gone) gone() };
   im.src=mediaSrc(url); f.append(im); if(no) f.append(h('span','rt-no',String(no))); return f;
 }
-function rtOpen(x){
-  if(x.photo) viewOpen({kind:'image',title:x.name,name:x.name+'.jpg',src:mediaSrc(x.photo),about:x});
+function rtOpen(x,set){
+  if(x.photo) viewOpen({...pvOne(x),set});
   else{ const u=rtWeb(x.map)||rtWeb(x.url); if(u&&!native('open',{url:u})) window.open(u,'_blank','noopener') }
 }
 /* 크게 보는 창의 아래: 이름, 까닭, 주소와 전화, 갈 곳 */
@@ -48,7 +49,7 @@ function rtAbout(x){
   if(go.children.length) box.append(go);
   return box;
 }
-function rtCards(b){
+function rtCards(b,set){
   const look=b.look||'list', box=h('div','rt-'+look), rows=b.items||[], first=rows[0]||{};
   const rail=look==='flip'?h('div','rt-rail'):box;
   if(look==='big'){ if(rows.length===1&&first.photo&&first.ratio<.85) box.classList.add('side'); else if(rows.length%2) box.classList.add('lead') }
@@ -56,7 +57,7 @@ function rtCards(b){
   if(look==='list'&&b.kind==='thing'&&rows.some(x=>x.ratio<.85)) box.classList.add('tall');
   rows.forEach((x,i)=>{
     const press=x.photo||rtWeb(x.map)||rtWeb(x.url), it=h(press?'button':'div','rt-it'), tx=h('span','rt-tx');
-    if(press){ it.type='button'; it.addEventListener('pointerdown',mediaStop); it.onclick=e=>{ e.stopPropagation(); rtOpen(x) } }
+    if(press){ it.type='button'; it.addEventListener('pointerdown',mediaStop); it.onclick=e=>{ e.stopPropagation(); rtOpen(x,set) } }
     if(look==='plan') it.append(h('span','rt-when',x.when||''),h('i','rt-dot'));
     if(x.photo){
       const f=rtPic(x.photo,x.name,look==='plan'?0:x.no,()=>it.classList.add('bare'));
@@ -88,10 +89,10 @@ function rtMap(m,rows){
   }
   return box;
 }
-function rtVersus(b){
+function rtVersus(b,set){
   const box=h('div','rt-vs'), k=b.versus.length, head=h('div','rt-vr'), pics=b.versus.some(x=>x.photo); box.style.setProperty('--k',k);
   for(const x of b.versus){
-    const it=h(x.photo?'button':'div','rt-it'); if(x.photo){ it.type='button'; it.addEventListener('pointerdown',mediaStop); it.onclick=e=>{ e.stopPropagation(); rtOpen(x) }; it.append(rtPic(x.photo,x.name)) } else if(pics) it.append(h('span','rt-ph'));
+    const it=h(x.photo?'button':'div','rt-it'); if(x.photo){ it.type='button'; it.addEventListener('pointerdown',mediaStop); it.onclick=e=>{ e.stopPropagation(); rtOpen(x,set) }; it.append(rtPic(x.photo,x.name)) } else if(pics) it.append(h('span','rt-ph'));
     it.append(h('span','rt-nm',x.name)); head.append(it);
   }
   box.append(head);
@@ -99,7 +100,7 @@ function rtVersus(b){
   return box;
 }
 /* 만든 그림과 화면. 놓는 모양(look)은 서버가 수와 설명을 보고 정하고(saying.py), 크기는 그림의 비율대로 여기서 맞춘다 */
-function rtPics(b){
+function rtPics(b,set){
   const all=b.items||[], n=all.length, most=b.look==='wall'&&n>8?8:n, named=n>1&&new Set(all.map(x=>x.word||x.name)).size===n;
   const box=h('div','rt-pics as-'+b.look+(all.reduce((s,x)=>s+(x.ratio||1),0)/n>(b.look==='wall'?1.55:1.2)?' wide':'')+(named&&all.some(x=>x.say)?' told':'')+(all.some(x=>x.ratio<.8)&&all.some(x=>x.ratio>1.2)?' mix':''));
   box.style.setProperty('--n',most);
@@ -108,7 +109,7 @@ function rtPics(b){
     const it=h('button','rt-it'+(x.ratio>1.2?' broad':'')), f=rtPic(x.thumb||x.url,x.name,0,()=>rtLost(it,f,x)), im=f.firstChild, name=x.word||x.name||'그림';
     fit(it,x.ratio||1);im.addEventListener('load',()=>{ if(im.naturalHeight)fit(it,im.naturalWidth/im.naturalHeight) });
     it.type='button';it.setAttribute('aria-label',name+(x.kind==='video'?' 틀기':' 크게 보기'));it.addEventListener('pointerdown',mediaStop);
-    it.onclick=e=>{ e.stopPropagation();viewOpen({kind:{page:'html',video:'video'}[x.kind]||'image',title:x.name||name,name:(x.name||name)+(x.kind==='page'?'.html':''),src:mediaSrc(x.url),thumb:x.thumb?mediaSrc(x.thumb):''}) };
+    it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set}) };
     if(x.kind==='video')f.append(rtPlay());
     if(i===most-1&&n>most)f.append(h('span','rt-more','+'+(n-most)));
     it.append(f);
