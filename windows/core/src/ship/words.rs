@@ -109,8 +109,15 @@ fn without_done(text: &str) -> String {
 }
 
 fn denied(text: &str) -> bool {
+    says_no(text, &["않", "못"])
+}
+
+fn says_no(text: &str, words: &[&str]) -> bool {
     DENY.captures_iter(text).any(|m| {
         let word = m.get(1).map_or("", |w| w.as_str());
+        if !words.contains(&word) {
+            return false;
+        }
         let after = &text[m.get(0).map_or(0, |a| a.end())..];
         !(if word == "않" { &TURNS[..] } else { &FAILS[..] }).iter().any(|t| after.starts_with(t))
     })
@@ -130,7 +137,8 @@ pub fn left(wish: Option<Wish>, text: &str) -> Option<(String, String)> {
 /// 올려 달라고 하지는 않았지만 고친 것이 있고, 결과가 아직 올리기 전이라고 한다. 묻지는 않고 단추로만 둔다. (무엇, 어디로)
 pub fn waiting(asked: &str, text: &str) -> Option<(String, String)> {
     let rest = without_done(text);
-    let late = LEFT.is_match(&rest) || NOT_YET.is_match(&rest) || denied(&rest);
+    // 하려다 막힌 것("반영하지 못했어요")은 올릴 것이 준비된 것이 아니다
+    let late = LEFT.is_match(&rest) || NOT_YET.is_match(&rest) || says_no(&rest, &["않"]);
     if !late || !CHANGED.is_match(text) || SAME.is_match(text) {
         return None;
     }

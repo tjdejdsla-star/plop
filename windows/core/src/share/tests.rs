@@ -104,3 +104,21 @@ fn nothing_is_sent_when_it_cannot_be() {
     assert_eq!(test_call(app, "POST", "/share", json!({"job": finished("닿지 않음")})).0, 502);
     assert_eq!(test_call(app, "POST", &format!("/share/{}/stop", "x".repeat(22)), json!({})).0, 404);
 }
+
+#[test]
+fn a_link_of_an_older_plop_can_still_be_copied_and_closed() {
+    let app = test_app();
+    let (at, heard) = fake(|_| json!({"ok": true}));
+    let _held = with_relay(&at);
+    let row = |id: &str, until: f64| json!({"id": id, "job": 3, "title": "빵 값", "url": format!("{at}/s/{id}#열쇠"), "until": until as i64, "at": 1});
+    let over = "z".repeat(22);
+    app.store.set(KEY, Value::Null);
+    brought(&app.store, &json!([row(&over, 5.0), row(ID, now() + 600.0), {"id": "모르는 꼴"}]));
+    assert!(!app.store.get(KEY).to_string().contains("열쇠"));
+    let items = test_call(app, "GET", "/shares", Value::Null).1["items"].clone();
+    assert_eq!((items.as_array().unwrap().len(), &items[1]["live"]), (2, &json!(false)));
+    assert_eq!((&items[0]["live"], st(&items[0]["url"])), (&json!(true), format!("{at}/s/{ID}#열쇠").as_str()));
+    assert_eq!(test_call(app, "POST", &format!("/share/{ID}/stop"), json!({})).0, 200);
+    let (path, _, body) = heard.lock()[0].clone();
+    assert_eq!((path.as_str(), &body["id"]), ("/v1/share/stop", &json!(ID)));
+}
