@@ -15,7 +15,7 @@ const flat=v=>v.toLowerCase().replace(/\s+/g,'');
 const findSettings=q=>{const w=flat(q);if(!w)return [];
  const has=(s,at)=>[s,tl(s)].some(v=>at?flat(v).startsWith(w):flat(v).includes(w));
  const rank=([p,l,k])=>has(l,1)?0:has(l)?1:has(k)?2:has(pageName(p))?3:9;
- const all=SETFIND.filter(([,l])=>macHere()||!MACP.some(m=>m[1]===l)).map(r=>[rank(r),r]).filter(r=>r[0]<9).sort((a,b)=>a[0]-b[0]),near=all.filter(r=>r[0]<3);
+ const all=SETFIND.filter(([,l])=>macHere()||l!=='Chrome'&&!MACP.some(m=>m[1]===l)).map(r=>[rank(r),r]).filter(r=>r[0]<9).sort((a,b)=>a[0]-b[0]),near=all.filter(r=>r[0]<3);
  return (near.length?near:all).map(r=>r[1])};
 const CMDS=()=>{
  const work=inWork()&&!X.tool,dev=!easy();
