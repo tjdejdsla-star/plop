@@ -137,7 +137,6 @@ async function editing(t) {
     await t.sees(`${PANE} .dg-mine >> text=우유 두 통, 저지방으로`);
     await t.until(async () => JSON.stringify(await memoOf(t, '우유 두 통')).includes('저지방으로'), '고친 글이 남지 않았어요');
     await more(t, '고치기');
-    await t.write(field('meb'), '우유 세 통');
     await t.write(field('met'), '우유 세 통 사기');
     await t.keys('Enter');
     await t.sees(TITLE('우유 세 통 사기'));
