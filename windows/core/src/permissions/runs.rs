@@ -231,6 +231,9 @@ pub fn aim(p: &Prog) -> Aim<'_> {
             a => return Aim::File(a, &p.args[k + 1..]),
         }
     }
+    if p.name == "node" && p.args.iter().any(|a| a == "--test") {
+        return Aim::Inline; // 폴더의 시험 파일을 찾아 돌린다
+    }
     Aim::Fed
 }
 

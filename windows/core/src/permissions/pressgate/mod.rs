@@ -6,6 +6,7 @@
 //!   script  AppleScript 와 JXA 의 글
 //!   code    그 밖의 코드와 글
 //!   brings  코드가 불러 쓰는 다른 파일
+//!   suite   이름을 적지 않고 돌리는 시험과 package.json 의 명령
 //!   feed    명령이 돌리는 글을 다른 파일이나 다른 명령에서 받을 때 그것을 찾기
 //!   linked  바깥 도구(MCP)가 받은 것 읽기
 //!   pc      윈도우의 SendKeys 와 UI 자동화
@@ -21,6 +22,7 @@ mod name;
 mod pc;
 mod refs;
 mod script;
+mod suite;
 mod tool;
 
 use super::chrome::{self, No};
@@ -481,7 +483,7 @@ fn loose(res: &Scan) -> bool {
         || busy.any(|p| {
             let mut words = std::iter::once(&p.head).chain(&p.args);
             words.any(|w| tool::open(w) || w.contains("/dev/fd/") || put.iter().any(|f| w.contains(f)) || !put.is_empty() && w.contains('*'))
-                || !put.is_empty() && (p.name == "make" || p.args.iter().any(|a| matches!(a.as_str(), "run" | "build" | "test")))
+                || !put.is_empty() && (p.name == "make" || suite::tries(p) || p.args.iter().any(|a| matches!(a.as_str(), "run" | "build" | "test")))
         })
 }
 

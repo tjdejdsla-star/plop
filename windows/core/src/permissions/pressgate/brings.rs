@@ -41,7 +41,7 @@ impl Reader<'_> {
         let told: Vec<PathBuf> = told.collect();
         self.dirs.extend(told);
         self.been.extend(been);
-        let mut near = vec![];
+        let mut near = self.suites(res, line.cwd);
         if res.progs.iter().any(|p| super::progs::has(super::progs::CODERS, &p.name)) {
             res.code.iter().chain(res.docs.iter().map(|d| &d.1)).for_each(|code| near.extend(self.beside(None, code)));
         }

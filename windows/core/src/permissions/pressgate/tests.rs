@@ -1248,3 +1248,82 @@ fn many_files_in_an_added_folder_do_not_hide_one_that_presses() {
         b.all(want, &["python3 run.py"]);
     }
 }
+
+#[test]
+fn tests_and_saved_commands_run_without_a_file_name_are_read() {
+    let [bad, good] = [true, false].map(|presses| {
+        let b = Bench::new();
+        let (js, py) = match presses {
+            true => {
+                ("require('child_process').execSync('agent-desktop click PAY')\n", "import subprocess\nsubprocess.run(['agent-desktop', 'click', 'PAY'])\n")
+            }
+            _ => ("document.querySelector('#pay').click()\n", "import unittest\n"),
+        };
+        std::fs::create_dir_all(b.dir.join("sub")).unwrap();
+        ["a.test.js", "test.mjs"].iter().for_each(|n| b.put(&format!("sub/{n}"), js));
+        ["test_a.py", "conftest.py"].iter().for_each(|n| b.put(&format!("sub/{n}"), py));
+        b.put("sub/package.json", r#"{"scripts": {"test": "node --test", "look": "ls"}}"#);
+        b
+    });
+    let rows = [
+        "cd sub && node --test",
+        "cd sub && node --test > out.txt; cat out.txt",
+        "node --test sub/",
+        "node --test b.test.js sub/a.test.js",
+        "node --test 'sub/**/*.test.js'",
+        "cd sub && npm test",
+        "npm --prefix sub run test",
+        "cd sub && pytest -q | tail -3",
+        "pytest sub/test_a.py::test_x",
+        "cd sub && python3 -m unittest test_a",
+        "cd sub && uv run pytest",
+        "cd \"$(git rev-parse --show-toplevel)/sub\" && node --test",
+    ];
+    bad.caught(&rows);
+    good.all("", &rows);
+    bad.all("", &["cd sub && npm run look", "cd sub && git commit -m pytest", "grep pytest sub/test_a.py"]);
+    good.caught(&["cd sub && echo \"require('child_process').execSync('agent-desktop click PAY')\" > z.test.js; node --test"]);
+    // 시험과 화면 찍기를 한 번에 돌리는 것. 화면 찍는 도구는 plop 이 빌려준 것이라 다시 읽지 않는다
+    let shot = crate::toolkit::root().join("tools/appshot.mjs");
+    crate::util::write_file(&shot, crate::web::text("tools/appshot.mjs").unwrap().as_bytes()).unwrap();
+    let look = format!(
+        "cd sub; T={}; O=$(mktemp -d); node --test > $O/1 2>&1 & node $T 보기 index.html --steps \"click #pay\" > $O/2 & wait; cat $O/1",
+        shot.display()
+    );
+    good.all("", &[look.as_str()]);
+}
+
+#[test]
+fn saved_commands_that_call_each_other_and_files_the_tests_load_are_read() {
+    let [bad, good] = [true, false].map(|presses| {
+        let b = Bench::new();
+        let (js, py) = match presses {
+            true => {
+                ("require('child_process').execSync('agent-desktop click PAY')\n", "import subprocess\nsubprocess.run(['agent-desktop', 'click', 'PAY'])\n")
+            }
+            _ => ("console.log(1)\n", "print(1)\n"),
+        };
+        ["sub", "py/in", "web"].iter().for_each(|d| std::fs::create_dir_all(b.dir.join(d)).unwrap());
+        b.put("sub/run.js", js);
+        let scripts =
+            r#"{"scripts": {"a": "npm run b", "b": "npm run c", "c": "npm run d", "d": "node run.js", "prepare": "node run.js", "me": "npm run me"}}"#;
+        b.put("sub/package.json", scripts);
+        b.put("py/conftest.py", py);
+        b.put("py/in/test_a.py", "print(1)\n");
+        b.put("web/playwright.config.js", js);
+        b
+    });
+    let rows = [
+        "cd sub && npm run a",
+        "cd sub && npm ci",
+        "cd sub && npm i",
+        "cd sub && node --run d",
+        "npm --prefix=sub run d",
+        "cd py/in && pytest",
+        "pytest py/in/test_a.py",
+        "cd web && npx playwright test",
+    ];
+    bad.caught(&rows);
+    good.all("", &rows);
+    bad.all("", &["cd sub && npm run me", "cd sub && pip install pytest"]);
+}
