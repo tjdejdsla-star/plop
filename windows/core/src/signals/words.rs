@@ -143,11 +143,16 @@ fn url_in(text: &str) -> Option<String> {
 impl From {
     /// 말한 이름이 그 이름인가. AI 가 읽을 수 있으면 더 까다롭게: "블로그 방문자 수"는 "블로그"가 아니다.
     fn same(self, said: &str, name: &str) -> bool {
-        let key = |s: &str| GAP.replace_all(&s.to_lowercase(), "").into_owned();
-        let (a, b) = (key(said), key(name));
-        let long = |s: &str, n| s.chars().count() >= n;
-        !a.is_empty() && !b.is_empty() && (a == b || (long(&a, 2) && b.contains(&a)) || (!self.ai && long(&b, 3) && a.contains(&b)))
+        alike(said, name, !self.ai)
     }
+}
+
+/// 띄어쓰기와 이음표를 빼고 같은 이름인가. 앞의 것이 뒤의 것에 들어 있어도 같고, within 이면 거꾸로도 같다.
+pub(super) fn alike(a: &str, b: &str, within: bool) -> bool {
+    let key = |s: &str| GAP.replace_all(&s.to_lowercase(), "").into_owned();
+    let (a, b) = (key(a), key(b));
+    let long = |s: &str, n| s.chars().count() >= n;
+    !a.is_empty() && !b.is_empty() && (a == b || (long(&a, 2) && b.contains(&a)) || (within && long(&b, 3) && a.contains(&b)))
 }
 
 #[cfg(test)]

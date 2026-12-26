@@ -127,8 +127,8 @@ struct Flow<'a> {
     last: Option<&'a Value>,
     /// 마지막으로 성공한 실행
     passed: i64,
-    /// 그 뒤에 처음 깨진 실행
-    broke: Option<&'a Value>,
+    /// 그 뒤에 깨진 실행들
+    broke: Vec<&'a Value>,
 }
 
 /// 원본 가지가 깨진 채 한동안 아무도 손대지 않으면 한 번 묻는다. 누가 고치는 동안에는 끼어들지 않는다.
@@ -151,9 +151,9 @@ fn runs(app: &A, gh: Ask, repo: &Repo, seen: &mut Seen, ring: bool, quiet: f64) 
         let f = flows.entry(what(r)).or_default();
         f.last = Some(r);
         match how {
-            "success" => (f.passed, f.broke) = (int(&r["id"]), None),
+            "success" => (f.passed, f.broke) = (int(&r["id"]), vec![]),
             "" => {}
-            _ => f.broke = f.broke.or(Some(r)),
+            _ => f.broke.push(r),
         }
     }
     settle(app, repo, &flows);
@@ -163,15 +163,42 @@ fn runs(app: &A, gh: Ask, repo: &Repo, seen: &mut Seen, ring: bool, quiet: f64) 
         if seen.has(&id) {
             continue;
         }
-        if let Some(bad) = f.broke.filter(|bad| ring && !seen.first && !asked(app, repo, of, bad, r)) {
-            if !left_alone(app, repo, st(&bad["updated_at"]), quiet) {
-                continue; // 조용해진 뒤에도 깨진 채면 그때 묻는다
+        let mut real = vec![];
+        for bad in &f.broke {
+            if seen.first || began(app, gh, repo, bad)? {
+                real.push(*bad);
             }
-            failed(app, repo, r, quiet);
+        }
+        match real[..] {
+            // 시작도 못 한 실행뿐이다. 다시 돌려 정말 깨지면 그때 묻게, 본 것으로 치지 않는다
+            [] if !f.broke.is_empty() => continue,
+            [bad, ..] if ring && !seen.first && !asked(app, repo, of, bad, r) => {
+                if !left_alone(app, repo, st(&bad["updated_at"]), quiet) {
+                    continue; // 조용해진 뒤에도 깨진 채면 그때 묻는다
+                }
+                failed(app, repo, (r, real[real.len() - 1]), quiet);
+            }
+            _ => {}
         }
         seen.add(id);
     }
     Ok(())
+}
+
+/// 깨졌다고 나온 실행이 정말 돌다가 깨졌는가. GitHub 이 돌릴 컴퓨터를 주지 못했거나 결제가 막혀 시작도 못 한 실행은 걸음(steps)이 하나도 없다.
+/// 일(jobs) 자체가 없으면 설정 파일이 틀려 못 뜬 것이라 진짜 실패다. 다시 돌려도 번호는 그대로라 몇 번째인지까지 보고 기억한다.
+fn began(app: &A, gh: Ask, repo: &Repo, r: &Value) -> Result<bool, String> {
+    let live = app.of::<Live>();
+    let key = (repo.full.clone(), int(&r["id"]), int(&r["run_attempt"]));
+    if let Some(known) = live.began.lock().get(&key).copied() {
+        return Ok(known);
+    }
+    let got = gh(&format!("repos/{}/actions/runs/{}/jobs?per_page=100", repo.full, key.1))?;
+    let jobs = got["jobs"].as_array().map_or(&[][..], Vec::as_slice);
+    let broke = |j: &Value| truthy(&j["steps"]) && !["success", "skipped", "neutral"].contains(&st(&j["conclusion"]));
+    let real = jobs.is_empty() || jobs.iter().any(broke);
+    live.began.lock().insert(key, real);
+    Ok(real)
 }
 
 /// 다시 성공한 것과, 원본 가지의 일이 아닌 카드를 내린다.
@@ -210,10 +237,11 @@ fn what(r: &Value) -> String {
     format!("{} {}", st(&r["name"]), st(&r["head_branch"]))
 }
 
-fn failed(app: &A, repo: &Repo, r: &Value, quiet: f64) {
+/// 카드로 묻는다. last 는 가장 새 실행이고, r 은 정말 돌다가 깨진 마지막 실행이다(거의 늘 같다).
+fn failed(app: &A, repo: &Repo, (last, r): (&Value, &Value), quiet: f64) {
     let (full, name, branch) = (&repo.full, repo.name(), &repo.branch);
     let flow = r["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("빌드");
-    let (url, sha, id) = (st(&r["html_url"]), st(&r["head_sha"]), int(&r["id"]));
+    let (url, sha, id) = (st(&r["html_url"]), st(&last["head_sha"]), int(&last["id"]));
     let min = (quiet / 60.0) as i64;
     let long = if min % 60 == 0 && min > 0 { format!("{}시간", min / 60) } else { format!("{min}분") };
     card::fire(
