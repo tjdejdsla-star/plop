@@ -10,7 +10,7 @@ assert.deepEqual(Object.keys(registry),['gpt','acorn','island']);
 assert.deepEqual(Object.values(registry).map(b=>b.label),['물방울','도토리','구름섬']);
 // The water bank is a mastered set at 44.1 kHz: its levels are in the file, and its movements have their own number of takes.
 const takes={gpt:{burst:4,join:3,drip:4,sip:3,pick:3,gulp:4,think:4,pinch:3,land:3,soak:2,done:2}};
-const slide=/^(finish|(step|fast)[0-4]|stretch)$/;   // the effort slider: only the water bank has these
+const slide=/^(finish|(step|fast)[0-4]|stretch)$/;   // the model and effort sliders: only the water bank has these
 const others={join:3,drip:4,sip:13,think:8,pinch:6,land:6};
 for(const [id,{label,path,scale,table}] of Object.entries(registry)){
  const wav=fs.readFileSync(web+'/'+path);

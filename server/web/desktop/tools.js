@@ -199,7 +199,7 @@ function moreMenu(kind,id,x,y){
  });return true
 }
 /* 맡길 AI: 위에서 AI 를 고르고, 그 모델과 노력은 점을 밀어 고른다. AI 는 알아서로 두고 노력만 골라도 된다 */
-const TONES={'':0,low:1,medium:2,high:3,xhigh:4};   // 노력마다의 소리 번호
+const TONES={'':0,low:1,medium:2,high:3,xhigh:4};   // 노력마다의 소리 번호. 모델은 막대를 고르게 나눈 자리로 고른다
 const HARD=[...CFG_EFFORTS.filter(([v])=>v!=='max'),['finish','완주']],hardName=v=>HARD.find(h=>h[0]===v)?.[1]||cfgEffortLabel(v);
 /* 고른 AI(와 모델)로 고를 수 있는 노력. 아직 고르지 않았으면 연결된 AI 들이 할 수 있는 것 모두. 완주는 센 모델에만 있다 */
 function hardFor(d){
@@ -245,11 +245,11 @@ function engineSliders(){
  const sliders=Object.fromEntries(['model','effort'].map(k=>[k,slider(q('.slide',fold(k)),(i,way)=>{
   const [v,name]=lists[k][i];
   X.popup.touched=true;X.popup.recast?.picked.add(k==='model'?picking().engine:k);pickGliding(picking().engine,k==='model'?{model:v,modelName:v&&name}:{effort:v},way);fit(way)
- },k==='effort'?slideFx:null)]));
+ },slideFx)]));
  const put=(k,list,value,way)=>{
   const f=fold(k),el=q('.slide',f),off=list.length<2,at=Math.max(0,list.findIndex(o=>o[0]===value)),same=lists[k].join('|')===list.join('|');
   f.classList.toggle('none',off);el.tabIndex=off?-1:0;if(off)return;
-  lists[k]=list;if(!same||sliders[k].i!==at)sliders[k].set(list.map(o=>o[1]),at,!way,list.at(-1)[0]==='finish',list.map(([v])=>TONES[v]));
+  lists[k]=list;if(!same||sliders[k].i!==at)sliders[k].set(list.map(o=>o[1]),at,!way,list.at(-1)[0]==='finish',list.map(([v],i)=>k==='effort'?TONES[v]:Math.round(4*i/(list.length-1))));
   slideName(q('.slideName',f),list[at][1],way,value==='finish',!at)
  };
  function fit(way){
