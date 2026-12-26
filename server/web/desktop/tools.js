@@ -158,7 +158,7 @@ function search(value){
  const memos=!word?[]:digAll().filter(({tab,sub,d})=>!(tab==='found'&&d.kept)&&match(d.title,d.name,d.src,d.say,d.one,d.sum,d.why)).slice(0,8),autosHit=!word?[]:autoRows().map(r=>({...r,t:(autos()[r.key]||[]).find(v=>String(v.id)===r.id)})).filter(r=>r.t&&match(r.t.t)).slice(0,5);
  const common=projects.map(p=>option('project',p,'deskFolder',{p})).join('')+threads.map(threadOption).join('');
  const files=results.map(r=>option('look',r.t,'doc',{job:r.id},r.p)).join('');
- const notes=memos.map(({tab,sub,d})=>option('memo-one',d.title,'note',{key:'memo',id:d.key},sub==='bin'?'휴지통':TABS.find(([k])=>k===tab)[1])).join('')+autosHit.map(r=>option('manage-auto',r.t.t,'loop',{key:r.key,id:r.id},r.key==='sched'?r.t.raw?.say:'')).join('');
+ const notes=memos.map(({tab,sub,d})=>option('memo-one',d.title,'note',{key:'memo',id:d.key},sub==='bin'?'휴지통':digTab(tab))).join('')+autosHit.map(r=>option('manage-auto',r.t.t,'loop',{key:r.key,id:r.id},r.key==='sched'?r.t.raw?.say:'')).join('');
  const cmds=CMDS().filter(c=>!word||[c[0],tl(c[0])].some(v=>flat(v).includes(flat(word)))),sets=only?[]:findSettings(word).slice(0,6),show=only?cmds:word?cmds.slice(0,5):common?[]:cmds.slice(0,10);
  const part=(name,html)=>html?`<h3>${name}</h3>`+html:'';
  setHtml('#matches',s.onlyFiles?'':(only?'':word?part('프로젝트와 스레드',common)+part('만든 것',files)+part('메모와 자동화',notes):part('최근',common))+part('명령',show.map(cmdRow).join(''))+part('설정',sets.map(setRowHit).join(''))||'<p class="muted">찾은 것이 없어요</p>');

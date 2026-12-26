@@ -91,7 +91,7 @@ async function rows(t) {
     await t.sees(memo);
     await t.keys('Escape');
   });
-  await t.check('서랍의 메모: 메모가 열림', () => leads(t, act('page', 'memo'), `${PANE} .pg.memo`));
+  await t.check('서랍의 메모: 메모가 열림', () => leads(t, act('page', 'memo'), `${PANE} .pg.dg`));
   await t.check('서랍의 만든 것: 만든 것이 열림', () => leads(t, act('page', 'made'), `${PANE} .pg.made`));
   await t.check('서랍의 자동화: 자동화가 열림', () => leads(t, act('page', 'auto'), `${PANE} .pg.auto`));
   await t.check('서랍의 AI 사용량: 펼치면 AI 이름이 나오고, 누르면 설정의 사용량이 열림', async () => {
@@ -225,6 +225,6 @@ async function finding(t) {
     await t.keys('Control+k');
     await t.sees('#palq');
     await t.keys('ArrowDown', 'Enter');
-    await t.sees(`${PANE} .pg.memo`);
+    await t.sees(`${PANE} .pg.dg`);
   });
 }
