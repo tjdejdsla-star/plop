@@ -117,6 +117,7 @@ async function page(t, line) {
     const spot = /위치 \(\d+, \d+\)/.exec(said)[0];
     await t.heard(spot, '제목을 더 크게 해 줘');
     await settled(t, line);
+    await t.sees('#messages >> text=제목을 키웠어요');   // 새 카드가 들어서며 앞 카드가 접혀 자리가 밀린다
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
     await t.press('#messages .rc .rc-file');
     await t.sees('#output iframe');

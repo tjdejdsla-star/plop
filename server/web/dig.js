@@ -19,7 +19,7 @@ const digSaid=d=>d.say&&!digSame(d.say,d.title)?d.say:'';
 const digAsked=d=>d.turn&&!digSame(d.ask,d.why)?d.ask:'';
 const digKin=d=>d.group?S.dig.kept.filter(v=>v.group===d.group&&v!==d):[];
 const digLog=d=>(d.log||[]).map(l=>(l.text||'').match(/^다시 봤어요\. *(.+)/)?.[1]).filter(Boolean).slice(-5);
-const digSmall=(d,past)=>d.state==='read'?'읽고 있어요':d.turn?'답을 기다려요':d.remind&&!d.state?rmSay({remind:d.remind}):past?d.when:d.src||d.one||'';
+const digSmall=(d,past)=>d.state==='read'?'읽고 있어요':d.turn?'답을 기다려요':d.state==='remind'?rmSay({remind:d.remind}):past?d.when:d.src||d.one||'';
 function digTally(){
   const l=S.dig.found, kept=l.filter(d=>d.kept).length, left=l.filter(d=>d.new).length, gone=S.dig.bin.filter(d=>d.when==='오늘'||d.day==='오늘').length;
   return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`담은 것 ${kept}`,gone&&`오늘 버린 것 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
