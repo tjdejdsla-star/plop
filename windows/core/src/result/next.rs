@@ -17,6 +17,7 @@ const ROW_ONLY: [&str; 3] = ["share", "talk", "redo"];
 rx!(PLAN, r"(설계|기획|계획|구상|방안|전략|로드맵|청사진|개편안|개선안|제안)(안|서)?\s*(짜기|세우기|잡기|하기|정리|작성|만들기)?$");
 rx!(BUILT, r"(넣었|넣고|적용했|적용됐|고쳤|올렸|반영했|붙였|바꿨|바꾸었|구현했|설치했|들어갔|되게 했|있게 했)");
 rx!(PLAN_WORD, r"(기획|설계|계획|구상|방안|초안|시안|청사진|로드맵)");
+rx!(FULL_WIDTH, r"[가-힣ぁ-んァ-ヶ一-鿿]");
 rx!(NO_LABEL, r"^(없음|없어요|해당 없음|-)$");
 rx!(LINK_IN_TEXT, r#"https?://[^\s<>()\[\]"'`]+"#);
 rx!(LOCAL_LINK, r"(?i)^https?://(localhost|127\.|0\.0\.0\.0|\[?::1)");
@@ -31,7 +32,9 @@ pub fn clean(items: impl IntoIterator<Item = Value>) -> Vec<Value> {
             _ => continue,
         };
         let quotes = [' ', '"', '\'', '*', '`'];
-        let label = cut(&one_line(label.trim_matches(quotes).trim_matches([' ', '-', '·', '"', '\''])), LABEL_MAX);
+        let label = one_line(label.trim_matches(quotes).trim_matches([' ', '-', '·', '"', '\'']));
+        // 라틴 글자는 폭이 절반쯤이다
+        let label = cut(&label, if has(&FULL_WIDTH, &label) { LABEL_MAX } else { LABEL_MAX * 2 });
         let text = match text.trim_matches(quotes) {
             "" => label.clone(),
             t => cut(&one_line(t), TEXT_MAX),

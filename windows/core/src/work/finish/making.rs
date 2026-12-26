@@ -6,6 +6,7 @@ use super::trouble::trouble;
 use super::{who, words};
 use crate::engines::{self, Fail};
 use crate::prelude::*;
+use crate::result::lines;
 use crate::work::choose::Choice;
 use crate::work::early;
 use crate::work::handoff::{self, Broken};
@@ -78,19 +79,20 @@ impl Run<'_> {
         let now = snap::take(self.app, self.jid, &raw);
         // 결과가 파일이면 하면서 한 말은 빼고 마지막 말만 보인다
         let last = Some(took.last()).filter(|l| !l.is_empty() && !now.bare() && raw.ends_with(l));
-        let said = words::plain(last.unwrap_or(&raw));
+        let said = words::plain(lines::reported(last.unwrap_or(&raw)));
+        let told = lines::is_said(&raw);
         let (e, same) = {
             let b = self.b.lock();
             let nos = b.numbers();
             let old = b.now().filter(|o| o.snap.same(&now) && (words::untouched(&raw) || said == o.said));
             let ver = if old.is_some() { b.t.ver } else { b.made.keys().max().copied().unwrap_or(0) + 1 };
-            let kept = old.map_or(said.as_str(), |o| o.said.as_str());
+            let (kept, marked) = old.map_or((said.as_str(), told), |o| (o.said.as_str(), o.told));
             let wrong: Vec<&String> = words::wrong(&raw).iter().filter_map(|n| nos.get(n)).collect();
-            (json!({"ver": ver, "touched": touched, "snap": now, "said": kept, "did": words::first(&said), "wrong": wrong}), old.is_some())
+            (json!({"ver": ver, "touched": touched, "snap": now, "said": kept, "told": marked, "did": words::first(&said), "wrong": wrong}), old.is_some())
         };
         self.done(at, "done", e);
         if !same {
-            self.early(&format!("요약: {}\n\n{said}", words::first(&said)));
+            self.early(&format!("요약: {}\n\n{}", words::first(&said), words::marked(&said, told)));
         }
         None
     }

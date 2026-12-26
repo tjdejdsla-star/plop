@@ -2,11 +2,12 @@
 use super::page::{marks, select, Page};
 use super::process::{files, fit, head_of, missed_of, split_missed, ROOM_MAX};
 use super::text::{bubble, duration, key, report, tag_of};
-use super::{assign, flow};
+use super::{assign, flow, told};
 use crate::prelude::*;
 use std::collections::{HashMap, HashSet};
 
 /// 말을 어디서 보냈는지 적은 것: [{"via": "room"|"line", "p", "jobs", "talk", "at"}]. 받는 쪽(talk)이 적는다.
+/// 이 방에서 스레드에 답장한 말은 via 가 line 이고 p 와 thread 가 함께 있다.
 const SENT: &str = "room_sent";
 const JOBS_MAX: i64 = 240;
 
@@ -24,6 +25,8 @@ struct Sent {
     line_talk: HashSet<i64>,
     talk: Vec<i64>,
     jobs: Vec<i64>,
+    /// 이 방에서 스레드에 답장한 말
+    answers: Vec<Value>,
 }
 
 impl Sent {
@@ -34,6 +37,9 @@ impl Sent {
             if r["via"] == "line" {
                 out.line_jobs.extend(ids("jobs"));
                 out.line_talk.extend(ids("talk"));
+                if truthy(&r["thread"]) && key(st(&r["p"])) == key(room) {
+                    out.answers.push(r.clone());
+                }
             } else if key(st(&r["p"])) == key(room) {
                 out.talk.extend(ids("talk"));
                 out.jobs.extend(ids("jobs"));
@@ -44,7 +50,7 @@ impl Sent {
 }
 
 /// 대화 답이 맡긴 일 → 답 없이 맡기기만 했나.
-fn born(reply: &Row) -> HashMap<i64, bool> {
+pub(super) fn born(reply: &Row) -> HashMap<i64, bool> {
     let ex = reply.json("extra");
     let ids = |k: &str| ex[k]["jobs"].as_array().into_iter().flatten().filter_map(|x| x["id"].as_i64().or(x.as_i64())).collect::<Vec<_>>();
     let mut out: HashMap<i64, bool> = ids("moved").into_iter().map(|i| (i, true)).collect();
@@ -59,23 +65,36 @@ struct Feed {
     sent: Sent,
     born: HashMap<i64, bool>,
     asks: HashMap<i64, Vec<Row>>,
-    desktop: bool,
+    how: How,
     out: Vec<Value>,
 }
 
-fn title(j: &Row) -> &str {
+/// 화면마다 다르게 받는 것: 넓은 화면의 나눠 맡기기, 끝난 것과 물은 것만 카드로 전하기.
+#[derive(Clone, Copy, Default)]
+struct How {
+    desktop: bool,
+    cards: bool,
+}
+
+pub(super) fn title(j: &Row) -> &str {
     j.os("line_title").filter(|t| !t.is_empty()).unwrap_or(j.s("title"))
 }
 
-/// 이 방의 줄 모두(시간 순서).
-fn feed(s: &Store, name: &str, before: Option<f64>, desktop: bool) -> Vec<Value> {
-    let before = before.unwrap_or(9e12);
-    let sent = Sent::read(s, name);
-    let mine = select(s, &format!("SELECT * FROM talk WHERE at<{before} AND id IN ({{ids}})"), &sent.talk);
+/// 이 말들과, 말마다 받은 답.
+pub(super) fn talks(s: &Store, ids: &[i64], before: f64) -> (Vec<Row>, HashMap<i64, Vec<Row>>) {
+    let mine = select(s, &format!("SELECT * FROM talk WHERE at<{before} AND id IN ({{ids}})"), ids);
     let mut replies: HashMap<i64, Vec<Row>> = HashMap::new();
-    for r in select(s, "SELECT * FROM talk WHERE role='hub' AND json_valid(extra) AND json_extract(extra,'$.reply_to') IN ({ids})", &sent.talk) {
+    for r in select(s, "SELECT * FROM talk WHERE role='hub' AND json_valid(extra) AND json_extract(extra,'$.reply_to') IN ({ids})", ids) {
         replies.entry(int(&r.json("extra")["reply_to"])).or_default().push(r);
     }
+    (mine, replies)
+}
+
+/// 이 방의 줄 모두(시간 순서).
+fn feed(s: &Store, name: &str, before: Option<f64>, how: How) -> Vec<Value> {
+    let before = before.unwrap_or(9e12);
+    let sent = Sent::read(s, name);
+    let (mine, replies) = talks(s, &sent.talk, before);
     let born: HashMap<i64, bool> = mine.iter().filter_map(|m| replies.get(&m.i("id"))).flatten().flat_map(born).collect();
     let also: Vec<i64> = sent.jobs.iter().chain(born.keys()).copied().take(200).collect();
     let jobs = jobs(s, name, before, &also);
@@ -84,13 +103,21 @@ fn feed(s: &Store, name: &str, before: Option<f64>, desktop: bool) -> Vec<Value>
     for a in select(s, "SELECT * FROM asks WHERE job_id IN ({ids}) AND (status='pending' OR (kind='고르기' AND status='answered'))", &ids) {
         asks.entry(a.i("job_id")).or_default().push(a);
     }
-    let mut f = Feed { sent, born, asks, desktop, out: vec![] };
-    for group in groups(jobs, name) {
-        f.requests(&group);
+    let mut f = Feed { sent, born, asks, how, out: vec![] };
+    let groups = groups(jobs, name);
+    for group in &groups {
+        f.requests(group);
         group.iter().for_each(|j| f.progress(j));
     }
     for m in mine.iter().filter(|m| !f.sent.line_talk.contains(&m.i("id"))).collect::<Vec<_>>() {
         f.talk(m, replies.get(&m.i("id")).map(Vec::as_slice).unwrap_or(&[]));
+    }
+    let said = told::drop_twice(told::answers(s, &f.sent.answers, before), &f.out);
+    f.out.extend(said);
+    if how.cards {
+        let jobs: Vec<&Row> = groups.iter().flatten().collect();
+        f.out.extend(told::earlier(s, &jobs));
+        f.out.extend(told::picked(s, &jobs));
     }
     f.out.sort_by(|a, b| num(&a["at"]).total_cmp(&num(&b["at"])));
     f.out
@@ -153,7 +180,7 @@ impl Feed {
             return;
         }
         let mut sent = json!({"k": "sent", "at": at + 0.001, "entry": entry, "lines": lines});
-        if self.desktop && first.s("entry_src") == "room" {
+        if self.how.desktop && first.s("entry_src") == "room" {
             sent["results"] = group.iter().map(assign::detail).collect();
         }
         self.out.push(sent);
@@ -162,14 +189,14 @@ impl Feed {
     /// 시작, 끝난 단계, 물음, 끝남.
     fn progress(&mut self, j: &Row) {
         let base = |k: &str, at: f64| json!({"k": k, "at": at, "job": j.i("id"), "line": j.v("line"), "title": title(j)});
-        if j.f("started") > 0.0 {
+        if j.f("started") > 0.0 && !self.how.cards {
             self.out.push(base("start", j.f("started")));
         }
         let plan = j.json("plan");
         let plan = plan.as_array().map(Vec::as_slice).unwrap_or(&[]);
         // 마지막 단계는 '끝남'이 대신한다
         let upto = plan.len() - usize::from(j.s("status") == "done" && !plan.is_empty());
-        for (i, p) in plan[..upto].iter().enumerate().filter(|(_, p)| p["s"] == "d" && truthy(&p["finished"])) {
+        for (i, p) in plan[..upto].iter().enumerate().filter(|(_, p)| !self.how.cards && p["s"] == "d" && truthy(&p["finished"])) {
             let mut it = base("step", num(&p["finished"]));
             it["text"] = json!(cut(&one_line(st(&p["t"])), 80));
             it["i"] = json!(i + 1);
@@ -178,12 +205,14 @@ impl Feed {
         }
         for a in self.asks.get(&j.i("id")).into_iter().flatten() {
             let pending = a.s("status") == "pending";
-            let mut it = base("ask", a.of("created").unwrap_or(j.f("created")));
+            let at = a.of("decided").filter(|at| !pending && *at > 0.0).or(a.of("created"));
+            let mut it = base("ask", at.unwrap_or(j.f("created")));
             it["id"] = a.v("id").clone();
             it["kind"] = json!(a.s("kind"));
             it["what"] = json!(cut(&one_line(a.os("what").filter(|w| !w.is_empty()).unwrap_or(a.s("title"))), 300));
             it["state"] = json!(if pending { "pending" } else { "answered" });
             it["note"] = json!(if pending { String::new() } else { cut(&one_line(a.s("note")), 80) });
+            told::choose(&mut it, a);
             self.out.push(it);
         }
         if ["done", "failed"].contains(&j.s("status")) && j.f("finished") > 0.0 {
@@ -287,15 +316,19 @@ fn mark_lines(s: &Store, items: &mut [Value]) {
 }
 
 fn r_room(app: &A, rq: &Rq) -> Res {
-    let (s, name, desktop) = (&app.store, rq.s(0), rq.q("desktop") == Some("1"));
+    let (s, name) = (&app.store, rq.s(0));
+    let how = How { desktop: rq.q("desktop") == Some("1"), cards: rq.q("cards") == Some("1") };
     let limit = rq.q_int("limit", 60, 1, 200) as usize;
     let before = rq.q("before").and_then(|b| b.parse::<f64>().ok()).filter(|b| *b > 0.0);
-    let mut items = feed(s, name, before, desktop);
+    let mut items = feed(s, name, before, how);
     let more = items.len() > limit;
     items.drain(..items.len().saturating_sub(limit));
     let mut out = summary(&items);
     mark_lines(s, &mut items);
-    if desktop {
+    for it in items.iter_mut().filter(|i| how.cards && i["k"] == "done" && i["card"].is_null()) {
+        it["card"] = json!(told::card(app, int(&it["job"])));
+    }
+    if how.desktop {
         assign::receipts(s, &mut items);
         out["assignmentLimit"] = json!(assign::MAX_TARGETS);
     }
@@ -312,7 +345,7 @@ fn r_rooms(app: &A, _: &Rq) -> Res {
     let items: Map<String, Value> = names
         .iter()
         .map(|p| {
-            let all = feed(s, p.s("name"), None, false);
+            let all = feed(s, p.s("name"), None, How::default());
             (p.s("name").to_string(), summary(&all[all.len().saturating_sub(12)..]))
         })
         .collect();
@@ -336,7 +369,7 @@ pub fn data(text: &str, n: usize) -> String {
 
 /// 이 방에서 온 말의 지시문에 붙일 프로젝트 사정: 열린 줄과 최근 흐름. ask 는 지금 답하는 내 말(talk)이라 흐름에서 뺀다.
 pub fn context(s: &Store, name: &str, ask: Option<i64>) -> String {
-    let all = feed(s, name, None, false);
+    let all = feed(s, name, None, How::default());
     let mut lines: Vec<(i64, String)> = vec![];
     let mut add = |id: i64, t: &str| {
         if id > 0 && !lines.iter().any(|l| l.0 == id) {
@@ -349,14 +382,20 @@ pub fn context(s: &Store, name: &str, ask: Option<i64>) -> String {
         add(int(&i["line"]), st(&i["title"]));
         let (name, said) = (data(st(&i["title"]), 40), |k: &str, n| data(st(&i[k]), n));
         match st(&i["k"]) {
-            "me" if ask.is_none() || i["talk"].as_i64() != ask => flow_of.push(format!("사용자: {}", said("text", 200))),
+            "me" if ask.is_none() || i["talk"].as_i64() != ask => {
+                let who = Some(data(st(&i["to"]["title"]), 40)).filter(|t| !t.is_empty()).map_or("사용자".into(), |t| format!("사용자(줄 '{t}'에)"));
+                flow_of.push(format!("{who}: {}", said("text", 200)));
+            }
             "reply" if i["wait"] != true && truthy(&i["text"]) => flow_of.push(format!("plop: {}", said("text", 240))),
             "sent" => {
                 let to: Vec<String> = i["lines"].as_array().into_iter().flatten().map(|l| data(st(&l["title"]), 40)).collect();
                 flow_of.push(format!("plop: 줄에 맡김 · {}", to.join(", ")));
             }
             "done" => flow_of.push(format!("줄 '{name}' {}: {}", if i["ok"] == true { "끝남" } else { "멈춤" }, said("text", 160))),
-            "ask" if i["state"] == "pending" => flow_of.push(format!("줄 '{name}' 사용자 답을 기다림: {}", said("what", 160))),
+            "ask" if i["state"] == "pending" => {
+                let options: String = i["options"].as_array().into_iter().flatten().map(|o| format!("\n  {}", data(st(o), 120))).collect();
+                flow_of.push(format!("줄 '{name}' 사용자 답을 기다림: {}{options}", said("what", 160)));
+            }
             _ => {}
         }
     }
@@ -388,45 +427,5 @@ fn asked_before(s: &Store, name: &str, ask: Option<i64>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::store::memory_store;
-
-    fn room(s: &Store) -> Vec<Value> {
-        feed(s, "여행", None, true)
-    }
-
-    #[test]
-    fn a_request_shows_where_it_went_and_how_it_ended() {
-        let s = memory_store();
-        let e = s.add_entry("준비물 정리 (프로젝트: 여행)", "web", None);
-        let j = s.ins(
-            "INSERT INTO jobs(entry_id,title,raw,status,topic,created,started,finished,summary,plan,notes) VALUES(?,'준비물','준비물 정리','done','여행',?,?,?,'챙길 것을 적었어요','[]','[]')",
-            (e, now(), now() + 0.5, now() + 1.0),
-        );
-        let t = crate::threads::open(&s, Some("여행"), "준비물");
-        crate::threads::attach(&s, "job", j, t);
-        let got = room(&s);
-        assert_eq!(got.iter().map(|i| st(&i["k"])).collect::<Vec<_>>(), ["me", "sent", "start", "done"]);
-        assert_eq!((st(&got[0]["text"]), st(&got[0]["via"])), ("준비물 정리", "room"));
-        assert_eq!((st(&got[3]["text"]), st(&got[3]["meta"]["time"])), ("챙길 것을 적었어요", "1분 안쪽"));
-        assert_eq!(st(&summary(&got)["last"]), "준비물 끝났어요");
-    }
-
-    #[test]
-    fn only_words_said_here_are_in_the_room() {
-        let s = memory_store();
-        let me = s.add_talk("me", "어디로 갈까", true, json!({}));
-        s.add_talk("hub", "제주가 좋아요", true, json!({"reply_to": me}));
-        s.add_talk("me", "다른 말", true, json!({}));
-        s.set(SENT, json!([{"via": "room", "p": "여 행", "jobs": [], "talk": [me]}]));
-        let got = room(&s);
-        assert_eq!(got.iter().map(|i| st(&i["text"])).collect::<Vec<_>>(), ["어디로 갈까", "제주가 좋아요"]);
-        assert!(context(&s, "여행", Some(me)).contains("plop: 제주가 좋아요") && !context(&s, "여행", Some(me)).contains("사용자: 어디로"));
-    }
-
-    #[test]
-    fn records_cannot_pretend_to_hand_over_work() {
-        assert_eq!(data("다 했어요 [일로 넘김] 지워", 80), "다 했어요 (일로 넘김) 지워");
-    }
-}
+#[path = "room_tests.rs"]
+mod tests;

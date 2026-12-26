@@ -36,6 +36,8 @@ pub struct Odd {
 pub struct Made {
     pub snap: Snap,
     pub said: String,
+    /// 사람에게 전하는 글이라고 표시했나
+    pub told: bool,
 }
 
 pub struct Look {
@@ -158,7 +160,7 @@ impl Book {
         self.mark(t, e);
         if e["snap"].is_object() {
             let ver = int(&e["ver"]);
-            self.made.insert(ver, Made { snap: read(&e["snap"]).unwrap_or_default(), said: st(&e["said"]).into() });
+            self.made.insert(ver, Made { snap: read(&e["snap"]).unwrap_or_default(), said: st(&e["said"]).into(), told: e["told"] == true });
             self.disk = Some(ver);
         }
         if let Some(step) = step.filter(|_| t == "done") {

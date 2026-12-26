@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 /// kv: 앞 차례의 보고(다음 차례가 jobs.report 를 덮기 전에 남긴 것)
-const SNAP: &str = "roundlog:";
+pub(super) const SNAP: &str = "roundlog:";
 const CHANGES_MAX: usize = 4;
 const POINTS_MAX: usize = 4;
 /// 요약과 이만큼 겹치면 같은 말이다

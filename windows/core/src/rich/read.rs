@@ -4,9 +4,9 @@
 //!   ```일정    때 | 할 것 | 한 줄 | 지도에서 찾을 이름(인터넷에서 찾은 곳일 때만)
 //!   ```비교    첫 줄 `| 가 | 나`(셋까지), 다음부터 `따질 것 | 가의 값 | 나의 값`
 //!   ```숫자    값 | 무엇 | 한 줄
-//!   ```차트    첫 줄 `제목 | 단위 | 선`(또는 막대), 다음부터 `이름 | 값`. 두 줄기면 첫 줄 끝에 이름 둘, 다음부터 값 둘
+//!   ```차트    첫 줄 `제목 | 단위 | 종류 | 값의 이름…`, 다음부터 `이름 | 값…`. 종류와 고르는 법은 graph
 //! 바란 모양은 이름 뒤에 적는다: ```곳 목록
-use super::{look, on};
+use super::{graph, look, on};
 use crate::result::plain;
 use crate::util::{head, one_line, st};
 use regex::{Captures, Regex};
@@ -153,6 +153,7 @@ fn stats(body: &str) -> Vec<[String; 3]> {
 }
 
 // ---------------------------------------------------------------- 차트
+/// graph 를 모르는 앱이 그릴 선과 막대.
 struct Chart {
     title: String,
     unit: String,
@@ -192,15 +193,6 @@ fn chart(body: &str) -> Option<Chart> {
 }
 
 impl Chart {
-    /// 차트를 모르는 화면이 그릴 표
-    fn rows(&self) -> Vec<Vec<String>> {
-        let or = |s: &str, other: &str| if s.is_empty() { other.to_string() } else { s.to_string() };
-        let mut top = vec![or(&self.title, "이름")];
-        top.extend(if self.names.is_empty() { vec![or(&self.unit, "값")] } else { self.names.clone() });
-        let row = |(label, nums): (&String, &Vec<f64>)| std::iter::once(label.clone()).chain(nums.iter().map(|n| format!("{n}{}", self.unit))).collect();
-        std::iter::once(top).chain(self.labels.iter().zip(&self.values).map(row)).collect()
-    }
-
     fn show(&self) -> Value {
         let series = |i: usize| json!({"name": self.names.get(i).cloned().unwrap_or_default(), "values": self.values.iter().map(|v| v[i]).collect::<Vec<_>>()});
         let series: Vec<Value> = (0..self.names.len().max(1)).map(series).collect();
@@ -220,8 +212,20 @@ pub fn block(top: &str, body: &str) -> Option<Value> {
         top.trim().trim_start_matches(['`', '~']).trim().split_once(' ').map_or((top.trim_matches([' ', '\t', '`', '~']), ""), |(a, b)| (a, b.trim()));
     let mut out = match Kind::of(lang)? {
         Kind::Chart => {
-            let c = chart(body)?;
-            json!({"t": "table", "rows": c.rows(), "head": true, "chart": c.show()})
+            let (graph, rows) = graph::make(body, want);
+            if graph.is_none() && (rows.len() < 3 || rows[0].len() < 2) {
+                return None;
+            }
+            let plain = |g: &Value| g["form"] == "line" || g["form"] == "bar";
+            let old = chart(body).filter(|c| c.labels.len() + 1 == rows.len() && graph.as_ref().is_some_and(plain));
+            let mut out = json!({"t": "table", "rows": rows, "head": true});
+            if let Some(g) = graph {
+                out["graph"] = g;
+            }
+            if let Some(c) = old {
+                out["chart"] = c.show();
+            }
+            out
         }
         Kind::Versus => {
             let mut rows = versus(body)?;
@@ -240,7 +244,7 @@ pub fn block(top: &str, body: &str) -> Option<Value> {
         kind => return card_block(kind, want, body),
     };
     if !on() {
-        ["chart", "versus", "stat"].iter().for_each(|k| drop(out.as_object_mut().and_then(|b| b.shift_remove(*k))));
+        ["graph", "chart", "versus", "stat"].iter().for_each(|k| drop(out.as_object_mut().and_then(|b| b.shift_remove(*k))));
     }
     Some(out)
 }

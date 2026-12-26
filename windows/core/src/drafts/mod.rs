@@ -11,6 +11,7 @@ mod want;
 mod words;
 
 pub use pick::heard;
+pub use view::picks;
 pub use words::guide;
 
 use crate::pieces::Piece;
@@ -18,7 +19,7 @@ use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// 내 차례에 붙는 줄의 제목
-const PICK_TITLE: &str = "시안 고르기";
+pub const PICK_TITLE: &str = "시안 고르기";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -102,6 +103,17 @@ pub fn plan(s: &Store, job: i64, text: &str, planner: &Value) {
 /// 안을 골라 그것으로 이어 하는 일인가.
 pub fn is_picked(s: &Store, job: i64) -> bool {
     Rec::of(s, job).is_some_and(|r| r.state == "picked")
+}
+
+/// 사람이 고른 시안: (이름, 고른 때, 시안 수). rec 은 kv 에 적힌 그대로다.
+pub fn chosen(rec: &Value) -> Option<(String, f64, usize)> {
+    let rec = Rec::from(rec.clone())?;
+    Some((rec.item(rec.picked.as_ref()?)?.name.clone(), rec.picked_at?, rec.items.len()))
+}
+
+/// 고르라고 여쭙는 한 줄.
+pub fn ask_text(n: usize) -> String {
+    format!("시안 {n}개 가운데 하나를 골라 주세요")
 }
 
 /// 고른 안으로 마무리하던 것이나 다시 만들던 것을 그만뒀다. 앞 시안 가운데 다시 고르게 한다.

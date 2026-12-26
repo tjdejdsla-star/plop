@@ -6,7 +6,7 @@
 //!   /jobs/N/diff            일이 git 폴더에서 바꾼 파일              /jobs/N/diff/img 고친 그림의 앞과 뒤
 use super::files::{self, Found};
 use super::words::{Level, LEVELS};
-use super::{blocks, changes, hwp, page, shots, show, thumbs, viewable};
+use super::{blocks, changes, hwp, lines, page, shots, show, thumbs, viewable};
 use crate::app::A;
 use crate::http::*;
 use crate::store::Row;
@@ -108,7 +108,7 @@ pub(super) fn record(j: &Row) -> Vec<Value> {
     let mut rows: Vec<Value> = notes.as_array().into_iter().flatten().filter(|n| truthy(&n["t"])).map(line).collect();
     if let Some(text) = [st(&rep["said"]), j.s("result_text")].into_iter().find(|t| !t.trim().is_empty()) {
         rows.push(json!({"t": "h", "level": 2, "text": i18n::t("AI가 남긴 말")}));
-        rows.extend(blocks::blocks(text, false, None));
+        rows.extend(blocks::blocks(&lines::unmarked(text), false, None));
     }
     if let Some(f) = files::look(j.s("path")).filter(|_| files::is_log(j.s("path"))) {
         rows.extend(blocks::blocks(&files::text_of(&f.path, DOC_BYTES), false, None));

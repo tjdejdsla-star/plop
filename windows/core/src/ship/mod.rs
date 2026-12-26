@@ -295,6 +295,10 @@ fn go(app: &A, job: i64, left: Left) {
 /// 올릴 것이 남은 결과에는 맨 앞에 "올리기" 단추를 둔다.
 pub fn button(s: &Store, job: i64, next: &mut Vec<Value>) {
     let Some(left) = Left::read(s, job).filter(|l| matches!(l.phase, Phase::Asked | Phase::Quiet)) else { return };
+    // 일한 AI 가 어디에 올릴지까지 적은 단추를 이미 냈다. 같은 일을 하는 단추를 둘 두지 않는다
+    if next.iter().any(|b| words::uploads(st(&b["label"]))) {
+        return;
+    }
     next.iter_mut().for_each(|b| b["primary"] = json!(false));
     let text = format!("올려 줘. 이 일에서 준비해 둔 것({})을 올리고 잘 됐는지 확인까지 해 줘.", left.what);
     let label = words::label(&left.what).or_else(|| words::label(&left.how)).unwrap_or(KIND);

@@ -56,17 +56,19 @@ impl Run<'_> {
             return made.said; // 이미 있던 결과를 확인만 했다: 답도 이미 있다
         }
         let plain = made.snap.bare(); // 결과가 글 그 자체면 확인한 그 글을 그대로 쓴다
-        let mut said = String::new();
+        let (mut said, mut told) = (String::new(), false);
         if engines::resting(self.app, self.c.engine.name()).is_none() {
             if shots::missing(&self.app.store, self.jid, since) {
                 self.ask_only(shots::ASK, &made);
             }
-            said = words::plain(&self.ask_only(&self.closing_text(end, plain), &made).unwrap_or_default());
+            let raw = self.ask_only(&self.closing_text(end, plain), &made).unwrap_or_default();
+            said = words::plain(lines::reported(&raw));
+            told = lines::is_said(&raw);
         }
         let (mut body, mut ends) = words::split(&said);
         if plain || said.is_empty() {
             let (own, tail) = words::split(&made.said);
-            (body, ends) = (own, if ends.is_empty() { tail } else { ends });
+            (body, ends, told) = (own, if ends.is_empty() { tail } else { ends }, made.told);
         }
         let picks = self.picks();
         if !picks.is_empty() && lines::raw(&body, "시안").len() < 2 {
@@ -76,7 +78,7 @@ impl Run<'_> {
             let file = made.snap.files.keys().next().map_or("없음".into(), |p| files::relative(p));
             ends = format!("요약: {}\n파일: {file}", words::first(&made.said));
         }
-        format!("{body}\n\n{ends}").trim().to_string()
+        words::marked(format!("{body}\n\n{ends}").trim(), told)
     }
 
     /// 답만 받는다. 그사이 파일을 바꿨으면 확인한 판으로 되돌린다.

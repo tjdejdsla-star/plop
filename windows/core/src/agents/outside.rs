@@ -162,7 +162,7 @@ impl Caller<'_> {
         if !over(&j) {
             return Ok(json!({"n": n, "done": false, "status": j.s("status"), "note": "아직 하는 중이에요. 조금 뒤에 다시 봐요."}));
         }
-        let text = j.s("result_text");
+        let text = &crate::result::lines::unmarked(j.s("result_text"));
         Ok(json!({
             "n": n, "done": true, "status": j.s("status"), "summary": head(j.s("summary"), 800), "error": head(j.s("error"), 300), "file": j.os("path"),
             "answer": shape::answer(text), "text": head(text, 6000),

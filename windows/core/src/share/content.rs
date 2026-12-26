@@ -73,7 +73,7 @@ pub fn of(s: &Store, jid: i64) -> Option<Value> {
     let pick = |k: &str| done.as_ref().map(|d| d.s(k)).filter(|t| !t.is_empty()).unwrap_or(job.s(k)).to_string();
     let hide = Hide(own_places());
     let title = Some(crate::threads::text::plain(&hide.from(&pick("title")), Some(80))).filter(|t| !t.is_empty()).unwrap_or_else(|| "결과".into());
-    let (summary, body) = (pick("summary"), job.s("result_text"));
+    let (summary, body) = (pick("summary"), crate::result::lines::reported(job.s("result_text")));
     let mut all = blocks(&summary, &hide);
     if !body.trim().is_empty() && body.trim() != summary.trim() {
         all.push(json!({"t": "h", "s": "자세히"}));

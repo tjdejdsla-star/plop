@@ -11,7 +11,7 @@ macro_rules! rx {
 rx! {
     LINE = r"(?m)^\s*올리기\s*[:：]\s*(.+)$";
     NONE = r"^(없음|없어요|없습니다|다 올림|올렸음|올렸어요|끝)";
-    STAGE = r"(?m)^\s*\[(?:검토|단계\s*\d+)\]\s*$";
+    STAGE = r"(?m)^\s*\[(?:검토|보고|단계\s*\d+)\]\s*$";
     MISSED = r"(?m)^\s*못 한 것\s*[:：]\s*(\S.*)$";
     SAME = r"(?m)^\s*바뀐\s*것\s*[:：]\s*(없음|없어요|없습니다)\s*$";
 
@@ -34,6 +34,9 @@ rx! {
     UP = r"올렸|올리고|넣었|넣고\s*다시|(?:반영|배포)(?:했|됐|돼|되었)|깔렸|올라가\s*있|들어가\s*있";
     CHANGED = r"(?m)^\s*(?:[-*•]\s+)?(?:\*\*)?바뀐\s*것(?:\*\*)?\s*[:：]";
     SUMMED = r"(?m)^\s*(?:\*\*)?요약(?:\*\*)?\s*[:：]\s*(.+)$";
+
+    // 일한 AI 가 이미 낸, 올리는 단추의 이름
+    UPLOADS = r"(?i)올리기|배포|게시|공개|publish|deploy|upload";
 
     PHONE = r"(?i)아이폰|iphone|\bios\b|테스트\s*플라이트|testflight";
     MAC = r"(?i)맥(?:[^락박주]|$)|\bmac\b";
@@ -166,6 +169,10 @@ pub fn label(what: &str) -> Option<&'static str> {
         _ => {}
     }
     PLACES.iter().find(|(rx, _)| rx.is_match(what)).map(|(_, name)| *name)
+}
+
+pub fn uploads(label: &str) -> bool {
+    UPLOADS.is_match(label)
 }
 
 /// 단추 이름을 부탁하는 말로: 아이폰에 설치하기 → 아이폰에 설치해 주세요.

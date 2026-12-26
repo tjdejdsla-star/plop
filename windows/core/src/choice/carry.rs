@@ -88,16 +88,10 @@ pub fn lead(s: &Store, here: &Value, job: i64) -> String {
 /// 대화 AI 에게 보일 그 물음. "2번"이 무엇을 고른 말인지 안다. 없으면 빈 글.
 pub fn question(s: &Store, thread: i64) -> String {
     let Some(a) = waiting(s, thread, &[]) else { return String::new() };
-    let m = a.json("more");
-    let line = |(i, o): (usize, &Value)| {
-        let does = if truthy(&o["does"]) { format!(" - {}", st(&o["does"])) } else { String::new() };
-        format!("{}. {}{does}{}", i + 1, st(&o["label"]), if int(&m["rec"]) == i as i64 { " (추천)" } else { "" })
-    };
-    let options: Vec<String> = m["options"].as_array().into_iter().flatten().enumerate().map(line).collect();
     format!(
         "\n\n[이 스레드에서 사용자의 답을 기다리는 물음]\n{}\n{}\n사용자의 말이 이 물음의 답이면 고른 것을 풀어 써서 일로 넘긴다.",
-        st(&m["say"]),
-        options.join("\n")
+        st(&a.json("more")["say"]),
+        rows(&a).join("\n")
     )
 }
 

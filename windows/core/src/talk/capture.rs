@@ -102,7 +102,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     if let Some(ask) = threads::menu::often(&app.store, &said) {
         out["suggest_snippet"] = ask;
     }
-    sent_from(&app.store, &here, &out);
+    sent_from(&app.store, &here, &out, &said);
     app.store.changed();
     Ok(out)
 }
@@ -197,7 +197,7 @@ fn here(s: &Store, d: &Value, text: &mut String, perm: Option<(&str, &str)>) -> 
 }
 
 /// 스레드나 프로젝트 안에서 보낸 말을 적어 둔다(첫 화면의 대화 목록과 가른다).
-fn sent_from(s: &Store, here: &Value, out: &Value) {
+fn sent_from(s: &Store, here: &Value, out: &Value, said: &str) {
     let via = match (here["thread"].is_null(), here["room"].is_null()) {
         (false, _) => "line",
         (true, false) => "room",
@@ -205,12 +205,19 @@ fn sent_from(s: &Store, here: &Value, out: &Value) {
     };
     let jobs: Vec<&Value> = out["parts"].as_array().into_iter().flatten().map(|p| &p["id"]).collect();
     let talk: Vec<&Value> = Some(&out["talk"]["id"]).filter(|v| !v.is_null()).into_iter().collect();
-    if jobs.is_empty() && talk.is_empty() {
+    let answer = via == "line" && !here["room"].is_null(); // 대화방에서 스레드에 답장한 말. 대화방에도 보인다
+    if jobs.is_empty() && talk.is_empty() && !answer {
         return;
     }
-    let mut row = json!({"via": via, "jobs": jobs, "talk": talk, "at": now() as i64});
-    if via == "room" {
+    let mut row = json!({"via": via, "jobs": jobs, "talk": talk, "at": now()});
+    if !here["room"].is_null() {
         row["p"] = here["room"].clone();
+    }
+    if answer {
+        row["thread"] = here["thread"].clone();
+        if talk.is_empty() {
+            row["text"] = json!(head(said, 4000));
+        }
     }
     let _one = s.lock();
     let mut all = s.get("room_sent").as_array().cloned().unwrap_or_default();

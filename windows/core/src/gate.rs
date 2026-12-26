@@ -213,7 +213,8 @@ fn tools(with_job: bool) -> Vec<Value> {
             "q": {"type": "string", "description": "묻는 말 한 줄, 해요체, 40자 안팎. 예: 설정에 남은 '나를 기억하기'를 어디로 옮길까요?"},
             "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "properties": {
                 "label": {"type": "string", "description": "보기 이름, 20자 안팎. 누르면 무엇이 되는지 이것만 읽고도 알 수 있는 일상 말"},
-                "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"}},
+                "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"},
+                "pic": {"type": "string", "description": "이 보기를 보여 주는 그림이나 HTML 파일의 경로. 모양을 고르는 물음이면 보기마다 한 파일씩 꼭 넣는다(여럿을 한 그림에 모으지 않는다). 볼 것이 없는 물음이면 넣지 않는다"}},
                 "required": ["label", "does"]}},
             "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것. 화면에서 가장 눈에 띄니 부탁한 일을 곧바로 나아가게 하는 보기로 한다. 미루기나 그만두기는 추천하지 않는다"},
             "why": {"type": "string", "description": "추천하는 까닭 한 줄(없어도 됨)"},
