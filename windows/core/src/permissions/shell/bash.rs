@@ -60,6 +60,7 @@ fn one(ws: &[String], out: &mut Scan, depth: u8) -> Read<()> {
     }
     let (heads, used) = out.fill(first); // $X 인자 … 처럼 이름이 변수에 든 것
     out.leans.extend(used.into_iter().map(|by| (String::new(), by)));
+    out.shifty |= first == "unset" && rest.iter().any(|a| matches!(a.as_str(), "PWD" | "HOME"));
     if SETTERS.contains(&first.as_str()) {
         for a in rest.iter().filter(|a| !a.starts_with('-')) {
             match a.split_once('=') {

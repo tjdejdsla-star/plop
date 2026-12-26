@@ -238,8 +238,23 @@ fn our_own_search_is_only_looking_on_the_web() {
 #[test]
 fn pwd_is_where_the_command_runs_unless_the_command_moves_it() {
     let g = unix();
-    free(&g, "Bash", &["echo x > $PWD/_AI작업실/a.txt", "cd _AI작업실 && echo x > \"${PWD}/a.txt\"", "cat $PWD/_AI작업실/a.txt"]);
-    table(&g, "Bash", &["cd /etc; echo x > $PWD/hosts", "echo x > $PWD/../../.zshrc", "echo x > $PWD/../a.txt"].map(|c| (c, WriteOut)));
+    free(
+        &g,
+        "Bash",
+        &["echo x > $PWD/_AI작업실/a.txt", "cd _AI작업실 && echo x > \"${PWD}/a.txt\"", "cat $PWD/_AI작업실/a.txt", "env -C _AI작업실 ls", "unset FOO; ls"],
+    );
+    table(
+        &g,
+        "Bash",
+        &[
+            "cd /etc; echo x > $PWD/hosts",
+            "echo x > $PWD/../../.zshrc",
+            "echo x > $PWD/../a.txt",
+            "env -C ~ sh -c 'echo x > a.txt'",
+            "env --chdir=/etc sh -c 'echo x > hosts'",
+        ]
+        .map(|c| (c, WriteOut)),
+    );
     never_free(
         &g,
         "Bash",
@@ -251,6 +266,8 @@ fn pwd_is_where_the_command_runs_unless_the_command_moves_it() {
             "PWD=/etc; echo x > $PWD/hosts",
             "cd $(cat a.txt); echo x > $PWD/_AI작업실/a.txt",
             "echo x > $OLDPWD/_AI작업실/a.txt",
+            "unset PWD; echo x > $PWD/_AI작업실/a.txt",
+            "unset HOME; echo x > ~/Work/_AI작업실/a.txt",
             "HOME=/etc sh -c 'echo x > ~/Work/_AI작업실/a.txt'",
             "env HOME=/etc sh -c 'echo x > ~/Work/_AI작업실/a.txt'",
             "env -i HOME=/etc sh -c 'echo x > $HOME/Work/_AI작업실/a.txt'",

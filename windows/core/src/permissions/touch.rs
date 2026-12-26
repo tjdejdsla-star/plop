@@ -243,6 +243,11 @@ impl<'a> Walk<'a> {
         self.seen.last().and_then(Option::as_ref)
     }
 
+    /// 자리를 믿을 수 없을 때 속이라도 볼 자리.
+    pub fn guess(&self, raw: &str) -> Option<Vec<Spot>> {
+        self.shifty.then(|| self.g.spot(self.here(), raw)).flatten().map(|s| vec![s])
+    }
+
     /// 글로 적힌 길이 가리킬 수 있는 자리들. 하나라도 모르면 None.
     pub fn spots(&self, raw: &str, deep: bool) -> Option<Vec<Spot>> {
         if raw.contains(['*', '?']) && raw.contains("..") || super::shell::braces(raw) || self.shifty && raw.contains(['~', '$', '%']) {
