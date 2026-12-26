@@ -331,7 +331,8 @@ impl<'a> At<'a> {
                     _ => vec![],
                 };
                 let each = p.args.iter().skip_while(|a| !a.starts_with(":::")).skip(1); // parallel sh ::: a.sh b.sh
-                named.into_iter().chain(each.flat_map(|a| self.files(a))).collect()
+                let loads = runs::loads(p).into_iter().flat_map(|f| self.files(f));
+                named.into_iter().chain(loads).chain(each.flat_map(|a| self.files(a))).collect()
             }
             n if MOVERS.has(n) || TENDS.has(n) || n == "git" || reads(p) => vec![],
             _ => all.filter(of(SCRIPTS)).flat_map(|a| self.files(a)).collect(),

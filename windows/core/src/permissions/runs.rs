@@ -215,13 +215,15 @@ pub fn aim(p: &Prog) -> Aim<'_> {
 const LOADS: [&str; 6] = ["-r", "--require", "--import", "--loader", "--experimental-loader", "--preload"];
 
 /// 먼저 읽어 돌리라고 적은 이름들: node -r ./a.js b.js · ruby -r ./a b.rb
-fn loads(p: &Prog) -> Vec<&str> {
-    if !matches!(p.name.as_str(), "node" | "tsx" | "bun" | "ruby") {
+pub fn loads(p: &Prog) -> Vec<&str> {
+    if !matches!(p.name.as_str(), "node" | "tsx" | "ts-node" | "bun" | "deno" | "ruby") {
         return vec![];
     }
-    let apart = p.args.windows(2).filter(|w| LOADS.contains(&w[0].as_str())).map(|w| w[1].as_str());
+    // deno 의 -r 은 다시 받으라는 표시다
+    let apart = p.args.windows(2).filter(|w| LOADS.contains(&w[0].as_str()) && !(p.name == "deno" && w[0] == "-r")).map(|w| w[1].as_str());
     let joined = p.args.iter().filter_map(|a| a.split_once('=')).filter(|(flag, _)| LOADS.contains(flag)).map(|(_, f)| f);
-    apart.chain(joined).collect()
+    let glued = p.args.iter().filter(|_| p.name == "ruby").filter_map(|a| a.strip_prefix("-r")).filter(|f| !f.is_empty()); // ruby -r./a b.rb
+    apart.chain(joined).chain(glued).map(|f| f.strip_prefix("file://").unwrap_or(f)).collect()
 }
 
 /// 판 번호나 도움말만 보는가: node -v
@@ -247,7 +249,9 @@ fn takes(name: &str, flag: &str) -> bool {
     match name {
         "osascript" => matches!(flag, "-l" | "-s"),
         "python" => matches!(flag, "-W" | "-X"),
-        "node" | "tsx" | "bun" | "deno" => LOADS.contains(&flag) || matches!(flag, "-C" | "--conditions" | "--env-file" | "--env-file-if-exists"),
+        // deno 의 --env-file 과 -r 은 값을 = 로만 받는다
+        "deno" => matches!(flag, "--require" | "--import" | "--preload" | "--conditions"),
+        "node" | "tsx" | "ts-node" | "bun" => LOADS.contains(&flag) || matches!(flag, "-C" | "--conditions" | "--env-file" | "--env-file-if-exists"),
         "ruby" => matches!(flag, "-r" | "-I" | "-C"),
         "sh" | "bash" | "zsh" | "dash" | "ksh" => matches!(flag, "-o" | "+o" | "-O" | "+O"),
         _ => false,

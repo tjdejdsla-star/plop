@@ -118,9 +118,14 @@ fn a_script_after_options_or_loaded_first_is_read_too() {
         "node -r ./X.js fine.js",
         "node --require=./X.js fine.js",
         "node -r ./X fine.js",
+        "node --import file://HERE/X.js fine.js",
+        "ts-node -r ./fine.js X.js",
+        "deno run --preload ./X.js fine.js",
+        "deno run --env-file X.js 3",
     ];
-    let missed: Vec<_> = rows.iter().filter(|c| !b.sends(&c.replace('X', "opt"))).collect();
-    let asked: Vec<_> = rows.iter().filter(|c| b.sends(&c.replace('X', "fine"))).collect();
+    let with = |c: &str, name: &str| c.replace('X', name).replace("HERE", &b.dir.to_string_lossy());
+    let missed: Vec<_> = rows.iter().filter(|c| !b.sends(&with(c, "opt"))).collect();
+    let asked: Vec<_> = rows.iter().filter(|c| b.sends(&with(c, "fine"))).collect();
     assert!(missed.is_empty() && asked.is_empty(), "못 본 것 {missed:#?}\n괜히 물은 것 {asked:#?}");
     assert!(b.sends("cat > mk.js <<'E'\nrequire('child_process').execSync('osascript a.applescript')\nE\nnode -r ./mk fine.js"));
     assert!(b.sends("node --import \"data:text/javascript,import('child_process').then(c => c.execSync('osascript a.applescript'))\" fine.js"));

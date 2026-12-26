@@ -995,6 +995,17 @@ const LOADED: &[&str] = &[
     "env A=1 node -r ./fine.js X.js",
     "node -r ./X fine.js",
     "node --require=./X fine.js",
+    "node --import file://HERE/X.js fine.js",
+    "node --import=file://HERE/X.js fine.js",
+    "node -r {./X.js,./fine.js}",
+    "ts-node -r ./fine.js X.js",
+    "ts-node -r ./X.js fine.js",
+    "deno run --preload ./X.js fine.js",
+    "deno run --import ./X.js fine.js",
+    "deno run --import=./X.js fine.js",
+    "deno run --env-file X.js 3",
+    "deno run -r X.js",
+    "ruby -r./X fine.rb",
     "ruby -r json X.rb",
     "ruby -r ./X fine.rb",
 ];
@@ -1012,7 +1023,7 @@ fn a_script_after_options_or_loaded_first_is_read_too() {
     ] {
         b.put(name, &b.fill(body));
     }
-    let with = |name: &str| LOADED.iter().map(|c| c.replace('X', name)).collect::<Vec<_>>();
+    let with = |name: &str| LOADED.iter().map(|c| c.replace('X', name).replace("HERE", &b.dir.to_string_lossy())).collect::<Vec<_>>();
     let (pay, fine) = (with("pay"), with("fine"));
     b.caught(&pay.iter().map(String::as_str).collect::<Vec<_>>());
     b.all("", &fine.iter().map(String::as_str).collect::<Vec<_>>());
@@ -1033,6 +1044,7 @@ fn a_script_after_options_or_loaded_first_is_read_too() {
             "bash -e",
             "node -r",
             "ruby -r json -e 'puts 1'",
+            "ruby -rjson -e 'puts 1'",
             "swift -e 'let r = api.post(url)'",
         ],
     );
