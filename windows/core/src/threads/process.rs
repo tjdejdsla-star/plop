@@ -297,18 +297,30 @@ fn workers(runs: &[Row], pick: &Value) -> Vec<Value> {
     out
 }
 
+rx!(TOLD, r"[요다][.!]?$");
+
+/// 바뀐 것의 앞이 문장이면("…가 없었어요") 뒤의 문장이 이미 그 말을 담는다. 짧은 값끼리일 때만 앞을 남긴다(13px → 14px).
+fn plain_change(c: &mut Value) {
+    if TOLD.is_match(st(&c["before"]).trim()) {
+        c["before"] = json!("");
+    }
+}
+
 /// 펼쳐 보는 과정에는 지나온 단계와 한 일만. 뺀 것은 작업 기록에 있고 전체 시간은 카드의 맨 아래 줄에 있다.
 pub fn tidy(p: &mut Value) {
     const KEEP: [&str; 6] = ["name", "done", "now", "desc", "time", "sec"];
     let short = duration(0.0);
     let Some(p) = p.as_object_mut() else { return };
     if let Some(phases) = p.get_mut("phases").and_then(Value::as_array_mut) {
-        phases.retain(|x| x["kind"] != "plan");
+        let mine = |x: &Value| x["kind"] != "plan" && x["past"] != true;
+        let fresh = phases.iter().any(mine);
+        phases.retain(|x| if fresh { mine(x) } else { x["kind"] != "plan" });
         for x in phases.iter_mut().filter_map(Value::as_object_mut) {
             x.retain(|k, v| KEEP.contains(&k.as_str()) && !(k == "time" && *v == short.as_str()));
         }
         p.shift_remove("step_now");
     }
+    p.get_mut("changes").and_then(Value::as_array_mut).into_iter().flatten().for_each(plain_change);
     if let Some(used) = p.get_mut("used").and_then(Value::as_object_mut) {
         used.retain(|k, _| !["time", "sec"].contains(&k.as_str()));
         for w in used.get_mut("who").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
@@ -325,6 +337,10 @@ pub fn process(s: &Store, j: &Row, rep: &Value, since: f64, until: f64) -> Value
     let (told, lines) = story::of(s, j, phases.len()).unwrap_or_default();
     for (ph, line) in phases.iter_mut().zip(lines).filter(|(_, line)| !line.is_empty()) {
         ph["desc"] = json!(line);
+    }
+    // 이어 시킨 일은 앞 차례의 단계도 계획에 남아 있다. 걸린 시간은 이 차례의 것이라 단계도 이 차례의 것만 보인다
+    for (ph, _) in phases.iter_mut().zip(&plan).filter(|(_, p)| truthy(&p["finished"]) && num(&p["finished"]) <= since) {
+        ph["past"] = json!(true);
     }
     if let Some(mut p) = plan_phase(j, &plan, &details) {
         if !told.is_empty() {
@@ -381,14 +397,27 @@ mod tests {
         let mut p = json!({
             "phases": [{"name": "기획", "kind": "plan"}, {"name": "읽기", "done": true, "time": "1분 안쪽", "items": [1]}, {"name": "쓰기", "time": "3분", "sec": 180}],
             "step_now": 2,
+            "changes": [{"before": "규칙이 없었어요.", "after": "규칙을 넣었어요."}, {"before": "13px", "after": "14px"}],
             "used": {"time": "4분", "sec": 240, "tokens": 9, "who": [{"model": "A", "role": "일"}, {"model": "B", "role": "검토"}]},
         });
         tidy(&mut p);
         let want = json!({
             "phases": [{"name": "읽기", "done": true}, {"name": "쓰기", "time": "3분", "sec": 180}],
+            "changes": [{"before": "", "after": "규칙을 넣었어요."}, {"before": "13px", "after": "14px"}],
             "used": {"tokens": 9, "who": [{"model": "A"}, {"model": "B", "role": "검토"}]},
         });
         assert_eq!(p, want);
+    }
+
+    #[test]
+    fn steps_of_an_earlier_round_are_left_out() {
+        let names = |phases: Value| {
+            let mut p = json!({"phases": phases});
+            tidy(&mut p);
+            p["phases"].as_array().unwrap().iter().map(|x| st(&x["name"]).to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(json!([{"name": "가", "past": true}, {"name": "나"}])), ["나"]);
+        assert_eq!(names(json!([{"name": "가", "past": true}])), ["가"], "남는 것이 없으면 그대로 둔다");
     }
 
     #[test]

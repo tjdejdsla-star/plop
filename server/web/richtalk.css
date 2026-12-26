@@ -91,7 +91,9 @@ button.rt-it:active{opacity:.72}
 @container pane (width < 440px){
   .rt-pics.as-row.told{flex-direction:column}.rt-pics.as-row.told:not(.wide) .rt-it{flex:none;max-width:none}
   .rt-pics.told:not(.wide,.as-pair) .rt-it{display:grid!important;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:center!important;width:100%}.rt-pics.told:not(.wide,.as-pair) .rt-tx{padding:0}
-  .rt-pics:is(.as-row,.as-pair).wide{flex-direction:column}.rt-pics:is(.as-row,.as-pair).wide .rt-it{flex:none;width:100%;max-width:none}
+  /* 넓은 것과 긴 것이 섞였으면 넓은 것은 한 줄을 다 쓰고 긴 것끼리 나란히 */
+  .rt-pics.as-row.mix{flex-flow:row wrap}.rt-pics.as-row.mix .rt-it{flex:1 0 0;max-width:none}.rt-pics.as-row.mix .rt-it.broad{flex:none;width:100%}
+  .rt-pics:is(.as-row,.as-pair).wide:not(.mix){flex-direction:column}.rt-pics:is(.as-row,.as-pair).wide:not(.mix) .rt-it{flex:none;width:100%;max-width:none}
 }
 /* 링크와 영상 */
 .rt a.rt-lk[class]{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;background:var(--rt-ph);width:460px}
