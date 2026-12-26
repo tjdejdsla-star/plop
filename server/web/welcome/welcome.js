@@ -151,7 +151,14 @@ function aiDraw(){if(S.step!=='ai')return;const b=$('.body'),h=aiList();if(b.inn
 
 /* ---------- 다른 컴퓨터의 plop 쓰기 ---------- */
 /* 집에 있는 plop 의 화면을 이 컴퓨터에서 연다. 일은 그 컴퓨터가 하므로 여기에는 AI 가 없어도 된다 */
-const joinWords=()=>[t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),t('그 컴퓨터의 설정 > 기기에서 주소를 복사해 주세요','On that computer, copy the address from Settings > Devices')];
+const joinWords=()=>[t('다른 컴퓨터의 plop 쓰기','Use plop on another computer'),t('일은 그 컴퓨터가 하고, 여기서는 그 화면을 열어 써요','That computer does the work. You use its screen here')];
+/* 단추의 자리와 이름을 화면에 있는 그대로 적는다. 이 화면만 보고 다른 컴퓨터에서 찾아가야 한다 */
+const JOIN=[
+ [['그 컴퓨터의 plop 에서 설정을 열어요','On that computer, open Settings in plop'],['설정 > Mac(또는 PC) > 기기','Settings > Mac (or PC) > Devices']],
+ [['‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 눌러요','Click “Use this Mac (PC) from another computer”'],['연결 주소가 복사돼요. PC 앱에는 있고, Mac 앱에 없으면 그 Mac 의 브라우저에서 127.0.0.1:8787 을 열어요','It copies an address. The PC app has it. If the Mac app doesn’t, open 127.0.0.1:8787 in a browser on that Mac']],
+ [['복사한 주소를 아래에 붙여 넣어요','Paste the address below'],['메일이나 메신저로 나에게만 보내 옮겨 주세요. 주소는 열쇠와 같아요','Send it only to yourself. The address works like a key']]
+];
+const joinSteps=()=>`<ol class="card">${JOIN.map(([say,how],i)=>`<li class="row"><i class="num">${i+1}</i><div><b>${t(...say)}</b><small>${t(...how)}</small></div></li>`).join('')}</ol>`;
 const joinFoot=busy=>btn('go',t('뒤로','Back'),'tx','ai',busy?'disabled':'')+btn('join',busy?t('연결하는 중','Connecting'):t('연결','Connect'),'go','',busy||!$('#addr')?.value.trim()?'disabled':'');
 
 /* ---------- 이 Mac 의 권한 ---------- */
@@ -212,7 +219,7 @@ const GO={
   }
  })},
  join(){flow(async ok=>{
-  const[h,p]=joinWords();await ok(su('join',{h,p,body:`<textarea id="addr" class="addr" rows="3" spellcheck="false" placeholder="${t('복사한 연결 주소','The address you copied')}" aria-label="${t('연결 주소','Connection address')}"></textarea>`,foot:joinFoot()}));$('#addr').focus()
+  const[h,p]=joinWords();await ok(su('join',{h,p,body:joinSteps()+`<textarea id="addr" class="addr" rows="2" spellcheck="false" placeholder="${t('복사한 연결 주소','The address you copied')}" aria-label="${t('연결 주소','Connection address')}"></textarea>`,foot:joinFoot()}));$('#addr').focus()
  })},
  mac(){flow(async ok=>{
   S.skip=0;try{await ok(loadMac())}catch(e){if(e===STOP)throw e;S.here=false;GO[next('ai')]();return}

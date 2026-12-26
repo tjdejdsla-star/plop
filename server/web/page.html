@@ -11616,7 +11616,7 @@ function mcBox(){ mcPeersLoad(); if(MC.peers==null) return ''; const rows=MC.pee
       :s3r(esc(p.name),(mcOpens()?`<button type="button" class="s3b" data-s3="mcopen" data-v="${esc(p.name)}">열기</button>`:'')+`<button type="button" class="s3b" data-s3="mcforget" data-v="${esc(p.name)}">끊기</button>`,p.online===false?'꺼져 있어요':+p.running?'일 '+(+p.running)+'개 하는 중':'',p.online===false?'s3off':''));
   rows.push(MC.add?`<form class="s3r s3f s3mcf" data-s3="mcf"><textarea name="qr" rows="2" placeholder="그 컴퓨터의 plop 에서 복사한 연결 주소" aria-label="연결 주소" spellcheck="false"></textarea><span class="s3v"><button type="button" class="s3b" data-s3="mcx">취소</button><button type="submit" class="s3b dk"${MC.busy?' disabled':''}>연결</button></span></form>`
       :`<button type="button" class="s3r s3a s3plus" data-s3="mcadd"><span class="s3n"><b><i class="s3pl" aria-hidden="true"></i>이 Mac 에서 다른 컴퓨터 쓰기</b></span></button>`);
-  return s3box('다른 컴퓨터',rows); }
+  return s3box('다른 컴퓨터',rows)+(MC.add?'<p class="s3nt">그 컴퓨터의 plop 에서 설정 › Mac(또는 PC) › 기기를 열고 ‘다른 컴퓨터에서 이 Mac(PC) 쓰기’를 누르면 주소가 복사돼요.</p>':''); }
 /* 그 컴퓨터의 plop 화면을 이 창에서 통째로 연다. 이 컴퓨터 앞에서만 된다 */
 function mcOpens(){ return !!(FEAT&&FEAT.peers_open)&&onThis(); }
 function mcNames(){ return mcList().map(m=>String(m.name)); }

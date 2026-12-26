@@ -53,7 +53,8 @@ fn hangul(c: char) -> bool {
 
 /// 글 하나를 담을 컴퓨터의 말로. Mac 에 담으면 그대로다.
 pub fn text(s: &str) -> String {
-    if crate::for_mac() {
+    // PC 도 함께 적은 글은 이 컴퓨터가 아니라 다른 컴퓨터를 말한다: 다른 컴퓨터에서 이 Mac(PC) 쓰기
+    if crate::for_mac() || s.contains("PC") {
         return s.to_string();
     }
     let mut s = LINES.iter().fold(s.to_string(), |s, (from, to)| s.replace(from, to));

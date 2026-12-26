@@ -33,6 +33,8 @@ export async function run(t) {
   }
 }
 
+/// 다른 컴퓨터에서 찾아갈 단추. 여기가 PC 여도 Mac 의 이름까지 적는다
+const WHERE = /다른 컴퓨터에서 이 Mac\(PC\) 쓰기/;
 const peers = async plop => (await plop.get('/peers')).peers;
 const page = async t => { await open(t, 'mac'); await t.press(s3('hpdev')); await t.sees('#wdS .s3h:text-is("기기")'); };
 /// 집 컴퓨터가 내준 주소.
@@ -78,6 +80,7 @@ async function wrong(t) {
   await t.check('엉뚱한 글이나 이 PC 의 주소를 붙여 넣으면 까닭을 말하고 연결하지 않음', async () => {
     const own = await address(t.plop);
     await t.press(s3('mcadd'));
+    await t.sees(WHERE);
     for (const [text, why] of [['안녕하세요', /연결 주소가 아니에요/], [own, /이 컴퓨터의 연결 주소예요/]]) {
       if (!await t.count('#wdS form textarea')) await t.press(s3('mcadd'));
       await t.page.locator('#wdS form textarea').fill(text);
@@ -160,6 +163,8 @@ async function first(t, home) {
   await t.check('처음 안내에서 바로: AI 를 연결하지 않아도 주소만 붙여 넣으면 집 컴퓨터의 plop 이 열림', async () => {
     await t.press('[data-a=go][data-v=join]');
     await t.sees('#addr');
+    await t.sees(/설정 > Mac\(또는 PC\) > 기기/);
+    await t.sees(WHERE);
     if (await t.count('.foot .go:not(:disabled)')) throw Error('비어 있는데 연결을 누를 수 있어요');
     await t.press('.foot [data-v=ai]');
     await t.press('[data-a=go][data-v=join]');
