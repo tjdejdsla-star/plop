@@ -26,7 +26,9 @@
 
   const up = e => e.parentElement || (e.getRootNode().host ?? null);
   const plain = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\d+/g, '#').slice(0, 28);
-  const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
+  // 여러 줄 쓰는 칸의 글은 이름이 아니라 적어 둔 것이라, 붙은 제목으로 적는다
+  const titled = e => e.matches('textarea') ? e.labels?.[0]?.firstElementChild?.innerText || '쓰는 칸' : '';
+  const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || titled(e) || e.innerText || e.textContent);
   // 내 차례와 결과 카드는 어디에 놓여도 같은 카드다. 글이 일마다 다른 것(고르는 말, 스레드 이름, 파일)은 종류로 적는다
   const CARDS = { 'data-tc': '내 차례 카드', 'data-rc': '결과 카드' };
   const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기', 'button.rc-file': '결과 카드 › 파일 열기',
