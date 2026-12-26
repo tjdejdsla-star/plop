@@ -142,8 +142,9 @@ mod windows {
         let line = format!("start /b {} -n 20 127.0.0.1 >nul {}", copy.display(), if kill { "& ping -n 20 127.0.0.1 >nul" } else { "" });
         let mut p = open(Command::new("cmd").args(["/c", &line]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
         let runs = || crate::os::processes().into_iter().find(|p| p.name.eq_ignore_ascii_case(&format!("plop-{name}.exe")));
-        let end = Instant::now() + Duration::from_secs(10);
-        while runs().is_none() && Instant::now() < end {
+        let end = Instant::now() + Duration::from_secs(60); // 처음 보는 실행 파일은 백신이 먼저 읽는다
+        while runs().is_none() {
+            assert!(Instant::now() < end, "{name} 이 뜨지 않아요");
             std::thread::sleep(Duration::from_millis(50));
         }
         if !kill {
