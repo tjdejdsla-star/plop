@@ -1,6 +1,7 @@
 // 좁은 창의 메모: 적기, 세 칸, 읽어 보기, 덧붙이기, 고치기, 맡기기, 지난 것과 휴지통, 찾아 온 카드 넘기기.
 import { readFileSync } from 'node:fs';
 import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
+import { hour } from '../plop.mjs';
 
 export const title = '좁은 창: 메모';
 export const size = SMALL;
@@ -22,6 +23,7 @@ const FOUND = [
 ];
 const SCRIPT = [
   thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
+  { when: '자료 이어 보기', talk: JSON.stringify({ sum: '바람을 등지고 치면 돼요', points: [], why: '', url: '', source: '' }) },
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
   { when: /책장|캠핑|커튼/, plan: { title: '자료 모으기' }, do: [{ end: '요약: 모아 뒀어요.\n파일: 없음' }] },
 ];
@@ -76,13 +78,16 @@ async function writing(t) {
     await jot(t, '우유 사기');
     await jot(t, '벽지 고르기');
   });
-  await t.check('메모에 붙이기: + 로 파일을 붙이고 ↑ 단추로 적으면 그 파일이 메모에 남음', async () => {
+  await t.check('메모에 붙이기: + 로 파일을 붙이고 ↑ 단추로 적으면 그 파일이 메모에 남고, 누르면 열림', async () => {
     await goTab(t, 'memo');
     await t.press(`${PANE} ${act('quick')}`);
     await attach(t, 'memo');
     await t.write(FIELD, '치수 적은 종이');
     await t.press(`${PANE} ${act('send', 'memo')}`);
     await t.until(async () => JSON.stringify(await memoOf(t, '치수 적은 종이') ?? '').includes(PAPER.name), '붙인 파일이 메모에 없어요', 20);
+    await open(t, '치수 적은 종이');
+    const { url } = (await t.get('/dig')).kept.find(d => d.title.includes('치수')).files[0];
+    await t.outside(() => t.press(`${PANE} ${act('url')}`), new RegExp(url.replace(/[.?*+()[\]]/g, '\\$&')));
   });
   await t.check('메모의 세 칸: 누른 칸이 켜지고, 빈 칸에는 무엇이 모이는지 적혀 있음', async () => {
     await goTab(t, 'memo');
@@ -172,7 +177,7 @@ async function putting(t) {
 }
 
 async function handing(t) {
-  await t.check('메모 오른쪽 클릭: 내일 알려 주기와 알리지 않기, 버리기가 그 메모에 되고, 버린 것은 되돌릴 수 있음', async () => {
+  await t.check('메모 오른쪽 클릭: 열기, 내일 알려 주기, 알릴 때 바꾸기, 알리지 않기, 버리기가 그 메모에 되고, 버린 것은 되돌릴 수 있음', async () => {
     const choose = async name => {
       await goTab(t, 'memo');
       await t.press(row('커튼 재기'), { button: 'right' });
@@ -180,8 +185,17 @@ async function handing(t) {
     };
     const now = () => memoOf(t, '커튼 재기');
     await jot(t, '커튼 재기');
+    await choose('열기');
+    await t.sees(TITLE('커튼 재기'));
     await choose('내일 알려 주기');
     await t.until(async () => (await now()).remind, '알림이 붙지 않아요');
+    const sched = async () => (await now()).remind?.sched;   // 옮기는 사이에 읽으면 잠깐 비어 있다
+    for (const when of [...(hour() < 19 ? ['오늘 저녁'] : []), '다음 주 월요일', '내일 아침']) {
+      const was = await sched();
+      await choose('알림 바꾸기');
+      await t.press(`#ctx button >> text=${when}`);
+      await t.until(async () => ![was, undefined].includes(await sched()), `${when} 로 옮겨지지 않았어요`);
+    }
     await choose('알림 바꾸기');
     await t.press('#ctx button >> text=알리지 않기');
     await t.until(async () => !(await now()).remind, '알림이 떨어지지 않아요');
@@ -215,12 +229,14 @@ async function finding(t) {
     await t.sees(CARD, 25);
     await t.same(async () => (await found()).length, FOUND.length, '찾은 자료의 수가 달라요');
   });
-  await t.check('찾아 온 카드: 누르면 자세히 열리고, 담으면 메모가 되며 다음 장이 나옴. 버리면 휴지통에 들어가고 되돌릴 수 있음', async () => {
+  await t.check('찾아 온 카드: 누르면 자세히 열리고, 더 알아볼 수 있음. 담으면 메모가 되며 다음 장이 나오고, 버리면 휴지통에 들어가고 되돌릴 수 있음', async () => {
     const [a, b] = await found();
     await t.sees(`${CARD}:has-text("${a.title}")`);
     await t.press(`${CARD} .dg-art`);
     await t.sees(TITLE(a.title));
     await t.sees(`${PANE} >> text=${a.why}`);
+    await t.press(dig('ask'));
+    await t.sees(`${PANE} .dg-more >> text=바람을 등지고 치면 돼요`, 20);
     await t.press(dig('menu'));
     await t.outside(() => t.press('#ctx button >> text=원본 열기'), new RegExp(new URL(a.url).host));
     await t.press(`${PANE} ${act('back')}`);
@@ -232,5 +248,16 @@ async function finding(t) {
     await t.press(`${TOAST} >> text=되돌리기`);
     await t.sees(`${CARD}:has-text("${b.title}")`);
     await t.until(async () => (await found()).some(d => d.title === b.title), '되돌려지지 않았어요');
+    await t.press(`${CARD} .dg-art`);
+    await t.sees(TITLE(b.title));
+    await t.press(`${PANE} ${act('back')}`);
+  });
+  await t.check('찾아 온 카드를 다 보면: 오늘은 여기까지가 나오고, 앞 카드 보기를 누르면 마지막 장으로 돌아와 담기를 취소할 수 있음', async () => {
+    const [, b] = await found();
+    await t.press(`${CARD}:has-text("${b.title}") [data-k=keep]`);
+    await t.press(dig('last'));
+    await t.sees(`${CARD}:has-text("${b.title}")`);
+    await t.press(`${CARD} [data-k=unkeep]`);
+    await t.until(async () => !(await memoOf(t, b.title)), '담기가 취소되지 않았어요');
   });
 }
