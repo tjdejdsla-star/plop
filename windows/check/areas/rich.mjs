@@ -156,6 +156,13 @@ async function glances(t) {
     const words = await t.text(SAY);
     if (/[|`*]|한눈에 전후/.test(words)) throw Error('기호가 보여요: ' + words);
   });
+  await t.check('한눈에 도식: 어둡게에서는 칸을 더 진하게 칠함', async () => {
+    const dark = colorScheme => t.page.emulateMedia({ colorScheme });
+    await dark('dark');
+    try {
+      await t.same(() => t.page.locator(GL).first().evaluate(e => getComputedStyle(e).getPropertyValue('--gl-a').trim()), '8%', '칸이 바탕에 묻혀 보이지 않아요');
+    } finally { await dark('light'); }
+  });
   await t.check('흐름 블록도 같은 도식으로 그려짐', async () => {
     await talk(t, '일이 어떻게 흘러가?', fence('flow', '받기: 글을 읽어요 -> 나누기 -> 하기'), '.gl-box >> text=글을 읽어요');
     await drew(3);

@@ -1,7 +1,7 @@
 /* 한눈에 도식 (glance.js). 색은 글 색 하나의 진하기로만: 칸 4%, 더 진한 칸 6%(까만 바탕에서는 8%, 12%), 가는 선 18%, 화살표 60%. 이름은 모두 gl- 로 시작한다 */
 .gl-box{--gl-ink:var(--s-ink);--gl-bg:var(--gr-bg,var(--s-bg));--gl-mute:color-mix(in srgb,var(--gl-ink) 72%,var(--gl-bg));--gl-face:color-mix(in srgb,var(--gl-ink) var(--gl-a,4%),var(--gl-bg));--gl-face2:color-mix(in srgb,var(--gl-ink) var(--gl-b,6%),var(--gl-bg));--gl-edge:color-mix(in srgb,var(--gl-ink) 18%,var(--gl-bg));--gl-wire:color-mix(in srgb,var(--gl-ink) 60%,var(--gl-bg));--gap:8px;--pad:12px;position:relative;width:680px;max-width:100%;box-sizing:border-box;color:var(--gl-ink);font-size:14px;line-height:20px;font-weight:400;letter-spacing:-.01em;text-align:left;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .md>.gl-box.gl-box.gl-box{margin-block:20px}.md>.gl-box.gl-box.gl-box:first-child{margin-top:4px}.md>.gl-box.gl-box.gl-box:last-child{margin-bottom:0}
-.phone[data-c="k"] .gl-box{--gl-a:8%;--gl-b:12%}   /* 까만 바탕에서는 같은 진하기가 덜 보인다 */
+.phone[data-c="k"] .gl-box,[data-theme=dark] .gl-box,:host([data-theme=dark]) .gl-box{--gl-a:8%;--gl-b:12%}   /* 까만 바탕에서는 같은 진하기가 덜 보인다 */
 .gl-box.gl-wide{--gap:12px;--pad:16px}
 .gl-box div,.gl-box span{box-sizing:border-box;min-width:0;margin:0}
 .gl-box>:not(.gl-ink){position:relative}

@@ -140,10 +140,10 @@ async function drawing(t) {
   const shown = (src, why) => t.until(() => t.page.locator('.dig-hero img').evaluate((i, src) => new RegExp(src).test(i.src) && i.complete && i.naturalWidth > 0, src), why, 10);
   await t.check('자료의 그림: AI 가 적은 모양대로 그려서 종류 그림 대신 보여 줌', async () => {
     const own = async () => (await t.get('/dig')).found.find(d => d.pic.own)?.title;
-    await t.until(own, '그림이 그려지지 않아요', 220);   // 다른 일을 느리게 하지 않게 조금씩 그려서 한 장에 1분쯤 걸린다
+    await t.until(own, '그림이 그려지지 않아요', 400);   // 다른 일을 느리게 하지 않게 조금씩 그려서 느린 기계에서는 한 장에 4분도 걸린다
     await pick(t, await own());
     await shown('/dig/pic/[0-9a-f]{16}-solid-', '그린 그림이 보이지 않아요');
-  }, { seconds: 240 });
+  }, { seconds: 420 });
   await t.check('설정의 메모: 그림을 선이나 입체로 고르면 자료의 그림도 그 그림체로 바뀜', async () => {
     for (const art of ['line', 'solid']) {
       const one = s3('digart', { v: art });
