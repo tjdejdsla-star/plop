@@ -147,9 +147,20 @@ async function reading(t) {
     await t.press(does('me-run', { k: 'down' }));
     await t.until(async () => await end() < 2, '맨 아래로 가지 않아요');
     await t.press(does('me-run', { k: 'up' }));
-    await t.sees(does('me-run', { k: 'down' }));
-    await t.size(1440, 1400);   // 창을 키워 글이 다 보이면 버튼도 바로 들어간다. 늦으면 때마다 다시 그릴 때 들어간 것이다
-    await t.gone(does('me-run', { k: 'down' }), 1);
+    await t.same(top, 0, '맨 위로 가지 않아요');
+    // 글이 다 보이게 되면 다음 때를 기다리지 않고 바로 들어간다. 앞뒤 두 장면 사이에 다시 그려지지 않게 한자리에서 본다
+    const left = await t.page.locator('.dig-text').evaluate(async b => {
+      const rest = [...b.children].slice(1), ends = b.nextElementSibling, frame = () => new Promise(requestAnimationFrame);
+      await frame(); await frame();   // 올라가던 스크롤이 다 멎은 뒤에
+      const was = ends.className;
+      for (const e of rest) e.style.display = 'none';
+      await frame(); await frame(); await frame();
+      const now = ends.className;
+      for (const e of rest) e.style.display = '';
+      return { was, now };
+    });
+    if (!left.was.includes('is-down')) throw Error('글이 긴데 아래로 가는 버튼이 없어요');
+    if (left.now.includes('is-')) throw Error('글이 다 보이는데 버튼이 남아 있어요');
     await t.size(1440, 900);
   });
   await t.check('더 보기: 메뉴가 뜨고 Esc 로 닫힘', async () => {
