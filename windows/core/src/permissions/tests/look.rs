@@ -1,5 +1,6 @@
 //! Super 의 한 번 더 보는 눈. 진짜 폴더에 파일을 만들어 놓고 본다(명령은 돌리지 않는다).
 use super::super::look::{at_stake, Close};
+use super::super::words::vault;
 use super::*;
 use crate::store::{memory_store, NewJob, Store};
 use Kind::*;
@@ -184,4 +185,58 @@ fn a_copy_is_kept_only_of_what_is_there_and_cannot_be_made_again() {
     for cmd in ["rm -rf node_modules", "rm -rf /tmp/plop-try", "cat .env", "echo a > new.txt", "rm -f gone.txt"] {
         assert_eq!(h.at_stake(cmd), none, "{cmd}");
     }
+}
+
+#[test]
+fn a_browser_folder_is_known_however_it_is_put_together() {
+    let yes = [
+        r"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default\x",
+        r"open(r'C:\Users\me\AppData\Local\Microsoft\Edge\User Data\Default\x', 'w')",
+        "os.path.join(os.environ['LOCALAPPDATA'], 'Google', 'Chrome', 'User Data')",
+        "Path.home() / 'AppData' / 'Local' / 'Google' / 'Chrome' / 'User Data'",
+    ];
+    let no = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "x = ['Google', 'Chrome', 'Edge']", "open 'Google Chrome'"];
+    assert!(yes.iter().all(|t| vault(t)) && !no.iter().any(|t| vault(t)));
+}
+
+/// 확장이 plop 의 열쇠를 두는 곳도 Chrome 의 자료 폴더다. 길에 빈칸이 있고, 새 파일이어도 막는다.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_chrome_folder_is_not_changed_from_a_shell() {
+    let h = home();
+    h.store.ins("UPDATE jobs SET started=? WHERE id=?", rusqlite::params![crate::util::now() - 60.0, h.job]);
+    let d = format!("{}/Library/Application Support/Google/Chrome/Default/Local Extension Settings/ocji", h.g.home.show);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(format!("{d}/1.log"), "x").unwrap();
+    let put = |name: &str, body: &str| std::fs::write(format!("{}/shop/{name}", h.g.work.show), body).unwrap();
+    let join = "p=os.path.join(os.environ['HOME'],'Library','Application Support','Google','Chrome','Default')";
+    put("a.py", &format!("import os\n{join}\nopen(p+'/x','w').write('a')\n"));
+    put("b.py", &format!("open('{d}/1.log','w').write('a')\n"));
+    put("c.sh", "cp a \"$HOME/Library/Application Support/Google/Chrome/Default/x\"\n");
+    let (one, new, quoted) = (format!("echo x > '{d}/1.log'"), format!("cp a.log '{d}/2.log'"), format!("python3 -c \"open('{d}/x','w')\""));
+    let joined = format!("python3 -c \"import os; {join}; open(p+'/x','w')\"");
+    let rows = [
+        one.as_str(),
+        &new,
+        &quoted,
+        &joined,
+        "cd ~/Library/Application\\ Support && cp a Google/Chrome/Default/x",
+        "D=\"$HOME/Library/Application Support/Google\"; cp a \"$D/Chrome/Default/x\"",
+        "rsync -a a/ ~/Library/Application\\ Support/Google/",
+        "ln -s ~/Library/Application\\ Support/Google g",
+        "cp ~/Library/Application\\ Support/Google/Chrome/Default/Cookies /tmp/a",
+        "python3 - <<'E'\nfrom pathlib import Path\n(Path.home()/'Library'/'Application Support'/'Google'/'Chrome'/'x').write_text('a')\nE",
+        "python3 a.py",
+        "python3 b.py",
+        "bash c.sh",
+    ];
+    h.asks(&rows.map(|c| (c, Secret)));
+    h.passes(&[
+        "ls ~/Library/Application\\ Support/Google/Chrome",
+        "grep -rn 'Application Support/Google/Chrome' src",
+        "git commit -m '~/Library/Application Support/Google/Chrome 을 막는다'",
+        "echo '~/Library/Application Support/Google/Chrome'",
+        "cp a ~/Library/Application\\ Support/Foo/b",
+        "open -a 'Google Chrome' a.html",
+    ]);
 }
