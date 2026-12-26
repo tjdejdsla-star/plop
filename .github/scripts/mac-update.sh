@@ -24,12 +24,12 @@ url() { echo "http://127.0.0.1:$(cat "$(data)/port")"; }
 get() { curl -fsS --max-time 30 "$(url)$1"; }
 post() { curl -fsS --max-time 60 -H 'Content-Type: application/json' -H "Origin: $(url)" -H 'X-Plop-Settings: direct' -d "$2" "$(url)$1"; }
 memo() { get /memos | grep "$1" >/dev/null; }
-is_up() { get /health | grep -q "\"version\": *\"$1\""; }
+is_up() { get /health | grep "\"version\": *\"$1\"" >/dev/null; }
 soon() { local end=$((SECONDS+$1)); shift; until "$@" >/dev/null 2>&1; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 1; done; }
 info() { /usr/bin/plutil -extract "$1" raw "$APP/Contents/Info.plist" 2>/dev/null || echo 없음; }
 is_build() { [ "$(info CFBundleVersion)" = "$1" ]; }
 app_runs() { pgrep -f "^$APP/Contents/MacOS/$1"; }
-says() { get /update | grep -q "$1"; }
+says() { get /update | grep "$1" >/dev/null; }
 win() { /usr/bin/python3 -I "$(dirname "$0")/mac-window.py" "$@"; }
 shot() { /usr/sbin/screencapture -x "$OUT/$1.png" || true; }
 mount() { mkdir -p "$2"; /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$2" "$1" >/dev/null; }
@@ -176,7 +176,7 @@ if [ -n "$NEXT" ]; then
   cp "$NEXT" "$OUT/plop-$NEXT_V.dmg"; /usr/bin/codesign --force --sign - "$OUT/plop-$NEXT_V.dmg"; offer "$OUT/plop-$NEXT_V.dmg"
   post /update/check '{}' >/dev/null; sleep 3
   post /update/apply '{}' >/dev/null || true
-  want "공증을 확인하지 못했다고 한다" soon 60 says '확인하지 못했어요'
+  want "공증을 확인하지 못했다고 한다" soon 60 says '공증을 확인하지 못했어요\|confirm Apple notarization'
   want "쓰던 판이 그대로 켜져 있다" is_up "$NEW_V"
 fi
 
