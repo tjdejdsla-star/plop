@@ -130,20 +130,20 @@ It has its own version number and its own release page, so *Latest* on Releases 
 
 ## Run from source
 
-The server is plain Python 3.9+ with the standard library only. The disk image brings its own Python inside a small signed app, so an installed plop needs nothing else ([server/tools/runtime](server/tools/runtime)).
+plop is one program written in [Rust](https://rustup.rs), the same one on a Mac and on Windows. The pages it shows
+are in `server/` and are packed into it when it is built, so an installed plop needs neither Python nor Node.
 
 ```bash
 git clone https://github.com/tjdejdsla-star/plop
-cd plop/server
-python3 server.py                       # http://127.0.0.1:8787
-PLOP_DATA=/tmp/plop-data PLOP_SERVER_PORT=8790 python3 server.py   # a throwaway copy
+cd plop/windows
+cargo run -p plop-core                  # http://127.0.0.1:8787
+PLOP_DATA=/tmp/plop/data PLOP_WORK_DIR=/tmp/plop/work PLOP_SERVER_PORT=8790 cargo run -p plop-core   # a throwaway copy
+cargo test                              # the tests
 ```
 
-- Settings live in `server/data/config.json`; see `server/config.example.json`
-  and `server/docs/설정.md`. With no settings, Claude Code takes every role.
-- Pairing a phone over the encrypted link needs the `cryptography` package
-  (`python3 -m pip install cryptography`). Everything else works without it.
-- Run a test: `python3 tests/<name>_test.py`.
+- [`windows/README.md`](windows/README.md) explains the program, [`mac/README.md`](mac/README.md) the Mac disk image.
+- `server/` also holds the older server in plain Python that plop 1.18.0 and earlier ran on. It still starts with
+  `python3 server.py`, but new things go into the Rust one.
 
 The server's inline docs are in Korean today. The interface follows your
 device language (English and Korean).
@@ -178,9 +178,10 @@ The work to make plop usable by anyone, tracked in the open:
 ```
 site/        the website (static, no build step)
 docs/        guides and design notes
-server/      the plop server that runs on your Mac (Python)
+windows/     plop itself (Rust), for Mac and Windows, and the Windows window and installer
+server/      the pages plop shows, its instructions for the AI, and the older Python server
+mac/         the Mac disk image: the setup window, install, update and removal
 apps/        iPhone and Mac apps                          (coming)
-windows/     plop for Windows (Rust), at the tag windows-v1.21.0 for now
 link/        the encrypted relay, plop in a browser with no install, and the link protocol
 ```
 
