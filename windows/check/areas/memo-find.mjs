@@ -1,5 +1,6 @@
 // 메모의 찾아 온 것: 찾기, 넘겨 보기, 더 알아보기, 담기, 버리기, 설치 맡기기, 자료마다 그리는 그림, 설정의 메모.
 import { does } from '../hand.mjs';
+import { fits } from '../narrow.mjs';
 import { open, s3 } from '../settings.mjs';
 import { act, binned, headOf, memoOf, rowOf, standIn, toMemos } from './memo.mjs';
 
@@ -77,6 +78,13 @@ async function looking(t) {
     for (const f of FOUND) {
       await pick(t, f.title);
       for (const words of [f.sum, f.points?.[0].t, f.why, f.apply].filter(Boolean)) await t.sees('.dig-text >> text=' + words);
+    }
+  });
+  await t.check('메모의 단추: 창을 좁히고 넓혀도 넘치거나 두 줄로 갈라지지 않음', async () => {
+    for (const f of [TENT, LIST]) {
+      await pick(t, f);
+      await fits(t, '.dig-top', [960, 1440]);
+      await fits(t, '.dig-stage', [960, 1440]);
     }
   });
   await t.check('화살표로 넘겨 보기: 끝까지 가면 오늘은 여기까지, 앞의 것 다시 보기를 누르면 돌아옴', async () => {
