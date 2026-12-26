@@ -78,7 +78,7 @@ pub fn outside(app: &A, g: &Ground, call: &Call<'_>, cwd: &str) -> bool {
 
 /// 이 도구 부르기에 걸리는 누르기가 있나. 여럿이면 모르는 것이 하나라도 있을 때는 모르는 것, 아니면 모두 적는다.
 pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
-    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new(), dirs: BTreeSet::new() }.all(tool, input);
+    let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new(), been: BTreeSet::new(), dirs: BTreeSet::new() }.all(tool, input);
     let no = |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand });
     if hits.contains(&Hit::Own) {
         return no(chrome::OWN, BY_SELF, String::new());
@@ -111,7 +111,8 @@ struct Reader<'a> {
     hits: Vec<Hit>,
     /// 속을 본 스크립트와 그때의 deep. 서로 부르는 스크립트를 되풀이해서 읽지 않는다.
     seen: BTreeMap<(PathBuf, Vec<String>), u8>,
-    /// 불러 쓰는 파일을 찾을 폴더들
+    /// 불러 쓰는 파일을 찾을 폴더들: 명령이 지나온 곳, 찾으라고 적어 둔 곳
+    been: BTreeSet<PathBuf>,
     dirs: BTreeSet<PathBuf>,
 }
 
