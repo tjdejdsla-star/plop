@@ -79,7 +79,7 @@ async function macpOpen(k){
 const oldMac=s3Mac;
 s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
- if(own){own.querySelector('small')?.remove();own.remove()}
+ if(own){own.querySelector('small')?.remove();own.querySelector('.two')?.classList.remove('two');own.remove()}
  const box=doc.createElement('div');box.append(parts);
  const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
  return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
