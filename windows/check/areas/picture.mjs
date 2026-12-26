@@ -73,9 +73,11 @@ async function compare(t) {
     await reads('전');
     await t.press(look('후'));
     await reads('후');
-    await t.press(look('나란히'));
-    await t.press(VIEW + ' [aria-label="전 크게 보기"]');
-    await reads('전');
+    for (const side of ['전', '후']) {
+      await t.press(look('나란히'));
+      await t.press(`${VIEW} [aria-label="${side} 크게 보기"]`);
+      await reads(side);
+    }
     await t.press(look('겹쳐 보기'));
   });
   await t.check('겹쳐 보기의 손잡이: 끌거나 화살표 글쇠를 누르면 전과 후의 경계가 움직이고, 다음 그림으로 넘어가지 않음', async () => {
