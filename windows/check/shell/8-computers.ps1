@@ -1,4 +1,4 @@
-# 다른 컴퓨터의 plop 을 쓸 때 창 바깥에서 바뀌는 것: 트레이 메뉴, 창 위의 띠, 알림, 한 줄 창, 다시 열 때.
+# 다른 컴퓨터의 plop 을 쓸 때 창 바깥에서 바뀌는 것: 트레이 메뉴, 제목 막대, 알림, 한 줄 창, 다시 열 때.
 # 다른 컴퓨터는 이 기계에 자료를 따로 두고 창과 트레이 없이 켠 몸통(-Core)이고, 사이의 중계는 흉내다(phone.py). 창 안의 화면은 areas/computers.mjs 가 본다.
 Area 'computers' '다른 컴퓨터의 plop'
 & "$PSScriptRoot\..\..\installer\press.ps1" -Loud -Out $Out
@@ -49,6 +49,23 @@ Check '트레이 메뉴에서 집 PC 를 고르면: 창이 집 컴퓨터의 plop
     $there = (Line-Of $menu '집 PC').Ticked
     Close-Menu
     Must $there '메뉴의 표시가 집 PC 로 옮겨 가지 않았어요'
+}
+Check '집 PC 를 볼 때도 위는 한 줄: 이름과 단추가 제목 막대 안에 있고, 창 단추와 두 번 누르기가 그대로 됨' {
+    Front-Window
+    $all, $r, $key = [Win]::Rect((Window)), [Win+R]::new(), [Win]::Rect((Back-Button))
+    $null = [Win]::DwmGetWindowAttribute((Window), 5, [ref]$r, 16)
+    Must ($key.T -ge $all.T -and $key.B -le $all.T + $r.B + 2) "제목 막대 밖이에요: 단추 $($key.T - $all.T)~$($key.B - $all.T), 창 단추 $($r.T)~$($r.B)"
+    Must ($key.Rt -lt $all.L + $r.L) '창 단추와 겹쳐요'
+    Press-Until { Title-Twice } { [Win]::IsZoomed((Window)) } '두 번 눌러도 커지지 않아요'
+    Start-Sleep 1
+    Shot 'computers-집-가득'
+    Must (Shown (Back-Button)) '가득 채우니 돌아가는 단추가 없어요'
+    Press-Until { Caption 1 } { -not [Win]::IsZoomed((Window)) } '되돌아오지 않아요'
+    Press-Until { Caption 0 } { [Win]::IsIconic((Window)) } '접히지 않아요'
+    $null = [Win]::ShowWindow((Window), 9)
+    $null = Until { At-Home } '펴니 집 컴퓨터의 화면이 아니에요'
+    Start-Sleep 1
+    Shot 'computers-집-다시'
 }
 Check '이 PC 로 돌아가기: 누르면 띠가 걷히고 이 PC 의 plop 이 보임' {
     Front-Window

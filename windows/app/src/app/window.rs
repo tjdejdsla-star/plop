@@ -3,7 +3,7 @@ use super::bead::Bead;
 use super::door::{Door, Word};
 use super::look::Look;
 use super::spot::{self, At, Spot};
-use super::strip::Strip;
+use super::strip::{self, Strip};
 use super::view::{Said, View};
 use super::win::{self, Face, Icon, Place};
 use super::{say, toast, zoom, ICON, TITLE};
@@ -119,7 +119,9 @@ impl Window {
         let hwnd = self.hwnd.get();
         if self.far() != name {
             let strip = name.as_ref().and_then(|n| Strip::hang(hwnd, n).ok());
+            let on = strip.is_some();
             drop(self.strip.replace(strip)); // 빌린 채로 단추를 없애면 창이 되불려 멈춘다
+            strip::reframe(hwnd, on);
             let title = name.as_ref().map_or(TITLE.into(), |n| format!("{TITLE} · {n}"));
             // SAFETY: 우리 창. 글은 부르는 동안 살아 있다
             let _ = unsafe { SetWindowTextW(hwnd, &HSTRING::from(title)) };
@@ -352,10 +354,14 @@ pub fn scale(v: i32, dpi: u32) -> i32 {
 
 impl Face for Window {
     fn on(&self, hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+        let far = self.strip.try_borrow().is_ok_and(|s| s.is_some());
+        if let Some(answer) = far.then(|| strip::frame(hwnd, msg, w, l)).flatten() {
+            return Some(answer);
+        }
         match msg {
             WM_SIZE | WM_MOVE | WM_SETFOCUS => self.tell_view(msg, w),
             WM_ERASEBKGND => {
-                self.look.get().fill(HDC(w.0 as *mut _), &win::inside(hwnd));
+                self.look.get().fill(HDC(w.0 as *mut _), &self.room()); // 제목 막대에 둔 것은 WM_PAINT 에서 그린다
                 return Some(LRESULT(1));
             }
             WM_PAINT => self.paint(hwnd),

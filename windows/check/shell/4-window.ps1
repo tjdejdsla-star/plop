@@ -5,13 +5,6 @@ $zip = @{ when = '묶음'; plan = @{ title = '사진 묶음 만들기' }; do = @
 Acts $zip, @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
 
 function Bounds { $r = [Win]::Rect((Window)); "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T)" }
-# 제목 막대의 단추: 접기 0, 크게 1, 닫기 2
-function Caption($nth) {
-    $all, $r = [Win]::Rect((Window)), [Win+R]::new()
-    $null = [Win]::DwmGetWindowAttribute((Window), 5, [ref]$r, 16)
-    Click (Window) ($all.L + $r.L + ($r.Rt - $r.L) * ($nth + 0.5) / 3) ($all.T + ($r.T + $r.B) / 2)
-}
-function Title-Twice { $r = [Win]::Rect((Window)); Click (Window) ($r.L + 300) ($r.T + 16) -Times 2 }
 function Fresh-Window([string[]]$how = @()) {
     if ((Window) -ne [IntPtr]::Zero) { Close-Window }
     $got = Open-Plop $how
