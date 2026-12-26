@@ -324,15 +324,14 @@ impl<'a> At<'a> {
         let mut out: Vec<PathBuf> = set.flat_map(|a| self.files(a)).collect();
         out.extend::<Vec<PathBuf>>(match p.name.as_str() {
             _ if builds(p) => all.filter(of(SOURCES)).flat_map(|a| self.files(a)).collect(),
-            // sh ${X:-a.sh}, node -r ./a.js b.js
+            // sh ${X:-a.sh}
             _ if runner(p) => {
                 let named = match runs::aim(p) {
                     Aim::File(f, _) if f.contains(['$', '{']) => self.files(f),
                     _ => vec![],
                 };
-                let loads = p.args.windows(2).filter(|w| matches!(w[0].as_str(), "-r" | "--require" | "--import" | "--loader")).flat_map(|w| self.files(&w[1]));
                 let each = p.args.iter().skip_while(|a| !a.starts_with(":::")).skip(1); // parallel sh ::: a.sh b.sh
-                named.into_iter().chain(loads).chain(each.flat_map(|a| self.files(a))).collect()
+                named.into_iter().chain(each.flat_map(|a| self.files(a))).collect()
             }
             n if MOVERS.has(n) || TENDS.has(n) || n == "git" || reads(p) => vec![],
             _ => all.filter(of(SCRIPTS)).flat_map(|a| self.files(a)).collect(),

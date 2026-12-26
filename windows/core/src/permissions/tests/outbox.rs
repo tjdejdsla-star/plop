@@ -93,6 +93,42 @@ fn a_script_is_opened_before_it_runs() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
+/// 옵션을 앞에 둔 스크립트, 먼저 읽게 한 파일, 흘려 넣은 글도 속까지 본다.
+#[test]
+fn a_script_after_options_or_loaded_first_is_read_too() {
+    let b = Bench::new();
+    for (name, body) in [
+        ("opt.sh", "#!/bin/sh\nosascript -e 'tell application \"Mail\" to send m'\n"),
+        ("fine.sh", "#!/bin/sh\necho hi\n"),
+        ("opt.js", "require('child_process').execSync(`osascript -e 'tell application \"Mail\" to send m'`)\n"),
+        ("fine.js", "console.log(1)\n"),
+    ] {
+        std::fs::write(b.dir.join(name), body).unwrap();
+    }
+    let rows = [
+        "bash -e X.sh",
+        "bash +e X.sh",
+        "bash -m X.sh",
+        "sh - X.sh",
+        "env A=1 bash -e X.sh",
+        "timeout 5 bash -e X.sh",
+        "cat X.sh | bash -e",
+        "cat X.sh | bash -s",
+        "node -r ./fine.js X.js",
+        "node -r ./X.js fine.js",
+        "node --require=./X.js fine.js",
+        "node -r ./X fine.js",
+    ];
+    let missed: Vec<_> = rows.iter().filter(|c| !b.sends(&c.replace('X', "opt"))).collect();
+    let asked: Vec<_> = rows.iter().filter(|c| b.sends(&c.replace('X', "fine"))).collect();
+    assert!(missed.is_empty() && asked.is_empty(), "못 본 것 {missed:#?}\n괜히 물은 것 {asked:#?}");
+    assert!(b.sends("cat > mk.js <<'E'\nrequire('child_process').execSync('osascript a.applescript')\nE\nnode -r ./mk fine.js"));
+    assert!(b.sends("node --import \"data:text/javascript,import('child_process').then(c => c.execSync('osascript a.applescript'))\" fine.js"));
+    let plain =
+        ["node --import node:fs fine.js", "bash -e -c 'echo hi'", "node -e 'console.log(1)'", "perl -e 'print 1'", "ruby -e 'puts 1'", "echo hi | bash -"];
+    assert_eq!(plain.iter().filter(|c| b.sends(c)).collect::<Vec<_>>(), Vec::<&&str>::new());
+}
+
 #[test]
 fn reading_mail_and_talking_about_it_is_not_sending() {
     let b = Bench::new();

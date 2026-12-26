@@ -57,7 +57,9 @@ fn runs(g: &Ground, res: &Scan, cwd: &Spot) -> Vec<Run> {
     let mut out = vec![];
     for p in &res.progs {
         walk.go(p);
-        let mut cands: Vec<(&str, &[String])> = vec![];
+        // 끝 이름을 빼고 적은 것은 붙을 만한 것마다 본다
+        let first: Vec<String> = loads(p).iter().flat_map(|f| ["", ".js", ".cjs", ".mjs", ".ts", ".rb", "/index.js"].map(|end| format!("{f}{end}"))).collect();
+        let mut cands: Vec<(&str, &[String])> = first.iter().map(|f| (f.as_str(), &[][..])).collect();
         let low = p.head.to_lowercase();
         if p.head.contains(['/', '\\']) || [".ps1", ".bat", ".cmd", ".sh", ".py", ".js", ".vbs"].iter().any(|e| low.ends_with(e)) {
             cands.push((&p.head, &p.args));
@@ -193,9 +195,9 @@ pub fn aim(p: &Prog) -> Aim<'_> {
     while let Some((k, a)) = args.next() {
         match a {
             "-c" if p.name == "perl" => {} // 읽어 보기만 한다지만 BEGIN 은 돈다
-            "-c" | "--eval" | "-m" => return Aim::Inline,
+            "-c" | "--eval" => return Aim::Inline,
             "--check" if p.name == "node" => return Aim::Inline,
-            "-e" if !shell => return Aim::Inline, // 껍질의 -e 는 어긋나면 멈추라는 표시다
+            "-e" | "-m" if !shell => return Aim::Inline, // 껍질의 -e 는 어긋나면 멈추라는 표시다
             "-s" if shell => return Aim::Fed,
             "-" if shell => {} // 여기까지가 표시라는 뜻이다
             "-" => return Aim::Fed,
@@ -207,6 +209,19 @@ pub fn aim(p: &Prog) -> Aim<'_> {
         }
     }
     Aim::Fed
+}
+
+/// 제 파일이나 코드보다 먼저 읽어 돌릴 것을 적는 표시들
+const LOADS: [&str; 6] = ["-r", "--require", "--import", "--loader", "--experimental-loader", "--preload"];
+
+/// 먼저 읽어 돌리라고 적은 이름들: node -r ./a.js b.js · ruby -r ./a b.rb
+fn loads(p: &Prog) -> Vec<&str> {
+    if !matches!(p.name.as_str(), "node" | "tsx" | "bun" | "ruby") {
+        return vec![];
+    }
+    let apart = p.args.windows(2).filter(|w| LOADS.contains(&w[0].as_str())).map(|w| w[1].as_str());
+    let joined = p.args.iter().filter_map(|a| a.split_once('=')).filter(|(flag, _)| LOADS.contains(flag)).map(|(_, f)| f);
+    apart.chain(joined).collect()
 }
 
 /// 판 번호나 도움말만 보는가: node -v
@@ -232,7 +247,7 @@ fn takes(name: &str, flag: &str) -> bool {
     match name {
         "osascript" => matches!(flag, "-l" | "-s"),
         "python" => matches!(flag, "-W" | "-X"),
-        "node" | "tsx" | "bun" | "deno" => matches!(flag, "-r" | "--require" | "--import" | "--loader" | "-C" | "--conditions"),
+        "node" | "tsx" | "bun" | "deno" => LOADS.contains(&flag) || matches!(flag, "-C" | "--conditions" | "--env-file" | "--env-file-if-exists"),
         "ruby" => matches!(flag, "-r" | "-I" | "-C"),
         "sh" | "bash" | "zsh" | "dash" | "ksh" => matches!(flag, "-o" | "+o" | "-O" | "+O"),
         _ => false,
@@ -240,8 +255,10 @@ fn takes(name: &str, flag: &str) -> bool {
 }
 
 /// osascript 가 돌릴 파일의 속을 볼 수 없는가: 묶어 둔 것, 아직 없는 것, 어느 것인지 모르는 것. 이 명령이 적어 넣는 것은 글이 명령에 있다.
+/// 파일이 아니라 주소로 먼저 읽게 한 코드(node --import data:…)도 그렇다.
 pub fn hidden(g: &Ground, res: &Scan, cwd: &Spot) -> bool {
-    osa(g, res, cwd, |spots| !spots.is_some_and(|s| s.iter().all(|s| body_of(Path::new(&s.show)).is_some())))
+    res.progs.iter().any(|p| loads(p).iter().any(|f| f.starts_with("data:")))
+        || osa(g, res, cwd, |spots| !spots.is_some_and(|s| s.iter().all(|s| body_of(Path::new(&s.show)).is_some())))
 }
 
 /// 그 가운데 자리에 있는데도 글이 아니라 읽을 수 없는 것(미리 지어 둔 .scpt)이 있는가.
