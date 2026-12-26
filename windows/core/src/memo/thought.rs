@@ -40,6 +40,10 @@ pub struct Thought {
     pub same: Vec<i64>,
     date: Option<String>,
     read: String,
+    /// 요점 [{"t","d"}], 더 알아볼 만한 물음, 붙이는 도구의 이름
+    pub points: Value,
+    pub more: Value,
+    pub install: String,
     /// 따져 본 AI
     pub by: String,
 }
@@ -59,8 +63,6 @@ fn tidy(d: &Value) -> Thought {
     let whole = |v: &Value| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).or_else(|| st(v).trim_start_matches(['L', '#']).parse().ok());
     let list = |k: &str| d[k].as_array().cloned().unwrap_or_default();
     static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}$").expect("고정 정규식"));
-    // 단추 이름은 링크의 글에서 올 수 있어 글자와 빈칸만 남긴다
-    let act: String = text("act", 16).chars().filter(|c| c.is_alphanumeric() || " ·_".contains(*c)).collect();
     let none = ["null", "none", "없음"];
     Thought {
         title: text("title", 100),
@@ -70,7 +72,7 @@ fn tidy(d: &Value) -> Thought {
         cost: text("cost", 60),
         block: text("block", 120),
         step: text("step", 200),
-        act: act.trim().into(),
+        act: button(st(&d["act"])),
         topic: text("topic", 30),
         ask: text("ask", 160),
         why: text("why", 160),
@@ -84,8 +86,30 @@ fn tidy(d: &Value) -> Thought {
         same: list("same").iter().filter_map(whole).take(6).collect(),
         date: Some(st(&d["date"])).filter(|t| DATE.is_match(t)).map(String::from),
         read: Some(st(&d["read"])).filter(|r| ["all", "part", "none"].contains(r)).unwrap_or("all").into(),
+        points: points(&d["points"]),
+        more: questions(&d["more"]),
+        install: text("install", 30),
         by: String::new(),
     }
+}
+
+/// 단추에 적을 이름. 링크의 글에서 올 수 있어 글자와 빈칸만 남긴다.
+pub fn button(act: &str) -> String {
+    let act: String = head(&one_line(act), 16).chars().filter(|c| c.is_alphanumeric() || " ·_".contains(*c)).collect();
+    act.trim().into()
+}
+
+/// 요점 셋까지. 소제목이나 내용이 빈 것은 뺀다.
+pub fn points(v: &Value) -> Value {
+    let text = |v: &Value, most: usize| head(&one_line(st(v)), most);
+    let one = |p: &Value| Some(json!({"t": text(&p["t"], 30), "d": text(&p["d"], 160)})).filter(|p| truthy(&p["t"]) && truthy(&p["d"]));
+    json!(v.as_array().into_iter().flatten().filter_map(one).take(3).collect::<Vec<_>>())
+}
+
+/// 더 알아볼 만한 물음 둘까지.
+pub fn questions(v: &Value) -> Value {
+    let all = v.as_array().into_iter().flatten().map(|q| head(&one_line(st(q)), 60));
+    json!(all.filter(|q| q.chars().count() >= 4).take(2).collect::<Vec<_>>())
 }
 
 impl Thought {
@@ -117,7 +141,8 @@ impl Thought {
         let project = Some(&self.project).filter(|p| !p.is_empty());
         json!({"title": self.title, "gist": self.gist, "line": self.line, "where": self.place, "cost": self.cost, "block": self.block, "step": self.step,
             "act": self.act, "topic": self.topic, "ask": self.ask, "why": self.why, "project": project, "thread": self.thread, "small": self.small,
-            "safe": self.safe, "needs": self.needs, "fit": self.fit, "same": self.same, "date": self.date, "read": self.read, "at": at, "by": self.by})
+            "safe": self.safe, "needs": self.needs, "fit": self.fit, "same": self.same, "date": self.date, "read": self.read,
+            "points": self.points, "more": self.more, "install": self.install, "at": at, "by": self.by})
     }
 }
 

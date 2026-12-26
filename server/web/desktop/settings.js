@@ -95,6 +95,20 @@ s3Mac=function(){
  return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
 
+/* 메모: 먼저 찾아오기를 켜고 끄기, 자료마다 그리는 그림 고르기 */
+const ARTS=[['solid','입체'],['line','선']];
+s3Memo=function(){
+ const d=S.dig;if(!d){digLoad();setTimeout(()=>{if(S.dig)redrawSettings()},800);return '<p class="s3e" role="status">불러오는 중이에요</p>'}
+ const light=root.dataset.pc==='k'?'d':'l';
+ return s3box('찾아오기',[s3r('먼저 찾아오기',`<button type="button" class="s3sw" role="switch" data-s3="digon" aria-checked="${!!d.on}" aria-label="먼저 찾아오기"></button>`,'꺼도 링크를 넣으면 읽고 정리해 드려요')])+
+  `<p class="s3t">그림</p><div class="s3arts" role="radiogroup" aria-label="그림">${ARTS.map(([k,name])=>`<button type="button" role="radio" data-s3="digart" data-v="${k}" aria-checked="${d.art===k}"><img alt="" src="${API}/dig/pic/tool-${k}-${light}"><b>${name}</b></button>`).join('')}</div>`
+};
+async function digSet(body){
+ const was=S.dig;S.dig={...was,...body};redrawSettings();
+ try{const r=await post('/dig/settings',body,15000);if(r?.found)S.dig=r}catch(e){S.dig=was;message(failure(e,'바꾸지 못했어요. 다시 시도하세요'))}
+ redrawSettings()
+}
+
 ntBoxHTML=function(){
  const P=noticePrefs,n=P.current;if(!n)return '<p class="s3e" role="status">불러오는 중이에요</p>';
  const when=[['away','Mac 안 쓸 때'],['always','항상'],['off','끔']],times=[['','끔'],['22:00-07:00','22~7시'],['23:00-07:00','23~7시'],['00:00-08:00','0~8시']];
@@ -114,6 +128,8 @@ ntBoxHTML=function(){
 doc.addEventListener('click',e=>{
  const k=e.target.closest?.('#wdS [data-s3]');if(!k)return;const a=k.dataset.s3;
  if(a==='chrome'){e.stopPropagation();frGo('#chrome')}
+ if(a==='digon'){e.stopPropagation();digSet({on:!S.dig?.on})}
+ if(a==='digart'){e.stopPropagation();digSet({art:k.dataset.v})}
  if(a==='macopen'){e.stopPropagation();macpOpen(k.dataset.v)}
  if(a==='google'){e.stopPropagation();accountAction('add');accountAction('kind','google')}
  if(a==='view'&&X.on){e.stopPropagation();setView(k.dataset.v);redrawSettings()}

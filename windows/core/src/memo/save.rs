@@ -264,7 +264,11 @@ pub fn adopt(s: &Store, it: &Value) -> Option<i64> {
     if m.s("origin") == "found" || (put.again && m.i("ponder_n") > 0) {
         return Some(put.id);
     }
-    let think = json!({"gist": head(&text("why"), 500), "line": "", "where": "아직 없어요", "step": head(&text("apply"), 200), "old": true});
+    let gist = if text("sum").is_empty() { text("why") } else { text("sum") };
+    let mut think = json!({"gist": head(&gist, 500), "line": text("one"), "where": "아직 없어요", "step": head(&text("apply"), 200), "old": true});
+    for k in ["act", "why", "points", "more", "install"] {
+        think[k] = it[k].clone();
+    }
     table::set(s, put.id, json!({"state": "kept", "origin": "found", "think": think.to_string(), "fresh": 0, "ponder_n": 0, "archived": 0, "log": "[]"}));
     table::log(s, put.id, "plop 이 찾아 온 것을 담으셨어요.");
     Some(put.id)

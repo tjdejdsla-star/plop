@@ -8,10 +8,11 @@
 mod find;
 mod know;
 mod more;
-mod shelf;
+pub mod shelf;
 #[cfg(test)]
 mod tests;
 use crate::prelude::*;
+pub use more::dig;
 use parking_lot::Mutex;
 use shelf::Shelf;
 
@@ -56,6 +57,14 @@ fn conf(s: &Store) -> Conf {
     }
 }
 
+/// 먼저 찾아오기를 켜고 끈다.
+pub fn turn(s: &Store, on: bool) {
+    let mut c = s.get(CONF).as_object().cloned().unwrap_or_default();
+    c.insert("on".into(), json!(on));
+    s.set(CONF, Value::Object(c));
+    plan(s);
+}
+
 /// 다음에 찾을 때를 적는다.
 fn plan(s: &Store) {
     let (at, now) = (clock(&conf(s).at).unwrap_or(0.0), now());
@@ -70,12 +79,12 @@ struct Now {
     finding: Mutex<bool>,
 }
 
-fn busy(app: &A) -> bool {
+pub fn busy(app: &A) -> bool {
     *app.of::<Now>().finding.lock()
 }
 
 /// 뒤에서 찾기 시작한다. 이미 찾는 중이었으면 false.
-fn begin(app: &A) -> bool {
+pub fn begin(app: &A) -> bool {
     let now = app.of::<Now>();
     if std::mem::replace(&mut *now.finding.lock(), true) {
         return false;
@@ -90,7 +99,7 @@ fn begin(app: &A) -> bool {
 }
 
 // ---------------------------------------------------------------- 주소
-fn info(app: &A) -> Value {
+pub fn info(app: &A) -> Value {
     let (s, c) = (&app.store, conf(&app.store));
     let mut out = json!({"on": c.on, "at": c.at, "n_pick": c.n, "busy": busy(app), "next": if c.on { s.get(NEXT) } else { Value::Null }});
     let last = s.get(LAST);

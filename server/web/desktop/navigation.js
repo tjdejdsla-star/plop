@@ -81,7 +81,7 @@ function layout(){
  if(!ui)return;
  const w=node.clientWidth||innerWidth,h=node.clientHeight||innerHeight;
  const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&!X.quiet&&(!X.tool||w>=1120));
- const side=pane!=='home'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
+ const side=pane!=='home'&&X.tool!=='memo'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
  const west=clamp(224,X.side,Math.min(410,w-918)), avail=w-76-(side?west+6:0),simple=easy(),alone=made&&work&&(avail<TALK||!X.thread||!X.talk);
  X.avail=avail;
  const east=!full?0:made?Math.round(clamp(420,avail*.62,avail-400)):Math.round(clamp(335,avail*X.split,avail-445));
