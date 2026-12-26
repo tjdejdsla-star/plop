@@ -152,7 +152,8 @@ impl Said<'_> {
     fn booked(&self, asked: Mode) -> Option<Result<Value, Bad>> {
         let line = self.line;
         let thread = line.here["thread"].as_i64();
-        let from = schedule::row::From { src: &line.src, want: line.want.as_deref(), effort: line.here["effort"].as_str(), att: &line.att, thread };
+        let (effort, capped) = (line.here["effort"].as_str(), truthy(&line.here["capped"]));
+        let from = schedule::row::From { src: &line.src, want: line.want.as_deref(), effort, att: &line.att, thread, capped };
         let got = schedule::first(self.app, self.text, asked != Mode::Task && self.front(asked), from)?;
         let mut out = json!({"parts": []});
         if !got.rest.is_empty() {
