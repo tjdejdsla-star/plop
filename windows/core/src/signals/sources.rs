@@ -3,7 +3,7 @@ use super::Live;
 use crate::connectors;
 use crate::prelude::*;
 
-pub const IDS: [&str; 5] = ["server", "github", "calendar", "mail", "hook"];
+pub const IDS: [&str; 6] = ["server", "page", "github", "calendar", "mail", "hook"];
 /// GitHub 에서 볼 수 있는 일: 실행 실패, 새 이슈, 내게 배정, 리뷰 부탁
 pub const EVENTS: [&str; 4] = ["fail", "issue", "assigned", "review"];
 /// 화면에서 고친 것
@@ -12,6 +12,7 @@ const CONF: &str = "signals_conf";
 pub fn label(id: &str) -> &'static str {
     match id {
         "server" => "서버가 멈추면",
+        "page" => "페이지가 바뀌면",
         "github" => "GitHub 에 일이 생기면",
         "calendar" => "일정이 다가오면",
         "mail" => "새 메일이 오면",
@@ -23,6 +24,7 @@ pub fn label(id: &str) -> &'static str {
 pub fn short(id: &str) -> &'static str {
     match id {
         "server" => "서버",
+        "page" => "페이지",
         "github" => "GitHub",
         "calendar" => "캘린더",
         "mail" => "메일",
@@ -43,6 +45,7 @@ pub fn about(id: &str, run: bool, servers: &[String]) -> String {
                 "내 저장소의 원본이 깨진 채 아무도 손대지 않거나 남이 이슈·PR 을 맡기면 스레드를 열고 {then}. 다른 AI 나 사람이 고치고 있으면 끼어들지 않아요."
             )
         }
+        "page" => "바라던 대로 바뀌면 폰으로 알려요. 신청하거나 사지는 않아요.".into(),
         "calendar" => format!("곧 시작하는 일정이 있으면 미리 스레드를 열고 {then}."),
         "mail" => format!("답이나 할 일이 있는 메일이 오면 스레드를 열고 {then}. 메일을 보내지는 않아요."),
         _ => format!("단축어나 다른 앱이 plop 에 알리면 스레드를 열고 {then}."),
@@ -89,6 +92,7 @@ fn basic(id: &str) -> Value {
     match id {
         "server" => json!({"on": true, "do": "ask", "every": 60, "targets": []}),
         "github" => json!({"on": true, "do": "ask", "every": 600, "days": 14, "max_repos": 10, "quiet_min": 60, "events": EVENTS}),
+        "page" => json!({"on": true, "do": "ask", "every": 60}),
         // 한 일정을 두 번쯤 보게 되어, 한 번 읽지 못해도 놓치지 않는다
         "calendar" => json!({"on": false, "do": "ask", "every": 3600, "ahead": 120}),
         "mail" => json!({"on": false, "do": "ask", "every": 1800}),

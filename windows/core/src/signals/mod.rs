@@ -7,6 +7,7 @@
 //!   words    "블로그 멈추면 알려 줘"
 //!   github   내 저장소의 실행 실패(issues: 새 이슈, 내게 배정, 리뷰 부탁)
 //!   mine     곧 시작하는 일정과 답이나 할 일이 있는 메일(AI 에 이어 둔 연결로 읽는다)
+//!   web      바뀌면 알려 달라고 한 웹페이지(사용자의 Chrome 으로 읽는다)
 //!   hook     다른 프로그램이 보내는 알림(POST /signal)
 //!   pages    화면이 부르는 주소
 //!
@@ -23,6 +24,7 @@ mod server;
 mod sources;
 #[cfg(test)]
 mod tests;
+pub mod web;
 mod words;
 use crate::connectors;
 use crate::diag::{self, Problem};
@@ -30,6 +32,7 @@ use crate::prelude::*;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 pub use card::{ask_in, claim, drop_quietly, fire, give_back, needs, resolve, News, OUTSIDE, THREADS};
 pub use found::name_of;
@@ -64,6 +67,7 @@ CREATE INDEX IF NOT EXISTS signals_thread ON signals(thread, state);
 
 pub fn tables(s: &Store) {
     s.script(SCHEMA);
+    s.script(web::TABLE);
 }
 
 /// 시험할 때는 스스로 보지 않는다.
@@ -92,7 +96,7 @@ fn due(app: &A, live: &Live) -> Vec<&'static str> {
         let c = sources::read(&app.store, id);
         c.on && now() - last.get(id).unwrap_or(&0.0) >= c.every()
     };
-    let mut all = vec!["server", "github"];
+    let mut all = vec!["server", "github", "page"];
     // AI 가 읽어야 하는 것은 조용한 시간에 쉰다. 끝나면 그동안 온 것까지 한 번에 본다
     if !crate::notice::quiet_at(now()) {
         all.extend(["calendar", "mail"]);
@@ -108,6 +112,11 @@ fn look(app: &A, id: &'static str) {
     let got = match id {
         "server" => {
             server::look(app, &c, &server::answers);
+            Ok(())
+        }
+        "page" => {
+            let ask = |prompt: &str| crate::engines::once(app, prompt, "", None, Duration::from_secs(60)).ok().and_then(|o| web::verdict(&o.text));
+            web::look(app, &|url| crate::chrome::glance(app, url), &ask);
             Ok(())
         }
         "github" => github::look(app, &c, &github::ask),

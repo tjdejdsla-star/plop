@@ -59,6 +59,7 @@ fn watching(old: &Old, new: &Store, file: &Value) -> Vec<String> {
         let said = mine[id]["on"].as_bool().or(file[id]["on"].as_bool());
         match id {
             "server" => said.unwrap_or(true) && targets,
+            "page" => said.unwrap_or(true) && new.n("SELECT COUNT(*) FROM watched WHERE state='on'", []) > 0,
             "github" => said.unwrap_or(old.get("born").is_null()),
             "hook" => said.unwrap_or(true) && truthy(&old.get("signals_hook_key_sha")),
             _ => said.unwrap_or(false),
