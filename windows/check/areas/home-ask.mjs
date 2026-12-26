@@ -68,7 +68,7 @@ async function choosing(t) {
     await t.press(`${CARD} ${card('later')}`);
     await t.gone(CARD + ':not(.tc-held)');
     const other = async to => { await t.press('#side-body button:has-text("바꾸기")'); await t.press(t.page.getByText(to, { exact: true })); };
-    if (!sunday()) {   // 일요일에는 내일 아침과 같은 때라 나오지 않는다
+    if (!sunday()) {   // 일요일에는 내일 아침과 같아 나오지 않는다
       await other('다음 주 월요일');
       await t.sees('#side-body >> text=/(월요일|다음 주|모레) .*다시/');   // 토요일에는 모레라고 한다
     }
