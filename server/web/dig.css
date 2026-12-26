@@ -24,9 +24,9 @@
 
 /* 글 */
 .dg-hd {display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.dg .dg-hook {font-size:25px;line-height:32px;font-weight:640;letter-spacing:-.035em;color:var(--ink);text-wrap:balance;overflow-wrap:anywhere}
-.dg .dg-p {font-size:16px;line-height:26px;letter-spacing:-.01em;color:var(--ink2);text-wrap:pretty;white-space:pre-line;overflow-wrap:anywhere}
-.dg-mk {flex:none;display:flex;align-items:center;height:32px}
+.dg .dg-hook {font-size:22px;line-height:28px;font-weight:640;letter-spacing:-.02em;color:var(--ink);text-wrap:balance;overflow-wrap:anywhere}
+.dg .dg-p {font-size:16px;line-height:24px;letter-spacing:-.01em;color:var(--ink2);text-wrap:pretty;white-space:pre-line;overflow-wrap:anywhere}
+.dg-mk {flex:none;display:flex;align-items:center;height:28px}
 .dg-mk svg {display:block;width:18px;height:18px;stroke-width:1.8;color:var(--ink2)}
 .dg .dg-lab {display:block;margin:28px 0 8px;font-size:12px;line-height:16px;font-weight:400;color:var(--ink3)}
 
@@ -117,12 +117,11 @@
 .dg-hero .dg-pic {width:min(100vw - 40px,264px,34vh)}
 .dg-lines .dg-hero .dg-pic {width:min(75vw - 30px,220px,28vh);margin:16px 0}
 .dg-text {max-width:700px;margin:0 auto;padding:0 20px}
-.dg-text .dg-hook {font-size:26px;line-height:34px}
-.dg .dg-lead {margin-top:8px;font-size:17px;line-height:26px;letter-spacing:-.02em;color:var(--ink2);text-wrap:balance;white-space:pre-line;overflow-wrap:anywhere}
+.dg .dg-lead {margin-top:8px;font-size:16px;line-height:24px;letter-spacing:-.01em;color:var(--ink2);text-wrap:balance;white-space:pre-line;overflow-wrap:anywhere}
 .dg-text .dg-p+.dg-p {margin-top:10px}
 .dg .dg-done {margin-top:20px}
 .dg .dg-facts {display:grid;gap:18px;margin-top:28px;list-style:none}
-.dg-facts b {display:block;font-size:19px;line-height:26px;font-weight:620;letter-spacing:-.03em;color:var(--ink);text-wrap:balance}
+.dg-facts b {display:block;font-size:16px;line-height:24px;font-weight:640;letter-spacing:-.01em;color:var(--ink);text-wrap:balance}
 .dg-facts span {display:block;font-size:15px;line-height:22px;color:var(--ink3);text-wrap:pretty}
 .dg .dg-links {display:flex;gap:20px;margin-top:16px}
 .dg-links button {height:44px;font-size:15px;line-height:20px;color:var(--ink3)}
@@ -134,7 +133,7 @@
 :is(.dg-deep,.dg-more) .dg-facts b {font-weight:500}
 .dg-deep>.dg-next:first-of-type {margin-top:12px}
 .dg .dg-bell {margin-top:20px}
-.dg .dg-note {display:flex;align-items:center;justify-content:center;gap:8px;max-width:700px;margin:0 auto;padding:10px 20px 0;font-size:14px;line-height:20px;color:var(--ink3);text-align:center;text-wrap:balance}
+.dg .dg-note {display:flex;align-items:center;justify-content:center;gap:8px;max-width:700px;margin:0 auto;padding:10px 20px 0;font-size:13px;line-height:18px;color:var(--ink3);text-align:center;text-wrap:balance}
 .dg-note:last-child {padding-bottom:16px}
 .dg .dg-mine {width:fit-content;max-width:calc(100% - 48px);margin:20px 0 0 auto;padding:12px 16px;border-radius:24px 24px 5px 24px;background:var(--well);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .dg-pick {display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;line-height:20px}
@@ -197,5 +196,5 @@
 .dg-edit input {white-space:nowrap}
 .dg-edit textarea {min-height:168px}
 .dg-edit :is(input,textarea):focus-visible {box-shadow:inset 0 0 0 1.5px var(--ink)}
-@media (max-height:640px) {.dg .dg-tx .dg-hook {font-size:22px;line-height:28px} .dg-tx .dg-mk {height:28px} .dg-tx {padding-bottom:16px} .dg-tx .acts {margin-top:12px}}
+@media (max-height:640px) {.dg-tx {padding-bottom:16px} .dg-tx .acts {margin-top:12px}}
 @media (prefers-reduced-motion:reduce) {.dg *,.app.nar .pane:is(.dg-in,.dg-under) {animation:none!important;transition:none!important}}
