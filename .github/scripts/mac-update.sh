@@ -30,6 +30,7 @@ info() { /usr/bin/plutil -extract "$1" raw "$APP/Contents/Info.plist" 2>/dev/nul
 is_build() { [ "$(info CFBundleVersion)" = "$1" ]; }
 app_runs() { pgrep -f "^$APP/Contents/MacOS/$1"; }
 says() { get /update | grep "$1" >/dev/null; }
+calm() { ! pgrep -f "/(install|run)\.command" >/dev/null; }   # 새 판이 켜진 뒤에도 앞 판을 남기고 앱을 바꾸는 일이 조금 더 이어진다
 win() { /usr/bin/python3 -I "$(dirname "$0")/mac-window.py" "$@"; }
 shot() { /usr/sbin/screencapture -x "$OUT/$1.png" || true; }
 mount() { mkdir -p "$2"; /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$2" "$1" >/dev/null; }
@@ -103,6 +104,7 @@ want "묻는 곳을 이 Mac 으로 돌렸다" to_feed
 
 after() {   # 새 판으로 바뀐 뒤 볼 것
   want "$1: 새 판이 켜졌다" soon 240 is_up "$NEW_V"
+  want "$1: 바꾸는 일이 끝났다" soon 120 calm
   want "$1: 제 이름의 plop.app 이 서버를 돌린다" test "$(/usr/bin/plutil -extract ProgramArguments.0 raw "$PLIST")" = "$ROOT/plop.app/Contents/MacOS/plop"
   want "$1: 메모가 그대로" soon 20 memo "앞 판에서 적은 메모"   # 서버의 말은 영어다. 적은 글까지 옮기면 여기서 걸린다
   memo "앞 판에서 적은 메모" || get /memos | head -c 600 || true
@@ -165,6 +167,8 @@ if [ -n "$NEXT" ]; then
   want "다음 판이 있다고 알린다" soon 30 says '"can": *true'
   post /update/apply '{}'; echo
   want "다음 판이 켜졌다" soon 240 is_up "$NEXT_V"
+  want "바꾸는 일이 끝났다" soon 120 calm
+  want "되돌아갈 판은 새 판이다" says "\"undo\": *\"$NEW_V\""
   want "메모가 그대로" soon 20 memo "새 판에서 적은 메모"
   tail -n 30 "$ROOT/updates/run.log" || true
   get /update; echo
