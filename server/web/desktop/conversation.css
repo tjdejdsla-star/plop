@@ -65,10 +65,10 @@
 .md-co.co-note .md-co-tag{color:var(--mute)}
 .md-co-bd{font-size:.96em;line-height:1.65;color:var(--ink)}
 .md-hr{height:1px;background:var(--line);margin:22px 0}
-.md-tw,.vw-tb{min-width:0;max-width:100%;overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
-.md-tbl,.vw-tb table{border-collapse:collapse;font-size:13px;line-height:1.55;width:100%;font-variant-numeric:tabular-nums}
-.md-tbl :is(th,td),.vw-tb :is(th,td){padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);white-space:pre-line;overflow-wrap:anywhere}
-.md-tbl th,.vw-tb th{color:var(--mute);font-size:.9em;font-weight:640;background:var(--inset)}
+.vw-tb{min-width:0;max-width:100%;overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.vw-tb table{border-collapse:collapse;font-size:13px;line-height:1.55;width:100%;font-variant-numeric:tabular-nums}
+.vw-tb :is(th,td){padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);white-space:pre-line;overflow-wrap:anywhere}
+.vw-tb th{color:var(--mute);font-size:.9em;font-weight:640;background:var(--inset)}
 .md-tbl tr:last-child td,.vw-tb tr:last-child td{border-bottom:0}
 .md-tbl td:first-child{color:var(--ink);font-weight:640}
 .vw-tb .n{text-align:right}
@@ -80,7 +80,6 @@
 .md-cc-pre{margin:0;padding:6px 14px 13px;overflow-x:auto;font:13px/1.62 var(--mono);color:var(--ink);white-space:pre;background:transparent;border-radius:0}
 .md-cc.clamp .md-cc-pre{max-height:260px;overflow-y:auto}
 .md-cc-more{display:block;width:100%;height:32px;font-size:12px;color:var(--mute);background:transparent;border-top:1px solid var(--line);border-radius:0}
-.md-flow{margin:16px 0;padding:12px 14px;background:var(--inset);border-radius:8px}
 .md-fs{position:relative;display:grid;grid-template-columns:22px 16px minmax(0,1fr);column-gap:10px;align-items:start;padding-bottom:16px}
 .md-fs:last-child{padding-bottom:0}
 .md-fs::after{content:"";position:absolute;left:39.5px;top:16px;bottom:-3px;width:1px;background:var(--edge)}

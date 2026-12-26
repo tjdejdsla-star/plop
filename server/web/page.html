@@ -9309,7 +9309,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     thSepAt=Math.max(thSepAt,at) }
   function plopSays(it,last){ var lv=talkLive(it.id), done=it.done!==false||!!(lv&&lv.done!==false), text=(it.done!==false&&lv&&lv.done===false?it.text:lv&&lv.text)||it.text||''; var w=el('div','th-pl'); w.dataset.tid=it.id;
     var body=el('div','th-reply-body'); w.appendChild(body);
-    if(!String(text).trim()&&!done){ var dd=el('div','th-dots'); dd.append(el('i'),el('i'),el('i')); body.appendChild(dd) } else rich(body,String(text).trim());
+    if(!String(text).trim()&&!done){ var dd=el('div','th-dots'); dd.append(el('i'),el('i'),el('i')); body.appendChild(dd) } else if(done&&it.blocks&&it.blocks.length) richInto(body,it.blocks); else rich(body,String(text).trim());   // 첫 화면의 답과 같은 꼴(표·순서·도표)
     var med=normMedia((it.media&&it.media.length)?it.media:(lv&&lv.media)); if(med.length){ var ml=mediaListEl(med,{compact:true}); if(ml) body.appendChild(ml) }
     var lm=it.link_memo||(lv&&lv.lm); if(done&&lm&&typeof tkMemoEl==='function') body.appendChild(tkMemoEl(lm));
     var meta=el('small'); var k=aiK(it.ai||(lv&&lv.engine)); thMark(meta,thState(it,lv,last)); if(meta.childNodes.length){ if(k){ var dw=dots([k]); if(it.model) dw.title=it.model; meta.prepend(dw) } w.appendChild(meta) } return w }
