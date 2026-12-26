@@ -9,6 +9,7 @@
 - 크게 보던 사진이나 영상을 닫은 뒤 가끔 화면이 눌리지 않던 것을 고쳤어요.
 - 찾기에 plop 이 찾아 둔 메모도 나오고, 작업 출력에서 잘린 긴 명령을 눌러 펼칠 수 있어요.
 - 시험 알림이 가지 않으면 까닭을 알려요. 주소로 연 스레드를 한 번 못 받아도 다시 받아요.
+- 처음 안내에 짧게 움직이는 그림이 생겼어요. AI 와 iPhone 이 이어지는 모습과, 고른 단계에서 언제 묻고 언제 바로 하는지를 보여요.
 - 처음 안내에서 다른 창에 다녀오며 누른 단추가 가끔 안 눌리던 것을 고쳤어요.
 - AI 가 돌리는 코드가 다른 파일을 불러 화면을 누르려 할 때도, 결제, 제출, 보내기, 지우기가 들어 있는지 더 꼼꼼히 살펴요.
 
@@ -37,6 +38,7 @@
 - What you send appears in the conversation right away.
 - The droplet that holds an answer grows and shrinks to fit it.
 - Text and marks that were hard to see in light or dark mode are clearer. The knob of a switched-on switch no longer has the same color as the panel behind it.
+- The first-run guide now has small moving pictures. They show your AI and iPhone connecting, and when plop asks and when it goes ahead at each level.
 - Fixed: after closing a full-window photo or video, the screen sometimes stopped responding to clicks.
 - Search also finds the notes plop collected for you, and long commands in the work output open in full when pressed.
 - When a test notification can't be sent, plop says why. A thread opened from a link is fetched again if the first try fails.
