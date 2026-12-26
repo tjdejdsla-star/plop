@@ -53,6 +53,32 @@ fn it_thinks_and_answers() {
     assert_eq!(says, ["생각하는 중", "답하는 중"]);
 }
 
+/// 답이 자라는 동안 화면에 온 말풍선의 글들.
+fn grown(script: Script) -> Vec<String> {
+    let (seat, t) = (app().bus.join(true), asked("비 오는 날 갈 카페 알려 줘"));
+    let e = ai("one", move |_, on, _| {
+        for (wait, ev) in &script {
+            std::thread::sleep(Duration::from_secs_f64(*wait));
+            on(ev.clone());
+        }
+        Outcome { text: "다 적은 답이에요.".into(), ..Default::default() }
+    });
+    reply::answer(app(), &t, vec![super::seat(e)]);
+    let next = || app().rt.block_on(async { tokio::time::timeout(Duration::from_millis(300), seat.feed.next()).await.ok() });
+    let all = std::iter::from_fn(next).map(|(event, data)| (event, serde_json::from_str::<Value>(&data).unwrap_or_default()));
+    all.filter(|(event, v)| event == "talk" && v["id"] == t.reply && v["done"] == false).map(|(_, v)| st(&v["text"]).to_string()).collect()
+}
+
+/// 찾아보고 온 답은 한꺼번에 쏟아진 뒤 사진을 찾느라 멈춘다. 그동안 첫 글자만 보이면 안 된다.
+#[test]
+fn an_answer_that_pours_out_at_once_is_shown_whole() {
+    let poured = || vec![(0.0, search("a", "카페")), (0.0, back("a")), (0.1, word("첫")), (0.0, word(" 집은 조용")), (0.0, word("해요."))];
+    assert_eq!(grown(poured()), ["첫 집은 조용해요."]);
+    let mut then = poured();
+    then.extend([(0.5, Event::Gap), (0.0, word("둘")), (0.0, word("째 집은 넓어요.")), (0.5, Event::Beat)]);
+    assert_eq!(grown(then), ["첫 집은 조용해요.", "첫 집은 조용해요.\n\n둘째 집은 넓어요."]);
+}
+
 #[test]
 fn searches_are_told_one_after_another() {
     let script = vec![
