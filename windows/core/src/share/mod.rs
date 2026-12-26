@@ -73,6 +73,22 @@ fn save(s: &Store, mut all: Vec<Value>) {
     s.set(KEY, json!(all));
 }
 
+/// 옛 plop 이 보낸 링크(shares.json)를 이어받는다. 이것이 없으면 아직 열리는 링크를 거둘 수 없다. 옛것은 열쇠를 주소에 붙여 적어 두었다.
+pub fn brought(s: &Store, old: &Value) {
+    let apart = |x: &Value| {
+        let (url, key) = st(&x["url"]).split_once('#').filter(|_| shaped(st(&x["id"])))?;
+        if live(x) {
+            os::secret_set(&place(st(&x["id"])), key.as_bytes()).ok()?;
+        }
+        let mut row = x.clone();
+        row["url"] = json!(url);
+        Some(row)
+    };
+    if load(s).is_empty() {
+        save(s, old.as_array().into_iter().flatten().filter_map(apart).collect());
+    }
+}
+
 fn make(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let job = d["job"].as_i64().unwrap_or(0);

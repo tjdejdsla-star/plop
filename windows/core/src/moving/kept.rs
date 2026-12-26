@@ -63,6 +63,7 @@ pub fn fill(old: &Old, s: &Store) -> Result<Tally, String> {
     }
     connectors::brought(s, &file(old, "connectors.json"));
     crate::evolve::brought(s, &file(old, "evolve.json"));
+    crate::share::brought(s, &file(old, "shares.json"));
     Ok(t)
 }
 
