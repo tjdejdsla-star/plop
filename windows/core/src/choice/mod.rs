@@ -29,6 +29,14 @@ const MAX_OPTIONS: usize = 4;
 // 부탁한 일을 미루거나 그만두는 보기
 rx!(PUT_OFF, r"^(?:나중에|다음에|미루|보류|그만|취소|중단|안\s*(?:할|하))");
 
+// 하지 않는 쪽의 이름
+rx!(
+    NOT_DO,
+    r"(?i)(?:지 (?:않기|않을래요|말기)|하지 (?:않아요|마세요)|안 (?:하기|함|해요|할래요)|나중에.*|다음에(?: .*)?|그만두기|거절(?:하기)?|^취소(?:하기)?|건너뛰기|넘어가기|괜찮아요|아니요?|그대로 두기)$|(?:no|not now|later|skip|cancel|decline|never mind)\b|(?:don.t|do not|leave|keep) "
+);
+/// 단추 하나에 드는 폭(라틴 글자가 1)
+const BUTTON_WIDE: usize = 28;
+
 pub fn is_choice(a: &Row) -> bool {
     a.s("kind") == KIND && a.json("more")["options"].is_array()
 }
@@ -264,6 +272,23 @@ fn cleared(s: &Store, id: i64) {
     s.notify("clear", "", "", json!({"nids": [format!("ask-{id}")]}));
 }
 
+/// 할지 말지만 묻는 보기 둘이면 (하는 것, 하지 않는 것)의 번호. 번호를 골라 정하는 대신 단추 둘로 바로 답한다.
+/// 하지 않기를 추천했거나 열어 볼 것이 있거나 이름이 단추에 다 들지 않으면 고르기 그대로.
+fn yes_no(m: &Value) -> Option<(usize, usize)> {
+    let options = m["options"].as_array().filter(|o| o.len() == 2)?;
+    let names: Vec<&str> = options.iter().map(|o| st(&o["label"]).trim()).collect();
+    // 라틴 글자 이름은 첫머리의 낱말로만 안다("Notes app" 은 하는 쪽이다)
+    let not = |t: &str| NOT_DO.find(t).is_some_and(|m| m.start() == 0 || !t.is_ascii());
+    let no = match (not(names[0]), not(names[1])) {
+        (true, false) => 0,
+        (false, true) => 1,
+        _ => return None,
+    };
+    let wide = |t: &str| t.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum::<usize>() > BUTTON_WIDE;
+    let plain = no as i64 != int(&m["rec"]) && options.iter().all(|o| !truthy(&o["pic"]) && o["job"].is_null()) && !names.into_iter().any(wide);
+    plain.then_some((1 - no, no))
+}
+
 /// 스레드의 내 차례 카드(need) 모양.
 pub fn need_of(a: &Row) -> Value {
     let m = a.json("more");
@@ -292,6 +317,12 @@ pub fn need_of(a: &Row) -> Value {
         })
         .collect();
     let text = if truthy(&m["say"]) { m["say"].clone() } else { json!(a.s("title")) };
+    if let Some((go, no)) = yes_no(&m) {
+        let note = [a.s("why"), st(&acts[go]["sub"])].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+        let button = |i: usize| json!({"id": acts[i]["id"], "label": acts[i]["label"], "call": acts[i]["call"]});
+        return json!({"kind": "ask", "text": text, "note": if note.is_empty() { Value::Null } else { json!(note) }, "acts": [button(go), button(no)],
+            "ref": format!("ask:{}", a.i("id")), "step": KIND, "job": a.v("job_id")});
+    }
     let look = pics::look(&acts);
     let mut need = json!({"kind": "ask", "form": "choose", "text": text, "note": a.v("why"), "acts": acts,
         "ref": format!("ask:{}", a.i("id")), "step": KIND, "job": a.v("job_id")});

@@ -173,7 +173,7 @@ pub fn goal(d: &Data) -> Value {
         if let (true, Some(b)) = (part > 0.0, bars.as_array_mut()) {
             b.push(json!([0, round(part.min(1.0), 4), 0]));
         }
-        let mut out = row(l, bars, write(part * 100.0, "%", 0).replace('−', "-"));
+        let mut out = row(l, bars, write(part * 100.0, "%", 0));
         if goal != 100.0 || !percent {
             let of = || if d.wide > 1 { d.text(i, 1) } else { d.show(goal) };
             out["sub"] = json!(if both.is_some() { raw.to_string() } else { format!("{} / {}", d.text(i, 0), of()) });

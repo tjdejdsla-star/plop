@@ -1449,7 +1449,15 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 
 - `{t: "cards", kind: place|thing|plan, look: big|list|flip|poster|plan, items: [{name, say, when?, url?, photo?, ratio?, src?, addr?, tel?, map?, lat?, lon?, no?}], map?: {light, dark, pins: [{no, name, x, y, lat, lon}]}, text}`: 카드. `look` 은 서버가 사진을 다 찾은 뒤 내용으로 고른다. `ratio` 는 너비 나누기 높이, `src` 는 사진이 있던 쪽, `map` 은 지도 앱으로 여는 주소. 지도 그림과 주소·전화는 Mac 의 지도로 찾는다. 곁에 두는 작은 프로그램(windows/places)이 없으면 오지 않는다.
 - `{t: "table", rows, head, versus: [{name, photo?, ratio?, src?}]}`: 나란히 견주기. 첫 줄이 이름이다.
-- `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 차트. `hot` 은 짚어 보일 막대.
+- `{t: "table", rows, head, chart: {style: line|bar, title, unit, labels, series: [{name, values}], hot?}}`: 선과 막대만 아는 앱을 위한 것으로, `graph` 와 같은 것을 말할 때만 함께 온다. `hot` 은 짚어 보일 막대.
+- `{t: "table", rows, head, graph}`: 도표. 화면은 받은 자리에 놓기만 한다. 자리는 모두 0~1, `tone` 은 0(가장 진함)~5. 모르는 `kind` 면 `rows` 를 표로 그린다.
+  - 공통: `{kind, form, title, unit?, legend?: [{name, tone}], note?, table?, alt}`. `table` 이면 표로 보기를 둔다. `alt` 는 그림을 볼 수 없을 때 읽을 한 줄.
+  - `rows`: `rows: [{name, sub?, lanes: [{bars: [[a, b, tone]], dots?: [[x, tone]], text}]}], zero?, limit?: {p, text}, marks?: [{p, text}], fold?`
+  - `columns`: `cols: [{name, bars, text}], ticks: [{p, text}], zero?, limit?, joined?, end?, say`
+  - `line`: `x: [이름], xs?: [자리], lines: [{name, tone, pts: [자리|null]}], notes: [{i, line, text, up}], ticks, zero?, limit?, say`
+  - `scatter`: `pts: [[x, y, 이름, tone]], show: [이름을 보일 차례], xticks, ticks, xname, yname, say`
+  - `grid`: `cols: [이름], rows: [{name, cells: [[진하기|null, 글]]}], words?, say`
+  - `share`: `parts: [{name, f, text, tone}]`      `multi`: `charts: [line …]`
 - `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
 - `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
 - 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.

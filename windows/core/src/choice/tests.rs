@@ -85,6 +85,33 @@ fn the_card_of_a_thread_shows_every_choice() {
 }
 
 #[test]
+fn whether_to_do_it_is_two_buttons_with_doing_it_first() {
+    let pair = |names: &[&str], rec: i64| yes_no(&json!({"rec": rec, "options": names.iter().map(|n| json!({"label": n})).collect::<Vec<_>>()}));
+    assert_eq!(
+        (pair(&["나중에", "지금 올리기"], 1), pair(&["No", "Yes, send it"], 1), pair(&["예약 만들기", "만들지 않기"], 0)),
+        (Some((1, 0)), Some((1, 0)), Some((0, 1)))
+    );
+    let kept = [
+        (vec!["보내기", "보내지 않기"], 1),
+        (vec!["파란 배경", "검은 배경"], 0),
+        (vec!["Notes app", "Files app"], 0),
+        (vec!["구독 유지", "구독 취소"], 0),
+        (vec!["보내기", "고쳐서 보내기", "보내지 않기"], 0),
+    ];
+    for (names, rec) in kept {
+        assert_eq!(pair(&names, rec), None, "{names:?}");
+    }
+    let (s, j) = store_with_job();
+    let options = json!([{"label": "만들지 않기", "does": "카드를 내려요."}, {"label": "예약 만들기", "does": "월요일마다 해요."}]);
+    let need = need_of(&s.ask(asked(&s, j, json!({"options": options, "rec": 1}))).unwrap());
+    assert!(need["form"].is_null() && need["acts"][0]["sub"].is_null(), "{need}");
+    assert_eq!(
+        (&need["acts"][0]["label"], &need["acts"][0]["call"]["body"], &need["note"]),
+        (&json!("예약 만들기"), &json!({"pick": 1}), &json!("월요일마다 해요."))
+    );
+}
+
+#[test]
 fn the_followup_says_what_was_chosen() {
     let m =
         json!({"say": "어디로 옮길까요?", "options": [{"label": "계정", "does": "계정 화면에 둬요"}, {"label": "일반", "does": ""}], "rec": 1, "picked": 0});
