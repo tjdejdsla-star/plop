@@ -93,13 +93,13 @@ function noteAnswers(){
  if(here)fillSay(richText(a),mediaOf(a),a.blocks);
  if(done&&!doc.hidden&&(here||homeSide==='talk'&&q('#home-side').offsetWidth)&&id>seenUpTo())saw(id)
 }
-/* 보낸 말의 답이 다 오면 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
+/* 보낸 말의 답이 다 오면(카드가 있으면 사진을 찾기 전에) 저절로 내쉬고, 쓰이는 중인 답을 보고 있으면 글을 이어 채운다 */
 function followAnswer(){
  clearTimeout(answerTimer);if(!isHome()||Date.now()>answerUntil)answerAfter=-1;
  showDoing();
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&complete(a)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);return}
+ if(wait&&a&&+a.id>answerAfter&&(complete(a)||a.blocks)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);if(complete(a))return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */

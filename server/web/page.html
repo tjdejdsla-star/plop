@@ -4869,7 +4869,7 @@ function routeHold(rid,qid){ var w={rid:rid,qid:qid,to:null,jobs:null,cb:null,of
 function routeGo(w){ var c=w.cb; w.cb=null; if(c) c() }
 function routeWait(w,cb){ if(w.to) cb(); else w.cb=cb }
 /* what the answering AI is doing right now, in the words the server chose (doing.rs). Kept for the desktop home too */
-function doingEvent(d){ D.doing=d; if(phase==='ponder'&&ROUTES[String(d.reply_id)]) setState(d.say,true) }
+function doingEvent(d){ D.doing=d; var m=d.do==='photo'&&tkFind(String(d.reply_id)); if(m&&m.soon&&!m.blocks){ m.blocks=m.soon; talkRender() } if(phase==='ponder'&&ROUTES[String(d.reply_id)]) setState(d.say,true) }
 function routeEvent(d){ if(!d) return; var w=ROUTES[String(d.reply_id)]; if(!w){ ROUTE_EARLY[String(d.reply_id)]=d; return } if(w.to) return; w.to=d.to==='task'?'task':'talk'; w.jobs=Array.isArray(d.jobs)?d.jobs:null; routeGo(w) }   // a second word about the same words is never used
 function routeOffer(kind,o){ if(!live) return; var say=kind==='task'?['일로 맡겼어요','대화로 바꾸기']:kind==='talk'?['맡아서 해 둘 수도 있어요','일로 맡기기']:['적어 뒀어요','되돌리기'];
   (function wait(n){ at(n?260:kind==='talk'?900:400,function(){ if(busy&&n<40) return wait(n+1); if(kind==='task'&&D.done.some(function(d){ return String(d.id)===String(o.job) })) return; toast(say[0],say[1],function(){ routeMove(kind,o) },0) }) })(0) }   // only once the drop has landed: nothing moves under the finger
@@ -7308,7 +7308,7 @@ function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk=out.slice(-40); talkRender() }
 function talkEvent(d){ if(!d||d.id==null) return; var id=String(d.id), m=tkFind(id);
   if(!m){ var now=new Date(); m={id:id,role:'hub',text:'',at:now.getHours()+':'+('0'+now.getMinutes()).slice(-2),day:dayKey(now),done:false,failed:false,local:true}; D.talk.push(m) }
-  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); talkRender(); if(m.done&&!busy) idleState();
+  m.text=String(d.text||''); m.rich=typeof d.rich==='string'?d.rich:''; m.done=!!d.done; m.failed=!!d.failed; m.live=true; if(d.extra&&(d.extra.trace||d.extra.moved)){ m.trace=true; m.tjobs=tkJobs(d.extra) } if(d.extra&&d.extra.link_memo){ m.lm=d.extra.link_memo } var _md=normMedia(d.media,d.extra); if(_md.length) m.media=_md; m.blocks=richBlocks(d); m.soon=m.done?null:richBlocks({blocks:d.blocks}); talkRender(); if(m.done&&!busy) idleState();
   if(d.extra&&d.extra.offer==='task') m.offer=true;   // the answer can be all there before the page knows these words' route: routeHold looks here
   var w=ROUTES[id]; if(w&&d.extra&&d.extra.offer==='task'&&!w.offer){ w.offer=true; if(w.text!=null) routeOffer('talk',{talk:id,text:w.text}) } }   // the answer is all there, yet something is left that plop could do (offer.py)
 function talkAsk(text,id,rid){ var now=new Date(), at=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2), day=dayKey(now);
