@@ -124,11 +124,26 @@ fn put(t: &Tool, on: bool, me: &Path) -> Result<(), String> {
     write_file(&file, text.as_bytes()).map_err(|e| e.to_string())
 }
 
-/// plop 을 지울 때 건 것을 모두 푼다. 남겨 두면 그 AI 가 없는 프로그램을 거듭 찾는다.
-pub fn let_go() {
-    for t in TOOLS.iter().filter(|t| load(&t.file()).is_ok_and(|v| hooked(&v))) {
-        if let Err(e) = put(t, false, Path::new("")) {
-            eprintln!("{} 의 설정에서 plop 을 빼지 못했어요: {e}", t.name);
+fn ours_in() -> impl Iterator<Item = &'static Tool> {
+    TOOLS.iter().filter(|t| load(&t.file()).is_ok_and(|v| hooked(&v)))
+}
+
+/// plop 을 지울 때 건 것을 모두 푼다. 남겨 두면 그 AI 가 없는 프로그램을 거듭 찾는다. 풀어 준 AI 를 돌려준다.
+pub fn let_go() -> Vec<&'static str> {
+    let off = |t: &&Tool| put(t, false, Path::new("")).inspect_err(|e| eprintln!("{} 의 설정에서 plop 을 빼지 못했어요: {e}", t.name)).is_ok();
+    ours_in().filter(off).map(|t| t.id).collect()
+}
+
+fn knows(t: &Tool) -> bool {
+    t.id != "claude" || engines::get(t.id).is_some_and(|e| at_least(e.as_ref(), KNOWS_ARGS))
+}
+
+/// 앞 판의 plop 이 걸어 둔 것이 이 plop 을 부르게 고친다. 부르는 법을 모르는 AI 면 푼다.
+pub fn renew() {
+    let Ok(me) = std::env::current_exe() else { return };
+    for t in ours_in() {
+        if let Err(e) = put(t, knows(t), &me) {
+            eprintln!("{} 의 설정을 고치지 못했어요: {e}", t.name);
         }
     }
 }
@@ -156,7 +171,7 @@ fn turn(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let Some(on) = d["on"].as_bool() else { return bad(400, "on 은 true 나 false 여야 해요.") };
     let Some(t) = TOOLS.iter().find(|t| d["app"] == t.id) else { return bad(400, "지원하지 않는 CLI예요.") };
-    if on && t.id == "claude" && !engines::get(t.id).is_some_and(|e| at_least(e.as_ref(), KNOWS_ARGS)) {
+    if on && !knows(t) {
         return bad(409, "Claude Code 를 새 판으로 바꾼 뒤 켜 주세요.");
     }
     let me = std::env::current_exe().map_err(|e| Bad::new(500, e.to_string()))?;

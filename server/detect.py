@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """깔린 AI 저절로 찾기 (detect-1210). plop 안에서 AI·도구 실행 파일을 찾는 일은 모두 여기 하나로 한다.
 
-- find_bin(names, env_var, extra): 실행 파일 하나 찾기. 엔진 공통(engines/cli.py)·처음 설정(tools/install/first_config.py)·
-  주간 보고(weekly.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
+- find_bin(names, env_var, extra): 실행 파일 하나 찾기. 엔진 공통(engines/cli.py)·주간 보고(weekly.py)·Antigravity 계정(engines/agy.py)이 같이 쓴다.
   launchd 로 켜면 PATH 가 짧으므로 흔한 자리와, 회사 앱 안에 든 공식 도구 자리(Claude 앱 안 Claude Code,
   ChatGPT 앱 안 Codex)까지 본다. 터미널판이 있으면 그것이 먼저다.
 - scan(): AI 마다 상태 넷. ready(바로 씀) | login(로그인만 하면 됨) | install(깔면 씀) | none(없음).

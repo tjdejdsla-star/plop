@@ -1270,15 +1270,10 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 막는 것(permissions 종류 keybox, 설정과 상관없이 막음): security 의 꺼내기·내보내기·풀기·접근 목록 바꾸기·넣기·지우기, 도우미 직접 부르기·바꾸기, 열쇠고리 파일 읽기, DYLD 끼워 넣기, 파일로 써서 돌리기도. 설치판(`protect_self`)은 일 AI 가 plop 코드 폴더를 고치는 것도 막음.
 - 시험: `tests/keybox_test.py`(21), `tests/keylend_1210_test.py`(57), 진짜 열쇠고리 `bash tests/keyhelper_e2e.sh`(11).
 
-## 남이 설치하는 길 (vault-1210, tools/install·tools/release)
+## 남이 설치하는 길
 
-- 꾸러미 만들기: `python3 tools/release/build_release.py [--out 폴더] [--zip]` → `plop-<판>/설치하기.command · 지우기.command · 읽어보기.txt · app/`. 개인 자료·기록·백업·시험·터널·이 Mac 전용 파일은 빼고, "사용자"은 "사용자"로. 집 경로·계정·키 모양이 남으면 멈춤.
-- 받는 디스크 이미지: `build_release.py --app` → `plop-<판>.dmg`(tools/setup/dmg.py). 보이는 것은 plop.app 하나이고, 두 번 누르면 스스로 응용 프로그램 폴더에 들어감. plop.app(tools/setup, macOS 13 이상)이 창 하나에서 깔고·올리고·지우며, 설치 스크립트·서버·Mac 앱은 그 안 `Contents/Resources` 에 있음. 처음 설정이 끝나면 macOS 26 이상에서는 Mac 앱이 그 자리를 이어받고, 그 아래에서는 그 창이 그대로 plop 화면이 됨. 숨은 이름 "plop 설치.app" 은 1.17.1 까지의 plop 이 새 판을 받을 때 찾는 것이라 남겨 둠.
-- 설치하기: 새 파일을 `~/Library/Application Support/plop/.new` 에 모두 갖춘 뒤에야 쓰던 plop 을 끄고 `{app,plop.app}` 을 바꿔 끼움 → 처음 설정(`first_config.py`, 깔린 claude·gemini·codex 로 역할, 작업 폴더 `~/plop/작업실`, self_restart 끔, protect_self 켬) → 키 보관소 도우미 → `~/Library/LaunchAgents/app.plop.server.plist`(PLOP_DATA·PLOP_SERVER_PORT) → 켜질 때까지 확인 → 화면 열기. 어디서 멈추든 쓰던 판과 등록 파일로 저절로 돌아감. 다시 열면 새 판으로 바꾸고 설정·기록은 그대로.
-- 서버를 돌리는 묶음(`plop.app`, tools/runtime): 제 이름과 서명을 가진 실행기와 파이썬. 그래서 시스템 설정의 권한·로그인 항목 목록에 "plop" 으로 보이고, Apple 명령어 도구가 없어도 됨(코드 일을 맡길 때만 필요. 없는 Mac 에서 AI 가 git·python3 을 불러도 받기 창이 뜨지 않게 `tools/standin` 이 대신 받음, devkit.py). 새 판에서도 내용이 같으면 바꾸지 않음. 묶음이 없거나 안 도는 Mac(인텔)은 전처럼 명령어 도구의 파이썬을 씀.
-- 창이 읽을 줄: `PLOP_PROGRESS=1` 이면 `@plop step files|backup|start|app`, `@plop fail tools|agents|space|copy|config|register|start`, `@plop done <포트>`.
-- 시험: `tests/install_1222_test.py`(34, 흉내 낸 Mac), `tests/devkit_1222_test.py`(26), 진짜 설치 파일로는 `.github/scripts/mac-install.sh`(GitHub 의 깨끗한 Mac).
-- 지우기: 끄고, 따로 돌던 AI 일도 멈추고, 휴지통으로. 설정·기록·열쇠고리의 키는 물어보고. 옮기지 못한 것이 있으면 알리고 실패로 끝남.
+- 꾸러미를 묶고, 깔고, 다음 판으로 바꾸고, 되돌리고, 지우는 것은 저장소의 `mac/` 이 맡음(`mac/README.md`).
+- 지우기
   - `POST /remove {keep}` 이 Mac 의 화면에서만(다른 기기·중계·AI 일은 403). 답을 준 뒤 지우기 스크립트가 따로 돌아 서버까지 끔. `keep` 이 참이면 자료는 그대로. 설치판이 아니면 409, 그때 `GET /update` 의 `remove` 도 false.
 
 ### 처음 만나는 화면 (welcome-1222, web/welcome)
@@ -1317,7 +1312,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
   - 15초마다 다시 보고 15분 안에 바로 씀이 되면 끝나요.
 - `POST /engines/scan` → 지금 다시 찾기(connect 와 같은 꼴).
 - 찾는 곳: 터미널판(흔한 자리 8곳·nvm)이 먼저, 없으면 Claude 앱 안 Claude Code(가장 새 판), ChatGPT 앱 안 Codex. 로그인 확인은 공식 상태 명령(`claude auth status`, `codex login status`, `agy login --status`)만 써요. 로그인 정보 파일·열쇠고리는 열지 않아요.
-- 다른 모듈도 `detect.find_bin(names, env_var)` 하나로 찾아요(engines/cli.py, tools/install/first_config.py, weekly.py, autotune.py, engines/agy.py).
+- 다른 모듈도 `detect.find_bin(names, env_var)` 하나로 찾아요(engines/cli.py, weekly.py, autotune.py, engines/agy.py).
 
 <!-- cli-1211 -->
 ## 터미널 명령의 서버 몫 (cli.py, cli-1211)

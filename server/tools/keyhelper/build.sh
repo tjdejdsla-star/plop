@@ -2,7 +2,7 @@
 # plop 키 보관소 도우미 만들기 (vault-1210)
 #   bash tools/keyhelper/build.sh [--plop <plop 폴더>] [--python <server.py 를 돌리는 파이썬>] [--sign <서명 이름>]
 #   bash tools/keyhelper/build.sh --release <나올 파일> [--runtime <plop.app>]
-#     나눠 주는 판: 설치 자리(~/Library/Application Support/plop/app)를 박고, 함께 나가는 plop.app(tools/runtime)이나 명령어 도구 파이썬이
+#     나눠 주는 판: 설치 자리(~/Library/Application Support/plop/app)를 박고, 함께 나가는 plop.app이나 명령어 도구 파이썬이
 #     부를 수 있게 한다. Apple 칩·인텔 둘 다, Developer ID 가 있으면 그것으로 서명(공증용 시각 도장 포함)
 # 결과: <plop 폴더>/bin/plop-keyhelper
 # - 도우미 안에 plop 폴더 자리와 "plop 서버를 돌리는 파이썬의 서명"을 박는다. 그래서 도우미를 다른 곳에 복사해도,

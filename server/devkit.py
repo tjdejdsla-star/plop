@@ -14,7 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STANDIN = os.path.join(HERE, "tools", "standin")   # 도구가 없을 때 대신 불리는 git·python3 …
-RUNTIME = "/plop.app/Contents/MacOS/plop"            # plop 이 가지고 다니는 파이썬 (tools/runtime)
+RUNTIME = "/plop.app/Contents/MacOS/plop"            # plop 이 가지고 다니는 파이썬
 _S = {"at": None, "ok": True}
 
 

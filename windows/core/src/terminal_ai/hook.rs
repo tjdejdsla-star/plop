@@ -20,9 +20,16 @@ struct Told<'a> {
 }
 
 pub fn main(args: &[String]) -> i32 {
-    if args.first().is_some_and(|a| a == "off") {
-        super::let_go();
-        return 0;
+    match args.first().map(String::as_str) {
+        Some("off") => {
+            super::let_go().iter().for_each(|ai| println!("{ai}"));
+            return 0;
+        }
+        Some("renew") => {
+            super::renew();
+            return 0;
+        }
+        _ => {}
     }
     let [app, when] = args else { return 0 };
     let Some(tool) = TOOLS.iter().find(|t| t.id == app) else { return 0 };

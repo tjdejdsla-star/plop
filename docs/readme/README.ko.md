@@ -80,7 +80,7 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Mac
 
-> [Mac용 plop 1.18.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.18.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
+> [Mac용 plop 1.21.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.21.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
 
 1. [Releases](../../../../releases) 에서 `plop-<판>.dmg` 를 받아요. Apple 의 서명과 공증을 받은 파일이에요.
 2. 열어서 **plop** 을 두 번 눌러요. 응용 프로그램 폴더에는 스스로 들어가요.
@@ -104,16 +104,17 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ## 소스에서 바로 켜기
 
-서버는 파이썬 3.9 이상 표준 라이브러리만 써요.
+plop 은 [Rust](https://rustup.rs) 로 쓴 프로그램 하나이고, Mac 과 Windows 가 같은 것을 써요. 보이는 화면은 `server/` 에
+있고 지을 때 그 안에 담겨요. 그래서 설치한 plop 에는 Python 도 Node 도 필요 없어요.
 
 ```bash
 git clone https://github.com/tjdejdsla-star/plop
-cd plop/server
-python3 server.py                       # http://127.0.0.1:8787
+cd plop/windows
+cargo run -p plop-core                  # http://127.0.0.1:8787
 ```
 
-- 설정은 `server/data/config.json` 한 파일이에요. 보기는 `server/config.example.json`, 설명은 `server/docs/설정.md`. 설정이 없으면 Claude Code 하나가 모든 역할을 맡아요.
-- 폰과 잠긴 연결로 짝지으려면 `cryptography` 꾸러미가 필요해요(`python3 -m pip install cryptography`). 나머지는 없어도 돼요.
+- 프로그램은 [`windows/README.md`](../../windows/README.md), Mac 설치 파일은 [`mac/README.md`](../../mac/README.md) 에 적어 두었어요.
+- `server/` 에는 1.18.0 까지 쓰던 파이썬 서버도 견주어 보려고 남겨 두었어요. 고침과 새 기능은 Rust 쪽에만 넣어요.
 
 ## 개인 정보
 
