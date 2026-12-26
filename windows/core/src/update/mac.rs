@@ -58,7 +58,7 @@ pub fn trusted(dmg: &Path, me: &Path) -> Result<(), String> {
 const REPLACE: &str = r#"
 SAY=$(/usr/bin/mktemp); AT=$(/usr/bin/mktemp -d); CODE=1
 if /usr/bin/hdiutil attach -nobrowse -readonly -mountpoint "$AT" "$1"; then
-  PLOP_NO_OPEN=1 PLOP_PROGRESS=1 /bin/bash "$AT/plop.app/Contents/Resources/install.command" >"$SAY" 2>&1; CODE=$?
+  PLOP_BACKED=1 PLOP_NO_OPEN=1 PLOP_PROGRESS=1 /bin/bash "$AT/plop.app/Contents/Resources/install.command" >"$SAY" 2>&1; CODE=$?
   /bin/cat "$SAY"
   /usr/bin/hdiutil detach "$AT" || /usr/sbin/diskutil eject "$AT"
 fi

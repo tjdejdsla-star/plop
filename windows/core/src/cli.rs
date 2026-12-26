@@ -9,6 +9,10 @@ pub fn run(args: impl IntoIterator<Item = String>) -> Option<i32> {
         eprintln!("{why}");
         return Some(2);
     }
+    // 1.18.0 까지의 plop 이 AI 의 설정에 걸어 둔 고리. 새 판으로 바꾸는 사이에 불려도 그 AI 를 막지 않는다
+    if args.iter().any(|a| a.ends_with("tools/ai_hook.py")) {
+        return Some(0);
+    }
     match args.first().map(String::as_str) {
         Some("gate") => Some(crate::gate::main(&args[1..])),
         Some("hook") => Some(crate::terminal_ai::hook::main(&args[1..])),
@@ -47,6 +51,11 @@ mod tests {
     fn an_unknown_word_opens_plop_as_usual() {
         assert_eq!(run([]), None);
         assert_eq!(run(["--hidden".to_string()]), None);
+    }
+
+    #[test]
+    fn a_hook_left_by_the_old_plop_lets_the_ai_go_on() {
+        assert_eq!(run(["-s", "/a/plop/app/tools/ai_hook.py", "--app", "claude"].map(String::from)), Some(0));
     }
 
     #[test]
