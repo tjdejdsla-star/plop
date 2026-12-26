@@ -37,6 +37,7 @@ mod routes;
 mod runs;
 mod script;
 pub mod services;
+mod settled;
 mod shell;
 mod strong;
 mod touch;

@@ -130,7 +130,7 @@ pub(super) fn project(s: &Store, here: &Value, text: &str) -> Option<String> {
 pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     let (open, line) = (!here["job"].is_null(), here["thread"].as_i64());
     let job = nearby(s, here);
-    let mut out = job.as_ref().map(|j| about(j, open || line.is_some())).unwrap_or_default();
+    let mut out = job.as_ref().map(|j| about(s, j, open || line.is_some())).unwrap_or_default();
     if let Some(t) = line {
         out.push_str(&threads::card::context(s, t, said));
         out.push_str(&choice::question(s, t));
@@ -143,7 +143,17 @@ pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
     out
 }
 
-fn about(j: &Row, explicit: bool) -> String {
+/// 그 일을 하는 동안 plop 이 하지 않게 한 것과 까닭. "왜 막혔어?"에 짐작이 아니라 기록으로 답하게 한다.
+fn stopped(s: &Store, job: i64) -> Option<String> {
+    let rows = s.q(
+        "SELECT title, note, COUNT(*) n FROM asks WHERE job_id=? AND status='denied' AND note<>'' GROUP BY title, note ORDER BY MAX(id) DESC LIMIT 5",
+        [job],
+    );
+    let each = |r: &Row| format!("{} (까닭: {}, {}번)", head(&one_line(r.s("title")), 80), head(&one_line(r.s("note")), 120), r.i("n"));
+    (!rows.is_empty()).then(|| format!("- 하는 동안 막히거나 거절된 것: {}", rows.iter().map(each).collect::<Vec<_>>().join("; ")))
+}
+
+fn about(s: &Store, j: &Row, explicit: bool) -> String {
     let mut l = vec![
         "[이 대화가 놓고 이야기하는 결과]".to_string(),
         "아래 결과를 바탕으로 답한다. 결과 파일은 읽어 봐도 된다(읽기만).".into(),
@@ -163,6 +173,7 @@ fn about(j: &Row, explicit: bool) -> String {
             l.push(format!("- {name}: {}", head(&t, 600)));
         }
     }
+    l.extend(stopped(s, j.i("id")));
     if j.b("path") {
         l.push(format!("- 결과 파일: {}", j.s("path")));
     }
@@ -258,6 +269,12 @@ mod tests {
         s.update_job_quiet(a, json!({"summary": "파란 표지로 만듦", "path": "drafts/표지.png"}));
         let t = context(&s, &json!({"job": a}), &[]);
         assert!(t.contains("- 요약: 파란 표지로 만들었어요") && t.contains("- 결과 파일: drafts/표지.png") && t.contains("이 결과의 대상"), "{t}");
+        assert!(!t.contains("막히거나"), "{t}");
+        for _ in 0..2 {
+            s.ins("INSERT INTO asks(job_id,status,title,note,created) VALUES(?,'denied','그림 그리기','누르는 코드가 있음',1)", [a]);
+        }
+        let t = context(&s, &json!({"job": a}), &[]);
+        assert!(t.contains("막히거나 거절된 것: 그림 그리기 (까닭: 누르는 코드가 있음, 2번)"), "{t}");
         assert_eq!(apart("[따로] 명함 만들기"), (true, "명함 만들기"));
     }
 }
