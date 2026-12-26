@@ -69,11 +69,11 @@ async function missing(t) {
     await t.sees(/역할마다 AI 가 하나는 있어야 해요/);
     await t.same(() => t.attr(use('claude'), 'aria-checked'), 'true', '하나뿐인 AI 가 꺼졌어요');
   });
-  await t.check('없는 AI 의 계정에 로그인: 설치를 먼저 하라고 알림', async () => {
+  await t.check('없는 AI 는 계정 목록에 나오지 않음: 할 수 없는 로그인을 권하지 않음', async () => {
     await show(t);
-    await t.press(act('login', 'gemini'));
-    await t.sees(/Gemini 설치를 먼저 마쳐 주세요/);
-  }, { fine: /engines\/accounts\/gemini\/login/ });
+    await t.sees(act('add'));
+    if (await t.count(act('login', 'gemini'))) throw Error('깔지 않은 Gemini 에 로그인 단추가 있어요');
+  });
   t.leave('AI 의 설치·로그인 단추', '누르면 그 회사의 설치 파일을 받아 이 PC 에 정말로 깔아요. 설치 순서는 windows/core 의 시험이 봐요', /› (install|login|ai) (claude|codex|gemini)$/);
   t.leave('GitHub 의 연결 단추', '누르면 진짜 GitHub 에 로그인 코드를 받으러 가요. 코드를 알아듣는지는 windows/core 의 시험이 봐요', /› linkgit$/);
 }
