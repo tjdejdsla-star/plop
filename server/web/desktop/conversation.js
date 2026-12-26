@@ -15,7 +15,7 @@ async function readConversation(fresh=false){
     nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
    }
   }else X.room=data;
-  X.loadError=''
+  X.readSeq=seq;X.loadError=''
  }catch(e){
   if(e.name==='AbortError'||seq!==X.contentSeq)return;
   X.loadError='대화를 불러오지 못했어요'
@@ -28,10 +28,31 @@ function myLine(text,at,ref){
  const again=ref?`<span class="again">${icon('redo','고쳐서 다시 하기','pen',ref)}</span>`:'';
  return `<div class="message user">${again}<div title="${hm(at)}">${esc(text)}</div></div>`
 }
+/* 보낸 말은 plop 이 적어 둔 것이 돌아오기 전에도 바로 대화 끝에 보인다. 돌아온 대화에 같은 말이 하나 늘었거나, 받았다는 답(got) 뒤에
+   대화를 새로 읽었으면 거둔다. 고쳐서 다시 하는 말(ref)이면 그 말부터 뒤를 가린다 → 못 보냈을 때 글을 칸에 되돌리는 함수 */
+const sayings=new Map();
+const saidTimes=text=>(X.thread?timeline().filter(r=>r.who==='me'):roomEvents().filter(e=>e.k==='me')).filter(r=>r.text===text).length;
+function sayNow(d,key,text,{ref=null,to='',show=true}={}){
+ const typed=d.text;d.text='';   // 적어 둔 글(keepText)은 받았다는 답이 온 다음에 지운다
+ if(show&&!isHome())sayings.set(key,{text,to,ref,at:Date.now()/1000,n:ref?Infinity:saidTimes(text),got:Infinity});
+ if(key===currentKey()){loadDraft();renderConversation(false,true);q('#log').scrollTop=q('#log').scrollHeight;followEnd()}
+ return ()=>{
+  sayings.delete(key);d.text=[typed,d.text].filter(Boolean).join('\n');keepText(key);
+  if(key===currentKey()){loadDraft();renderConversation(false,true)}
+ }
+}
+const received=key=>{const s=sayings.get(key);if(s)s.got=X.contentSeq};
+function sayingHere(){
+ const key=currentKey(),s=sayings.get(key);
+ if(s&&(X.readSeq>s.got||saidTimes(s.text)>s.n))sayings.delete(key);
+ return sayings.get(key)
+}
+const sayingLine=s=>s?(s.to?`<p class="asked">${esc(s.to)}에 답장</p>`:'')+myLine(s.text,s.at):'';
 /* 고른 내 말을 작성칸에 놓는다. 보낼 때 비로소 되돌리거나(edit) 새 스레드로 간다(fork). 그만두면 쓰던 글로 돌아온다 */
 const lineRef=r=>r.from_job?{ask:r.from_job}:r.id?{talk:r.id}:null;
+const sameLine=(r,ref)=>{const at=r.who==='me'&&lineRef(r);return !!at&&Object.entries(at).every(([a,v])=>v===ref[a])};
 function redo(ref){
- const d=draft(),items=timeline(),n=items.findIndex(r=>r.who==='me'&&lineRef(r)&&Object.entries(lineRef(r)).every(([a,v])=>v===ref[a])),r=items[n];if(!r)return;
+ const d=draft(),items=timeline(),n=items.findIndex(r=>sameLine(r,ref)),r=items[n];if(!r)return;
  const before=new Set(items.slice(0,n).map(x=>x.job||x.from_job)),after=items.slice(n+1).filter(x=>(x.kind==='result'||x.kind==='step')&&!before.has(x.job));
  d.redo={k:'edit',ref,job:r.from_job||after[0]?.job||0,n:new Set(after.map(x=>x.job)).size,was:d.redo?d.redo.was:d.text};
  d.text=r.text;loadDraft();const el=q('#entry');el.focus();el.setSelectionRange(el.value.length,el.value.length)
@@ -111,7 +132,7 @@ function roomBody(){
  }
  flush();
  for(const x of turns)if(!put.has(x.card.ref))body+=askedIn(x,{line:x.id,title:x.title,job:x.card.job||0,at:item(x.id)?.updated});
- return (X.room?.more&&X.limit<200?textBtn('earlier','이전 내용 보기','earlier'):'')+body
+ return (X.room?.more&&X.limit<200?textBtn('earlier','이전 내용 보기','earlier'):'')+body+sayingLine(sayingHere())
 }
 function generalBody(){
  return asList(D.talk).map(m=>{
@@ -122,7 +143,8 @@ function generalBody(){
 /* 스레드에는 내 말과 그 아래 결과 카드 하나(onecard.py 가 다시 놓은 차례 그대로) */
 function threadBody(){
  const asked=item(X.thread)?.need?.text;   // 지금 묻고 있는 카드의 말은 대화에 또 적지 않는다
- return timeline().map((r,i,all)=>{
+ const now=sayingHere(),all=timeline(),cut=now?.ref?all.findIndex(r=>sameLine(r,now.ref)):-1;
+ return (cut<0?all:all.slice(0,cut)).map((r,i,all)=>{
   if(asked&&r.text===asked&&r.who!=='me'&&i===all.length-1)return '';
   if(r.relocated?.thread)return textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
   if(r.kind==='moved')return r.to?.id?textBtn('moved',(r.to.title||'이동한 스레드')+' 열기','relay',{id:r.to.id}):'';
@@ -131,7 +153,7 @@ function threadBody(){
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
   if(r.who==='me')return myLine(r.text,r.at,lineRef(r));
   return plopLine(richText(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
- }).join('')
+ }).join('')+sayingLine(now)
 }
 /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
 function renderConversation(fresh=false,keep=false){
@@ -260,13 +282,14 @@ async function pauseWork(j,on){
 }
 async function goOn(j,d){
  const key=currentKey(),text=d.text;
- X.pending.add(key);renderControls();pond.send();
+ X.pending.add(key);pond.send();
+ const takeBack=sayNow(d,key,text.trim());let got=false;
  try{
   await post('/jobs/'+j+'/change',{text:text.trim()},26000);HP7.paused.delete(j);
-  if(d.text===text){d.text='';keepText(key)}
-  if(key===currentKey()){loadDraft();q('#entry').focus();X.positions.delete(key)}
+  got=true;received(key);keepText(key);
+  if(key===currentKey()){q('#entry').focus();X.positions.delete(key)}
   await refresh(true)
- }catch(e){message(failure(e,'보내지 못했어요. 다시 눌러 주세요'))}
+ }catch(e){if(!got)takeBack();message(failure(e,'보내지 못했어요. 다시 눌러 주세요'))}
  finally{X.pending.delete(key);renderControls()}
 }
 /* 말로 쓰기: 브라우저의 받아쓰기로 칸을 채운다. 3초 말이 없거나 다시 누르거나 글을 치면 멈추고, 보내기는 사람이 누른다 */
@@ -394,14 +417,17 @@ async function sendRequest(){
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
  const seenTalk=Math.max(0,...asList(D.talk).map(t=>+t.id||0));   // 끝난 일의 소식 줄은 번호가 음수다
- X.pending.add(key);renderControls();sayAtHome('');(isHome()?sea:pond).send();
+ X.pending.add(key);sayAtHome('');(isHome()?sea:pond).send();
+ /* 다른 데(프로젝트 전체, 스레드 여럿)로 가는 말은 이 대화에 보이지 않는다 */
+ const takeBack=sayNow(d,key,payload.text,{ref:d.redo?.ref,to:payload.thread!==id&&d.reply?.title,show:!!(text.trim()||files.length)&&!(id&&(payload.targets||payload.room))});
+ let got=false;
  try{
   if(X.index.workfolders){
    const existing=d.retry.folder;
    const selected=existing||await plopFolders.request(plopFolders.where(p||d.room,payload.thread,payload.text),folder,()=>key===currentKey()&&!X.popup,q('#composer'));
    if(selected===undefined)return;
-   if(sig!==JSON.stringify([path,submissionData(d,p,id).payload,d.files.map(f=>f.id),plopFolders.encode(d.folder)])){
-    if(key===currentKey())message('적은 글이 바뀌었어요. 다시 보내 주세요');
+   if(sig!==JSON.stringify([path,submissionData({...d,text},p,id).payload,d.files.map(f=>f.id),plopFolders.encode(d.folder)])){
+    if(key===currentKey())message('보낼 것이 바뀌었어요. 다시 보내 주세요');
     return
    }
    if(selected){
@@ -417,7 +443,7 @@ async function sendRequest(){
   const ok=payload.targets?reply?.ok===true&&reply.entry&&reply.parts?.length===payload.targets.length:
    Array.isArray(reply?.parts)||reply?.talk?.id||reply?.ok===true;
   if(!ok)throw Error('receipt');
-  if(d.text===text){d.text='';keepText(key)}
+  got=true;received(key);keepText(key);
   d.files=d.files.filter(f=>!files.includes(f));keepFiles(key);
   if(d.targets===targets){d.targets=[];d.whole=false}
   if(d.folder===folder)d.folder=null;
@@ -447,7 +473,7 @@ async function sendRequest(){
  }catch(e){
   message(failure(e,'보냈는지 확인하지 못했어요. 다시 보내도 한 번만 가요'));
   schedule()
- }finally{X.pending.delete(key);if(key===currentKey())renderControls()}
+ }finally{X.pending.delete(key);if(!got)takeBack();else if(key===currentKey())renderControls()}
 }
 function combine(entry){
  if(!X.project||X.thread)return;
