@@ -1,5 +1,5 @@
 /* 점을 밀어 고르는 자리: 물방울이 떡처럼 붙어 있다 늘어나 따라붙고, 점에 가까워지면 서로 끌어당겨 한 몸이 되며, crown 으로 놓은 칸만 맨 끝에서 노랗게 차오른다.
-   아이폰·Mac 앱의 PlopSlide.swift 와 같은 값이다. slider(칸, 고름(몇 번째, 방향)) → {set(이름들, 자리, 바로, 맨 끝이 완주인가)} */
+   아이폰·Mac 앱의 PlopSlide.swift 와 같은 값이다. slider(칸, 고름(몇 번째, 방향), 소리(이름)) → {set(이름들, 자리, 바로, 맨 끝이 완주인가, 자리마다의 소리 번호)} */
 const slider=(()=>{
  const HEAD=6.6,DOT=3.9,PAD=13,EDGE=24,LIFT=14,REACH=12;   // 물방울과 점의 반지름, 트랙 안쪽 여백, 그림이 트랙 밖으로 나가는 만큼, 서로 끌어당기는 거리
  const {PI,abs,sign,sqrt,hypot,cos,sin,exp,min,max,round,ceil}=Math;
@@ -13,6 +13,7 @@ const slider=(()=>{
   get live(){return abs(this.v)>.02||abs(this.t-this.x)>.002}
  }
  const buzz=end=>{if(SN.h!=='off')try{navigator.vibrate?.(end?[45,35,90]:18)}catch{}};
+ const SOFT=.07;   // 끌 때 이보다(초) 잦으면 짧은 소리로
  const awake=new Set();let frame=0,last=0,clock=0;
  function tick(now){
   const d=min(.033,(now-last)/1000||.016);last=now;clock+=d;
@@ -60,8 +61,8 @@ const slider=(()=>{
   g.globalAlpha=min(1,w);g.lineWidth=max(1,w);g.beginPath();g.ellipse(0,0,max(0,r-k),max(0,r+k),0,0,2*PI);g.stroke()
  }
  class Slider{
-  constructor(el,change){
-   Object.assign(this,{el,change,stops:[],dots:[],i:0,over:-1,grip:-1,felt:-1,wave:-9,hitAt:-9,idle:0});
+  constructor(el,change,sound){
+   Object.assign(this,{el,change,sound,tones:[],sungAt:-9,stops:[],dots:[],i:0,over:-1,grip:-1,felt:-1,wave:-9,hitAt:-9,idle:0});
    this.cv=el.appendChild(document.createElement('canvas'));this.g=this.cv.getContext('2d');
    this.head=new Spring(0,1100,58);this.tail=new Spring(0,520,32);this.press=new Spring(0,420,22);this.pull=new Spring(0,300,20);
    this.end=new Spring(0,190,20);this.wobble=new Spring(0,240,12.5);this.swell=new Spring(0,160,13);
@@ -69,7 +70,7 @@ const slider=(()=>{
    el.addEventListener('pointerdown',e=>{
     if(e.button||!this.w)return;
     el.setPointerCapture(e.pointerId);this.drag=true;
-    const x=at(e),off=x-this.dots[this.i].x.x;this.off=abs(off)<this.gap*.5?off:0;this.press.t=1;this.move(x)
+    const x=at(e),off=x-this.dots[this.i].x.x;this.off=abs(off)<this.gap*.5?off:0;this.press.t=1;this.lifted=false;this.move(x)
    });
    el.addEventListener('pointermove',e=>{const x=at(e);if(this.drag)this.move(x);else this.hover(round((x-PAD)/this.gap))});
    el.addEventListener('pointerleave',()=>this.hover(-1));
@@ -108,9 +109,12 @@ const slider=(()=>{
   // 점은 가만히 있고, 물방울이 덮고 지나간다
   cover(){this.dots.forEach((d,i)=>{d.r.t=i===this.over&&!this.drag?1.25:1})}
   hover(i){if(i===this.over)return;this.over=i;this.cover();this.wake()}
-  set(stops,i,now,crown){
+  // 소리는 노력 막대에만. pass 는 멀리 가며 지나는 점
+  sing(i,pass){const n=this.tones[i];if(!this.sound||n==null)return;this.sound((pass||this.drag&&clock-this.sungAt<SOFT?'fast':'step')+n);this.sungAt=clock}
+  stretch(){if(!reduce.matches)this.sound?.('stretch')}
+  set(stops,i,now,crown,tones=[]){
    const n=stops.length-1,stay=!now&&this.i===this.top&&i===n,x=this.w&&this.dots.length>1?this.X(this.head.x):null;
-   this.mine=false;this.crown=crown;this.stops=stops;this.i=clamp(0,i,this.top);this.lay(now);
+   this.mine=false;this.crown=crown;this.tones=tones;this.stops=stops;this.i=clamp(0,i,this.top);this.lay(now);
    if(stay){   // 맨 끝에 둔 채 옆 칸만 바뀌었다: 물방울은 그대로 두고 점의 수만 맞춘다
     this.head.set(i);this.tail.set(i);this.fly=false;
     if(this.end.t)for(const d of this.dots)d.gold.set(1);
@@ -135,6 +139,7 @@ const slider=(()=>{
    if(this.px!=null&&abs(x-this.px)>.3){if(sign(x-this.px)===-this.from){if((this.back+=abs(x-this.px))>5)this.from=0}else this.back=0}
    this.px=x;
    let away=to-this.i;
+   if(!this.lifted&&abs(away)>.06){this.lifted=true;if(abs(away)<1.3)this.stretch()}   // 멀리 누른 것은 첫 점을 곧바로 지나므로 떠나는 소리가 없다
    if(abs(away)>.64){
     const way=sign(away),i=clamp(0,round(to-way*.14),n),far=abs(i-this.i)>1;
     this.land(i);this.grip=-1;this.tail.to(i,far?380:520,far?31:32);this.from=way;this.back=0;away=to-i;this.off*=.4
@@ -149,15 +154,16 @@ const slider=(()=>{
   go(i){
    i=clamp(0,i,this.top);
    if(i===this.i){this.pull.v+=(i?1:-1)*150;return this.wake()}
+   if(abs(i-this.i)===1)this.stretch();
    this.land(i);this.leap();this.wake()
   }
-  land(i){const way=sign(i-this.i);this.i=i;this.mine=this.fly=true;this.out=0;this.cover();if(reduce.matches){buzz(this.crowned);this.felt=i}this.edge();this.say();this.change(i,way)}
+  land(i){const way=sign(i-this.i);this.i=i;this.mine=this.fly=true;this.out=0;this.cover();if(reduce.matches){buzz(this.crowned);if(this.crowned)this.sound?.('finish');else this.sing(i);this.felt=i}this.edge();this.say();this.change(i,way)}
   // 완주에 다 닿은 순간: 노랑이 안에서 차오르며 한 번 깊게 부풀고, 고리 하나가 떨어져 나오고, 노랑이 점들로 번진다.
   // 손으로 옮긴 완주는 닿을 때 물들고, 옆 칸 때문에 바뀌면 색만 스민다
   edge(now){
    const on=+this.crowned,own=this.mine&&!now&&!reduce.matches;if(on===this.end.t||on&&own&&this.fly)return;
    this.end.to(on,on?620:900,on?46:60);this.wave=this.mine?clock:-9;
-   if(on&&own){this.hitAt=clock;this.swell.v+=7;buzz(true)}
+   if(on&&own){this.hitAt=clock;this.swell.v+=7;buzz(true);this.sound?.('finish')}
    if(now){this.end.set(on);for(const d of this.dots)d.gold.set(on);this.wave=-9}
   }
   step(d){
@@ -167,7 +173,7 @@ const slider=(()=>{
    this.wobble.t=-min(1,abs(this.head.x-this.tail.x))*.6;   // 늘어난 만큼 힘이 실렸다가, 다 모이면 그 힘으로 한 번 눌린다
    for(const s of this.springs)s.step(d);
    const at=round(this.head.x);   // 지나는 점마다 한 번씩 울린다. 완주는 닿는 순간의 큰 진동 하나로
-   if(!this.mine)this.felt=at;else if(at!==this.felt&&abs(this.head.x-at)<.3){this.felt=at;if(!(this.crowned&&at===this.i))buzz()}
+   if(!this.mine)this.felt=at;else if(at!==this.felt&&abs(this.head.x-at)<.3){this.felt=at;if(!(this.crowned&&at===this.i)){buzz();this.sing(at,at!==this.i)}}
    const apart=this.head.x-this.tail.x;this.out=max(this.out,abs(apart));
    if(this.fly&&this.out>.08&&(sign(apart)!==side||abs(apart)<min(.25,this.out*.5))){this.fly=false;this.edge()}
   }
@@ -194,5 +200,5 @@ const slider=(()=>{
    g.restore()
   }
  }
- return (el,change)=>new Slider(el,change)
+ return (el,change,sound)=>new Slider(el,change,sound)
 })();
