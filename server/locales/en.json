@@ -10759,6 +10759,17 @@
   "찾아 온 것 목록으로": "Back to Found",
   "전시": "Exhibition",
   "{1} 설치": "Installed {1}",
-  "{1} 사용": "Used {1}"
+  "{1} 사용": "Used {1}",
+  "앞 카드 보기": "See the last card",
+  "버린 것은 30일 동안 여기에 있어요": "Things you discard stay here for 30 days",
+  "담아 둔 것이 없어요": "Nothing kept yet",
+  "링크나 생각을 적어 두면 여기에 모여요": "Links and thoughts you jot down show up here",
+  "새로 적기 (N)": "Write new (N)",
+  "답할 것": "Needs your answer",
+  "아직 안 봄": "Not seen yet",
+  "담아 둔 것의 지난 것": "Past · Kept",
+  "설치한 것의 지난 것": "Past · Installed",
+  "자료가 없어요": "Item not found",
+  "버렸거나 지워진 자료예요": "It was discarded or deleted"
  }
 }

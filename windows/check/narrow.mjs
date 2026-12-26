@@ -1,8 +1,8 @@
 // 좁은 창(너비 900 아래)의 점검이 함께 쓰는 것. 이 화면의 단추는 하는 일의 이름을 data-act 에 적는다.
 export const act = (name, v) => `[data-act="${name}"]` + (v === undefined ? '' : `[data-v="${v}"]`);
 export const tab = page => '.wtabs ' + (page === 'plop' ? act('home') : act('page', page));
-/// 지금 앞에 있는 장. 넘어가는 동안에는 물러나는 장이 함께 있다.
-export const PANE = '#mn .pane:not([data-gone])';
+/// 지금 앞에 있는 장. 넘어가는 동안에는 물러나는 장이, 메모에서는 그 아래에 앞의 장이 함께 있다.
+export const PANE = '#mn .pane:not([data-gone], .back)';
 export const TOAST = '#toast.on';
 /// 점검을 여는 창 크기. 노트북에서 창을 작게 둔 사람의 것이다.
 export const SMALL = { width: 480, height: 800 };
