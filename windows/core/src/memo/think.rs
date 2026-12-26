@@ -136,7 +136,7 @@ fn sent_from(s: &Store, m: &Row) -> String {
     row.map(tell).unwrap_or_default()
 }
 
-/// 전에 적어 둔 생각과, 그 뒤 사용자가 한 말.
+/// 전에 적어 둔 생각과, 그 뒤 사용자가 고른 것.
 fn before(m: &Row) -> String {
     let (think, day) = (m.json("think"), |at: f64| fmt("%-m월 %-d일", at));
     let mut out = String::new();
@@ -148,14 +148,6 @@ fn before(m: &Row) -> String {
     }
     if m.b("later_at") {
         out.push_str(&format!("(사용자가 {} 에 '나중에'를 골랐다. 사정이 바뀌지 않았으면 fit 을 올리지 않는다.)\n", day(m.f("later_at"))));
-    }
-    let said = table::unanswered(m);
-    if !said.is_empty() {
-        let list: Vec<String> = said[said.len().saturating_sub(3)..].iter().map(|t| format!("- \"{}\"", head(t, 400))).collect();
-        out.push_str(&format!(
-            "\n[덧붙인 말] 사용자가 이 메모 화면에서 방금 이렇게 덧붙였다:\n{}\n이 말에 바로 하는 답을 JSON 의 \"reply\" 에 한두 문장(해요체, 120자 안)으로 적는다. 물음이면 답을, 부탁이면 할 수 있는지와 첫걸음을 적는다. 덧붙인 말 때문에 생각이 바뀌면 다른 칸도 고친다.\n",
-            list.join("\n")
-        ));
     }
     out
 }
@@ -242,18 +234,13 @@ pub(super) fn write(s: &Store, m: &Row, mut t: Thought, from: f64) {
         cols["think"] = json!(t.json(now()).to_string());
         table::set(s, id, cols);
     }
-    let asked = !table::unanswered(m).is_empty();
     if first {
         table::log(s, id, if t.line.is_empty() { "읽어 봤어요." } else { &t.line });
         if group {
             table::log(s, id, "비슷한 메모와 묶었어요.");
         }
     }
-    if asked {
-        let same = if changed { "생각을 고쳤어요." } else { "다시 봤는데 생각은 그대로예요." };
-        table::log_reply(s, id, &if t.reply.is_empty() { format!("{same} {}", t.line) } else { t.reply.clone() });
-    }
-    if !first && (changed || asked) {
+    if !first && changed {
         table::log(s, id, &format!("다시 봤어요. {}", t.line));
     }
 }

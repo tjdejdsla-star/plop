@@ -3,11 +3,15 @@
 use super::table::{self, LIVE};
 use super::{files, save};
 use crate::prelude::*;
+use crate::reading::film;
 use crate::reading::link::{self, Kind};
 use crate::reading::net::Web;
 use crate::reading::page::{self, Page};
 use regex::Regex;
 use std::sync::LazyLock;
+
+/// 본문에서 옮겨 두는 길이. 나중에 이 글로 물음에 답하므로 넉넉히 남긴다
+const BODY: usize = 7000;
 
 /// 아직 열어 보지 않은 링크 하나. 다른 PC 에서 옮겨 온 묵은 메모까지 한꺼번에 열지는 않는다.
 pub fn next(s: &Store) -> Option<Row> {
@@ -18,8 +22,12 @@ pub fn next(s: &Store) -> Option<Row> {
 
 pub fn look(s: &Store, web: &Web, m: &Row) {
     let id = m.i("id");
-    match page::page(web, m.s("url")) {
-        Ok(page) => {
+    match page::long(web, m.s("url"), BODY) {
+        Ok(mut page) => {
+            // 영상은 자막까지 읽으면 무슨 이야기인지 다 안 것이다
+            if let Some(script) = film::script(m.s("url")) {
+                (page.body, page.lack) = (script, None);
+            }
             fill(s, m, &page);
             if let Some(at) = &page.picture {
                 files::cover(s, web, id, at);

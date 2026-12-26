@@ -370,17 +370,20 @@ fn learn(app: &A, t: &Turn, whole: &str, ans: String, handing: bool) -> (String,
     (ans, extra)
 }
 
+/// 가벼운 모델에게는 답하기 전에 챙길 것을 더 일러 준다. 가운데 모델은 스스로 넉넉히 찾아서, 더 찾으라고 하면 답만 늦어진다.
+pub fn aid(ai: &E, model: &str) -> String {
+    let light = prompts::read("talk_light.md");
+    match Ai::of(ai).help(model) {
+        0 => String::new(),
+        1 => light.split(MORE).next().unwrap_or("").into(),
+        _ => light,
+    }
+}
+
 /// 누구에게나 같은 주문서. 미리 켜 두는 자리와 켜는 모양이 같아야 해서 한곳에서 만든다.
 fn blank(app: &A, seat: &Seat, text: &str) -> Req {
-    // 가벼운 모델에게는 답하기 전에 챙길 것을 더 일러 준다. 가운데 모델은 스스로 넉넉히 찾아서, 더 찾으라고 하면 답만 늦어진다
-    let light = prompts::read("talk_light.md");
-    let aid = match Ai::of(&seat.ai).help(&seat.model) {
-        0 => "",
-        1 => light.split(MORE).next().unwrap_or(""),
-        _ => &light,
-    };
     Req {
-        system: (prompts::read("talk.md") + &draw::aid(app) + aid).replace("{status}", session::STATUS_AT),
+        system: (prompts::read("talk.md") + &draw::aid(app) + &aid(&seat.ai, &seat.model)).replace("{status}", session::STATUS_AT),
         model: seat.model.clone(),
         effort: if seat.effort.is_empty() { "medium".into() } else { seat.effort.clone() },
         tools: Tools::Read,

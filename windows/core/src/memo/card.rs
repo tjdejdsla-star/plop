@@ -40,7 +40,7 @@ pub fn public(s: &Store, m: &Row, full: bool) -> Value {
     d["group"] = if m.b("grp") { json!(m.s("grp")) } else { Value::Null };
     d["files"] = json!(files::public(m));
     d["reason"] = json!(m.s("reason"));
-    talked(m, state, &mut d);
+    talked(m, &mut d);
     d["who"] = json!(ask::who(m));
     if let Some(r) = remind::of(s, m) {
         d["remind"] = json!({"line": st(&r["line"]), "day": r["day"], "sched": r["sched"]});
@@ -86,7 +86,7 @@ fn thought(m: &Row, think: &Value, state: State, d: &mut Value) {
 }
 
 /// 기록과, 덧붙인 말에 주고받은 것(끝의 셋).
-fn talked(m: &Row, state: State, d: &mut Value) {
+fn talked(m: &Row, d: &mut Value) {
     let line = |x: &Value| {
         let mut l = json!({"day": korean_day(num(&x["at"])), "at": x["at"], "text": st(&x["text"])});
         if truthy(&x["who"]) {
@@ -96,11 +96,11 @@ fn talked(m: &Row, state: State, d: &mut Value) {
     };
     d["log"] = json!(m.json("log").as_array().into_iter().flatten().map(line).collect::<Vec<_>>());
     let talk = table::talk(m);
-    let wait = talk.last().is_some_and(|t| t.re.is_none()) && m.b("redo") && state.live();
+    let wait = talk.last().is_some_and(|t| t.re.is_none()) && m.b("ask_at");
     let from = talk.len().saturating_sub(3);
-    d["talk"] = json!(talk[from..].iter().map(|t| json!({"me": t.me, "re": t.re, "day": korean_day(t.at), "at": t.at})).collect::<Vec<_>>());
+    d["talk"] = json!(talk[from..].iter().map(|t| json!({"me": t.me, "re": t.re, "from": t.from, "day": korean_day(t.at), "at": t.at})).collect::<Vec<_>>());
     d["talk_wait"] = json!(wait);
-    d["talk_stuck"] = json!(wait && m.i("tries") > 0);
+    d["talk_stuck"] = json!(wait && m.i("ask_n") > 0);
     // 덧붙인 말은 입력창 옆에 따로 보이므로 '함께 적은 말'에서 뺀다
     let said: Vec<&str> = m.s("body").split('\n').filter(|l| !talk.iter().any(|t| t.me == l.trim())).collect();
     d["say"] = json!(said.join("\n").trim());
