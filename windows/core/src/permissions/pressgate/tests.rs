@@ -1284,8 +1284,9 @@ fn tests_and_saved_commands_run_without_a_file_name_are_read() {
     bad.all("", &["cd sub && npm run look", "cd sub && git commit -m pytest", "grep pytest sub/test_a.py"]);
     good.caught(&["cd sub && echo \"require('child_process').execSync('agent-desktop click PAY')\" > z.test.js; node --test"]);
     // 시험과 화면 찍기를 한 번에 돌리는 것. 화면 찍는 도구는 plop 이 빌려준 것이라 다시 읽지 않는다
+    let Some(tool) = crate::web::text("tools/appshot.mjs") else { return }; // 윈도우판에는 이 도구가 없다
     let shot = crate::toolkit::root().join("tools/appshot.mjs");
-    crate::util::write_file(&shot, crate::web::text("tools/appshot.mjs").unwrap().as_bytes()).unwrap();
+    crate::util::write_file(&shot, tool.as_bytes()).unwrap();
     let look = format!(
         "cd sub; T={}; O=$(mktemp -d); node --test > $O/1 2>&1 & node $T 보기 index.html --steps \"click #pay\" > $O/2 & wait; cat $O/1",
         shot.display()
