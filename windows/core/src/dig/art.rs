@@ -224,10 +224,8 @@ fn ask(app: &A, art: &str, what: &str) -> Result<Shape, String> {
     for (e, model) in route::small(app, Role::Plan).into_iter().take(2) {
         for _ in 0..2 {
             let limit = Duration::from_secs(300);
-            let req = Req { model: model.clone(), limit, light: true, ..Req::new(Role::Plan, prompt.as_str()) };
-            let started = now();
+            let req = Req { model: model.clone(), limit, light: true, kind: "dig", ..Req::new(Role::Plan, prompt.as_str()) };
             let out = engines::quiet(app, e.as_ref(), &req);
-            app.store.add_run(None, "dig", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&model)).filter(|m| !m.is_empty()));
             if !out.ok() {
                 why = format!("{}: {}", e.label(), head(&one_line(&out.why), 120));
                 break;

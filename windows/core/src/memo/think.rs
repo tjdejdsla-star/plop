@@ -167,10 +167,8 @@ fn consult(app: &A, m: &Row) -> Result<Thought, String> {
     let (system, limit) = (prompt(app, m, web), Duration::from_secs(desk::conf().timeout.clamp(30, 900)));
     let mut why = "지금은 읽어 볼 수 있는 AI 가 없어요".to_string();
     for (e, model) in route::small(app, Role::Plan).into_iter().take(3) {
-        let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, ..Req::new(Role::Plan, ORDER) };
-        let started = now();
+        let req = Req { system: system.clone(), model: model.clone(), tools, limit, light: true, kind: "memo", ..Req::new(Role::Plan, ORDER) };
         let out = engines::quiet(app, e.as_ref(), &req);
-        app.store.add_run(None, "memo", started, &out.spent(started), Some(e.name()), out.model.as_deref().or(Some(&model)).filter(|m| !m.is_empty()));
         if !out.ok() {
             why = format!("{}: {}", e.label(), head(&out.why, 120));
             continue;

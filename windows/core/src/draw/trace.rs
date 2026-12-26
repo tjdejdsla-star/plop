@@ -239,6 +239,7 @@ pub fn render(s: &Scene, light: Light, size: usize, rays: u32, threads: usize) -
     let (next, mut dots) = (AtomicUsize::new(0), vec![Dot::default(); size * size]);
     // 줄마다 먼저 집는 손이 그린다
     let rows = || {
+        crate::os::behind();
         let mut done = vec![];
         loop {
             let y = next.fetch_add(1, Ordering::Relaxed);

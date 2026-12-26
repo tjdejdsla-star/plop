@@ -74,8 +74,10 @@ impl<'a> Desk<'a> {
     /// 찾아 온 것 하나. 담았으면 그 메모의 지금 모습을 얹는다.
     pub fn found(&self, i: &Value) -> Value {
         let (kept, step, at) = (shelf::status(i) == "kept", st(&i["apply"]), num(&i["at"]));
+        // 예전 자료에는 한 줄이 없어 까닭을 그 자리에 쓴다. 같은 말이 두 번 보이지 않게 까닭은 비운다
+        let (one, why) = if truthy(&i["one"]) { (st(&i["one"]), st(&i["why"])) } else { (st(&i["why"]), "") };
         let mut d = json!({"key": format!("s{}", int(&i["id"])), "kind": i["kind"], "src": i["source"], "url": i["url"], "title": i["title"],
-            "name": i["name"], "one": first(&[st(&i["one"]), st(&i["why"])]), "sum": st(&i["sum"]), "points": list(&i["points"]), "why": i["why"],
+            "name": i["name"], "one": one, "sum": st(&i["sum"]), "points": list(&i["points"]), "why": why,
             "step": step, "act": act(step, st(&i["act"])), "more": digs(i), "new": !kept && !truthy(&i["seen"]), "kept": kept, "at": at,
             "day": day_name(at), "when": date(at), "pic": self.brush.pic(&art::id(st(&i["key"])), art::still(st(&i["kind"])))});
         if let Some(m) = self.memo_of(i).filter(|_| kept) {
