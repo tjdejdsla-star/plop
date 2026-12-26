@@ -302,6 +302,7 @@ impl<'a> At<'a> {
         if word.is_empty() || word.len() > 400 || word.contains('\n') {
             return vec![];
         }
+        let word = &*runs::unaddressed(word);
         let open = |p: PathBuf| if wild(&p.to_string_lossy()) { glob(&p, MANY) } else { vec![p] };
         let mut names = unfold(word);
         let pieces = word.split(|c: char| "\"'`$(){}<>|;&=:,".contains(c)).map(|w| w.trim_start_matches('-')).filter(|w| w.len() > 1);

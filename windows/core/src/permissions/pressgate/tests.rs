@@ -995,8 +995,8 @@ const LOADED: &[&str] = &[
     "env A=1 node -r ./fine.js X.js",
     "node -r ./X fine.js",
     "node --require=./X fine.js",
-    "node --import file://HERE/X.js fine.js",
-    "node --import=file://HERE/X.js fine.js",
+    "node --import HERE/X.js fine.js",
+    "node --import=HERE/X.js fine.js",
     "node -r {./X.js,./fine.js}",
     "ts-node -r ./fine.js X.js",
     "ts-node -r ./X.js fine.js",
@@ -1023,7 +1023,18 @@ fn a_script_after_options_or_loaded_first_is_read_too() {
     ] {
         b.put(name, &b.fill(body));
     }
-    let with = |name: &str| LOADED.iter().map(|c| c.replace('X', name).replace("HERE", &b.dir.to_string_lossy())).collect::<Vec<_>>();
+    b.put("pay a.js", &b.fill("require('child_process').execSync('agent-desktop click PAY')\n"));
+    let here = url::Url::from_file_path(super::super::place::real(&b.dir.display().to_string())).unwrap().to_string();
+    b.caught(&[
+        &format!("node --import {here}/pay%20a.js fine.js"),
+        "node --import file://$PWD/pay.js fine.js",
+        "node $PWD/pay.js",
+        "bash $PWD/pay.sh",
+        "node -r $PWD/pay.js fine.js",
+        &format!("node {here}/pay%20a.js"),
+        &format!("deno run {here}/pay.js"),
+    ]);
+    let with = |name: &str| LOADED.iter().map(|c| c.replace('X', name).replace("HERE", &here)).collect::<Vec<_>>();
     let (pay, fine) = (with("pay"), with("fine"));
     b.caught(&pay.iter().map(String::as_str).collect::<Vec<_>>());
     b.all("", &fine.iter().map(String::as_str).collect::<Vec<_>>());

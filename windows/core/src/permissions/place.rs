@@ -150,8 +150,8 @@ impl Ground {
         Spot { key: self.key(&show), show }
     }
 
-    /// 아는 환경 변수를 값으로 바꾼다. 모르는 변수가 남으면 None.
-    fn expand(&self, raw: &str) -> Option<String> {
+    /// 아는 환경 변수를 값으로 바꾼다. 모르는 변수가 남으면 None. PWD 는 plop 이 아니라 명령이 도는 폴더다.
+    fn expand(&self, cwd: Option<&Spot>, raw: &str) -> Option<String> {
         let put = |re: &Regex, s: String| -> Option<String> {
             let mut out = String::new();
             let mut at = 0;
@@ -159,7 +159,11 @@ impl Ground {
                 let m = c.get(0)?;
                 let name = c.iter().skip(1).flatten().next()?.as_str().to_ascii_uppercase();
                 out.push_str(&s[at..m.start()]);
-                out.push_str(self.env.get(&name)?);
+                out.push_str(match name.as_str() {
+                    "PWD" => &cwd?.show,
+                    "OLDPWD" => return None,
+                    _ => self.env.get(&name)?,
+                });
                 at = m.end();
             }
             out.push_str(&s[at..]);
@@ -182,7 +186,7 @@ impl Ground {
         if raw.is_empty() || raw.contains('\0') || raw.len() > 4000 {
             return None;
         }
-        let s = self.expand(raw)?;
+        let s = self.expand(cwd, raw)?;
         let s = match s.strip_prefix('~') {
             Some("") => self.home.show.clone(),
             Some(t) if t.starts_with(['/', '\\']) => format!("{}{t}", self.home.show),
