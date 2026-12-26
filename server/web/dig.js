@@ -57,6 +57,13 @@ function digEdge(box,host){
   const max=box.scrollHeight-box.clientHeight, y=box.scrollTop;
   host.classList.toggle('is-up',max>100&&y>60); host.classList.toggle('is-down',max>100&&max-y>60);
 }
+/* 스크롤하거나, 창이나 글의 크기가 바뀌면 다시 본다. 보고 있는 글 칸은 하나라 앞의 것은 놓는다 */
+let digSize;
+function digEdges(box,host,also){
+  digSize?.disconnect(); if(!box) return;
+  const see=()=>{ also?.(); digEdge(box,host); };
+  see(); box.onscroll=see; digSize=new ResizeObserver(see); [box,...box.children].forEach(e=>digSize.observe(e));
+}
 const digEnds=make=>`<div class="dig-ends">${make('up','맨 위로')}${make('down','맨 아래로')}</div>`;
 const digRun=(box,k,still)=>box?.scrollTo({top:k==='up'?0:box.scrollHeight,behavior:still?'instant':'smooth'});
 function digTally(){

@@ -93,8 +93,8 @@ const binPage=()=>`<div class="dig-page" data-focus="bin">${subHead(X.pick,'휴�
 /* 그린 뒤: 고른 자리의 바탕을 옮기고, 새로 나온 그림은 제자리에서 살짝 자리를 잡는다 */
 function memoPaint(){
  const p=X.pick,d=S.dig&&p?.id&&digOf(p.id),row=q('.dig-row[aria-current]'),hl=q('.dig-hl');
- const box=q('.dig-text'),ends=q('.dig-ends'),edge=()=>digEdge(box,ends);
- ME.said=digFollow(box,d,ME.said,8,reduce.matches);edge();if(box)box.onscroll=edge;
+ const box=q('.dig-text');
+ ME.said=digFollow(box,d,ME.said,8,reduce.matches);digEdges(box,q('.dig-ends'));
  if(hl){
   const first=!ME.lit||ME.side!==p.tab;ME.side=p.tab;ME.lit=row?`transform:translateY(${row.offsetTop}px);height:${row.offsetHeight}px`:'opacity:0;'+ME.lit.replace('opacity:0;','');
   if(first)hl.style.transition='none';hl.style.cssText=ME.lit+(first?';transition:none':'');if(first){hl.offsetWidth;hl.style.transition=''}

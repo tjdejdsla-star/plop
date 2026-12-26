@@ -161,8 +161,8 @@ function digMount(){
     if(!DGN.deck.g){ const l=S.dig.found; DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
   }
   const one=dgPane()?.querySelector('.dg-one'), bd=one?.querySelector('.bd'); if(!bd) return;
-  const h=one.querySelector('.dg-hook'), mid=one.querySelector('.mid'), edge=()=>digEdge(bd,one.querySelector('.dig-ends')), head=()=>one.classList.toggle('top',bd.scrollTop<h.offsetTop-bd.offsetTop+h.offsetHeight-8);
-  mid.style.transition='none'; head(); mid.offsetWidth; mid.style.transition=''; edge(); bd.onscroll=()=>{ head(); edge(); };   // 새로 그릴 때는 머리 글이 깜빡이지 않게 바로
+  const h=one.querySelector('.dg-hook'), mid=one.querySelector('.mid'), head=()=>one.classList.toggle('top',bd.scrollTop<h.offsetTop-bd.offsetTop+h.offsetHeight-8);
+  mid.style.transition='none'; head(); mid.offsetWidth; mid.style.transition=''; digEdges(bd,one.querySelector('.dig-ends'),head);   // 새로 그릴 때는 머리 글이 깜빡이지 않게 바로
   DGN.said=digFollow(bd,digOf(dgTop()?.id),DGN.said,DG_TOP,dgStill());
 }
 
