@@ -30,7 +30,7 @@ function turnBody(){
 function flowRows(){
  if(born&&Date.now()<born.until)for(const t of ids())if(t.id>born.last&&!FRESH.has(t.id))FRESH.set(t.id,born.at);
  const sent=t=>FRESH.get(t.id)||0,run=t=>t.phase==='run',rows=ids().filter(t=>FRESH.has(t.id)||MOVING.includes(t.phase)),many=rows.length>6;
- const kept=many?rows.sort((a,b)=>sent(b)-sent(a)||run(b)-run(a)||a.id-b.id).slice(0,6):rows;
+ const kept=many?rows.sort((a,b)=>sent(b)-sent(a)||sent(a)&&b.id-a.id||run(b)-run(a)||a.id-b.id).slice(0,6):rows;
  return kept.sort((a,b)=>FRESH.has(b.id)-FRESH.has(a.id)||many&&run(b)-run(a)||a.id-b.id)
 }
 const STEPS={send:['한 줄 맡겨 보기','pencil'],phone:['아이폰 연결하기','phone'],schedule:['예약 하나 만들기','loop']};
