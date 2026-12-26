@@ -1030,7 +1030,7 @@ fn a_script_is_read_even_when_the_command_changes_the_home_folder() {
 fn a_script_is_read_even_when_its_folder_hides_in_a_variable() {
     let b = Bench::new();
     std::fs::create_dir_all(b.dir.join("sub")).unwrap();
-    for at in ["", "sub/"] {
+    for at in ["", "sub/", "sub/in-"] {
         b.put(&format!("{at}pay.sh"), "#!/bin/sh\nagent-desktop click PAY\n");
         b.put(&format!("{at}fine.sh"), "#!/bin/sh\necho hi\n");
     }
@@ -1046,6 +1046,10 @@ fn a_script_is_read_even_when_its_folder_hides_in_a_variable() {
         "cd sub && bash $OLDPWD/X",
         "PWD=/tmp bash $PWD/X",
         "HOME=/tmp bash $PWD/X",
+        "cd $(pwd)/sub && bash in-X",
+        "cd ~+/sub && ./in-X",
+        "cd \"$(git rev-parse --show-toplevel)/sub\" && bash in-X",
+        "cd \"$(dirname \"$0\")/sub\"; sh in-X",
     ];
     let with = |name: &str| rows.map(|c| c.replace('X', name));
     b.caught(&with("pay.sh").each_ref().map(String::as_str));
