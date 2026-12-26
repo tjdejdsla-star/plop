@@ -43,10 +43,12 @@ const turnCard=(()=>{
     return {...t?forThread(t):{id:0,title:a.job?.title||a.from||'확인'},card:a.card||{kind:'ask',ref:'ask:'+a.id,text:a.title||'확인',line:a.say||a.what,
       acts:[{id:'allow',label:'허용',call:call(true)},{id:'deny',label:'거절',call:call(false)}]}};
   }
+  /* 할지 말지만 묻는 글(지금 하기, 넘어가기)은 번호를 고르지 않고 단추 둘로 바로 답한다. 스레드의 물음은 서버가 가린다(choice.py 의 yes_no) */
+  const pass=t=>/(지 않기|안 하기|나중에|넘어가기|건너뛰기|그만두기|아니요?)$|^(no|not now|later|skip|cancel)\b/i.test(String(t).trim());
   function forMessage(m){
-    const {title,text,detail}=inboxCopy(m), path='/msg/'+m.id, options=m.options||[], brief=text.length<140&&text.split('\n').length<3;
-    return {id:0,title:inboxFrom(m),card:{kind:'msg',ref:'msg:'+m.id,text:title,line:brief?text:'',html:brief?'':detail,detail_label:'내용',form:options.length>1?'choose':'',
-      acts:options.map((label,i)=>({id:'o'+i,label,call:{path:path+'/reply',body:{option:i}}})),
+    const {title,text,detail}=inboxCopy(m), path='/msg/'+m.id, options=m.options||[], ask=options.length===2&&options.filter(pass).length===1, brief=text.length<140&&text.split('\n').length<3;
+    return {id:0,title:inboxFrom(m),card:{kind:'msg',ref:'msg:'+m.id,text:title,line:brief?text:'',html:brief?'':detail,detail_label:'내용',form:options.length>1&&!ask?'choose':'',
+      acts:options.map((label,i)=>({id:'o'+i,label,call:{path:path+'/reply',body:{option:i}}})).sort((a,b)=>ask?pass(a.label)-pass(b.label):0),
       write:{path:path+'/reply',body:{},key:'text',hint:'답장 쓰기'},
       close:{path:path+'/close',body:{},undo:{path:path+'/close',body:{undo:true}}}}};
   }
