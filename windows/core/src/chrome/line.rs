@@ -2,10 +2,9 @@
 //!
 //! 확장이 먼저 인사하고 plop 이 답한다(link/noise 의 IK, 확장이 폰의 자리). 그 뒤로는 모든 말이 잠긴 채 차례대로만 풀린다.
 //! plop {n, do, job, …} → 확장 {n, ok, …}. 확장이 먼저 거는 말은 {hand, …} 하나다(hand).
-use super::{folder, hand::Tray, home, welcome, Link, KEY};
+use super::{folder, hand::Tray, home, paired, welcome, Link, Way};
 use crate::http::Socket;
 use crate::link::noise::{self, Lock};
-use crate::os;
 use crate::prelude::*;
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
@@ -16,10 +15,14 @@ use std::time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
+use x25519_dalek::StaticSecret;
 
 const HELLO: Duration = Duration::from_secs(10);
 /// Chrome 은 30초 동안 말이 없는 확장을 재운다
 const BEAT: Duration = Duration::from_secs(20);
+
+/// 스토어의 확장이 알아야 하는 말의 판. 주고받는 말을 바꾸면 worker.js 의 것과 함께 올린다
+const TALK: i64 = 1;
 
 pub struct Line {
     to: UnboundedSender<String>,
@@ -65,7 +68,7 @@ impl Line {
     }
 }
 
-async fn next(ws: &mut Socket) -> Option<Vec<u8>> {
+pub async fn next(ws: &mut Socket) -> Option<Vec<u8>> {
     loop {
         match ws.next().await? {
             Ok(Message::Binary(b)) => return Some(b.to_vec()),
@@ -93,34 +96,43 @@ impl Locks {
     }
 }
 
-/// 서로 확인한다. 이어도 되면 잠금과 확장이 댄 표.
-async fn greet(app: &A, ws: &mut Socket, job: bool) -> Option<(Locks, String)> {
+/// 서로 확인한다. 이어도 되면 잠금과 확장이 처음 한 말.
+async fn greet(app: &A, ws: &mut Socket, job: bool, way: Way) -> Option<(Locks, Value)> {
     let link = app.of::<Link>();
-    let hello = noise::read(&home()?, &next(ws).await?).ok()?;
+    let first = next(ws).await?;
+    // 스토어의 확장은 방금 숫자를 보고 받은 plop 의 새 열쇠로 온다. 이어지기 전에는 그 열쇠를 적어 두지 않는다
+    let fresh = link.gate.lock().home.filter(|_| way == Way::Store).and_then(|h| noise::read(&StaticSecret::from(h), &first).ok());
+    let new = fresh.is_some();
+    let hello = fresh.or_else(|| noise::read(&home()?, &first).ok())?;
     let who = hello.phone;
-    let known = os::secret_get(KEY).is_some_and(|k| noise::same(&k, &who));
+    let known = !new && paired().is_some_and(|(k, from)| from == way && noise::same(&k, &who));
     // 맡긴 일은 확장인 척 새로 이을 수 없다
-    if !known && (job || *link.until.lock() < now()) {
+    if !known && (job || !link.gate.lock().waiting()) {
         return None;
     }
-    let mark = st(&parse(&String::from_utf8_lossy(&hello.said))["mark"]).to_string();
+    let said = parse(&String::from_utf8_lossy(&hello.said));
     let joined = hello.answer(b"").ok()?;
     ws.send(Message::binary(joined.msg)).await.ok()?;
     let mut locks = Locks { tx: joined.tx, rx: joined.rx };
     // 남의 인사를 받아 적어 되풀이한 것은 여기서 잠긴 말을 하지 못한다
     let ready = locks.open(&next(ws).await?)?["ready"] == true;
-    (ready && (known || welcome(&link, &who))).then_some((locks, mark))
+    (ready && (known || welcome(&link, &who, way))).then_some((locks, said))
 }
 
-pub async fn talk(app: A, mut ws: Socket, job: bool) {
-    let greeted = if folder::whole() { timeout(HELLO, greet(&app, &mut ws, job)).await.ok().flatten() } else { None };
-    let Some((mut locks, mark)) = greeted else {
+pub async fn talk(app: A, mut ws: Socket, job: bool, way: Way) {
+    let fine = way == Way::Store || folder::whole();
+    let greeted = if fine { timeout(HELLO, greet(&app, &mut ws, job, way)).await.ok().flatten() } else { None };
+    let Some((mut locks, said)) = greeted else {
         let _ = ws.close(None).await;
         return;
     };
     let link = app.of::<Link>();
-    if mark != folder::mark() {
-        // 옛 판이다. 확장은 다시 이어 오기 전에 제 폴더가 새것인지 스스로 본다
+    let current = match way {
+        Way::Folder => said["mark"] == folder::mark().as_str(),
+        Way::Store => int(&said["talk"]) >= TALK,
+    };
+    if !current {
+        // 옛 판이다. 폴더의 확장은 다시 이어 오기 전에 제 폴더가 새것인지 스스로 보고, 스토어의 것은 Chrome 이 바꾼다
         let _ = ws.close(None).await;
         return;
     }

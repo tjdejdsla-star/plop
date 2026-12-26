@@ -63,13 +63,18 @@ pub fn open(target: &str) -> Result<(), String> {
     finder(&[target.as_ref()])
 }
 
+#[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
+pub fn open_with(app: &str, target: &str) -> Result<(), String> {
+    finder(&["-a".as_ref(), app.as_ref(), target.as_ref()])
+}
+
 pub fn reveal(path: &Path) -> Result<(), String> {
     finder(&["-R".as_ref(), path.as_os_str()])
 }
 
 /// 관리자의 것으로 파일들을 둔다. 글은 명령 속에 담아 보낸다: 파일로 건네면 암호를 치는 사이 다른 프로그램이 바꿀 수 있다.
 #[cfg_attr(any(test, feature = "practice"), allow(dead_code))]
-pub fn seal(dir: &Path, files: &[(&str, &str)], why: &str) -> Result<(), String> {
+pub fn seal(dir: &Path, files: &[(&str, &[u8])], why: &str) -> Result<(), String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     const ASK: &str = "on run a\ndo shell script (item 1 of a) with prompt (item 2 of a) with administrator privileges\nend run";
     let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));

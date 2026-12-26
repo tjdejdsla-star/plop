@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 rx! {
     // require("./a.js") · import x from "a" · ruby 의 require_relative "a" · perl 의 do "a.pl"
     NAMED = r#"\b(?:require(?:_relative)?|import|from|load|do)\b\s*\(?\s*["'`]([^"'`\n]+)["'`]"#;
-    // import a, b · from tools import (a, b)
-    PYTHON = r"(?m)(?:^|;)[ \t]*(?:from[ \t]+\.*([\w.]*)[ \t]+)?import([ \t]*\([^)]*|[ \t](?:[\w., \t]|\\\n)*)";
+    // import a, b · from tools import (a, b) · from .import a · from a import* · try: import a
+    PYTHON = r"(?m)(?:^|[;:])[ \t]*(?:from[ \t]*\.*([\w.]*)[ \t]*)?import([ \t]*\([^)]*|[ \t]*\*|(?:[ \t]|\\\r?\n)(?:[\w., \t]|\\\r?\n)*)";
     MODULE = r#"\b(?:import_module|__import__|run_module)\s*\(\s*["']\.*([\w.]+)["']"#;
     LOADER = r"(?m)\b(?:spec_from_file_location|SourceFileLoader|load_source)\b.*$";
     // sys.path 에 더하는 말. 줄을 바꿔 들여 쓴 것까지
@@ -134,8 +134,9 @@ fn added(g: &Ground, from: &BTreeSet<PathBuf>, code: &str) -> BTreeSet<PathBuf> 
 /// 글로 적힌 조각들이 가리킬 수 있는 폴더들: 하나씩, 그리고 잇달아 적힌 것을 이어 붙여서.
 fn places(g: &Ground, bases: &BTreeSet<PathBuf>, said: &[String]) -> BTreeSet<PathBuf> {
     let home = PathBuf::from(&g.home.show);
-    let said: Vec<&str> = said.iter().map(|t| t.trim_start_matches("~/")).take(8).collect();
-    let runs = (0..said.len()).flat_map(|from| (from + 1..=said.len()).map(move |to| (from, to)));
+    let said: Vec<&str> = said.iter().map(|t| t.trim_start_matches("~/")).take(40).collect();
+    // 이어 붙여 보는 것은 앞의 열둘까지. 그 뒤로는 하나씩만 본다
+    let runs = (0..said.len()).flat_map(|from| (from + 1..=said.len().min(12).max(from + 1)).map(move |to| (from, to)));
     let mut out = BTreeSet::new();
     for (from, to) in runs {
         let whole = said[from..to].iter().fold(PathBuf::new(), |p, t| p.join(t)).to_string_lossy().into_owned();

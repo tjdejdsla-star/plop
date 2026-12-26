@@ -31,7 +31,7 @@ const tool = async (job, d) => {
 };
 const mid = await between(on.port);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plop-live-'));
-const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, args: [`--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, rules(on.port, mid.port)] });
+const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, env: { ...process.env, LANGUAGE: 'ko' }, args: ['--lang=ko', `--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`, rules(on.port, mid.port)] });
 const mine = chrome.pages()[0];
 await mine.goto(`${store.url}/?mine`);
 const worker = chrome.serviceWorkers()[0] || (await chrome.waitForEvent('serviceworker'));
@@ -44,6 +44,12 @@ const linked = async () => (await tell({ do: 'state' })).on;
 const seek = () => worker.evaluate(() => chrome.alarms.create('connect', { when: Date.now() }));
 
 // ---------------------------------------------------------------- 잇기
+const asks = () => chrome.pages().find((p) => p.url() === `chrome-extension://${ID}/connect.html`);
+await until(asks);
+await seek();
+await sleep(1000);
+see('깔면 연결 화면이 열리고, 동의하기 전에는 plop 을 찾지 않는다', !!asks() && mid.seen.length === 0, mid.seen);
+await asks().locator('#go').click();
 await until(() => mid.seen.length > 0);
 await sleep(500);
 see('사용자가 기다리게 하지 않으면 새 확장을 들이지 않는다', mid.seen.length > 0 && !(await tell({ do: 'state' })).paired, mid.seen);

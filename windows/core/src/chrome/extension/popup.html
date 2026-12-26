@@ -17,6 +17,7 @@
   textarea { flex: 1; min-width: 0; height: 28px; max-height: 148px; margin: 0; padding: 2px 8px 2px 4px; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; letter-spacing: inherit; }
   textarea::placeholder { color: var(--faint); }
   button { flex: none; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); }
+  .word { display: block; width: auto; height: 32px; margin: 12px 12px 4px auto; padding: 0 16px; border-radius: 16px; font: inherit; font-size: 14px; font-weight: 640; letter-spacing: inherit; }
   button:disabled { background: var(--off); color: var(--faint); }
   button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -26,6 +27,7 @@
 </style>
 <h1 id="head" hidden></h1>
 <p id="say" hidden></p>
+<button id="link" class="word" hidden></button>
 <div id="desk" hidden>
   <p id="page"></p>
   <form id="form">
@@ -35,5 +37,5 @@
   <div id="ring" role="status" aria-label="기다리는 중" hidden></div>
   <p id="told" role="status" hidden></p>
 </div>
-<script src="popup.js"></script>
+<script type="module" src="popup.js"></script>
 </html>
