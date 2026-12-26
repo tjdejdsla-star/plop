@@ -32,7 +32,6 @@ pub struct Thought {
     pub topic: String,
     pub ask: String,
     pub why: String,
-    pub reply: String,
     pub project: String,
     thread: Option<i64>,
     small: bool,
@@ -79,7 +78,6 @@ fn tidy(d: &Value) -> Thought {
         topic: text("topic", 30),
         ask: text("ask", 160),
         why: text("why", 160),
-        reply: text("reply", 200),
         project: Some(text("project", 40)).filter(|p| !none.contains(&p.to_lowercase().as_str())).unwrap_or_default(),
         thread: whole(&d["thread"]),
         small: d["small"] == true,
@@ -131,18 +129,9 @@ impl Thought {
         if self.place.is_empty() {
             self.place = if self.project.is_empty() { "아직 없어요".into() } else { self.project.clone() };
         }
-        for t in [
-            &mut self.line,
-            &mut self.gist,
-            &mut self.place,
-            &mut self.cost,
-            &mut self.block,
-            &mut self.step,
-            &mut self.gets,
-            &mut self.ask,
-            &mut self.why,
-            &mut self.reply,
-        ] {
+        for t in
+            [&mut self.line, &mut self.gist, &mut self.place, &mut self.cost, &mut self.block, &mut self.step, &mut self.gets, &mut self.ask, &mut self.why]
+        {
             *t = without_numbers(s, t);
         }
     }

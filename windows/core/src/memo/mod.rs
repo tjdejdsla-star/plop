@@ -3,10 +3,12 @@
 //!   say      대화와 잇는 자리: 링크만 보낸 말, "메모: …", 답에 적힌 [링크메모]
 //!   save     담기. 같은 링크는 하나로 모은다(words: 말 알아보기, link: 주소, offers: 적용 제안)
 //!   desk     담은 것을 하나씩 본다: open(링크 열기) → think(AI 가 따져 보기, thought) → ask(꺼내 묻기)
+//!   answer   나눈 대화: 메모에 대고 묻거나 시킨 말에 바로 답한다
 //!   net      바깥 글을 받아 오는 손. 안쪽 주소로는 가지 않는다(read·html: 받은 쪽에서 제목·설명·그림 뽑기)
 //!   acts     적용, 나중에, 보관, 덧붙이기, 고치기(bin: 지우기와 되살리기, remind: 내일 알려 주기)
 //!   card     화면에 줄 모양(files: 붙인 것과 대표 그림, table: 표와 기록)
 pub mod acts;
+mod answer;
 mod ask;
 pub mod bin;
 mod card;
@@ -132,6 +134,7 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 
 fn tick(app: &A) {
     bin::sweep(&app.store);
+    answer::left(app);
     desk::poke(app);
 }
 

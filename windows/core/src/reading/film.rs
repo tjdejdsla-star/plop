@@ -84,6 +84,18 @@ pub fn asked(web: &Web, said: &str) -> String {
     )
 }
 
+/// 영상을 받지 않고 읽는 설명 글과 자막. 영상이 아니거나, 받아 주는 프로그램이 없거나, 자막까지 받지 못했으면 None.
+pub fn script(url: &str) -> Option<String> {
+    let film = Film::of(url).filter(|_| super::on("youtube"))?;
+    let note = note_of(&format!("yt-{}-text.md", film.id));
+    if let Some(text) = fresh(&note) {
+        return Some(text);
+    }
+    let (text, _) = told_by(&program()?, &film).filter(|(text, whole)| *whole && text.contains("[자막 ·"))?;
+    save(&note, &text);
+    Some(text)
+}
+
 fn note_of(name: &str) -> PathBuf {
     conf::data().join("drops").join(name)
 }

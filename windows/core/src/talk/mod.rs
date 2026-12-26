@@ -58,7 +58,8 @@ use std::collections::{HashMap, HashSet};
 
 pub use attach::{bring_in, save as save_files, MARK as ATT_MARK};
 pub use capture::send;
-pub use marks::is_ack;
+pub use marks::{cut, is_ack};
+pub use reply::aid;
 
 /// 받은 한 줄.
 #[derive(Clone, Debug, Default)]
@@ -99,12 +100,23 @@ pub fn tell(app: &A, job: i64, text: &str, extra: Value) -> i64 {
     line
 }
 
-/// 다른 조각이 정한 일 하나를 맡긴다 → 만든 일의 번호. 여러 줄이어도 쪼개지 않는다.
+/// 사람이 단추로 고른 일 하나를 맡긴다 → 만든 일의 번호. 여러 줄이어도 쪼개지 않고, 시작해도 되는지 다시 묻지 않는다.
 pub fn hand_in(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
+    hand_over(app, text, src, here, true)
+}
+
+/// 다른 조각에서 말로 시킨 일 하나를 맡긴다. 대화로 시킨 일과 똑같이 다룬다.
+pub fn hand_on(app: &A, text: &str, src: &str, here: Value) -> Vec<i64> {
+    hand_over(app, text, src, here, false)
+}
+
+fn hand_over(app: &A, text: &str, src: &str, here: Value, chosen: bool) -> Vec<i64> {
     let from = tasks::From { text: text.into(), src, want: None, here: &here, handed: false };
     let new = tasks::add(app, &from, &[text.to_string()]);
     let ids: Vec<i64> = new.parts.iter().map(|p| int(&p["id"])).collect();
-    ids.iter().for_each(|id| crate::work::before::chosen(&app.store, *id));
+    if chosen {
+        ids.iter().for_each(|id| crate::work::before::chosen(&app.store, *id));
+    }
     plan::queue(app, new.entry, here);
     ids
 }
