@@ -54,7 +54,7 @@ async function pictures(t, web) {
   });
   await t.check('답의 출처를 누르면 그 사진이 있던 곳이 브라우저에 열림', () => source(t, SAY));
   await t.check('사진을 누르면 크게 보이고, 확대, 축소, 화면 맞춤, 저장, 닫기가 됨', async () => {
-    const tool = name => t.press(`#pane .vw button:text-is("${name}")`), wide = async () => (await t.find('#pane .vw img').first().boundingBox()).width;
+    const tool = name => t.press(`.vw.on button:text-is("${name}")`), wide = async () => (await t.find('.vw.on img').first().boundingBox()).width;
     await t.press(SAY + ' img');
     await t.until(() => t.page.locator('.vw img').evaluateAll(l => l.some(i => i.naturalWidth > 0)), '크게 보이지 않아요', 10);
     const first = await wide();

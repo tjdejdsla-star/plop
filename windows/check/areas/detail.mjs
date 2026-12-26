@@ -15,17 +15,18 @@ async function open(t, name) {
   await t.press(`#tree .leaf:has-text("${name}")`);
 }
 /// 검토 창의 세부 내용에서 결과 화면까지 들어간다.
-async function result(t) {
+async function result(t, says = '아이와 걷기 좋은 곳만 골라') {
   await open(t, JOB);
   await beside(t);
   await t.press('#inspect-footer ' + does('details'));
   await t.press('.sheet >> text=결과와 다음 작업 보기');
-  await t.sees(text('아이와 걷기 좋은 곳만 골라'));
+  await t.sees(text(says));
 }
-async function redo(t) {
+async function more(t, name) {
   await t.press('[data-card^="page:"] [data-rc=more]');
-  await t.press(named(t, 'AI 바꿔 다시 하기').or(t.page.getByRole('menuitem', { name: 'AI 바꿔 다시 하기' })));
+  await t.press(named(t, name).or(t.page.getByRole('menuitem', { name })));
 }
+const redo = t => more(t, 'AI 바꿔 다시 하기');
 
 export async function run(t) {
   await t.start();
@@ -44,6 +45,14 @@ async function telling(t) {
     await t.heard('더 천천히');
     await open(t, JOB);
     await t.sees(text('하루 두 곳으로 줄였어요'), 30);
+  });
+  await t.check('결과 화면의 더 보기 › 작업 기록: 한 단계로 끝난 일의 기록이 창에 열리고, 닫으면 결과로 돌아옴', async () => {
+    await result(t, '하루 두 곳으로 줄였어요');
+    await more(t, '작업 기록');
+    const log = t.page.frameLocator('.vw.on iframe').getByText('하루 두 곳으로 줄였어요');
+    await t.until(async () => await log.count() > 0, '기록이 보이지 않아요');
+    await t.press('.vw.on button:text-is("닫기")');
+    await t.gone('.vw.on');
   });
 }
 

@@ -174,7 +174,7 @@ async function words(t, lines) {
 async function media(t, lines) {
   const drawn = () => t.page.locator('#output img').evaluate(i => i.complete && i.naturalWidth);
   await t.check('그림(png): 그림이 보이고, 결과의 그림을 눌러도 크게 보임', async () => {
-    const big = '#pane .vw img';
+    const big = '.vw.on img';
     await open(t, lines['표지 사진 만들기']);
     await t.same(drawn, 39, '그림이 그려지지 않아요');
     await t.press('#messages .rc .rt-pics .rt-it');

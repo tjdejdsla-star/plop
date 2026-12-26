@@ -2,7 +2,7 @@
 import { Web } from '../web.mjs';
 
 export const title = '답의 모양';
-const SAY = '#home-say', VIEW = '#pane .vw';
+const SAY = '#home-say', VIEW = '.vw.on';
 const SHOWN = 'search1.daumcdn.net/argon/', card = (name, n) => `{ndid64:"${n}",url:"https://${SHOWN}320x320_85_c/${name}-${n}",docurl:"https://trip.example/${n}",org_title:"${name}",thumbnail:"https://${SHOWN}656x0_80_wr/${name}-${n}"}`;
 const TUBE = 'abcdefghijk';
 const PAGES = {
