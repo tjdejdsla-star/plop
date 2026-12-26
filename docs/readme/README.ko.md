@@ -114,7 +114,7 @@ cargo run -p plop-core                  # http://127.0.0.1:8787
 ```
 
 - 프로그램은 [`windows/README.md`](../../windows/README.md), Mac 설치 파일은 [`mac/README.md`](../../mac/README.md) 에 적어 두었어요.
-- `server/` 에는 1.18.0 까지 쓰던 파이썬 서버도 남아 있어요. 새 기능은 Rust 쪽에만 넣어요.
+- `server/` 에는 1.18.0 까지 쓰던 파이썬 서버도 견주어 보려고 남겨 두었어요. 고침과 새 기능은 Rust 쪽에만 넣어요.
 
 ## 개인 정보
 

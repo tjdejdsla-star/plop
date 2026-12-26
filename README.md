@@ -142,8 +142,8 @@ cargo test                              # the tests
 ```
 
 - [`windows/README.md`](windows/README.md) explains the program, [`mac/README.md`](mac/README.md) the Mac disk image.
-- `server/` also holds the older server in plain Python that plop 1.18.0 and earlier ran on. It still starts with
-  `python3 server.py`, but new things go into the Rust one.
+- `server/` also holds the older server in Python that plop 1.18.0 and earlier ran on. It is kept to compare with;
+  fixes and new things go only into the Rust one.
 
 The server's inline docs are in Korean today. The interface follows your
 device language (English and Korean).
