@@ -14,6 +14,9 @@ export const rowOf = (t, words) => t.page.locator('#library ' + does('memo-one')
 export const headOf = (t, words) => t.page.locator('.dig-stage h1', { hasText: words });
 export const memoOf = async (t, words) => (await t.get('/memos?state=all')).items.find(m => m.title.includes(words));
 export const act = k => does('me-act', { k });
+/// 메모에 물은 말 하나에 AI 가 하는 답. wait 는 답하기까지 걸리는 초.
+export const asks = (words, talk, wait = 0) => ({ when: `\\[이번 말\\]\\n${words.replace('?', '\\?')}`, talk, wait });
+const chat = k => does('me-open', { k });
 /// 휴지통의 줄. 여기서는 줄이 아니라 복구 단추를 누른다.
 export const binned = (t, words) => t.page.locator('.dig-page .dig-tool', { hasText: words });
 
@@ -54,6 +57,7 @@ const SCRIPT = ['우유', '벽지', '화분', '커튼', '책장', '번역기'].m
 export async function run(t) {
   await t.start();
   t.acts(SCRIPT);
+  await standIn(t);
   await writing(t);
   await reading(t);
   await editing(t);
@@ -106,15 +110,43 @@ async function reading(t) {
     await t.gone('.dig-stage');
     await t.sees(rowOf(t, '벽지 고르기'));
   });
-  await t.check('이 자료에 대해 묻거나 시키기: 덧붙인 말 아래에 plop 의 답이 이어짐', async () => {
-    t.acts([thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), ...SCRIPT]);
+  await t.check('이 자료에 대해 묻거나 시키기: 물은 말 아래에 plop 의 답이 이어지고, 두 번째를 보내도 위로 튀지 않음', async () => {
+    t.acts([asks('작은 방이라', '흰색이 가장 넓어 보여요.\n[근거] 벽지 고르는 법 | https://example.com/paper'), asks('비싸?', '한 롤에 만 원쯤이에요.', 1), ...SCRIPT]);
     await openMemo(t, '벽지 고르기');
     await t.write('#auto-ask', '작은 방이라 흰색이 좋겠어');
-    await t.press(does('au-ask'));
-    await t.sees(/작은 방이라 흰색이 좋겠어/);
-    await t.sees(/흰색이면 작은 방도 넓어 보여요/, 20);
+    await t.keys('Enter');
+    await t.sees('.dig-chat .dig-me >> text=작은 방이라 흰색이 좋겠어');
     await t.same(() => t.page.inputValue('#auto-ask'), '', '보낸 뒤에도 글이 남아 있어요');
-    await t.same(async () => (await memoOf(t, '벽지')).line, '흰 벽지가 어울려요', '생각을 고치지 않았어요');
+    await t.sees('.dig-re >> text=흰색이 가장 넓어 보여요', 20);
+    await t.sees(chat('talk') + ' >> text=1');
+    const box = t.page.locator('.dig-text'), from = await box.evaluate(b => { const root = b.getRootNode(); window.lowest = b.scrollTop; const see = () => { window.lowest = Math.min(window.lowest, root.querySelector('.dig-text')?.scrollTop ?? 0); window.seeing = requestAnimationFrame(see); }; see(); return b.scrollTop; });
+    await t.write('#auto-ask', '비싸?');
+    await t.keys('Enter');
+    await t.sees('.dig-re >> text=찾아보고 있어요');
+    await t.sees('.dig-re >> text=한 롤에 만 원쯤이에요', 20);
+    const lowest = await t.page.evaluate(() => { cancelAnimationFrame(window.seeing); return window.lowest; });
+    if (lowest < from - 1) throw Error(`보낸 뒤 위로 튀었어요: ${from} 에서 ${lowest}`);
+  });
+  await t.check('나눈 대화: 다시 열면 접혀 있고, 버튼으로 펴고 접으며, 답의 바탕이 된 곳이 열림', async () => {
+    await openMemo(t, '우유');
+    await openMemo(t, '벽지 고르기');
+    await t.gone('.dig-chat');
+    await t.press(chat('talk'));
+    await t.sees('.dig-re >> text=흰색이 가장 넓어 보여요');
+    await t.outside(() => t.press(t.page.locator('.dig-from button', { hasText: '벽지 고르는 법' })), /example\.com\/paper/);
+    await t.press(chat('talk'));
+    await t.gone('.dig-chat');
+  });
+  await t.check('위로 가기와 아래로 가기: 글이 자리보다 길 때만 나오고, 누르면 그 끝으로 감', async () => {
+    await t.size(1100, 620);
+    await openMemo(t, '벽지 고르기');
+    await t.press(chat('talk'));
+    const top = () => t.page.locator('.dig-text').evaluate(b => b.scrollTop), end = () => t.page.locator('.dig-text').evaluate(b => Math.round(b.scrollHeight - b.clientHeight - b.scrollTop));
+    await t.press(does('me-run', { k: 'up' }));
+    await t.same(top, 0, '맨 위로 가지 않아요');
+    await t.press(does('me-run', { k: 'down' }));
+    await t.until(async () => await end() < 2, '맨 아래로 가지 않아요');
+    await t.size(1440, 900);
   });
   await t.check('더 보기: 메뉴가 뜨고 Esc 로 닫힘', async () => {
     await openMemo(t, '벽지 고르기');
@@ -269,7 +301,6 @@ async function tools(t) {
     await openMemo(t, '번역기 붙이기');
     await t.press('.dig-acts ' + act('do'));
     await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '적용한 것으로 옮겨 가지 않아요');
-    await t.press('.dig-crumb');   // 연 채로 따라가므로 목록으로 돌아가서 본다
     await t.sees(rowOf(t, '번역기 도구').getByText(/적용/), 20);
     await t.until(async () => (await memoOf(t, '번역기')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 30);
     await openMemo(t, '번역기 도구', 'installed').catch(() => t.sees(headOf(t, '번역기 붙이기')));   // 줄에는 도구 이름, 펼치면 메모 제목

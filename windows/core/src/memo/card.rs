@@ -6,6 +6,8 @@ use crate::reading::link::Kind;
 use crate::threads;
 
 const LISTED: i64 = 500;
+/// 화면에 주는 나눈 말. 지금 것만 펼쳐 보이고 앞의 것은 접혀 있다.
+const SHOWN: usize = 12;
 
 /// "12월 9일"
 fn korean_day(at: f64) -> String {
@@ -85,7 +87,7 @@ fn thought(m: &Row, think: &Value, state: State, d: &mut Value) {
     d["step"] = json!(step);
 }
 
-/// 기록과, 덧붙인 말에 주고받은 것(끝의 셋).
+/// 기록과, 덧붙인 말에 주고받은 것(끝의 열둘).
 fn talked(m: &Row, d: &mut Value) {
     let line = |x: &Value| {
         let mut l = json!({"day": korean_day(num(&x["at"])), "at": x["at"], "text": st(&x["text"])});
@@ -97,7 +99,7 @@ fn talked(m: &Row, d: &mut Value) {
     d["log"] = json!(m.json("log").as_array().into_iter().flatten().map(line).collect::<Vec<_>>());
     let talk = table::talk(m);
     let wait = talk.last().is_some_and(|t| t.re.is_none()) && m.b("ask_at");
-    let from = talk.len().saturating_sub(3);
+    let from = talk.len().saturating_sub(SHOWN);
     d["talk"] = json!(talk[from..].iter().map(|t| json!({"me": t.me, "re": t.re, "from": t.from, "day": korean_day(t.at), "at": t.at})).collect::<Vec<_>>());
     d["talk_wait"] = json!(wait);
     d["talk_stuck"] = json!(wait && m.i("ask_n") > 0);

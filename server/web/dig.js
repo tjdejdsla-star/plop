@@ -26,6 +26,39 @@ const digFull=d=>[d.sum,d.why].filter((t,i,all)=>t&&![digLead(d),d.result,...all
 const digReveal=(box,deep,still)=>{if(!box||!deep||!deep.offsetHeight)return;const b=box.getBoundingClientRect(),r=deep.getBoundingClientRect(),by=Math.min(r.bottom-b.bottom+24,r.top-b.top-56);if(by>0)box.scrollBy({top:by,behavior:still?'instant':'smooth'})};
 /* 버튼 곁의 한 줄: 맡기면 무엇을 받는지, 맡겼으면 어디까지 됐는지 */
 const digNote=d=>digWorked(d)||d.state==='read'?d.is:d.act?d.gets?'맡기면 '+d.gets.replace(/[.\s]+$/,''):d.step:'';
+/* '자세히'와 '나눈 대화'는 한 줄의 버튼으로 하나씩만 편다. 평소에는 접혀 있고, 말을 보내면 나눈 대화가 펴진다. at 은 화면마다 하나씩 갖는 펴 둔 자리 */
+const digOpen=(at,d)=>at?.id===d.key?at.k:'';
+const digFlip=(at,d,k)=>({id:d.key,k:digOpen(at,d)===k?'':k});
+/* 기다리는 모양(wait)과 바탕이 된 곳을 여는 버튼(link)만 화면마다 다르다 */
+function digChat(d,wait,link){
+  const l=d.talk||[], src=t=>(t.from||[]).filter(f=>/^https?:/.test(f.url)).map(f=>link(f.name,f.url)).join('');
+  return `<div class="dig-chat" aria-live="polite">${l.map((t,i)=>`<p class="dig-me">${esc(t.me)}</p>${t.re?`<div class="dig-re"><p>${esc(t.re)}</p>${src(t)?`<div class="dig-from">${src(t)}</div>`:''}</div>`:i===l.length-1&&d.wait?`<p class="dig-re dig-wait" role="status">${wait}<span>${d.stuck?'곧 다시 찾아볼게요':'찾아보고 있어요'}</span></p>`:''}`).join('')}</div>`;
+}
+/* 마지막 물음이 위에 오게, 다만 글의 끝까지만 간다 */
+function digLast(box,pad,still){
+  const me=[...box?.querySelectorAll('.dig-me')||[]].pop(); if(!me) return;
+  const bar=box.querySelector('.dig-links,.dg-links')?.offsetHeight||0;   // 펴는 버튼의 줄은 위에 붙어 남는다
+  const top=box.scrollTop+me.getBoundingClientRect().top-box.getBoundingClientRect().top-pad-bar;
+  box.scrollTo({top:Math.max(0,Math.min(top,box.scrollHeight-box.clientHeight)),behavior:still?'instant':'smooth'}); return me;
+}
+/* 다시 그린 뒤: 내가 보냈거나, 보고 있던 물음에 답이 왔으면 거기로 가고 새 말이 떠오른다. 다른 곳을 읽고 있으면 그대로 둔다. was 는 앞서 본 말 */
+function digFollow(box,d,was,pad,still){
+  const n=d?.talk?.length||0, re=!!d?.talk?.[n-1]?.re, now=d?[d.key,n,+re].join():'';
+  if(!box||!d||!was||was===now||was.split(',')[0]!==d.key) return now;
+  const me=[...box.querySelectorAll('.dig-me')].pop(), at=me&&me.getBoundingClientRect().top-box.getBoundingClientRect().top;
+  if(!me||re&&(at<-me.offsetHeight||at>box.clientHeight)) return now;
+  digLast(box,pad,still);
+  if(!still) (re?me.nextElementSibling:me)?.animate([{opacity:0,transform:'translateY(10px) scale(.94)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
+  return now;
+}
+/* 위로, 아래로: 글이 자리보다 한참 길 때만, 갈 데가 남은 쪽만 나온다 */
+function digEdge(box,host){
+  if(!box||!host) return;
+  const max=box.scrollHeight-box.clientHeight, y=box.scrollTop;
+  host.classList.toggle('is-up',max>100&&y>60); host.classList.toggle('is-down',max>100&&max-y>60);
+}
+const digEnds=make=>`<div class="dig-ends">${make('up','맨 위로')}${make('down','맨 아래로')}</div>`;
+const digRun=(box,k,still)=>box?.scrollTo({top:k==='up'?0:box.scrollHeight,behavior:still?'instant':'smooth'});
 function digTally(){
   const l=S.dig.found, kept=l.filter(d=>d.kept).length, left=l.filter(d=>d.new).length, gone=S.dig.bin.filter(d=>d.when==='오늘'||d.day==='오늘').length;
   return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`저장 ${kept}`,gone&&`오늘 버림 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
@@ -47,13 +80,13 @@ async function digChange(ui,id,what,change,done,undo,body){
   finally{ digSteps.delete(key); ui.again(); memoLoad(true); }
 }
 /* 메모에만 있는 것: 알림, 나중에, 되돌리기. 예전부터 쓰던 자리로 보낸다 */
-const DIG_SAID={later:'나중에 다시 꺼낼게요',remind:'내일 알려 드릴게요',unremind:'알림을 취소했어요',unapply:'되돌렸어요',other:'맡겼어요'};
+const DIG_SAID={later:'나중에 다시 꺼낼게요',remind:'내일 알려 드릴게요',unremind:'알림을 취소했어요',unapply:'되돌렸어요'};
 async function digSend(ui,d,k,i){
   const [what,body]=k==='other'?['apply',{proposal_index:+i}]:k==='remind'?['apply',{to:'remind'}]:k==='move'?['apply',{to:'remind',when:i}]:[k,{}], key=d.key+k;
   if(digSteps.has(key)) return; digSteps.add(key);
   try{
     const r=await post('/memos/'+d.memo+'/'+what,body,15000); if(r?.ok===false) throw digNo(r.why);
-    ui.say(['unapply','move'].includes(k)&&r?.say||DIG_SAID[k]);
+    const say=['unapply','move'].includes(k)&&r?.say||DIG_SAID[k]; if(say) ui.say(say);
   }catch(e){ ui.say(ui.why(e,'하지 못했어요. 잠시 뒤에 다시 해 주세요')); }
   finally{ digSteps.delete(key); ui.again(); memoLoad(true); }
 }

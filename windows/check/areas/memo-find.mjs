@@ -80,14 +80,14 @@ async function looking(t) {
       for (const words of [f.sum, f.points?.[0].t, f.why].filter(Boolean)) await t.sees('.dig-text >> text=' + words);
       if (f.apply) await t.sees('.dig-note >> text=' + f.apply);
     }
-    await t.gone(does('me-deep'));
+    await t.gone(does('me-open', { k: 'deep' }));
   });
   await t.check('자세히: 자리가 좁으면 접혀 있다가 누르면 그 자리에서 펴지고, 다시 누르면 접힘', async () => {
     await t.size(1024, 768);
     await pick(t, TENT);
     await t.gone('.dig-deep');
     for (const seen of [true, false]) {
-      await t.press(does('me-deep'));
+      await t.press(does('me-open', { k: 'deep' }));
       await (seen ? t.sees('.dig-deep >> text=' + FOUND[0].why) : t.gone('.dig-deep'));
     }
     await t.size(1440, 900);

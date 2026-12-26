@@ -1,6 +1,7 @@
 /* 좁은 화면의 메모. 찾아온 것은 카드를 한 장씩 넘기고(dig-deck.js), 저장한 것은 그림을 늘어놓고, 적용한 것은 줄로 놓는다.
    하나를 열거나 휴지통, 지난 것을 열면 오른쪽에서 밀려오는 장(S.stack)이 된다 */
-const DGN={deck:null,host:null,page:'',late:false,lift:false,talk:'',deep:''};
+const DGN={deck:null,host:null,page:'',late:false,lift:false,open:null,said:'',gave:''};
+const DG_TOP=64;   // 떠 있는 머리 줄의 높이
 const dgStill=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const dgPane=()=>$$('#mn .pane:not([data-gone])').pop();
 const dgTop=()=>S.stack[S.stack.length-1];
@@ -44,7 +45,7 @@ const dgNone=(t,sub)=>`<div class="dg-none"><b>${t}</b><p>${sub}</p></div>`;
 const dgWall=(l,past)=>!l.length?dgNone(S.dig.past.kept.length?'요즘 저장한 것이 없어요':'저장한 것이 없어요',S.dig.past.kept.length?'일주일이 지난 것은 지난 자료에 모여 있어요':'링크나 메모를 적으면 여기에 모여요')
   :`<div class="dg-wall">${l.map(d=>`<button class="dg-tile${d.turn?' turn':''}" data-act="dig" data-k="open" data-id="${d.key}" data-dg="${d.key}">${dgImg(d,d.state==='read'?'wait':'')}<span class="dg-hd"><b>${esc(d.title)}</b><i class="dg-mk">${dgMark(d)}</i></span>${digSmall(d,past)?`<small>${esc(digSmall(d,past))}</small>`:''}</button>`).join('')}</div>`;
 const dgRows=l=>!l.length?dgNone(S.dig.past.installed.length?'요즘 적용한 것이 없어요':'아직 적용한 것이 없어요',S.dig.past.installed.length?'일주일이 지난 것은 지난 자료에 있어요':'plop 에 맡긴 자료가 여기에 모여요')
-  :`<div class="dg-rows">${l.map(d=>`<button class="dg-row" data-act="dig" data-k="open" data-id="${d.key}" data-dg="${d.key}">${dgImg(d)}<span><b>${esc(d.tool||d.title)}</b><small>${esc(d.state==='run'?'적용하고 있어요':d.used||'')}</small></span>${d.state==='run'?dgRing:''}</button>`).join('')}</div>`;
+  :`<div class="dg-rows">${l.map(d=>`<button class="dg-row" data-act="dig" data-k="open" data-id="${d.key}" data-dg="${d.key}">${dgImg(d)}<span><b>${esc(d.tool||d.title)}</b><small>${d.state==='run'?dgRing+'적용하고 있어요':esc(d.used||'')}</small></span></button>`).join('')}</div>`;
 const digPastHTML=tab=>`<div class="pg dg">${DH('',tab==='kept'?'저장한 것의 지난 자료':'적용한 것의 지난 자료')}<div class="bd">${S.dig?tab==='kept'?dgWall(S.dig.past.kept,true):dgRows(S.dig.past.installed):''}</div></div>`;
 const digBinHTML=()=>`<div class="pg dg">${DH('','휴지통')}<div class="bd">${S.dig?.bin.length?`<p class="dg-hint">30일이 지나면 완전히 지워져요</p><div class="dg-rows">${S.dig.bin.map(d=>`<div class="dg-row" data-dg="${d.key}">${dgImg(d)}<span><b>${esc(d.title)}</b><small>${esc(d.when)} 버림 · ${+d.left||0}일 남음</small></span>${dgB('back','복구',d.key,'sm')}</div>`).join('')}</div>`:dgNone('휴지통이 비어 있어요','버린 것은 30일 동안 여기에 있어요')}</div></div>`;
 
@@ -52,13 +53,13 @@ const digBinHTML=()=>`<div class="pg dg">${DH('','휴지통')}<div class="bd">${
 function digOneHTML(id){
   const d=digOf(id), at=digAt(id); if(!d) return `<div class="pg dg">${DH('메모','')}<div class="bd">${S.dig?dgNone('자료가 없어요','버렸거나 지워진 자료예요'):empty('불러오는 중이에요')}</div></div>`;
   if(S.memoEdit===id) return dgEditHTML(d);
-  const deep=dgDeep(d), open=DGN.deep===id;
+  const deep=dgDeep(d), open=digOpen(DGN.open,d), n=d.talk?.length||0;
   const text=`<h2 class="dg-hook">${esc(d.title)}</h2><p class="dg-lead">${esc(digLead(d))}</p>${digSaid(d)?`<p class="dg-mine">${esc(digSaid(d))}</p>`:''}
     ${d.result?`<div class="dg-done">${dgP(d.result)}</div>`:''}${dgFiles(d)}${dgFacts((d.points||[]).map(v=>[v.t,v.d]))}
     ${d.remind&&!digWorked(d)?`<div class="dg-pick dg-bell"><span>${esc(rmSay({remind:d.remind}))}</span>${dgB('when','바꾸기',id,'sm')}</div>`:''}
-    ${deep||d.url?`<div class="dg-links">${deep?`<button data-act="dig" data-k="deep" data-id="${id}" aria-expanded="${open}">자세히</button>`:''}${d.url?`<button data-act="dig" data-k="url" data-id="${id}">원본 열기</button>`:''}</div>`:''}${deep&&open?`<div class="dg-deep">${deep}</div>`:''}${dgTalk(d)}`;
+    ${deep||d.url||n?`<div class="dg-links">${deep?dgSwitch(id,'deep','자세히',open):''}${n?dgSwitch(id,'talk',`나눈 대화<small>${n}</small>${d.wait&&open!=='talk'?dgRing:''}`,open):''}${d.url?`<button data-act="dig" data-k="url" data-id="${id}">원본 열기</button>`:''}</div>`:''}${deep&&open==='deep'?`<div class="dg-deep">${deep}</div>`:''}${n&&open==='talk'?digChat(d,'<i class="dg-drops"><i></i><i></i><i></i></i>',(name,url)=>`<button data-act="url" data-v="${esc(url)}">${esc(name)}</button>`):''}`;
   const acts=dgActs(d,at), say=d.memo&&d.state!=='read'?comp('이 자료에 대해 묻거나 시키기','note:'+d.memo):'', is=at.sub==='bin'?'':digNote(d), note=is?`<p class="dg-note">${dgMark(d)===dgRing?dgRing:''}<span>${esc(is)}</span></p>`:'';
-  return `<div class="pg dg dg-one${S.dig.art==='line'?' dg-lines':''}">${DH('메모',d.title,`<button class="ib" data-act="dig" data-k="menu" data-id="${id}" aria-label="더 보기" aria-haspopup="menu">${ic('more')}</button>`)}<div class="bd"><div class="dg-hero">${dgImg(d)}</div><div class="dg-text">${text}</div></div>${note||acts||say?`<div class="ft">${note}${acts?`<div class="acts">${acts}</div>`:''}${say}</div>`:''}</div>`;
+  return `<div class="pg dg dg-one${S.dig.art==='line'?' dg-lines':''}">${DH('메모',d.title,`<button class="ib" data-act="dig" data-k="menu" data-id="${id}" aria-label="더 보기" aria-haspopup="menu">${ic('more')}</button>`)}<div class="bd"><div class="dg-hero">${dgImg(d)}</div><div class="dg-text">${text}</div></div>${digEnds((k,name)=>`<button data-act="dig" data-k="${k}" data-id="${id}" aria-label="${name}">${ic('up')}</button>`)}${note||acts||say?`<div class="ft">${note}${acts?`<div class="acts">${acts}</div>`:''}${say}</div>`:''}</div>`;
 }
 /* '자세히'를 누르면 펼쳐지는 것 */
 const dgDeep=d=>(digFull(d).map(dgP).join('')+dgFacts([['쓸 곳',d.place],['걸리는 시간',d.cost],['주의할 점',d.block]])
@@ -75,11 +76,12 @@ function dgFiles(d){
   const all=d.files||[], pic=f=>f.view==='image', at=f=>esc(API+f.url);
   return (all.some(pic)?`<div class="dg-shots">${all.filter(pic).map(f=>`<button data-act="url" data-v="${at(f)}"><img alt="${esc(f.name||'사진')}" loading="lazy" src="${at(f)}?small=1"></button>`).join('')}</div>`:'')+all.filter(f=>!pic(f)).map(f=>dgLine(ic('doc'),'',f.name||'파일',`data-act="url" data-v="${at(f)}"`,'ext')).join('');
 }
-const dgTalk=d=>d.talk?.length?`<div class="dg-talk" aria-live="polite">${d.talk.map((t,i)=>`<p class="dg-mine">${esc(t.me)}</p>${t.re?dgP(t.re):i===d.talk.length-1&&d.wait?`<p class="dg-wait">${dgRing}${d.stuck?'곧 다시 볼게요':'다시 보고 있어요'}</p>`:''}`).join('')}</div>`:'';
+const dgSwitch=(id,k,name,open)=>`<button data-act="dig" data-k="${k}" data-id="${id}" aria-expanded="${open===k}">${name}</button>`;
 /* 단추는 한 줄에 둘까지, 높이와 너비가 같다. 왼쪽이 회색, 오른쪽이 바로 진행하는 검은 단추이고 나머지는 … 에 있다 */
 function dgActs(d,at){
   const id=d.key, go=d.act&&(d.who!=='mine'?dgB('do',d.act,id,'go'):d.remind?'':dgB('remind','내일 알려 주기',id,'go'))||'';
   if(at.sub==='bin'||d.state==='read') return '';
+  if(DGN.gave===id&&d.state==='run') return `<span class="dg-b dg-gave" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12.500l4.200 4.200 8.800-9.400"/></svg>맡겼어요</span>`;
   if(digWorked(d)) return d.thread?`<button class="dg-b" data-act="thread" data-id="${d.thread}">스레드 보기</button>`:'';
   if(at.tab==='found'&&!d.kept) return (go?'':dgB('drop','버리기',id))+dgB('keep','저장',id,go?'':'go')+go;
   if(d.turn) return dgB('later','나중에',id)+go;
@@ -159,15 +161,13 @@ function digMount(){
     if(!DGN.deck.g){ const l=S.dig.found; DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
   }
   const one=dgPane()?.querySelector('.dg-one'), bd=one?.querySelector('.bd'); if(!bd) return;
-  const h=one.querySelector('.dg-hook'), mid=one.querySelector('.mid'), head=()=>one.classList.toggle('top',bd.scrollTop<h.offsetTop-bd.offsetTop+h.offsetHeight-8);
-  mid.style.transition='none'; head(); mid.offsetWidth; mid.style.transition=''; bd.onscroll=head;   // 새로 그릴 때는 머리 글이 깜빡이지 않게 바로
-  const d=digOf(dgTop()?.id), t=d?.talk?.at(-1), sig=d?d.key+'|'+(d.talk?.length||0)+(t?.re?'r':''):'';
-  if(DGN.talk.split('|')[0]===d?.key&&DGN.talk!==sig) bd.scrollTo({top:bd.scrollHeight,behavior:dgStill()?'instant':'smooth'});   // 새 말이 붙으면 그 자리까지
-  DGN.talk=sig;
+  const h=one.querySelector('.dg-hook'), mid=one.querySelector('.mid'), edge=()=>digEdge(bd,one.querySelector('.dig-ends')), head=()=>one.classList.toggle('top',bd.scrollTop<h.offsetTop-bd.offsetTop+h.offsetHeight-8);
+  mid.style.transition='none'; head(); mid.offsetWidth; mid.style.transition=''; edge(); bd.onscroll=()=>{ head(); edge(); };   // 새로 그릴 때는 머리 글이 깜빡이지 않게 바로
+  DGN.said=digFollow(bd,digOf(dgTop()?.id),DGN.said,DG_TOP,dgStill());
 }
 
 /* ---------- 누르면 ---------- */
-function dgOpen(id){ if(!digOf(id)) return; dgEditEnd(); DGN.deep=''; push({t:'dig',id}); digSee(DGUI,id,()=>dgTop()?.t==='dig'&&dgTop().id===id); }
+function dgOpen(id){ if(!digOf(id)) return; dgEditEnd(); DGN.open=null; push({t:'dig',id}); digSee(DGUI,id,()=>dgTop()?.t==='dig'&&dgTop().id===id); }
 /* 다른 화면에서 메모 하나로 바로 간다 */
 function dgGo(id){ const at=digAt(id); go('memo'); if(at) S.memoSeg=at.tab; dgOpen(id); }
 /* 연 화면에서 정하면 먼저 돌아오고, 그 카드가 정한 쪽으로 나간다. 무슨 일이 있었는지 눈으로 이어진다 */
@@ -203,9 +203,14 @@ function dgClose(id,then){
   };
 }
 const dgBack=id=>dgClose(id,()=>digChange(DGUI,id,'back',()=>{ S.dig.bin=S.dig.bin.filter(d=>d.key!==id); },r=>r?.say||'복구했어요'));
+/* 누른 단추가 그 자리에서 '맡겼어요'로 바뀌었다가, 스레드가 생기면 '스레드 보기'가 된다 */
+function dgGive(id){
+  DGN.gave=id; Object.assign(digOf(id),{kept:true,new:false,state:'run',is:'하는 중',turn:false});
+  setTimeout(()=>{ if(DGN.gave===id){ DGN.gave=''; render(false); } },1500);
+}
 /* 맡기면 스레드가 생기고, 메모는 '적용한 것'으로 옮겨진다. 연 장은 그대로 두어 되어 가는 것이 보이고, 돌아가면 그 칸이다 */
 async function dgDo(id){
-  await digChange(DGUI,id,'do',()=>Object.assign(digOf(id),{kept:true,new:false,state:'run',is:'하는 중',turn:false}),'맡겼어요',null,{to:'task'});
+  await digChange(DGUI,id,'do',()=>dgGive(id),'',null,{to:'task'});
   if(id[0]==='m'&&digOf(id)?.state==='run') S.memoSeg='installed';
 }
 function dgFold(id){
@@ -228,7 +233,10 @@ function digTap(k,id,i,x,y){
   if(!d) return;
   if(k==='open') dgOpen(id);
   if(k==='menu') dgMenu(id,x,y);
-  if(k==='deep'){ DGN.deep=DGN.deep===id?'':id; render(false); digReveal(dgPane().querySelector('.bd'),dgPane().querySelector('.dg-deep'),dgStill()); }
+  if(k==='deep'||k==='talk'){
+    DGN.open=digFlip(DGN.open,d,k); render(false); const bd=dgPane().querySelector('.bd');
+    if(digOpen(DGN.open,d)==='talk') digLast(bd,DG_TOP,dgStill()); else digReveal(bd,bd.querySelector('.dg-deep'),dgStill());
+  }
   if(k==='url') window.open(d.url,'_blank','noopener');
   if(k==='keep') dgKeep(id);
   if(k==='unkeep') dgUnkeep(id);
@@ -240,8 +248,10 @@ function digTap(k,id,i,x,y){
   if(k==='when') dgWhen(d,x,y);
   if(k==='ask') digMore(DGUI,d,i);
   if(k==='edit-yes') dgSave(d);
+  if(k==='up'||k==='down') digRun(dgPane().querySelector('.bd'),k,dgStill());
+  if(k==='other'){ dgGive(id); render(false); }
   if(k==='edit'){ if(dgTop()?.id!==id) dgOpen(id); S.memoEdit=id; render(false); requestAnimationFrame(()=>{ const e=$(`#mn [data-ed="met:${id}"]`); e?.focus(); e?.setSelectionRange(e.value.length,e.value.length); }); }
   if(['later','remind','unremind','unapply','other'].includes(k)) digSend(DGUI,d,k,i);
 }
 /* 이어서 말한 것은 답을 기다리는 동안에도 바로 보인다 */
-function digTalked(memo,text){ const d=digOf('m'+memo)||digAll().find(v=>v.d.memo===memo)?.d; if(d){ d.talk=(d.talk||[]).concat({me:text,re:''}); d.wait=true; kick(); } }
+function digTalked(memo,text){ const d=digOf('m'+memo)||digAll().find(v=>v.d.memo===memo)?.d; if(d){ d.talk=(d.talk||[]).concat({me:text,re:''}); d.wait=true; DGN.open={id:d.key,k:'talk'}; kick(); } }
