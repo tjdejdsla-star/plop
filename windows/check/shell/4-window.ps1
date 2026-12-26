@@ -56,21 +56,33 @@ Check 'Alt+F4: 창만 닫히고 plop 은 트레이에 남음' {
     $null = Until { (Window) -eq [IntPtr]::Zero } '닫히지 않아요'
     Must (Healthy) '닫았더니 plop 까지 꺼졌어요'
 }
+function Grab($x, $y, $side) {
+    $b = [System.Drawing.Bitmap]::new($side, $side)
+    $g = [System.Drawing.Graphics]::FromImage($b)
+    $g.CopyFromScreen($x, $y, 0, 0, $b.Size)
+    $g.Dispose()
+    $bits = $b.LockBits([System.Drawing.Rectangle]::new(0, 0, $side, $side), 'ReadOnly', 'Format32bppArgb')
+    $dots = [byte[]]::new($side * $side * 4)
+    [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $dots, 0, $dots.Length)
+    $b.UnlockBits($bits)
+    [pscustomobject]@{ dots = $dots; picture = $b }
+}
 # 창의 한 네모를 화면이 뜬 뒤(뜬 적이 n 번을 넘은 뒤) 1초까지 잇달아 찍는다. 점은 견줄 것, picture 는 볼 것
+# 그래픽 카드가 없는 기계에서는 윈도우가 화면을 줄줄이 칠하는 도중이 찍힌다(가로 띠). 잇달아 찍은 둘이 같을 때만 보인 것으로 친다
 function Film($x, $y, $side, $n) {
     $clock, $end = [Diagnostics.Stopwatch]::StartNew(), 60000
     while ($clock.ElapsedMilliseconds -lt $end) {
         if ($end -eq 60000 -and (Drawn).Count -gt $n) { $end = $clock.ElapsedMilliseconds + 1000 }
-        $b = [System.Drawing.Bitmap]::new($side, $side)
-        $g = [System.Drawing.Graphics]::FromImage($b)
-        $g.CopyFromScreen($x, $y, 0, 0, $b.Size)
-        $g.Dispose()
-        $bits = $b.LockBits([System.Drawing.Rectangle]::new(0, 0, $side, $side), 'ReadOnly', 'Format32bppArgb')
-        $dots = [byte[]]::new($side * $side * 4)
-        [Runtime.InteropServices.Marshal]::Copy($bits.Scan0, $dots, 0, $dots.Length)
-        $b.UnlockBits($bits)
-        [pscustomobject]@{ at = $clock.ElapsedMilliseconds; dots = $dots; picture = $b }
-        Start-Sleep -Milliseconds 40
+        $one = Grab $x $y $side
+        foreach ($again in 1..4) {
+            $next = Grab $x $y $side
+            $same = [Win]::Apart($one.dots, $next.dots, 24) -lt 0.01
+            $one.picture.Dispose()
+            $one = $next
+            if ($same) { break }
+        }
+        [pscustomobject]@{ at = $clock.ElapsedMilliseconds; dots = $one.dots; picture = $one.picture }
+        Start-Sleep -Milliseconds 25
     }
 }
 # 찍은 것에서 고르게 열둘을 뽑아 한 장으로 남긴다
