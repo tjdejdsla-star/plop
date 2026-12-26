@@ -1,6 +1,6 @@
 // 좁은 창의 메모: 적기, 세 칸, 읽어 보기, 덧붙이기, 고치기, 맡기기, 지난 것과 휴지통, 찾아 온 카드 넘기기.
 import { readFileSync } from 'node:fs';
-import { act, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
+import { act, fits, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
 import { hour } from '../plop.mjs';
 
 export const title = '좁은 창: 메모';
@@ -228,6 +228,13 @@ async function finding(t) {
     await t.press(dig('find'));
     await t.sees(CARD, 25);
     await t.same(async () => (await found()).length, FOUND.length, '찾은 자료의 수가 달라요');
+  });
+  await t.check('메모의 단추: 창을 좁히고 넓혀도 넘치거나 두 줄로 갈라지지 않음', async () => {
+    await fits(t, CARD, [390, 768]);
+    await t.press(`${CARD} .dg-art`);
+    await fits(t, `${PANE} .dg-one`, [390, 768]);
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(CARD);
   });
   await t.check('찾아 온 카드: 누르면 자세히 열리고, 더 알아볼 수 있음. 담으면 메모가 되며 다음 장이 나오고, 버리면 휴지통에 들어가고 되돌릴 수 있음', async () => {
     const [a, b] = await found();

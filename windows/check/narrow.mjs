@@ -44,3 +44,21 @@ export async function openTalk(t, name, id) {
   await t.press(`${PANE} .work-desk ` + (id ? `.wb-open[data-id="${id}"]` : `.wb-row:has-text("${name}") .wb-open`));
   await t.sees(`${PANE} .th-pg`);
 }
+
+/// where 안의 단추가 창 밖으로 나가거나, 글이 잘리거나 두 줄로 갈라지지 않는지 창 너비를 바꿔 가며 본다. 끝나면 처음 크기로 돌려놓는다.
+export async function fits(t, where, widths) {
+  const { width: was, height } = t.plop;
+  let bad;
+  try {
+    for (const width of widths) {
+      await t.size(width, height);
+      await t.until(async () => !(bad = await spilt(t, where)).length, () => `너비 ${width} 에서 단추가 넘쳐요: ${bad.join(', ')}`);
+    }
+  } finally { await t.size(was, height); }
+}
+const spilt = (t, where) => t.find(`${where} button:visible`).evaluateAll(all => all.filter(b => {
+  const { left, right } = b.getBoundingClientRect(), words = document.createRange();
+  words.selectNodeContents(b);
+  const lines = new Set([...words.getClientRects()].map(r => Math.round(r.top))).size;
+  return left < -1 || right > innerWidth + 1 || b.scrollWidth > b.clientWidth + 1 || (!b.children.length && lines > 1);
+}).map(b => b.innerText.trim() || b.ariaLabel || b.className));
