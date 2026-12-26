@@ -8343,7 +8343,7 @@ function sugAct(it,what){ if(!live) return Promise.resolve({}); return post('/su
 function sugFill(){ var b=$('#shB'), f=$('#shF'), d=sug.data||{new:[],kept:[]}; b.textContent=''; f.textContent='';
   var tabs=h('div','sh-sub'); [['new','새로'],['kept','담은 것']].forEach(function(p){ var t=h('button',null,p[1]+(p[0]==='kept'&&d.kept.length?' '+d.kept.length:'')); t.type='button'; t.setAttribute('aria-selected',sug.part===p[0]?'true':'false'); t.onclick=function(){ if(sug.part===p[0]) return; sug.part=p[0]; haptic('select'); sugFill() }; tabs.appendChild(t) }); b.appendChild(tabs);
   var list=(sug.part==='new'?d.new:d.kept)||[];
-  if(!list.length) b.appendChild(h('p','sh-tx mute sm',sug.part==='new'?(d.busy?'찾는 중이에요. 다 되면 여기에 올라와요.':(d.last&&d.last.fail?d.last.fail:'새로 찾아 온 것이 없어요.')):'담은 것이 없어요.'));
+  if(!list.length) b.appendChild(h('p','sh-tx mute sm',sug.part==='new'?(d.busy?'찾는 중이에요. 다 되면 여기에 올라와요.':(d.last&&d.last.fail?d.last.fail:'새로 찾아온 것이 없어요.')):'담은 것이 없어요.'));
   list.forEach(function(it){ var row=h('div','rm sg'), bd=h('div','bd'), a=h('a',it.seen?'seen':null,it.title);
     a.href=it.url; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=function(){ if(!it.seen){ it.seen=true; a.classList.add('seen'); sugAct(it,'open') } };
     var done=it.more&&it.more.state==='done', kept=it.status==='kept', props=it.applied?[]:((done?sugParts(it.more).apply:[]).length?sugParts(it.more).apply:(it.apply?[it.apply]:[])), ask=(kept||props.length)&&!it.applied?sugAskEl(it,props):null;   // 1.16.5: 바로 해 볼 일이 있으면 새로 칸에서도 늘 펼쳐 보인다
@@ -9671,7 +9671,7 @@ const memoRead=freshRead(()=>jget('/memos?state=all'),r=>{ S.memoAt=Date.now(); 
 function autoLoad(force){ const gap=(S.addons||[]).some(a=>a.busy)?2000:20000;   // 도는 것이 있으면 끝난 것을 곧 알게
   if(force||Date.now()-S.autoAt>=gap) autoRead.load(); }
 const autoRead=freshRead(()=>Promise.all([jget('/addons').catch(()=>null),jget('/signals').catch(()=>null)]),r=>{ S.autoAt=Date.now(); if(r[0]&&Array.isArray(r[0].addons)) S.addons=r[0].addons; if(r[1]&&Array.isArray(r[1].sources)){ S.signals=r[1].sources; S.sigX=r[1]; } kick() });
-/* 메모 화면 한 벌: 찾아 온 것, 담아 둔 것, 설치한 것, 휴지통 */
+/* 메모 화면 한 벌: 찾아온 것, 저장한 것, 적용한 것, 휴지통 */
 function digLoad(force){ if(force||Date.now()-S.digAt>=15000) digRead.load(); }
 const digPut=r=>{ S.digAt=Date.now(); if(!r||!Array.isArray(r.found)) return; S.dig=r; kick(); };
 const digRead=freshRead(()=>jget('/dig'),digPut);

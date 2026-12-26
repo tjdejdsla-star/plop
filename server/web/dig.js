@@ -1,12 +1,12 @@
 /* 메모의 자료 한 벌(GET /dig)을 찾고 바꾸는 셈. 넓은 화면(desktop/memo.js)과 좁은 화면(dig-narrow.js)이 함께 쓴다.
-   자료의 이름은 "s12"(찾아 온 것)나 "m34"(메모)다. 화면마다 다른 것은 ui 로 받는다: draw 다시 그리기, say 알림 한 줄, why 못 한 까닭, again 다시 받기 */
+   자료의 이름은 "s12"(찾아온 것)나 "m34"(메모)다. 화면마다 다른 것은 ui 로 받는다: draw 다시 그리기, say 알림 한 줄, why 못 한 까닭, again 다시 받기 */
 const digLists=()=>S.dig?[['found','',S.dig.found],...['kept','installed'].flatMap(k=>[[k,'',S.dig[k]],[k,'past',S.dig.past[k]]]),['kept','bin',S.dig.bin]]:[];
 const digAll=()=>digLists().flatMap(([tab,sub,rows])=>rows.map(d=>({tab,sub,d})));
 const digAt=id=>digAll().find(v=>v.d.key===id);
 const digOf=id=>digAt(id)?.d;
 const digTake=id=>{ for(const [,,rows] of digLists()){ const i=rows.findIndex(d=>d.key===id); if(i>=0) return rows.splice(i,1); } };
-/* 먼저 찾아오기를 끄면 '찾아 온 것' 칸이 없다 */
-const DIG_TABS=[['found','찾아 온 것'],['kept','담아 둔 것'],['installed','설치한 것']];
+/* 먼저 찾아오기를 끄면 '찾아온 것' 칸이 없다 */
+const DIG_TABS=[['found','찾아온 것'],['kept','저장한 것'],['installed','적용한 것']];
 const digTabs=()=>DIG_TABS.filter(([k])=>k!=='found'||S.dig?.on!==false);
 const digTab=k=>DIG_TABS.find(t=>t[0]===k)[1];
 const digPicOf=(d,dark)=>API+(d.pic?dark?d.pic.d:d.pic.l:`/dig/pic/end-${S.dig?.art||'solid'}-${dark?'d':'l'}`);
@@ -14,15 +14,21 @@ const digWorked=d=>['run','done','fail'].includes(d.state);
 
 /* 자료의 글 */
 const digSame=(a,b)=>String(a||'').replace(/[\s.]/g,'')===String(b||'').replace(/[\s.]/g,'');
-const digFrom=d=>[d.kind,d.name&&d.name!==d.src&&d.name.length<=24?d.name:'',d.src].filter(Boolean).join(' · ');
 const digSaid=d=>d.say&&!digSame(d.say,d.title)?d.say:'';
 const digAsked=d=>d.turn&&!digSame(d.ask,d.why)?d.ask:'';
 const digKin=d=>d.group?S.dig.kept.filter(v=>v.group===d.group&&v!==d):[];
 const digLog=d=>(d.log||[]).map(l=>(l.text||'').match(/^다시 봤어요\. *(.+)/)?.[1]).filter(Boolean).slice(-5);
-const digSmall=(d,past)=>d.state==='read'?'읽고 있어요':d.turn?'답을 기다려요':d.state==='remind'?rmSay({remind:d.remind}):past?d.when:d.src||d.one||'';
+const digSmall=(d,past)=>d.state==='read'?'읽고 있어요':d.turn?'답해 주세요':d.state==='remind'?rmSay({remind:d.remind}):past?d.when:'';
+/* 제목 아래 한 문장. 자세히에는 여기 적은 말을 빼고 둔다 */
+const digLead=d=>d.state==='read'?'읽고 정리하면 여기에 보여 드릴게요':digAsked(d)||d.one||d.sum||'';
+const digFull=d=>[d.sum,d.why].filter((t,i,all)=>t&&![digLead(d),d.result,...all.slice(0,i)].some(v=>digSame(v,t)));
+/* 펼친 것이 아래로 넘치면 그 앞까지 올려, 누른 자리에서 바로 이어 읽는다 */
+const digReveal=(box,deep,still)=>{if(!box||!deep||!deep.offsetHeight)return;const b=box.getBoundingClientRect(),r=deep.getBoundingClientRect(),by=Math.min(r.bottom-b.bottom+24,r.top-b.top-56);if(by>0)box.scrollBy({top:by,behavior:still?'instant':'smooth'})};
+/* 버튼 곁의 한 줄: 맡기면 무엇을 받는지, 맡겼으면 어디까지 됐는지 */
+const digNote=d=>digWorked(d)||d.state==='read'?d.is:d.act?d.gets?'맡기면 '+d.gets.replace(/[.\s]+$/,''):d.step:'';
 function digTally(){
   const l=S.dig.found, kept=l.filter(d=>d.kept).length, left=l.filter(d=>d.new).length, gone=S.dig.bin.filter(d=>d.when==='오늘'||d.day==='오늘').length;
-  return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`담은 것 ${kept}`,gone&&`오늘 버린 것 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
+  return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`저장 ${kept}`,gone&&`오늘 버림 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
 }
 
 async function digPost(id,what,body={}){
@@ -72,7 +78,7 @@ async function digMore(ui,d,at){
 const digFind={busy:false,asked:false,now:()=>digFind.busy||!!S.dig?.busy};
 async function digSeek(ui){
   if(digFind.now()) return; digFind.busy=true; ui.draw();
-  try{ await post('/suggest/run',{},15000); if(S.dig) S.dig.busy=true; digFind.asked=true; ui.say('찾아볼게요. 찾으면 여기에 두어요'); }
+  try{ await post('/suggest/run',{},15000); if(S.dig) S.dig.busy=true; digFind.asked=true; ui.say('찾고 있어요. 찾으면 여기에 보여 드릴게요'); }
   catch(e){ ui.say(ui.why(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요')); }
   digFind.busy=false; ui.again(); ui.draw();
 }
@@ -82,7 +88,7 @@ let digEye=0, digTried=0;
 function digWatch(ui,looking){
   const d=S.dig; if(!d&&Date.now()-digTried>3000){ digTried=Date.now(); ui.again(); }
   digLoad(); if(!d||digEye) return;
-  if(digFind.asked&&!digFind.now()){ digFind.asked=false; ui.say(d.last?.fail||'새 자료를 찾아 뒀어요'); }
+  if(digFind.asked&&!digFind.now()){ digFind.asked=false; ui.say(d.last?.fail||'새 자료를 찾았어요'); }
   if(!digBusy()) return;
   digEye=setTimeout(()=>{ digEye=0; if(looking()) ui.again(); },3000);
 }
@@ -101,7 +107,7 @@ const digMenu=(d,past)=>[
   d.url&&['원본 열기','window','url'],
   d.memo&&d.state!=='read'&&['고치기','pencil','edit'],
   d.memo&&!digWorked(d)&&d.step&&(d.remind?['알림 바꾸기','clock','when']:['내일 알려 주기','clock','remind']),
-  d.memo&&digWorked(d)&&['맡긴 것 되돌리기','turn','unapply'],
-  d.memo&&(past?['다시 꺼내 두기','turn','front']:['지난 것으로 넘기기','arch','fold']),
-  d.undo&&['담기 취소','back','unkeep']
+  d.memo&&digWorked(d)&&['맡기기 취소','turn','unapply'],
+  d.memo&&(past?['다시 꺼내기','turn','front']:['지난 자료로 옮기기','arch','fold']),
+  d.undo&&['저장 취소','back','unkeep']
 ].filter(Boolean);
