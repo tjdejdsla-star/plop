@@ -1,12 +1,16 @@
-// 웹 스토어에서 깐 확장이 숫자를 견주고 이어지나. 스토어에 올리는 묶음 그대로에 시험용 열쇠만 넣어 깐다. 화면 사진도 찍는다(SHOT=폴더).
+// 웹 스토어에서 깐 확장이 Chrome 의 소개로 이어지나. 스토어에 올리는 묶음 그대로에 시험용 열쇠만 넣어 깐다. 화면 사진도 찍는다(SHOT=폴더).
 //   node windows/check/chrome/store.mjs            (먼저 cargo test --no-run -p plop-core)
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pack } from '../../store/chrome/pack.mjs';
 import { opened, photo, SIGNED } from './agree.mjs';
+import { introduce } from './host.mjs';
 import { serve } from './serve.mjs';
+
+const ID = 'bpecfmeclanlenabbpenkmefidnefmgn'; // SIGNED 의 번호
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 let bad = 0;
@@ -31,50 +35,63 @@ await shot('store-1');
 const home = path.join(out, 'profile');
 fs.mkdirSync(path.join(home, 'Default'), { recursive: true });
 fs.writeFileSync(path.join(home, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
+const program = introduce(home, base, ID);
 const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, env: { ...process.env, LANGUAGE: 'ko' }, args: ['--lang=ko', `--disable-extensions-except=${dir}`, `--load-extension=${dir}`] });
-const page = await opened(chrome);
-page.on('console', (m) => process.env.LOUD && console.log(m.text()));
-await page.waitForTimeout(2500);
-see('plop 에서 누르기 전에는 숫자도 없고 누를 수도 없다', (await page.locator('#go').isDisabled()) && (await page.locator('#code').isHidden()) && !(await state()).code);
-await photo(page, 'store-wait');
-
-await plop.waitForFunction(() => document.querySelector('.foot .go')?.textContent === '연결하기');
-see('이미 깐 확장이 있으면 스토어를 열지 않고 바로 연결한다', true);
-await shot('store-here');
-await press('연결하기');
-await page.locator('#code').waitFor({ timeout: 20000 });
-await plop.locator('.pin').waitFor();
-const [here, there] = [await plop.locator('.pin b').textContent(), await page.locator('#code').textContent()];
-see('두 화면에 같은 숫자가 나온다', /^\d{3} \d{3}$/.test(here) && here === there);
-await shot('store-2');
-await photo(page, 'store-number');
-
-await page.locator('#go').click();
+let page = await opened(chrome);
+await photo(page, 'store-ask');
 await page.waitForTimeout(1500);
-see('확장에서만 누르면 이어지지 않는다', !(await state()).paired && (await page.locator('#how').textContent()).includes('숫자가 같아요'));
-await photo(page, 'store-half');
-await page.reload();
-await plop.waitForFunction((old) => document.querySelector('.pin b') && document.querySelector('.pin b').textContent !== old, here, { timeout: 20000 });
-see('확장의 화면을 다시 열면 새 숫자로 바뀐다', true);
-await press('숫자가 같아요');
-await plop.waitForTimeout(1200);
-see('plop 에서만 눌러도 이어지지 않는다', !(await state()).paired && (await plop.locator('.pin').textContent()).includes('동의하고 연결'));
+see('동의하기 전에는 plop 을 찾지 않는다', !(await state()).here);
+
+await press('Chrome 에 추가');
+await plop.locator('.words p', { hasText: '동의하고 연결' }).waitFor();
+await shot('store-2');
+await page.waitForTimeout(1500);
+see('plop 에서만 누르면 이어지지 않는다', !(await state()).paired);
+const word = Buffer.from(JSON.stringify({ key: 'A'.repeat(43) }));
+const size = Buffer.alloc(4);
+size.writeUInt32LE(word.length);
+const posed = spawnSync(program, [`chrome-extension://${ID}/`], { input: Buffer.concat([size, word]), env: { ...process.env, PLOP_URL: base, PLOP_DATA: out } });
+see('Chrome 이 띄우지 않은 심부름꾼은 plop 의 열쇠를 받지 못한다', String(posed.stdout).includes('403'));
 await page.locator('#go').click();
 await plop.locator('.words h2', { hasText: 'Chrome 을 연결했어요' }).waitFor({ timeout: 15000 });
 await page.locator('#title', { hasText: '연결했어요' }).waitFor();
 const now = await state();
-see('양쪽에서 누르면 이어지고 문을 닫는다', now.on && now.paired && now.laid && !now.waiting);
+see('동의하면 바로 이어지고 문을 닫는다', now.on && now.paired && now.laid && !now.waiting);
+await plop.waitForTimeout(400);
+await shot('store-3');
 await photo(page, 'store-done');
 
+const wake = () => chrome.serviceWorkers()[0].evaluate(() => chrome.alarms.create('connect', { when: Date.now() }));
+const until = async (fine) => {
+  for (let i = 0; i < 80 && !fine(await state()); i += 1) await page.waitForTimeout(250);
+  return fine(await state());
+};
 await tell({ do: 'drop' });
-await chrome.serviceWorkers()[0].evaluate(() => chrome.alarms.create('connect', { when: Date.now() }));
-for (let i = 0; i < 160 && !(await state()).on; i += 1) await page.waitForTimeout(250);
-see('끊겨도 숫자 없이 다시 이어진다', (await state()).on);
+await wake();
+see('끊겨도 저절로 다시 이어진다', await until((s) => s.on));
 await plop.locator('.body [data-a=cut]').click();
 await plop.locator('.body [data-a=webdo]').click();
 await plop.locator('.words h2', { hasText: '연결해 주세요' }).waitFor();
+await wake();
 await page.waitForTimeout(2500);
-see('해제하면 다시 이어지지 않는다', !(await state()).on);
+see('해제하면 다시 이어지지 않는다', !(await state()).on && !(await state()).paired);
+await press('연결하기');
+await wake();
+see('다시 연결할 때는 plop 에서 한 번만 누르면 된다', await until((s) => s.on));
+
+// 확장에서 먼저 누른 사람
+await plop.locator('.body [data-a=cut]').click();
+await plop.locator('.body [data-a=webdo]').click();
+await plop.locator('.words h2', { hasText: '연결해 주세요' }).waitFor();
+await page.evaluate(() => chrome.storage.local.clear());
+page = await chrome.newPage();
+await page.goto(`chrome-extension://${ID}/connect.html`);
+await page.locator('#go').click();
+await page.locator('#note').waitFor();
+await photo(page, 'store-first');
+await press('연결하기');
+await page.locator('#title', { hasText: '연결했어요' }).waitFor({ timeout: 15000 });
+see('확장에서 먼저 눌러도 plop 에서 누르면 이어진다', (await state()).on);
 await chrome.close();
 await browser.close();
 stop();

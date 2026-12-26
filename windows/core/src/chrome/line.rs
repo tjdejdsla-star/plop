@@ -106,8 +106,10 @@ async fn greet(app: &A, ws: &mut Socket, job: bool, way: Way) -> Option<(Locks, 
     let hello = fresh.or_else(|| noise::read(&home()?, &first).ok())?;
     let who = hello.phone;
     let known = !new && paired().is_some_and(|(k, from)| from == way && noise::same(&k, &who));
+    // 해제한 스토어의 확장이 옛 열쇠로 오면 끊어, 새로 소개받게 한다
+    let guest = new || way == Way::Folder;
     // 맡긴 일은 확장인 척 새로 이을 수 없다
-    if !known && (job || !link.gate.lock().waiting()) {
+    if !known && (job || !guest || !link.gate.lock().waiting()) {
         return None;
     }
     let said = parse(&String::from_utf8_lossy(&hello.said));

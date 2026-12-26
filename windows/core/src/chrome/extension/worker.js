@@ -315,7 +315,7 @@ chrome.alarms.create('connect', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);
 // 막 깔았거나, 동의를 받기 전의 판에서 올라왔다
-chrome.runtime.onInstalled.addListener(async () => {
-  if (!(await chrome.storage.local.get('agreed')).agreed) await chrome.tabs.create({ url: 'connect.html' });
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
+  if (reason !== 'chrome_update' && !(await chrome.storage.local.get('agreed')).agreed) await chrome.tabs.create({ url: 'connect.html' });
 });
 connect();

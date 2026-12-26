@@ -53,12 +53,14 @@ await asks().locator('#go').click();
 await until(() => mid.seen.length > 0);
 await sleep(500);
 see('사용자가 기다리게 하지 않으면 새 확장을 들이지 않는다', mid.seen.length > 0 && !(await tell({ do: 'state' })).paired, mid.seen);
+await asks().close(); // 연결될 때까지 스스로 다시 해 보는 화면이다. 맡긴 일보다 먼저 이어지지 않게
+await sleep(500);
 await tell({ do: 'start' });
 {
   const { out, err } = await tell({ do: 'job', args: [path.join(here, 'knock.mjs'), String(on.port), on.folder] });
   const got = JSON.parse(out || '{}');
   const now = await tell({ do: 'state' });
-  see('맡긴 일은 받는 창이 열린 사이에도 확장인 척 이을 수 없다', got.link?.said === 0 && !got.link.open && !now.on && !now.paired && now.waiting, [got, err, now]);
+  see('맡긴 일은 받는 창이 열린 사이에도 확장인 척 이을 수 없다', got.link?.said === 0 && !got.link.open && got.meet === 403 && !now.on && !now.paired && now.waiting, [got, err, now]);
   see('다른 웹페이지는 그 문에 닿지 못한다', got.page?.code === 403, got.page);
   see('맡긴 일은 받는 창을 열거나, 파일을 두거나, 끊을 수 없다', [got.look, got.start, got.lay, got.off].every((c) => c === 403), got);
 }

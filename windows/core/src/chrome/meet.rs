@@ -190,7 +190,7 @@ mod tests {
         link.gate.lock().guest = Some(public(&me));
         assert!(come(other, home, 1).await.is_none(), "소개받은 확장이 아니다");
         assert_eq!(os::secret_get(KEY).unwrap(), [7; 32], "이어지기 전에는 전에 이은 것을 그대로 둔다");
-        assert!(come(me, home, 1).await.is_some());
+        let _held = come(me, home, 1).await.expect("소개받은 확장"); // 놓으면 줄이 끊긴다
         assert!(linked(&app) && ready(&app) && paired() == Some((public(&me), Way::Store)));
         assert!(!link.gate.lock().waiting(), "하나를 받으면 닫는다");
 

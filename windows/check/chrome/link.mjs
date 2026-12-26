@@ -46,7 +46,7 @@ fs.mkdirSync(path.join(home, 'Default'));
 fs.writeFileSync(path.join(home, 'Default/Preferences'), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
 const chrome = await chromium.launchPersistentContext(home, { channel: 'chromium', headless: true, deviceScaleFactor: 2, env: { ...process.env, LANGUAGE: 'ko' }, args: ['--lang=ko', `--disable-extensions-except=${on.folder}`, `--load-extension=${on.folder}`] });
 const agree = await opened(chrome);
-see('확장을 깔면 동의를 받는 화면이 열리고, 그 전에는 이어지지 않는다', !(await tell({ do: 'state' })).paired && (await agree.locator('#same').isHidden()));
+see('확장을 깔면 동의를 받는 화면이 열리고, 그 전에는 이어지지 않는다', !(await tell({ do: 'state' })).paired && (await agree.locator('#note').isHidden()));
 await photo(agree, 'agree');
 await agree.locator('#go').click();
 await title('Chrome 을 연결했어요');
