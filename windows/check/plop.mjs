@@ -105,7 +105,7 @@ export class Plop {
       await until(() => fetch(DEVTOOLS + '/json/version').then(r => r.ok, () => false), '창의 화면이 뜨지 않아요', 60);
       await this.attach(tour);
       await this.size(this.width, this.height);
-      await this.page.evaluate(() => localStorage.clear());
+      await this.page.evaluate(() => addEventListener('pagehide', () => localStorage.clear()));   // 먼저 비우면 다시 읽기 전에 안내가 뜨고, 이미 본 것으로 적힌다
       await this.page.reload();
     } else {
       this.browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' } });   // 한글 이름의 파일을 여는 데 든다
