@@ -2,7 +2,7 @@
 Area 'window' '창'
 Start-Resting
 $zip = @{ when = '묶음'; plan = @{ title = '사진 묶음 만들기' }; do = @(@{ write = '묶음.zip'; base64 = 'UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==' }, @{ end = "한 파일로 묶었어요.`n`n요약: 사진을 묶었어요.`n파일: {file}" }) }
-Acts $zip, @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
+Acts $zip, @{ when = '제주'; plan = @{ title = '제주 여행 짜기' }; do = @(@{ write = '여행.md'; text = "# 제주`n`n성산 일출봉부터 가요." }, @{ end = "[보고]`n성산 일출봉부터 가요.`n`n요약: 사흘 일정을 짰어요.`n파일: {file}" }) }
 
 function Bounds { $r = [Win]::Rect((Window)); "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T)" }
 function Fresh-Window([string[]]$how = @()) {
