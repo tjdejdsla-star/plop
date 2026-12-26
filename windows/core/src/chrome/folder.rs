@@ -23,6 +23,12 @@ pub const fn possible() -> bool {
     cfg!(any(target_os = "macos", test, all(unix, feature = "practice")))
 }
 
+/// Chrome 이 깔려 있나. 없으면 처음 안내가 이 장을 건너뛴다.
+pub fn browser() -> bool {
+    let at = |dir: PathBuf| dir.join("Google Chrome.app").is_dir();
+    cfg!(any(test, feature = "practice")) || at("/Applications".into()) || at(conf::home().join("Applications"))
+}
+
 pub fn place() -> PathBuf {
     if cfg!(any(test, feature = "practice")) {
         return conf::data().join("chrome-plop");

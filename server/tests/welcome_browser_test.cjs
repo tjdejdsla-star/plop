@@ -15,7 +15,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
  // plop: what the server and the app are asked, and what they answer
  async function open(o={}){
   const P={asked:[],app:[],tools:o.tools||[tool('claude','ready'),tool('codex','login'),tool('gemini','install'),tool('local','install')],
-   mac:{files:null,accessibility:false,screen:false,control:{name:'손쉬운 사용',quick:true},...o.mac},first:{perm:'basic',...o.first},devices:[],up:true,...o.plop};
+   mac:{files:null,accessibility:false,screen:false,control:{name:'손쉬운 사용',quick:true},...o.mac},web:{have:false,on:false,paired:false,laid:false,waiting:false,...o.web},first:{perm:'basic',...o.first},devices:[],up:true,...o.plop};
   const ctx=await browser.newContext({viewport:{width:460,height:560},locale:o.locale||'ko-KR',reducedMotion:o.moving?'no-preference':'reduce',serviceWorkers:'block'});
   const page=await ctx.newPage(),errors=[];
   page.setDefaultTimeout(o.moving?25000:9000);   // without a graphics chip the moving drop is slow to draw
@@ -27,6 +27,12 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    if(url==='/engines/connect'){Object.assign(P.tools.find(t=>t.id===body.id),{state:'ready',action:null});return{ok:true}}
    if(url==='/internal/direct/access')return o.far?null:P.mac;
    if(url==='/internal/direct'){if(!P.stuck)P.mac[body.pane]=true;return{ok:true}}
+   if(url==='/internal/direct/chrome'){
+    if(o.far||o.noweb)return null;
+    if(body&&P.refuse){P.refuse=false;return null}
+    if(body?.action==='lay')P.web.laid=true;if(body?.action==='start')P.web.waiting=true;if(body?.action==='off')P.web.on=P.web.paired=false;
+    return P.web
+   }
    if(url==='/internal/link')return{devices:P.devices,pairing:P.pairing,web:'https://link.example'};
    if(url==='/internal/link/pair')return{pairing:P.pairing={qr:'plop://pair#abcdefghijklmnop',expires_in:600}};
    if(url==='/permissions')return{level:body.level};
@@ -223,6 +229,70 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.tap('시작하기');
    await t.left();
    assert.deepEqual(t.P.asked,[['/permissions',{level:'super'}]]);
+   return t;
+  },
+  async 'Chrome is linked in three steps, one black button at a time'(){
+   const t=await open({app:'resume',mac:{files:true,accessibility:true,screen:true},web:{have:true}}),go=t.page.locator('.foot .go');
+   const acts=()=>t.saved('/internal/direct/chrome').map(b=>b.action),now=()=>t.page.locator('[aria-current=step] b').textContent();
+   await t.see('AI를 연결해 주세요');
+   assert.equal(await t.page.locator('.mk i').count(),5);
+   await t.tap('계속');
+   await t.see('권한을 모두 켰어요');
+   await t.tap('계속');
+   await t.see('Chrome 을 연결해 주세요');
+   assert.equal(await now(),'plop 폴더 만들기');
+   t.P.refuse=true;
+   await t.tap('만들기');   // the password window was closed
+   await t.page.waitForFunction(()=>!document.querySelector('.foot .go').disabled);
+   assert.equal(await now(),'plop 폴더 만들기');
+   await t.tap('만들기');
+   await t.tap('Chrome 열기');
+   assert.equal(await now(),'plop 폴더 끌어다 놓기');
+   await t.tap('폴더 보기');
+   for(let i=0;i<60&&!t.P.web.waiting;i++)await delay(50);
+   assert.deepEqual(acts().slice(0,3),['lay','lay','page'],'nothing is let in before the page of Chrome is open');
+   assert.deepEqual(acts().slice(3).sort(),['show','start']);
+   Object.assign(t.P.web,{on:true,paired:true,waiting:false});
+   await t.see('Chrome 을 연결했어요');
+   await t.times('front',2);   // Chrome was in front (the first is from leaving the permissions)
+   assert.equal(await t.page.locator('.body button').count(),0,'unlinking is not a thing to do in the first setup');
+   assert.equal(await go.textContent(),'계속');
+   await go.click();
+   await t.see('얼마나 알아서 할까요?');
+   return t;
+  },
+  async 'without Chrome, or on a computer that can’t keep the extension, there is no such step'(){
+   for(const o of [{web:{have:false}},{noweb:true}]){
+    const t=await open({app:'resume',mac:{files:true,accessibility:true,screen:true},...o});
+    await t.see('AI를 연결해 주세요');
+    assert.equal(await t.page.locator('.mk i').count(),4);
+    await t.tap('계속');
+    await t.see('권한을 모두 켰어요');
+    await t.tap('계속');
+    await t.see('얼마나 알아서 할까요?');
+    await t.close();
+   }
+  },
+  async 'only Chrome: update, unlink, and link again'(){
+   const t=await open({hash:'#chrome',web:{have:true,paired:true,on:true}});
+   await t.see('확장 프로그램을 바꿔 주세요');
+   await t.tap('업데이트');
+   await t.see('Chrome 을 연결했어요');
+   await t.tap('해제');
+   await t.see('Chrome 연결을 해제할까요?');
+   await t.tap('취소');
+   assert.deepEqual(t.saved('/internal/direct/chrome'),[{action:'lay'}]);
+   await t.tap('해제');
+   await t.page.click('[data-a=webdo]');
+   await t.see('Chrome 을 연결해 주세요');
+   await t.page.waitForTimeout(1800);
+   assert.deepEqual(t.saved('/internal/direct/chrome'),[{action:'lay'},{action:'off'}],'nothing is let in until a step is taken again');
+   t.P.web.paired=true;
+   await t.see('Chrome 이 꺼져 있어요');
+   await t.tap('다시 설치');
+   await t.see('개발자 모드 켜기');
+   await t.tap('나중에');
+   await t.left();
    return t;
   },
   async 'only the AIs'(){

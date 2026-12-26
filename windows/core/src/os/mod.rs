@@ -274,6 +274,17 @@ pub fn open(target: &str) -> Result<(), String> {
     hands::open(target)
 }
 
+/// 주소를 그 이름의 프로그램으로 연다. Mac 에서만.
+pub fn open_with(app: &str, target: &str) -> Result<(), String> {
+    #[cfg(all(target_os = "macos", not(any(test, feature = "practice"))))]
+    return mac_hands::open_with(app, target);
+    #[cfg(not(all(target_os = "macos", not(any(test, feature = "practice")))))]
+    {
+        let _ = (app, target);
+        Ok(())
+    }
+}
+
 /// 파일 탐색기(Finder)에서 그 파일을 고른 채 연다.
 pub fn reveal(path: &Path) -> Result<(), String> {
     hands::reveal(path)

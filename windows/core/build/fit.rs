@@ -27,9 +27,6 @@ const PAGE: &[Row] = &[
     ("id==='codex'?'ChatGPT 앱에서 로그인해 주세요':'로그인 창을 열었어요'", "'로그인 창을 열었어요'", All),
     // Mac 권한 묶음. 윈도우에는 앱마다 켜 줘야 하는 화면·파일 권한이 없다
     ("(macHere()?macpRows():'')", "''", Pc),
-    // Mac 의 앱을 누르는 권한과 Google 계정이 함께 있던 장. 윈도우에서는 Google 계정만 다룬다
-    ("s3r('Mac 제어와 Google',", "s3r('Google 계정',", Pc),
-    ("'앱 조작 권한 · Chrome 연결 · Gmail 발송 · Drive 업로드'", "'Gmail 발송 · Drive 업로드'", Pc),
     // 따로 띄워 두던 옛 화면 서비스(asks.json)는 본체와 함께 오지 않는다. 있는지 묻지 않는다
     ("function mwWant(){ return live&&", "function mwWant(){ return false&&", All),
     // 설정 찾기에서도 Mac 의 줄을 뺀다. 눌러도 갈 줄이 없다
@@ -58,7 +55,7 @@ pub fn page(s: String) -> String {
 
 /// 처음 안내에서 바꿀 것. 까닭은 첫 화면과 같다: 권한 장, Codex 로그인, 컴퓨터 한 대만 기억하는 iPhone 앱.
 const WELCOME: &[Row] = &[
-    ("MARK=['ai','mac','level','phone']", "MARK=['ai','level','phone']", Pc),
+    ("MARK=['ai','mac','chrome','level','phone']", "MARK=['ai','level','phone']", Pc),
     ("a.id==='codex'?t('ChatGPT 앱에서 로그인해 주세요','Sign in from the ChatGPT app'):", "", All),
     (
         "t('카메라로 비추면 연결돼요','Point its camera here to connect')",
@@ -72,18 +69,6 @@ pub fn welcome(name: &str, s: String) -> String {
         "welcome.js" => fitted(WELCOME, s),
         _ => s,
     }
-}
-
-/// Mac 권한과 Google 계정을 다루던 장에서 권한 쪽을 가린다. 그 칸들을 고쳐 적는 코드가 있어 없애지는 않는다.
-/// Chrome 확장을 잇는 칸은 부르지 않는다: 윈도우에는 아직 그 확장을 둘 자리가 없다(core 의 chrome/folder.rs).
-fn google(s: String) -> String {
-    const FROM: &str = "<h2 class=\"s3t\">Mac 접근 권한</h2>";
-    const TO: &str = "<h2 class=\"s3th\"><span>Google 계정</span>";
-    const CHROME: &str = "import(root+'/chrome.js').then(m=>{if(!disposed)leaveChrome=m.mount(el('chrome'));}).catch(()=>{});";
-    let s = swap(s, CHROME, "");
-    let s = swap(s, "<h1 class=\"s3h\">Mac 제어와 Google</h1>", "<h1 class=\"s3h\">Google 계정</h1>");
-    let s = swap(s, FROM, &format!("<div hidden>\n{FROM}"));
-    swap(s, TO, "</div>\n<h2 class=\"s3th\"><span>연결한 계정</span>")
 }
 
 /// 폰의 브라우저로 이 컴퓨터를 보는 화면. 윈도우에서는 화면 공유가 아니라 plop 이 내주고, 계정 암호가 아니라 plop 이 만든 암호를 묻는다.
@@ -123,8 +108,6 @@ pub fn viewer(name: &str, s: String) -> String {
 /// 키를 파일로 두던 옛 판은 본체에 없었다. 옮기는 장도 뺀다.
 pub fn other(name: &str, s: String) -> String {
     match name {
-        "direct.html" if !crate::for_mac() => swap(s, "<title>Mac 제어와 Google · plop</title>", "<title>Google 계정 · plop</title>"),
-        "direct_panel.js" if !crate::for_mac() => google(s),
         "link.html" if !crate::for_mac() => swap(s, "\nmv();\n", "\n"),
         "keys.html" => swap(swap(s, "<button data-t=\"old\">옛 파일</button>", ""), "맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.", "맡기기에서 넣어 주세요."),
         _ => s,

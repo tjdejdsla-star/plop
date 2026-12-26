@@ -5,7 +5,7 @@ let tab = null;
 function away() {
   $('head').hidden = $('say').hidden = false;
   $('head').textContent = 'plop 과 이어져 있지 않아요';
-  $('say').textContent = 'plop 을 켜고 설정 › Mac › Mac 제어와 Google 의 Chrome 에서 연결해 주세요.';
+  $('say').textContent = 'plop 을 켜고 설정 › Mac › Chrome 에서 연결해 주세요.';
 }
 
 // 읽을 수 있는 웹 페이지만 함께 보낸다. 이 컴퓨터의 plop 화면은 아니다
