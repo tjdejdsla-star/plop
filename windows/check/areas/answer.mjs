@@ -6,7 +6,7 @@ import { HERE, choose, ended } from './asks.mjs';
 
 export const title = '결과를 전하는 글';
 
-const ROOM = '빵집', RC = '#messages .rc', VIEW = '#pane .vw';
+const ROOM = '빵집', RC = '#messages .rc', VIEW = '.vw.on';
 const at = name => `작업실/drafts/${name}.png`;
 const draw = (name, base64) => ({ write: name, at: at(name), base64 });
 const NOTE = ['어서 오세요.', '오늘은 여섯 시까지예요.'];
