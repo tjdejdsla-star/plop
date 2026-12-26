@@ -84,8 +84,17 @@ export class Hand {
     }
     await this.recover();
     why = [why, ...new Set(this.errors.filter(e => !fine?.test(e)))].filter(Boolean).join('\n');
-    if (why) await this.shot(what).catch(() => {});
+    if (why) {
+      why += await this.held(performance.now() - from);
+      await this.shot(what).catch(() => {});
+    }
     this.ledger.row(what, performance.now() - from, why);
+  }
+
+  /// 그동안 화면이 1초 넘게 멈춘 적이 있으면 얼마나인지.
+  async held(ms) {
+    const all = await this.page?.evaluate(since => (window.plopHeld || []).filter(([at, long]) => at + long > since && long > 1000).map(([, long]) => Math.round(long)), Date.now() - ms).catch(() => []);
+    return all?.length ? `\n화면이 멈춘 때: ${all.join(', ')}ms` : '';
   }
 
   /// 윈도우가 자리를 내주지 못한 읽기는 10초 안에 다시 되면 기록에만 남긴다. 그래도 안 되면 안 된 것이다.
