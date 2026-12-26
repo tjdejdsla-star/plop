@@ -105,11 +105,16 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                 out.write(w, depth);
                 i += 1;
             }
-            Tok::Op("<") => i += 1,
+            Tok::Op("<") => {
+                // 받아 읽는 파일도 이 명령이 여는 것이다
+                out.words.extend(toks.get(i + 1).and_then(|t| if let Tok::Word(w) = t { Some(w.clone()) } else { None }));
+                i += 1;
+            }
             Tok::Op("(") if words.first().is_some_and(|w| w.trim_start_matches('@').eq_ignore_ascii_case("for")) => {
                 // for %i in (…) do …: 괄호 속은 값이다. /f 면 명령일 수도 있다
                 let end = toks[i..].iter().position(|t| *t == Tok::Op(")")).ok_or(No)? + i;
                 let inner: Vec<&str> = toks[i + 1..end].iter().filter_map(|t| if let Tok::Word(w) = t { Some(w.as_str()) } else { None }).collect();
+                out.words.extend(inner.iter().map(|w| w.to_string()));
                 if words.iter().any(|w| w.eq_ignore_ascii_case("/f")) {
                     let line = inner.join(" ");
                     if line.starts_with(['\'', '`']) {
