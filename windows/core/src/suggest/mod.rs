@@ -97,6 +97,7 @@ pub fn begin(app: &A) -> bool {
         crate::pieces::safely("suggest", "자료 찾기", || find::run(&app));
         *now.finding.lock() = false;
         app.store.changed();
+        ahead::poke(&app);
     });
     true
 }
