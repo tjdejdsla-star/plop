@@ -70,11 +70,11 @@ function buildFrame(){
  window.plopI18n?.ready.then(c=>q('#shell').toggleAttribute('data-abroad',c!=='ko'));   // 긴 말도 메뉴에 들어가게
 }
 /* 창은 늘 세 자리다: 메뉴, 목록, 하던 일. 메뉴를 고르면 목록만 바뀐다 */
-const paneOf=()=>X.aux?'aux':isHome()?'home':X.tool&&!X.thread&&!(X.tool==='made'&&X.job)?'blank':'work';
+const paneOf=()=>X.aux?'aux':isHome()?'home':X.tool&&!X.thread&&!(X.tool==='made'&&X.job&&made().length)?'blank':'work';
 const inWork=()=>paneOf()==='work';
 /* 결과는 대화 안에서 다 보인다. 옆의 검토 창은 무엇을 열어 볼 때만 편다 */
 const here=()=>X.thread||X.project;
-const nothingYet=()=>(!X.tool||X.tool==='inbox')&&!X.pin&&X.tab==='preview'&&X.peek!==here()&&!X.loadError;
+const nothingYet=()=>X.tool!=='made'&&!X.pin&&X.tab==='preview'&&X.peek!==here()&&!X.loadError;
 const seesPanel=()=>X.tool==='made'||X.inspect&&!X.subtle&&!X.quiet;
 const TALK=960;   // 만든 것 옆에 대화까지 펴는 데 드는 너비. 모자라면 대화로 옮겨 간다
 function layout(){
