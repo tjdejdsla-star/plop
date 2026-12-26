@@ -53,7 +53,8 @@ const lineRef=r=>r.from_job?{ask:r.from_job}:r.id?{talk:r.id}:null;
 const sameLine=(r,ref)=>{const at=r.who==='me'&&lineRef(r);return !!at&&Object.entries(at).every(([a,v])=>v===ref[a])};
 function redo(ref){
  const d=draft(),items=timeline(),n=items.findIndex(r=>sameLine(r,ref)),r=items[n];if(!r)return;
- const before=new Set(items.slice(0,n).map(x=>x.job||x.from_job)),after=items.slice(n+1).filter(x=>(x.kind==='result'||x.kind==='step')&&!before.has(x.job));
+ /* 이 말로 고친 앞 일의 결과는 이 말 아래에 있어도 되돌리지 않는다. 일은 그 일을 맡긴 말과 몇 초 사이에 생긴다(born) */
+ const before=new Set(items.slice(0,n).map(x=>x.job||x.from_job)),after=items.slice(n+1).filter(x=>(x.kind==='result'||x.kind==='step')&&!before.has(x.job)&&!(x.born<r.at-5));
  d.redo={k:'edit',ref,job:r.from_job||after[0]?.job||0,n:new Set(after.map(x=>x.job)).size,was:d.redo?d.redo.was:d.text};
  d.text=r.text;loadDraft();const el=q('#entry');el.focus();el.setSelectionRange(el.value.length,el.value.length)
 }

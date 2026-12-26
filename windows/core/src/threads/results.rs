@@ -79,8 +79,9 @@ fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, 
     let mut out = vec![];
     for (k, row) in rows.iter().enumerate() {
         let latest = k + 1 == rows.len();
-        let round = rounds.iter().find(|r| r.end.is_some_and(|e| (e - row.f("at")).abs() < 2.0));
-        let mut it = json!({"kind": "result", "job": id, "done": row.i("id"), "at": row.f("at"), "latest": latest, "round": round.map_or(k + 1, |r| r.i)});
+        let gap = |r: &Round| r.end.map_or(f64::INFINITY, |e| (e - row.f("at")).abs());
+        let round = rounds.iter().filter(|r| gap(r) < 2.0).min_by(|a, b| gap(a).total_cmp(&gap(b)));
+        let mut it = json!({"kind": "result", "job": id, "done": row.i("id"), "at": row.f("at"), "born": j.f("created"), "latest": latest, "round": round.map_or(k + 1, |r| r.i)});
         it["t"] = json!(round.map_or(title.clone(), |r| rounds::name(r, &title)));
         if let Some(Round { start, end: Some(end), .. }) = round {
             it["took"] = json!(h.took(id, *start, *end));
