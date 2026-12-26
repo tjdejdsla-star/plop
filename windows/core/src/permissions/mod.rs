@@ -10,6 +10,7 @@ pub mod chrome;
 mod classify;
 mod code;
 mod command;
+mod doing;
 pub mod glob;
 mod judge;
 pub mod kept;

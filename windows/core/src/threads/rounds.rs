@@ -1,7 +1,7 @@
 //! 일의 차례(server/talkreply.py, timeline_read.py History): 처음 맡김 + 끝난 뒤 이어 시킨 것마다 진행 줄 하나.
 use super::flow;
 use super::page::{kv_many, marks, select};
-use super::text::{plain, process, rx};
+use super::text::{doing, plain, rx};
 use super::who;
 use crate::models;
 use crate::state::ROUNDS;
@@ -197,7 +197,7 @@ fn step(s: &Store, h: &History, j: &Row, r: &Round, last: bool, title: &str) -> 
         }
         (None, _) if !last => return None,
         (None, "running" | "planning") => {
-            if let Some(now) = process(j, 1).pop() {
+            if let Some(now) = doing(j) {
                 out["now"] = json!(now);
             }
             ("r", if r.i == 1 { j.of("started").unwrap_or(r.start) } else { r.start })

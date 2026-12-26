@@ -24,8 +24,20 @@ rx!(
 );
 rx!(HAS_KO, r"[가-힣]");
 rx!(CODEISH, r"[/\\=|;$`]");
-rx!(NOTE_NOISE, r"연결해 둔 도구|를 쓰려고 해요 \(|^서버가 다시 켜져서|^plop 이 다시 켜졌지만|^못 한 것|^결과를 놓고|^뒤에 들어온 일|^올리기를");
-rx!(NOTE_HEAD, r"^(?:자동 허용|기억한 허락|모두 맡기기|허용함|허용|허락받음|허락)\s*:\s*(?:안전선\s*:\s*)?");
+rx!(FILE_PATH, r"\S*/\S*\.[A-Za-z0-9]{1,8}(으로|[을를이가은는과와])?(\s|$)");
+rx!(FOLDER_PATH, r"[^\s/]*(?:/[^\s/]*){2,}");
+rx!(ONLY_FILE, r"^(?:[^·:]*/[^/·:]*|\S+)\.[A-Za-z0-9]{1,8}$");
+rx!(ONLY_TOOL, r"^[A-Za-z][A-Za-z0-9_-]*$");
+rx!(
+    NOTE_NOISE,
+    r"무엇을 누르는지 알 수 없음|^지금은 하지 않음|^마지막에 여쭐 것|^검토 AI\s*:|연결해 둔 도구|를 쓰려고 해요 \(|^서버가 다시 켜져서|^plop 이 다시 켜졌지만|^못 한 것|^결과를 놓고|^뒤에 들어온 일|^올리기를"
+);
+rx!(
+    NOTE_HEAD,
+    r"^(?:자동 허용|기억한 허락|이 일 동안 허용|마지막 확인에서 이번만 허락|사람이 [^:]*이번만 허용[^:]*|Super\s*:\s*Auto 였으면 막혔을 것|모두 맡기기|허용함|허용|허락받음|허락)\s*:\s*(?:안전선\s*:\s*)?"
+);
+// "크기를 재"처럼 움직임이 아니라 이름으로 끝나는 말
+rx!(NOUN, r"(?:크|이야|여|거|일|계|용|분|단|장|무|향|온|공|전|초|후|경|동|인|연)$");
 rx!(PLACE_TAG, r"\(프로젝트:\s*([^)\n]{1,40})\)\s*$");
 rx!(BRIEF, r"\n\n(?:아래 구분선 안은 바깥에서 들어온 글이에요|\[첨부\]|\[지금 대화 중인 줄|\[갈라 나온 줄의 맥락|\[터미널 (?:Claude|Codex) 에서 하던 대화)");
 rx!(REFERENCE, r"(?s)\s*\(참고 자료:.*$");
@@ -83,10 +95,24 @@ pub fn bubble(text: &str) -> String {
 /// 파일 주소나 터미널 명령이 드러나는 글은 거른다. 남는 것이 없으면 빈 글.
 pub fn clean_note(text: &str) -> String {
     let t = text.trim();
-    if t.is_empty() || OUTER_CMD.is_match(t) {
+    if [&OUTER_CMD, &ONLY_FILE, &ONLY_TOOL].iter().any(|re| re.is_match(t)) || t.is_empty() {
         return String::new();
     }
-    let t = one_line(&OUTER_PATH.replace_all(t, ""));
+    let t = OUTER_PATH.replace_all(t, "");
+    let t = FILE_PATH.replace_all(&t, |c: &regex::Captures<'_>| {
+        let tail = match c.get(1).map_or("", |m| m.as_str()) {
+            "을" | "를" => "을",
+            "이" | "가" => "이",
+            "은" | "는" => "은",
+            "과" | "와" => "과",
+            "" => "",
+            _ => "로",
+        };
+        format!("파일{tail}{}", &c[2])
+    });
+    // "읽기/쓰기/지우기"는 주소가 아니다
+    let t = FOLDER_PATH.replace_all(&t, |c: &regex::Captures<'_>| if c[0].contains(|c: char| c.is_ascii_alphabetic()) { "" } else { &c[0] }.to_string());
+    let t = one_line(&t);
     let t = t.trim_matches(|c: char| " ·:-|,;()".contains(c));
     if t.is_empty() || OUTER_CMD.is_match(t) || (!HAS_KO.is_match(t) && CODEISH.is_match(t)) {
         return String::new();
@@ -94,10 +120,17 @@ pub fn clean_note(text: &str) -> String {
     t.to_string()
 }
 
-/// "앱 위치를 읽으려고" → "앱 위치를 읽기"
-fn as_step(t: &str) -> String {
-    let Some(stem) = t.strip_suffix("려고") else { return t.to_string() };
-    format!("{}기", root_of(stem))
+/// "앱 위치를 읽으려고" → "앱 위치를 읽". 하려는 일을 적은 글이 아니면 None.
+fn root(t: &str) -> Option<String> {
+    let t = t.strip_suffix(" 해요").unwrap_or(t);
+    t.strip_suffix("려고").map(root_of)
+}
+
+/// "앱 위치를 읽" → "앱 위치를 읽는 중". 받침 ㄹ 은 떨어진다: 만들 → 만드는
+fn going(root: &str) -> String {
+    let last = root.chars().next_back().filter(|c| (*c as u32).wrapping_sub(0xAC00) % 28 == 8);
+    let short = last.and_then(|c| Some(format!("{}{}", &root[..root.len() - c.len_utf8()], char::from_u32(c as u32 - 8)?)));
+    format!("{}는 중", short.as_deref().unwrap_or(root))
 }
 
 /// "-려고" 앞에서 바뀐 줄기를 되돌린다: 읽으 → 읽, 들으 → 듣, 지으 → 짓, 도우 → 돕
@@ -120,29 +153,59 @@ fn root_of(stem: &str) -> String {
     back.unwrap_or_else(|| stem.into())
 }
 
-/// 일의 진행 기록에서 뽑은 과정(뒤에서 n 줄).
-pub fn process(j: &Row, n: usize) -> Vec<String> {
+/// 기록 한 줄을 사람의 말로: (한 일의 이름, 지금 하고 있을 때의 말). 보일 것이 없으면 None.
+fn told(note: &str) -> Option<(String, String)> {
+    let t = note.trim();
+    if t.is_empty() || NOTE_NOISE.is_match(t) {
+        return None;
+    }
+    let act = NOTE_HEAD.replace(t, "");
+    let own = act.len() < t.len(); // AI 가 하려는 일을 적은 줄. 그 밖은 한 말 그대로 둔다
+    let t = act.split(" · ").next().unwrap_or("").trim();
+    let clean = |t: &str| Some(clean_note(t)).filter(|t| !t.is_empty());
+    let stem = root(t).or_else(|| t.strip_suffix('기').filter(|r| own && !NOUN.is_match(r)).map(String::from));
+    let (name, now) = match stem {
+        Some(r) => (clean(&format!("{r}기"))?, clean(&going(&r))?),
+        None if own && (t.ends_with("실행") || t.ends_with("설치")) => (clean(t)?, format!("{} 중", clean(t)?)),
+        None => (clean(t)?, clean(t)?),
+    };
+    let fit = |t: String| if t.chars().count() <= 60 { t } else { format!("{}…", head(&t, 58).trim_end()) };
+    Some((fit(name), fit(now)))
+}
+
+/// 이번 차례의 기록들.
+fn round(j: &Row) -> Vec<String> {
     let notes = j.json("notes");
     let notes: Vec<&str> = notes.as_array().into_iter().flatten().map(|x| st(&x["t"])).collect();
     let start = notes.iter().rposition(|t| NOTE_ROUND.iter().any(|r| t.starts_with(r))).map_or(0, |i| i + 1);
-    let mut out: Vec<String> = vec![];
-    for t in &notes[start..] {
-        let t = t.trim();
-        if t.is_empty() || NOTE_NOISE.is_match(t) {
-            continue;
-        }
-        let t = NOTE_HEAD.replace(t, "");
-        let t = clean_note(&as_step(t.split(" · ").next().unwrap_or("").trim()));
-        if t.is_empty() {
-            continue;
-        }
-        let t = if t.chars().count() <= 60 { t } else { format!("{}…", head(&t, 58).trim_end()) };
-        if out.last() != Some(&t) {
-            out.push(t);
-        }
-    }
+    notes[start..].iter().map(|t| t.to_string()).collect()
+}
+
+/// 일의 진행 기록에서 뽑은 과정(뒤에서 n 줄).
+pub fn process(j: &Row, n: usize) -> Vec<String> {
+    let mut out: Vec<String> = round(j).iter().filter_map(|t| Some(told(t)?.0)).collect();
+    out.dedup();
     let from = out.len().saturating_sub(n);
     out.split_off(from)
+}
+
+/// 지금 하는 것 한 줄: "글꼴을 확인하는 중".
+pub fn doing(j: &Row) -> Option<String> {
+    round(j).iter().rev().find_map(|t| Some(told(t)?.1))
+}
+
+/// 펼쳐 보는 단계 기록에서 파일 주소와 허용 표시를 걷는다. 보일 말이 남지 않는 줄은 뺀다.
+pub fn tidy_notes(notes: &mut Value) {
+    let Some(all) = notes.as_array_mut() else { return };
+    all.retain_mut(|n| {
+        let t = st(&n["t"]).trim();
+        if !NOTE_HEAD.is_match(t) {
+            return true;
+        }
+        let Some((name, _)) = told(t) else { return false };
+        n["t"] = serde_json::json!(name);
+        true
+    });
 }
 
 /// 지난 시간을 사람 말로: 3분 전, 2시간 전, 4일 전
@@ -211,8 +274,41 @@ mod tests {
 
     #[test]
     fn a_reason_becomes_the_name_of_a_step() {
-        let steps = ["읽으려고", "들으려고", "지으려고", "이으려고", "도우려고", "모으려고", "지우려고", "찾아보려고"].map(as_step);
-        assert_eq!(steps, ["읽기", "듣기", "짓기", "잇기", "돕기", "모으기", "지우기", "찾아보기"]);
+        let said = ["읽으려고", "들으려고", "지으려고", "이으려고", "도우려고", "모으려고", "지우려고", "찾아보려고", "만들려고", "화면을 찍어 보려고 해요"];
+        let (names, now): (Vec<_>, Vec<_>) = said.iter().map(|t| told(t).unwrap()).unzip();
+        assert_eq!(names, ["읽기", "듣기", "짓기", "잇기", "돕기", "모으기", "지우기", "찾아보기", "만들기", "화면을 찍어 보기"]);
+        assert_eq!(now, ["읽는 중", "듣는 중", "짓는 중", "잇는 중", "돕는 중", "모으는 중", "지우는 중", "찾아보는 중", "만드는 중", "화면을 찍어 보는 중"]);
+    }
+
+    #[test]
+    fn what_is_going_on_never_shows_a_path_or_a_tool() {
+        let now = |t: &str| doing(&job(&["글꼴이 있는지 보고 있어요.", t])).unwrap();
+        for hidden in [
+            "자동 허용: 작업실/projects/card/out/pages/02.html · 이미 있는 파일이면 내용이 바뀝니다.",
+            "자동 허용: 작업실/drafts/플롭-7-장보기.md · 고치기 전 내용은 AI 가 알고 있어 되돌릴 수 있어요.",
+            "자동 허용: …ibrary/Application Support/plop/run/work-parts/research.md",
+            "자동 허용: 02.html",
+            "자동 허용: Grep",
+            "자동 허용: https://www.example.com/share/a",
+            "지금은 하지 않음: 화면을 눌러 보려고",
+            "마지막에 여쭐 것: 이 명령 실행하기",
+        ] {
+            assert_eq!(now(hidden), "글꼴이 있는지 보고 있어요.", "{hidden}");
+        }
+        assert_eq!(now("자동 허용: 한글 글꼴을 지원하는지 확인하려고"), "한글 글꼴을 지원하는지 확인하는 중");
+        assert_eq!(now("자동 허용: 스킬의 사용 조건과 크기 확인하기"), "스킬의 사용 조건과 크기 확인하는 중");
+        assert_eq!(now("Super: Auto 였으면 막혔을 것: 안내 문서를 살펴보려고"), "안내 문서를 살펴보는 중");
+        assert_eq!(now("이 일 동안 허용: 시험 서버를 끄려고"), "시험 서버를 끄는 중");
+        assert_eq!(now("자동 허용: 작업실/a/02.html을 고치고 작업실/out/pages 살펴보려고"), "파일을 고치고 살펴보는 중");
+        assert_eq!(now("자동 허용: 글자 크기"), "글자 크기");
+        assert_eq!(now("읽기/쓰기/지우기를 나눠 봤어요"), "읽기/쓰기/지우기를 나눠 봤어요");
+    }
+
+    #[test]
+    fn step_records_lose_paths_but_keep_what_was_said() {
+        let mut notes = json!([{"t": "자동 허용: a/b/02.html"}, {"t": "자동 허용: 표지를 고치려고"}, {"t": "표지를 다시 그렸어요"}]);
+        tidy_notes(&mut notes);
+        assert_eq!(notes, json!([{"t": "표지를 고치기"}, {"t": "표지를 다시 그렸어요"}]));
     }
 
     #[test]

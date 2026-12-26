@@ -5,7 +5,7 @@
 use super::card::{card, must};
 use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
-use super::text::{ask_text, bubble, plain, process, report};
+use super::text::{ask_text, bubble, doing, plain, process, report};
 use super::{finish, lay, results, who};
 use crate::models;
 use crate::permissions::START;
@@ -347,10 +347,10 @@ fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
         it["plan"] = json!(plan);
     }
     let done = process(j, 20);
-    if let Some(now) = done.last() {
-        if ["running", "planning"].contains(&j.s("status")) {
-            it["now"] = json!(now);
-        }
+    if let Some(now) = doing(j).filter(|_| ["running", "planning"].contains(&j.s("status"))) {
+        it["now"] = json!(now);
+    }
+    if !done.is_empty() {
         it["process"] = json!(done);
     }
     if let Some(why) = crate::work::waits::of(s, j.i("id")).filter(|_| j.s("status") == "queued") {

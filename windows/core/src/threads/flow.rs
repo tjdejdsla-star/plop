@@ -1,7 +1,7 @@
 //! 스레드 하나의 흐름(server/flow.py): 지금 상태 넷(me 내 차례 · run 하는 중 · new 새 결과 · done 끝남), 걸음, 끝맺음.
 use super::need::need;
 use super::page::{Page, ACTIVE};
-use super::text::{ago, plain, process, report};
+use super::text::{ago, doing, plain, report};
 use super::{show, who};
 use crate::models;
 use crate::store::{Row, Store};
@@ -147,7 +147,7 @@ pub fn now_line(page: &Page, thread: i64) -> (String, Option<&'static str>) {
 /// 아직 시작하지 않은 일의 한 줄.
 fn before(page: &Page, j: &Row) -> String {
     if j.s("status") == "planning" {
-        return process(j, 1).pop().unwrap_or_else(|| "준비하는 중".into());
+        return doing(j).unwrap_or_else(|| "준비하는 중".into());
     }
     Some(waits(page, j)).filter(|w| !w.is_empty()).unwrap_or_else(|| "차례를 기다려요".into())
 }
@@ -174,8 +174,8 @@ fn job_now(page: &Page, j: &Row) -> String {
         Some(_) => return "다 했어요. 확인하다 찾은 것을 고치고 있어요.".into(),
         None => {}
     }
-    let own = process(j, 1).pop();
-    own.or_else(|| page.working(j.i("id")).take(3).find_map(|k| process(k, 1).pop())).unwrap_or_default()
+    let own = doing(j);
+    own.or_else(|| page.working(j.i("id")).take(3).find_map(doing)).unwrap_or_default()
 }
 
 fn working_ai(page: &Page, j: &Row) -> Option<&'static str> {
