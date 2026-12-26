@@ -170,7 +170,7 @@ function grGrid(g){
   wrap.setAttribute('role','img'); wrap.setAttribute('aria-label',g.alt||'');
   box.style.gridTemplateColumns='auto repeat('+n+',minmax('+(g.words?34:n>16?11:16)+'px,1fr))';
   const x=h('div','gr-x'); g.cols.forEach((t,i)=>{ const s=h('span',null,t); s._p=(i+.5)/n; x.append(s) });
-  g.rows.forEach((r,i)=>{ box.append(h('span','gr-n',r.name)); r.cells.forEach(([v,t],k)=>{ const c=h('i','gr-q'+(v==null?' none':v>.52?' deep':'')); if(v!=null) c.style.setProperty('--v',grPct(.07+v*.86)); if(g.words) c.textContent=t; c._at=[i,k]; cells.push(c); box.append(c) }) });
+  g.rows.forEach((r,i)=>{ box.append(h('span','gr-n',r.name)); r.cells.forEach(([v,t],k)=>{ const c=h('i','gr-q'+(v==null?' none':v>.575?' deep':v>.395?' mid':'')); if(v!=null) c.style.setProperty('--v',grPct(.07+v*.86)); if(g.words) c.textContent=t; c._at=[i,k]; cells.push(c); box.append(c) }) });
   box.append(h('span'),x); sc.append(box); wrap.append(sc); rtSwipe(sc);
   const pick=e=>{ const c=e.composedPath()[0]; return c&&c._at?cells.indexOf(c):-1 };
   const tip=h('div','gr-say'); wrap.append(tip); let was=-1;

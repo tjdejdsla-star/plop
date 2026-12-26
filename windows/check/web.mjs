@@ -23,9 +23,11 @@ export class Web {
   /// pages: { '이름/길': 글 또는 [종류, 내용] }. 물음표 뒤는 보지 않는다. pictures 는 그림을 주는 주소의 앞부분이거나 [앞부분, 너비, 높이].
   constructor(port, pages, pictures) {
     Object.assign(this, { port, pages, pictures, asked: [] });
-    this.server = createServer((q, a) => {
+    this.slow = 0;   // 이만큼(ms) 늦게 답한다
+    this.server = createServer(async (q, a) => {
       const at = q.headers.host + q.url.split('?')[0];
       this.asked.push(q.headers.host + decodeURIComponent(q.url));
+      if (this.slow) await new Promise(ok => setTimeout(ok, this.slow));
       const [kind, body] = this.answer(at);
       a.writeHead(kind ? 200 : 404, { 'Content-Type': kind || 'text/plain' }).end(body);
     });

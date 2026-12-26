@@ -10,6 +10,7 @@
 .th-log:has(>.rc-wait:last-child){margin-bottom:-28px}
 .rc-top{display:flex;align-items:center;justify-content:space-between;min-height:32px}
 .tc .rc-top>button:first-child,.rc-still{display:flex;align-items:center;justify-content:start;gap:8px;min-height:32px;margin-left:-8px;padding:0 8px;border-radius:8px;color:var(--tc-faint);font-size:13px;font-weight:400;line-height:18px}
+.tc .rc-top>button[aria-expanded=true]:first-child{color:var(--tc-mute)}
 .rc-top :is(button,.rc-still)>span:not(.rc-bar)+span::before{content:'·';margin:0 4px 0 -4px}
 .rc-top :is(button,.rc-still)>span:empty{display:none}
 .tc .rc-top svg{width:12px;height:12px}.tc .rc-more svg{width:15px;height:15px}
