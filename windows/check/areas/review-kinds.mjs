@@ -181,9 +181,12 @@ async function media(t, lines) {
     await t.sees('#output iframe.pdf');
   });
   // 리눅스의 창 없는 Chromium 에는 PDF 보기가 없어 진짜 창에서만 본다. 그 문서는 온통 빨갛다
-  if (WIN) await t.check('PDF 문서: 스레드를 누르면 문서가 그려짐', async () => {
+  if (WIN) await t.check('PDF 문서: 결과의 파일을 누르면 옆 칸이 열리고 문서가 그려짐', async () => {
     await open(t, lines['안내 글 쓰기']);
-    const share = await t.redAlone('#tree ' + does('thread', { id: lines['계약 문서 만들기'].id }), 20);
+    await t.press('#tree ' + does('thread', { id: lines['계약 문서 만들기'].id }));   // 다른 스레드로 옮기면 옆 칸은 접힌다
+    await t.gone('#inspect');
+    await t.sees('#messages .rc-file:has-text("계약서")');
+    const share = await t.redAlone('#messages .rc-file', 20);
     if (share < 0.02) throw Error(`문서가 그려지지 않아요 (창의 ${(share * 100).toFixed(1)}%)`);
     await t.sees('#output iframe.pdf');
   });

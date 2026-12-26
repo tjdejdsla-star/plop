@@ -216,7 +216,7 @@ const openTalkAgain = async t => { await t.press(`${PANE} ${act('back')}`); awai
 async function result(t) {
   await t.check('대화의 결과 카드: 누르면 결과가 열리고, 닫으면 대화로 돌아옴', async () => {
     await openTalk(t, '메뉴판 만들기');
-    await t.press(t.page.getByRole('button', { name: /메뉴판\.md/ }));
+    await t.press('.th-log .rc-file:has-text("메뉴판")');
     await t.sees(/커피 4,000원/, 12);
     await t.keys('Escape');
     await t.sees(TALK);
