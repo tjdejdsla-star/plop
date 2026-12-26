@@ -21,13 +21,20 @@
   "talk": {
     "about": "대화 차례표: 바로 답하는 말을 누가 먼저 받나. 갈래마다 AI 종류를 잘하는 차례로 적는다: plain 그냥 하는 말(글 써 주기와 의견도), look 인터넷에서 찾아야 아는 말, see 사진, hear 영상과 음성, long 긴 글. 줄이 없는 갈래는 plain 을 쓴다. 연결되어 있고 지금 쓸 수 있는 AI 만 남기면 그대로 차례가 되니, 어떤 AI 를 이었든 한 AI 가 한도로 쉬든 따로 정할 것이 없다. 모델은 AI 마다 by_role.talk 에 적는다.",
     "order": {
-      "plain": ["claude_code", "agy", "codex", "acp", "openai:key", "openai:local"],
+      "plain": ["claude_code", "codex", "agy", "acp", "openai:key", "openai:local"],
+      "look": ["claude_code", "agy", "codex", "acp", "openai:key", "openai:local"],
+      "long": ["claude_code", "agy", "codex", "acp", "openai:key", "openai:local"],
       "hear": ["agy", "claude_code", "codex", "acp", "openai:key", "openai:local"]
     },
     "evidence": [
       {
         "about": "plain",
-        "text": "짧은 말 41개에 답이 나오기 시작한 때와 끝난 때(12월 23일, 이 Mac): Sonnet 5.6 0.7초·1.4초, Gemini 4 Hydrogen 낮음 5.7초·6.5초. 알아듣기는 둘 다 모두 맞았다. Codex 는 말마다 새로 켜고 답이 한꺼번에 나와 지난 기록으로 5~17초(같은 말로 견주지는 못함).",
+        "text": "짧은 말 41개에 답이 나오기 시작한 때와 끝난 때(12월 23일, 이 Mac): Sonnet 5.6 0.7초·1.4초, Gemini 4 Hydrogen 낮음 5.7초·6.5초. 알아듣기는 둘 다 모두 맞았다.",
+        "url": ""
+      },
+      {
+        "about": "plain",
+        "text": "Codex 의 GPT-6.2 Sol 과 Gemini 4 Hydrogen 낮음을 같은 때 같은 말로 견주었다(12월 27일, 이 Mac): 짧은 말 14개는 4.2초와 6.6초에 끝났고 알아듣기는 비슷했다. 글과 의견, 짧은 물음 19개를 이름을 가리고 Opus 5.6 이 두 번씩 판정하면 10 대 4(비김 5)로 Sol 이 나았고, 사진 6장은 둘 다 모두 맞고 6.9초와 8.7초였다. 그래서 plain 은 Codex 가 Gemini 앞이다. Codex 를 미리 켜 두고(app-server) 물으면 첫 글자가 3초쯤, 말마다 새로 켜면(exec) 4.3초쯤에 나온다(짧은 물음 여섯).",
         "url": ""
       },
       {
@@ -47,7 +54,12 @@
       },
       {
         "about": "long",
-        "text": "지어낸 긴 글 넷(회의록, 계약서, 18쪽 설명서, 보고서)을 붙이고 여덟 가지 묻기(12월 24일, 이 Mac, 같은 때): Sonnet 5.6 은 모두 맞고 8.4초, Gemini 4 Hydrogen 낮음은 12.4초였고 회의록 열두 번에서 나중에 끝낸 일까지 안 끝난 일로 세었다(3건을 8건으로). 그래서 long 줄을 따로 두지 않는다.",
+        "text": "지어낸 긴 글 넷(회의록, 계약서, 18쪽 설명서, 보고서)을 붙이고 여덟 가지 묻기(12월 24일, 이 Mac, 같은 때): Sonnet 5.6 은 모두 맞고 8.4초, Gemini 4 Hydrogen 낮음은 12.4초였고 회의록 열두 번에서 나중에 끝낸 일까지 안 끝난 일로 세었다(3건을 8건으로). 그래서 Claude 가 먼저다.",
+        "url": ""
+      },
+      {
+        "about": "long",
+        "text": "같은 긴 글 넷을 묻기(12월 27일, 이 Mac): GPT-6.2 Sol 과 Gemini 4 Hydrogen 낮음은 넷 다 맞았지만, Sol 은 파일을 여러 번 나눠 읽어 21.2초(가장 긴 것 45초), Hydrogen 낮음은 12.3초였다. 그래서 long 은 Gemini 가 Codex 앞이다.",
         "url": ""
       },
       {
@@ -57,7 +69,12 @@
       },
       {
         "about": "look",
-        "text": "갈 곳·영화·가전·온천·약국·놀이를 서너 번씩 이어 묻는 지어낸 대화 여섯을 이름을 가리고 통째로 견주면(12월 25일, 이 Mac, plop 안에서) Sonnet 5.6 이 Gemini 4 Hydrogen 낮음보다 나았다: Opus 5.6 이 판정하면 10 대 2(7.3점·6.2점), Gemini 4 Neon 높음이 판정해도 10 대 2(7.5점·6.3점). 답이 끝나기까지 10.5초와 12.9초. 그래서 look 줄을 따로 두지 않는다.",
+        "text": "갈 곳·영화·가전·온천·약국·놀이를 서너 번씩 이어 묻는 지어낸 대화 여섯을 이름을 가리고 통째로 견주면(12월 25일, 이 Mac, plop 안에서) Sonnet 5.6 이 Gemini 4 Hydrogen 낮음보다 나았다: Opus 5.6 이 판정하면 10 대 2(7.3점·6.2점), Gemini 4 Neon 높음이 판정해도 10 대 2(7.5점·6.3점). 답이 끝나기까지 10.5초와 12.9초. 그래서 Claude 가 먼저다.",
+        "url": ""
+      },
+      {
+        "about": "look",
+        "text": "같은 여섯 대화를 GPT-6.2 Sol 과 Gemini 4 Hydrogen 낮음으로 견주면(12월 27일, 이 Mac, plop 안에서) 비슷하다: Opus 5.6 이 판정하면 5 대 7, Sonnet 5.6 이 판정하면 7 대 5, 걸린 시간은 16.9초와 18.5초. 나은 쪽이 없어 look 은 전처럼 Gemini 가 Codex 앞이다.",
         "url": ""
       },
       {

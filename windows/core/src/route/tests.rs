@@ -208,8 +208,8 @@ fn a_nearly_spent_ai_answers_after_the_others() {
         (got.iter().map(|p| p.engine.clone()).collect::<Vec<_>>().join(" "), got[0].by.clone(), got[0].model.clone())
     };
     let all = ["claude", "gemini", "codex", "local"];
-    assert_eq!(line(98, Value::Null, &all), ("gemini codex claude local".into(), "save".into(), "gemini-4-hydrogen-low".into()));
-    assert_eq!(line(95, Value::Null, &all), ("claude gemini codex local".into(), "fast".into(), "sonnet".into()));
+    assert_eq!(line(98, Value::Null, &all), ("codex gemini claude local".into(), "save".into(), "gpt-6.2-sol".into()));
+    assert_eq!(line(95, Value::Null, &all), ("claude codex gemini local".into(), "fast".into(), "sonnet".into()));
     assert_eq!(line(99, Value::Null, &["claude", "local"]).0, "claude local");
     assert_eq!(line(95, json!({"plain": ["codex", "agy"]}), &all).0, "codex gemini claude local");
 }
