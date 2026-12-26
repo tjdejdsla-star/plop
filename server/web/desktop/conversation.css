@@ -32,7 +32,7 @@
 .user{display:flex;justify-content:flex-end;align-items:center}
 .again{display:flex;margin-right:4px;opacity:0;transition:opacity .12s}.user:hover .again,.again:focus-within{opacity:1}
 .again .icon{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;color:var(--faint)}.again .icon:hover{color:var(--ink)}.again svg{width:16px;height:16px}
-.user>div{max-width:85%;white-space:pre-wrap;font-size:15px;line-height:1.6;background:var(--bubble);padding:12px 18px;border-radius:20px 20px 5px 20px}
+.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:20px 20px 5px 20px}
 .message.response{text-align:left}
 .response>.state{display:flex;width:fit-content;min-height:14px}
 .response>.answer+.state{margin-top:7px}

@@ -5,11 +5,11 @@
 .tc .rc-sub{color:var(--tc-mute);font-size:13px;line-height:18px}
 
 /* 과정 한 줄. 펼쳐도 이 줄은 제자리에 있고 단계만 바로 아래에 열린다 */
-.rc-way{container-type:inline-size;margin-bottom:8px;color:var(--tc-mute);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
+.rc-way{container-type:inline-size;margin-bottom:8px;color:var(--tc-faint);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}
 /* 바로 뒤의 물음과 한 덩이로 읽히게. 휴대폰 폭에서는 물음이 대화 목록 밖에 있어 그 사이를 당긴다 */
 .th-log:has(>.rc-wait:last-child){margin-bottom:-28px}
 .rc-top{display:flex;align-items:center;justify-content:space-between;min-height:32px}
-.tc .rc-top>button:first-child,.rc-still{display:flex;align-items:center;justify-content:start;gap:8px;min-height:32px;margin-left:-8px;padding:0 8px;border-radius:8px;color:var(--tc-mute);font-size:13px;font-weight:400;line-height:18px}
+.tc .rc-top>button:first-child,.rc-still{display:flex;align-items:center;justify-content:start;gap:8px;min-height:32px;margin-left:-8px;padding:0 8px;border-radius:8px;color:var(--tc-faint);font-size:13px;font-weight:400;line-height:18px}
 .tc .rc-top>button[aria-expanded=true]:first-child{color:var(--tc-mute)}
 .rc-top :is(button,.rc-still)>span:not(.rc-bar)+span::before{content:'·';margin:0 4px 0 -4px}
 .rc-top :is(button,.rc-still)>span:empty{display:none}
@@ -34,14 +34,14 @@
 .rc-way li{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
 .tc .rc-way li button{display:grid;grid-column:1/-1;grid-template-columns:subgrid;gap:0 normal;align-items:center;width:100%;min-height:32px;padding:4px 0;border-radius:0;color:var(--tc-mute);font-size:14px;font-weight:400;line-height:20px;text-align:left}
 .tc .rc-way li button:hover:not(:disabled){background:none;color:var(--tc-mute)}
-.rc-way li b{color:var(--ink);font-weight:500}.rc-way li .no b{color:var(--tc-mute)}.rc-way li .on b{font-weight:640}
-.rc-way li small{grid-column:-2;display:flex;justify-content:end;min-width:28px;color:var(--tc-mute);font-size:13px}
+.rc-way li b{color:var(--ink);font-weight:500}.rc-way li .no b{color:var(--tc-faint)}.rc-way li .on b{font-weight:640}
+.rc-way li small{grid-column:-2;display:flex;justify-content:end;min-width:28px;color:var(--tc-faint);font-size:13px}
 .tc .rc-way li small svg{width:13px;height:13px;margin:0 2px;color:var(--tc-faint)}
 .rc-did{grid-area:2/1/3/-1;font-size:14px}
 /* 바뀐 것과 확인한 것: 이름 아래에 한 가지에 한 줄씩 */
 .rc-way dl{display:grid;gap:4px;margin-top:4px;padding-top:12px;border-top:1px solid var(--line)}.rc-way dd+dt{margin-top:12px}
 .rc-way dl:empty{display:none}.rc-way ol:has(+dl:empty){margin-bottom:4px}
-.rc-way dt{color:var(--tc-mute)}.rc-way dd{color:var(--tc-text)}.rc-way s{color:var(--tc-mute);text-decoration:none}
+.rc-way dt{color:var(--tc-faint)}.rc-way dd{color:var(--tc-text)}.rc-way s{color:var(--tc-mute);text-decoration:none}
 .tc .rc-way dd p{position:relative;margin:0;padding-left:12px;font-size:14px;line-height:20px;word-break:keep-all;overflow-wrap:anywhere}.rc-way dd p+p{margin-top:4px!important}.rc-way dd p::before{content:'';position:absolute;left:1px;top:9px;width:3px;height:3px;border-radius:50%;background:var(--tc-faint)}
 .rc-used{display:flex;align-items:center;gap:4px;min-height:32px;margin:8px 0 12px}
 .rc-used small{flex:1;font-size:13px}
