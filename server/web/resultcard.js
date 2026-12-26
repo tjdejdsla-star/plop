@@ -40,7 +40,7 @@ const resultCard=(()=>{
     if(!page&&m.kind!=='image'&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job,it.line))return;
     if(!m.url)return openJobResult(it.job);
     const doc=m.kind==='doc', title=m.title||m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
-    viewOpen({...big(m,title),src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,set:pieces(it,page).pics.filter(p=>p.url&&p.kind!=='doc').map(p=>big(p))});
+    viewOpen({...big(m,title),src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,job:it.job,set:pieces(it,page).pics.filter(p=>p.url&&p.kind!=='doc').map(p=>big(p))});
   }
   /* 크게 보기에 넘길 것 */
   const big=(m,title=m.title||m.caption||m.name||'결과')=>({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:safe(String(m.url)),thumb:safe(String(m.thumb||'')),word:m.word||''});

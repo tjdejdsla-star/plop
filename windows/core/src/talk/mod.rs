@@ -46,6 +46,7 @@ mod sheet;
 mod shown;
 mod sort;
 mod split;
+mod spots;
 pub mod status;
 mod tasks;
 #[cfg(test)]
@@ -74,8 +75,21 @@ pub struct Line {
     pub want: Option<String>,
     /// 함께 온 첨부를 저장하고 만든 [첨부] 글
     pub att: String,
+    /// 결과 위에 찍은 곳(spots.rs). 말풍선에 남는다
+    pub marks: Value,
     /// 보고 있던 자리와 보낼 때 고른 것: {"thread": 3, "job": 12, "room": "여행", "project": "여행", "perm": "read", "folder": {…}, "refs": "@ 로 가리킨 것"}
     pub here: Value,
+}
+
+impl Line {
+    /// 내 말풍선에 딸려 남길 것.
+    fn extra(&self) -> Value {
+        if self.marks.is_null() {
+            json!({})
+        } else {
+            json!({"marks": self.marks})
+        }
+    }
 }
 
 /// 받아서 처리를 시작하고 바로 답한다(POST /capture 의 답과 같은 모양).

@@ -112,7 +112,8 @@ impl Timeline {
             [thread],
         );
         for r in &mut rows {
-            let extra = if r.s("role") == "me" { Value::Null } else { r.json("extra") };
+            let all = r.json("extra");
+            let extra = if r.s("role") == "me" { json!({"marks": all["marks"]}) } else { all }; // 내 말에 딸린 다른 것은 그리는 데 쓰지 않는다
             r.set("extra", extra);
         }
         let mut jobs: HashMap<i64, Row> = page.raw(thread).iter().map(|j| (j.i("id"), j.clone())).collect();
@@ -294,6 +295,9 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["relocated"] = json!({"job": extra["relocated"]["job"], "thread": to, "project": project, "title": dest.map(|d| d.v("title"))});
         it["to_thread"] = json!(to);
         it["to_project"] = project;
+    }
+    if me && truthy(&extra["marks"]) {
+        it["marks"] = extra["marks"].clone(); // 결과 위에 찍은 곳: 둘레 사진과 함께 그린다
     }
     if truthy(&extra["amends"]) {
         it["amends"] = extra["amends"].clone(); // 이 말로 바꾼 앞 일

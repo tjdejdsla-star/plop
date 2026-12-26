@@ -3496,6 +3496,28 @@
   "사이트: {1}": "Site: {1}",
   "사이트는 example.com 같은 이름이에요.": "A site is a name like example.com.",
   "사진": "Photo",
+  "여기 고치기": "Change this",
+  "표시한 곳": "Marked spot",
+  "여기를 어떻게 할까요?": "What should change here?",
+  "이 표시 지우기": "Remove this mark",
+  "화면의 한 곳": "A spot on the screen",
+  "고칠 곳을 눌러 바로 부탁하기": "Click what to change and ask right there",
+  "{1}곳 보내기": {
+   "one": "Send {1} spot",
+   "other": "Send {1} spots"
+  },
+  "{1}곳을 어떻게 할까요?": {
+   "one": "What should change in this spot?",
+   "other": "What should change in these {1} spots?"
+  },
+  "{1}번 표시": "Mark {1}",
+  "{1}곳 표시": {
+   "one": "{1} spot marked",
+   "other": "{1} spots marked"
+  },
+  "표시한 곳을 읽지 못했어요.": "Couldn't read the marked spots.",
+  "한 번에 30곳까지 표시할 수 있어요.": "You can mark up to 30 spots at a time.",
+  "표시한 곳의 그림을 읽지 못했어요.": "Couldn't read the picture of the marked spot.",
   "사진 {1}장 첨부": {
    "one": "{1} photo attached",
    "other": "{1} photos attached"
@@ -6314,7 +6336,6 @@
   "만든 것 보기": "See what was made",
   "결과 불러오기 실패": "Couldn't load the result",
   "화면 크기 바꾸기": "Change screen size",
-  "미리보기에서 위치 표시": "Mark a spot in the preview",
   "위치 표시": "Mark spot",
   "전후 비교": "Compare before and after",
   "세부 내용": "Details",
@@ -7070,7 +7091,6 @@
   "화면은 Mac 에 맞추기": "Match Mac appearance",
   "단축키 보기": "Show keyboard shortcuts",
   "이 결과를 계속 띄워 둬요": "Keeping this result open",
-  "고칠 곳을 눌러 주세요": "Tap the spot to change",
   "돌고 있는 명령도 함께 멈춰요": "This also stops running commands",
   "목록이 바뀌었어요": "The list changed",
   "이름, 말투처럼 늘 기억할 것": "Things to always remember",
@@ -7126,7 +7146,6 @@
   "쉘": "Shell",
   "작업 출력 · 읽기 전용": "Task output · Read only",
   "새 터미널": "New terminal",
-  "메모를 붙일 위치 클릭": "Click where the note goes",
   "수정 후": "After",
   "화면 미리보기": "Screen preview",
   "작업 내용": "Details",
