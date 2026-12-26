@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { act, fits, goTab, PANE, SMALL, TOAST } from '../narrow.mjs';
 import { hour } from '../plop.mjs';
+import { asks } from './memo.mjs';
 
 export const title = '좁은 창: 메모';
 export const size = SMALL;
@@ -22,7 +23,7 @@ const FOUND = [
   { kind: '도구', topic: '캠핑', title: '짐 목록 만드는 표', url: 'https://example.org/list', why: '빠뜨린 짐이 없는지 볼 수 있어요', apply: '짐 목록 표로 만들기' },
 ];
 const SCRIPT = [
-  thinks('벽지', { reply: '흰색이면 작은 방도 넓어 보여요', line: '흰 벽지가 어울려요' }), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
+  asks('작은 방이라', '흰색이면 작은 방도 넓어 보여요.'), asks('비싸?', '한 롤에 만 원쯤이에요.'), thinks('벽지'), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
   { when: '이 자료는 무엇이고', talk: JSON.stringify({ sum: '캠핑 갈 때 보는 자료예요', points: [], more: ['바람이 불면 어떻게 하나요'] }) },   // plop 이 뒤에서 미리 읽어 둔다
   { when: '자료 이어 보기', talk: JSON.stringify({ sum: '바람을 등지고 치면 돼요', points: [], why: '', url: '', source: '' }) },
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
@@ -110,15 +111,30 @@ async function reading(t) {
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(row('우유 사기'));
   });
-  await t.check('생각 덧붙이기: 덧붙인 말 아래에 plop 의 답이 이어짐', async () => {
+  await t.check('이 자료에 대해 묻거나 시키기: 물은 말 아래에 plop 의 답이 물방울 말풍선으로 이어짐', async () => {
     await open(t, '벽지 고르기');
     await attach(t, 'note');
     await t.write(`${PANE} [data-in^="note:"]`, '작은 방이라 흰색이 좋겠어');
     await t.press(`${PANE} .dg-one .snd`);
-    await t.sees(`${PANE} .dg-talk .dg-mine >> text=작은 방이라 흰색이 좋겠어`);
-    await t.sees(`${PANE} .dg-talk .dg-p >> text=흰색이면 작은 방도 넓어 보여요`, 20);
-    const at = t.told('chat').at(-1).told.match(/- 문서: (.+)/)?.[1];
+    await t.sees(`${PANE} .dig-chat .dig-me >> text=작은 방이라 흰색이 좋겠어`);
+    await t.sees(`${PANE} .dig-chat .dig-re >> text=흰색이면 작은 방도 넓어 보여요`, 20);
+    const at = t.told('chat').findLast(l => l.text.includes('흰색이 좋겠어')).text.match(/붙인 것.*?문서 ([^,\n]+)/)?.[1];
     if (!at || readFileSync(at, 'utf8') !== String(PAPER.buffer)) throw Error('AI 가 받은 파일이 붙인 것과 달라요: ' + at);
+  });
+  await t.check('나눈 대화: 다시 열면 접혀 있고, 버튼으로 펴고 접으며, 위와 아래로 가는 버튼이 그 끝으로 데려감', async () => {
+    await open(t, '벽지 고르기');
+    await t.gone(`${PANE} .dig-chat`);
+    await t.press(dig('talk'));
+    await t.write(`${PANE} [data-in^="note:"]`, '비싸?');
+    await t.press(`${PANE} .dg-one .snd`);
+    await t.sees(`${PANE} .dig-re >> text=한 롤에 만 원쯤이에요`, 20);
+    const box = t.page.locator(`${PANE} .dg-one .bd`);
+    await t.press(dig('up'));
+    await t.same(() => box.evaluate(b => b.scrollTop), 0, '맨 위로 가지 않아요');
+    await t.press(dig('down'));
+    await t.until(() => box.evaluate(b => b.scrollHeight - b.clientHeight - b.scrollTop < 2), '맨 아래로 가지 않아요');
+    await t.press(dig('talk'));
+    await t.gone(`${PANE} .dig-chat`);
   });
 }
 
