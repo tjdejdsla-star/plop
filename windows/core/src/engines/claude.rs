@@ -39,6 +39,7 @@ pub const MAKER: Maker = Maker {
     profile: "CLAUDE_CONFIG_DIR",
 };
 
+const FILE_TOOLS: &str = "Read,Glob,Grep";
 const READ_TOOLS: &str = "Read,Glob,Grep,WebSearch,WebFetch";
 /// 인터넷에서 찾고 읽는 도구. 지켜보는 사람이 없는 물음에서는, 허용한다고 적어 주지 않은 도구를 Claude Code 가 스스로 거절한다
 const WEB: &str = "WebSearch,WebFetch";
@@ -195,6 +196,9 @@ impl Claude {
             (Tools::Seek, _) => {
                 add(&["--output-format", "stream-json", "--verbose", "--tools", "WebSearch", "--allowedTools", "WebSearch", "--strict-mcp-config"]);
                 add(&["--no-session-persistence"]);
+            }
+            (Tools::Files, _) => {
+                add(&["--output-format", "stream-json", "--verbose", "--tools", FILE_TOOLS, "--strict-mcp-config", "--no-session-persistence"]);
             }
             (Tools::Read, _) => {
                 // 지켜보는 사람 없이 메일·일정을 읽을 때는, 남이 쓴 글이 시켜도 인터넷이나 다른 파일에 닿지 않게 한다(Read 는 긴 결과를 이어 읽는 데 쓴다)
@@ -440,6 +444,13 @@ mod tests {
         let said = args(&Req { tools: Tools::Read, stream: true, ..Req::new(Role::Talk, "오늘 날씨 어때?") });
         assert!(has(&said, "--tools", READ_TOOLS) && has(&said, "--allowedTools", WEB));
         assert!(said.iter().any(|a| a.contains("disableAllHooks") && a.contains("id_ed25519")));
+    }
+
+    #[test]
+    fn files_read_beside_a_strangers_words_have_no_way_out() {
+        let said = args(&Req { tools: Tools::Files, ..Req::new(Role::Talk, "자료") });
+        assert!(has(&said, "--tools", FILE_TOOLS) && said.iter().any(|a| a == "--strict-mcp-config"));
+        assert!(!said.iter().any(|a| a.contains("WebFetch") || a.contains("WebSearch")));
     }
 
     #[test]

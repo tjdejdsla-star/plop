@@ -1,6 +1,6 @@
 //! 찾기(server/suggest.py find_now·_ask·parse·clean): 인터넷을 볼 수 있는 AI 에게 맡기고, 답에서 쓸 만한 것만 고른다.
 use super::know::{self, lines, Know};
-use super::shelf::Shelf;
+use super::shelf::{status, Shelf};
 use super::{conf, LAST};
 use crate::engines::{self, Auth, Req, Role, Tools};
 use crate::prelude::*;
@@ -15,22 +15,20 @@ const KINDS: [&str; 5] = ["글", "영상", "도구", "소식", "자료"];
 const PER_SITE: usize = 2;
 const NOTHING_KNOWN: &str = "아직 관심사를 몰라 찾지 않았어요. 일을 몇 가지 맡기거나 \"기억해 줘: …\"로 관심사를 알려 주세요";
 
-/// 한 번 찾아 둔다.
-pub fn run(app: &A) {
+/// 한 번 찾아 둔다 → 새로 찾은 것의 번호.
+pub fn run(app: &A) -> Vec<i64> {
     let s = &app.store;
-    let (n, by, why) = match look(app) {
-        Ok((found, by)) if found.is_empty() => (0, by, "새로 찾은 것이 없어요".to_string()),
-        Ok((found, by)) => {
-            tell(s, &found);
-            (found.len(), by, String::new())
-        }
-        Err(why) => (0, String::new(), why),
+    let (new, by, why) = match look(app) {
+        Ok((new, by)) if new.is_empty() => (new, by, "새로 찾은 것이 없어요".to_string()),
+        Ok((new, by)) => (new, by, String::new()),
+        Err(why) => (vec![], String::new(), why),
     };
     let or_null = |t: &str| if t.is_empty() { Value::Null } else { json!(t) };
-    s.set(LAST, json!({"at": now(), "n": n, "by": or_null(&by), "fail": or_null(&why)}));
+    s.set(LAST, json!({"at": now(), "n": new.len(), "by": or_null(&by), "fail": or_null(&why)}));
+    new
 }
 
-fn look(app: &A) -> Result<(Vec<Value>, String), String> {
+fn look(app: &A) -> Result<(Vec<i64>, String), String> {
     let (s, c, know) = (&app.store, conf(&app.store), know::gather(app));
     if know.nothing() {
         return Err(NOTHING_KNOWN.into());
@@ -38,8 +36,7 @@ fn look(app: &A) -> Result<(Vec<Value>, String), String> {
     let (text, by) = ask(app, SYSTEM, &prompt(s, &know, c.n))?;
     let found = Shelf::change(s, |shelf| {
         let found = pick(&text, &shelf.0["seen"], c.n);
-        shelf.put(found.clone(), &by);
-        found
+        shelf.put(found, &by)
     });
     Ok((found, by))
 }
@@ -118,29 +115,33 @@ pub fn pick(text: &str, seen: &Value, n: usize) -> Vec<Value> {
 }
 
 /// "바로 해 볼 일" 한 줄. 너무 짧거나 없다는 말이면 빈 글.
-fn step(v: &str) -> String {
+pub(super) fn step(v: &str) -> String {
     let t = one_line(v);
     let t = t.trim_matches(['"', '“', '”', ' ']).trim_start_matches(['-', '*', '•', ' ']);
     if t.chars().count() < 6 || t.starts_with("없음") || t.starts_with("해당 없음") {
         return String::new();
     }
-    head(t, 160)
+    head(t, 240)
 }
 
 /// 새로 찾은 것을 메신저로 조용히 알린다.
-fn tell(s: &Store, found: &[Value]) {
-    if !conf(s).tell {
+pub fn tell(s: &Store, new: &[i64]) {
+    let shelf = Shelf::read(s);
+    let found: Vec<&Value> = shelf.items().iter().filter(|i| status(i) == "new" && new.contains(&int(&i["id"]))).collect();
+    if !conf(s).tell || found.is_empty() {
         return;
     }
-    let title = |i: &Value| format!("- {}", st(&i["title"]));
-    let rows: Vec<Value> = found.iter().take(5).map(|i| json!({"title": i["title"], "sub": i["why"], "tag": i["kind"]})).collect();
+    let title = |i: &&Value| format!("- {}", st(&i["title"]));
+    let rows: Vec<Value> =
+        found.iter().take(5).map(|i| json!({"title": i["title"], "sub": if truthy(&i["one"]) { &i["one"] } else { &i["why"] }, "tag": i["kind"]})).collect();
     s.msg_send(NewMsg {
         agent: "plop".into(),
         text: format!("자료 {}개를 새로 찾아 왔어요.\n{}", found.len(), found.iter().take(5).map(title).collect::<Vec<_>>().join("\n")),
         kind: "report".into(),
         label: Some("plop".into()),
-        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows}),
+        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows, "open": *super::OPEN}),
         quiet: true,
+        open: Some("memo".into()),
         ..Default::default()
     });
 }

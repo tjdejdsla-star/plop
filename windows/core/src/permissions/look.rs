@@ -309,6 +309,10 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
         if quiet {
             continue;
         }
+        if names_only(p) && keeps_diary(res) {
+            told.extend(&p.args);
+            continue;
+        }
         // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
         if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep)) {
             return true;
@@ -332,6 +336,47 @@ fn only_asks(p: &Prog) -> bool {
     });
     let said = plain(&p.args);
     said.len() > 1 && said[1..].iter().all(|q| SEE.is_match(q) && !CHANGE.is_match(q))
+}
+
+/// 보이는 모양만 바꾸는 sqlite3 의 말
+const FLAGS: Names = Names(&["-readonly -header -noheader -column -line -list -csv -json -table -box -markdown"]);
+
+/// plop 의 기록 파일을 보기만 하는 sqlite3 인가.
+fn diary(p: &Prog) -> bool {
+    let said = plain(&p.args);
+    let named = said.first().is_some_and(|f| DIARY.is_match(f)) && !said[1..].iter().any(|q| secret(q) || OPENS.is_match(q));
+    // -cmd, -init 처럼 다른 물음을 함께 읽히는 것이 있으면 무엇을 하는지 다 보지 못한 것이다
+    let known = p.args.iter().filter(|a| a.starts_with('-')).all(|a| has(FLAGS, a)) && p.args.iter().any(|a| a == "-readonly");
+    ["sqlite3", "/usr/bin/sqlite3"].contains(&p.head.as_str()) && named && known && only_asks(p)
+}
+/// 물음 속에서 다른 파일을 여는 말
+static OPENS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(?:readfile|fsdir|edit|load_extension)\s*\("));
+static DIARY: LazyLock<Regex> = LazyLock::new(|| re(r"^[^$`:]*/plop\.db$"));
+
+/// 이 줄이 통째로 plop 의 기록을 보기만 하는가: 환경을 바꾸지 않고, 적거나 넘기지 않고, 함께 도는 것도 이름이나 받은 글만 보인다.
+/// sqlite3 하나만 보면 보기여도, 그 줄이 sqlite3 를 다른 것으로 바꿔 두었거나 나온 글을 돌리면 다른 일이 된다.
+pub fn keeps_diary(res: &Scan) -> bool {
+    const NAMES: Names = Names(&["cd pwd echo true ls stat du df"]);
+    const TAKES: Names = Names(&["head tail wc"]);
+    let takes = |p: &Prog| has(TAKES, &p.name) && p.args.iter().all(|a| a.starts_with('-') && !a.contains('=') || a.bytes().all(|c| c.is_ascii_digit()));
+    let bare = !(res.shifty || res.fed || res.input || res.pours) && res.code.is_empty() && res.known.is_empty() && res.tainted.is_empty();
+    let calm = |p: &Prog| !p.deep && (diary(p) || !p.args.iter().any(|a| secret(a)) && has(NAMES, &p.name) || takes(p));
+    bare && res.writes.iter().all(|w| w.path == "/dev/null") && res.progs.iter().any(diary) && res.progs.iter().all(calm)
+}
+
+/// plop 의 기록에 어떤 표와 칸이 있는지만 보는가. 이름뿐이라 적힌 글은 한 줄도 나오지 않는다.
+/// 정해진 꼴 그대로일 때만 그렇다고 본다: 함수, 괄호, 묶음 물음, 다른 표가 하나라도 있으면 아니다.
+fn names_only(p: &Prog) -> bool {
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| {
+        re(concat!(
+            r"(?i)^\s*(?:\.(?:tables|schema|indexes)(?:[ \t]+\w+)?",
+            r"|select\s+(?:count\(\*\)|\*|(?:name|sql|type|tbl_name)(?:\s*,\s*(?:name|sql|type|tbl_name))*)\s+from\s+sqlite_(?:master|schema)",
+            r"(?:\s+where\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*'(?:\s+and\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*')*)?(?:\s+order\s+by\s+(?:name|type|tbl_name))?",
+            r"|pragma\s+table_info\(\s*'?\w+'?\s*\))\s*;?\s*$"
+        ))
+    });
+    let said = plain(&p.args);
+    diary(p) && said.len() > 1 && said[1..].iter().all(|q| NAMES.is_match(q))
 }
 
 /// 이 프로그램이 읽어 가기만 하는 인자들을 뺀 나머지: 베끼는 것은 마지막 자리만 바꾼다.

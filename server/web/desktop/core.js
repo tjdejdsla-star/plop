@@ -118,8 +118,9 @@ function noteSpot(n){
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
- noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
+ noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(messageEnd,ms)
 }
+function messageEnd(){clearTimeout(toastTimer);if(ui)q('#toast').hidden=true;undoing=null}
 /* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
    "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */
 const windowNote=wToast,newsNote=toast,windowUp=noteUp,covered=()=>!!q('.frame',SR)?.inert;

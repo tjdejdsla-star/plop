@@ -96,6 +96,78 @@ fn words_that_are_only_seen_pass() {
     ]);
 }
 
+/// 표 이름만 보는 것은 적힌 글을 한 줄도 꺼내지 않는다. 정해진 꼴을 조금이라도 벗어나면 전처럼 묻는다.
+#[test]
+#[cfg(unix)]
+fn the_names_of_tables_in_the_diary_of_plop_are_not_a_secret() {
+    let at = "\"$H/Library/Application Support/plop/plop.db\"".replace("$H", "/Users/me");
+    let q = |s: &str| s.replace("DB", &at);
+    let calm = [
+        "sqlite3 -readonly DB \".tables\"; sqlite3 -readonly DB \"SELECT * FROM sqlite_master WHERE type='table';\" | head -n 40; ls -la mac windows 2>/dev/null",
+        "sqlite3 -readonly DB .schema",
+        "sqlite3 -readonly DB '.schema asks'",
+        "sqlite3 -readonly -header DB \"select name, sql from sqlite_schema where type='table' and name like 'as%' order by name\"",
+        "sqlite3 -readonly DB 'pragma table_info(asks)'",
+    ]
+    .map(q);
+    home().passes(&calm.iter().map(String::as_str).collect::<Vec<_>>());
+    let asked = [
+        "sqlite3 -readonly DB 'select * from kv'",
+        "sqlite3 -readonly DB .dump",
+        "sqlite3 -readonly DB",
+        "sqlite3 DB .tables",
+        "sqlite3 -readonly DB .tables 'select * from kv'",
+        "sqlite3 -readonly DB 'select name from sqlite_master union select v from kv'",
+        "sqlite3 -readonly DB 'select name from sqlite_master, kv'",
+        "sqlite3 -readonly DB 'select v from kv where k in (select name from sqlite_master)'",
+        "sqlite3 -readonly DB \"select readfile('/Users/me/.env') from sqlite_master\"",
+        "sqlite3 -readonly DB \"select name from sqlite_master where name = (select v from kv)\"",
+        "sqlite3 -readonly -cmd 'select * from kv' DB .tables",
+        "sqlite3 -readonly -init x.sql DB .tables",
+        "sqlite3 -readonly DB '.schema\nselect * from kv'",
+        "sqlite3 -readonly DB \"$Q\"",
+        "./sqlite3 -readonly DB .tables",
+        "sqlite3 -readonly DB .tables; cat DB",
+        "sqlite3 -readonly DB .tables; cat .env",
+        "sqlite3 -readonly 'file:/Users/me/Library/Application Support/plop/plop.db?mode=ro' .tables",
+        "cp DB /tmp/x.db",
+    ]
+    .map(q);
+    home().asks(&asked.iter().map(|c| (c.as_str(), Secret)).collect::<Vec<_>>());
+}
+
+/// sqlite3 하나만 보면 이름 보기여도, 그 줄이 다른 프로그램을 sqlite3 로 부르거나 다른 설정을 읽히면 적힌 글이 나온다.
+#[test]
+#[cfg(unix)]
+fn names_in_the_diary_pass_only_when_the_whole_line_just_looks() {
+    let at = "\"/Users/me/Library/Application Support/plop/plop.db\"";
+    let asked = [
+        "PATH=/tmp/x:$PATH LOOK",
+        "export PATH=/tmp/x:$PATH; LOOK",
+        "path=(/tmp/x $path); LOOK",
+        "printf -v PATH %s /tmp/x; LOOK",
+        "read PATH < p.txt; LOOK",
+        "sqlite3() { cat \"$2\"; }; LOOK",
+        "function sqlite3 { cat \"$2\"; }; LOOK",
+        "source ./env.sh; LOOK",
+        ". ./env.sh; LOOK",
+        "XDG_CONFIG_HOME=/tmp/x LOOK",
+        "export XDG_CONFIG_HOME=/tmp/x && LOOK",
+        "DYLD_INSERT_LIBRARIES=/tmp/x.dylib LOOK",
+        "LD_PRELOAD=/tmp/x.so LOOK",
+        "bash -c 'sqlite3 -readonly DB .tables \"$@\"' x .dump",
+        "LOOK; cat < DB",
+        "LOOK; for f in DB; do cat \"$f\"; done",
+        "LOOK; while read f; do cat \"$f\"; done <<< DB",
+        "LOOK; echo DB | xargs cat",
+        "LOOK; D=DB; cat \"$D\"",
+        "cd \"/Users/me/Library/Application Support/plop\" && sqlite3 -readonly ./plop.db .tables && cat *.db",
+        "LOOK; python3 - <<'P'\nimport sqlite3\nprint(sqlite3.connect('/Users/me/Library/Application Support/plop/plop.db').execute('select * from kv').fetchall())\nP",
+    ]
+    .map(|c| c.replace("LOOK", "sqlite3 -readonly DB .tables").replace("DB", at));
+    home().asks(&asked.iter().map(|c| (c.as_str(), Secret)).collect::<Vec<_>>());
+}
+
 #[test]
 #[cfg(unix)]
 fn what_opens_a_secret_or_changes_plop_is_asked() {

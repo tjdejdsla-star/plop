@@ -23,7 +23,7 @@ pub fn tell(app: &A, tools: &[Value]) {
         app.store.set(TOLD, keep.clone());
     }
     for (id, title, text) in news {
-        app.store.notify("alert", &title, &text, json!({"level": 3, "open": "ai", "nid": format!("login-{id}")}));
+        app.store.notify("alert", &title, &text, json!({"level": 3, "open": "set:ai", "nid": format!("login-{id}")}));
     }
     let back = |(id, state): (&String, &Value)| (*state == "ready" && !told[id].is_null() && told[id] != "ready").then(|| format!("login-{id}"));
     let back: Vec<String> = keep.as_object().into_iter().flatten().filter_map(back).collect();

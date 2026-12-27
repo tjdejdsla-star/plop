@@ -198,7 +198,7 @@ fn r_test(app: &A, rq: &Rq) -> Res {
     if status(app)["can_test"] != true {
         return bad(409, "아이폰 앱을 한 번 열면 켜져요.");
     }
-    let ev = Event { kind: "test".into(), title: String::new(), text: String::new(), extra: json!({"level": 2, "open": "set", "nid": "test"}) };
+    let ev = Event { kind: "test".into(), title: String::new(), text: String::new(), extra: json!({"level": 2, "open": "set:notify", "nid": "test"}) };
     let sent = send(app, &ev);
     Ok(json!({"ok": true, "sent": sent, "why": if sent > 0 { None } else { Some(why(link::of(app).and_then(|l| l.unsent()))) }}).into())
 }

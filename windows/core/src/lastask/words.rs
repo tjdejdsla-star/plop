@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 /// 한 줄에 담는 길이
 const LINE: usize = 240;
-const SEE: &str = "보기에서 확인해 주세요.";
+pub const SEE: &str = "보기에서 확인해 주세요.";
 pub const LOGIN: &str = " 에 로그인하기";
 const INTO: &str = "원본에 넣기";
 const DECIDED: &str = "정한 대로 하기";
@@ -25,7 +25,7 @@ rx!(WHO, r"//[^/@]*@");
 
 /// 단추 이름 → 몇 초 뒤에 할 일의 말.
 pub fn does(yes: &str) -> Option<&'static str> {
-    [("지우기", "지워요"), ("보내기", "보내요"), ("올리기", "올려요"), ("실행하기", "실행해요"), ("넣기", "넣어요"), ("진행하기", "진행해요")]
+    [("지우기", "지워요"), ("보내기", "보내요"), ("올리기", "올려요"), ("실행하기", "실행해요"), ("넣기", "넣어요"), ("진행하기", "진행해요"), ("보기", "봐요")]
         .into_iter()
         .find(|(k, _)| *k == yes)
         .map(|x| x.1)
@@ -227,7 +227,15 @@ pub fn card(rec: &Rec, lines: &[Line], chose: &[String], hand: &[String]) -> Car
     }
 }
 
+/// 카드에 담긴 것이 이름 붙은 동작 하나뿐이면 그것. 물음이 이미 무엇을 하는지 말한다.
+fn alone<'a>(rec: &Rec, facts: &'a [Fact]) -> Option<&'a Fact> {
+    facts.first().filter(|f| facts.len() == 1 && !f.ask.is_empty() && rec.sites.is_empty() && rec.ship.is_none() && rec.holds.is_empty())
+}
+
 fn says(rec: &Rec, facts: &[Fact]) -> Vec<String> {
+    if let Some(f) = alone(rec, facts) {
+        return f.inside.clone();
+    }
     let mut out = vec![];
     if !rec.sites.is_empty() {
         let all = rec.sites.iter().map(|s| format!("{} 파일 {}개", place(&s.origin), s.n)).collect::<Vec<_>>();
@@ -244,7 +252,7 @@ fn says(rec: &Rec, facts: &[Fact]) -> Vec<String> {
     let blind: Vec<&Fact> = facts.iter().filter(|f| f.blind).collect();
     if !blind.is_empty() {
         out.push(format!("명령 {}개를 실행해요.", blind.len()));
-        for s in blind.iter().flat_map(|f| &f.inside) {
+        for s in blind.iter().flat_map(|f| f.named.iter().chain(&f.inside)) {
             if !out.contains(s) {
                 out.push(s.clone());
             }
@@ -281,6 +289,9 @@ fn fixed(name: &str) -> String {
 
 /// 단추와 물음: 가장 되돌리기 어렵거나 바깥으로 나가는 일의 이름으로.
 fn asked(rec: &Rec, facts: &[Fact]) -> (String, String) {
+    if let Some(f) = alone(rec, facts) {
+        return (f.kind.clone(), f.ask.clone());
+    }
     let name = rec.sites.first().map(|s| place(&s.origin));
     let has = |k: &str| facts.iter().any(|f| f.kind == k) || k == "올리기" && rec.ship.is_some();
     let yes = ["지우기", "보내기", "올리기"].into_iter().find(|k| has(k));
@@ -299,6 +310,9 @@ fn asked(rec: &Rec, facts: &[Fact]) -> (String, String) {
         None if facts.iter().any(|f| f.other) => {
             let yes = facts.iter().find(|f| f.other).map_or("", |f| f.kind.as_str());
             (yes, format!("적어 둔 동작 {}개를 할까요?", facts.len()))
+        }
+        None if name.is_some() && facts.iter().any(|f| f.blind) => {
+            ("실행하기", format!("{} 원본에 넣고 명령도 실행할까요?", fixed(name.as_deref().unwrap_or(""))))
         }
         None if facts.iter().any(|f| f.blind) => ("실행하기", format!("명령 {}개를 실행할까요?", facts.iter().filter(|f| f.blind).count())),
         None if !facts.is_empty() => ("실행하기", "스크립트를 돌릴까요?".into()),

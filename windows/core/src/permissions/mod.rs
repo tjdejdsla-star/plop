@@ -45,6 +45,11 @@ mod tweak;
 mod web;
 pub mod words;
 
+/// 이 명령이 통째로 plop 의 기록을 보기만 하는가.
+pub fn keeps_diary(shell: Shell, text: &str) -> bool {
+    shell::scan(shell, text).is_some_and(|res| look::keeps_diary(&res))
+}
+
 #[cfg(test)]
 mod tests;
 

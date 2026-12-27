@@ -132,7 +132,6 @@ fn remind(s: &Store, b: &Booked, late: f64, mins: i64) -> Value {
         kind: "alert".into(),
         label: Some(LABEL.into()),
         level: Some(2), // 내가 정해 둔 때가 됐다
-        open: Some("talk".into()),
         ..Default::default()
     });
     json!({"msg": id})

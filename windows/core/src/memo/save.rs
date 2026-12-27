@@ -1,9 +1,10 @@
 //! 메모에 적는다(server/linkmemo.py save_memo, server/memo.py capture·adopt_found). 같은 링크는 하나로 모은다.
 use super::table::{self, State};
-use super::{files, offers, words};
+use super::{files, offers, thought, words};
 use crate::memory;
 use crate::prelude::*;
 use crate::reading::link::{self, Kind};
+use crate::threads::projects;
 
 pub const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요.";
 const NOTHING: &str = "담을 것이 비어 있어요.";
@@ -256,19 +257,35 @@ fn once_more(s: &Store, id: i64, said: &str) -> State {
     state
 }
 
-/// 찾아온 것을 나중에 읽어 채웠으면, 그것을 저장해 둔 메모에도 얹는다. 메모가 스스로 따져 본 뒤면 그대로 두고, 제목은 손대지 않았을 때(was 그대로일 때)만 바꾼다.
+/// 찾아온 것을 나중에 대어 보았으면, 그것을 저장해 둔 메모에도 얹는다. 메모가 스스로 따져 본 뒤거나 이미 맡겼으면 그대로 두고, 제목은 손대지 않았을 때(was 그대로일 때)만 바꾼다.
 pub fn fill(s: &Store, it: &Value, was: &str) {
-    let Some(m) = same(s, st(&it["key"])).filter(|m| m.s("origin") == "found") else { return };
-    let mut think = m.json("think");
-    if think["old"] != true {
+    let Some(m) = same(s, st(&it["key"])).filter(|m| m.s("origin") == "found" && State::of(m) == State::Kept) else { return };
+    if m.json("think")["old"] != true {
         return;
     }
-    think["gist"] = it["sum"].clone();
-    think["line"] = it["one"].clone();
-    for k in ["why", "points", "more", "gets"] {
+    table::set(s, m.i("id"), json!({"title": if m.s("title") == was { st(&it["title"]) } else { m.s("title") }}));
+    settle(s, m.i("id"), it);
+}
+
+/// 찾아온 자료의 이야기를 메모의 생각으로 적는다. 대어 본 것이면 메모가 다시 따져 볼 것이 없다.
+fn settle(s: &Store, id: i64, it: &Value) {
+    let text = |k: &str| st(&it[k]).to_string();
+    let first = |a: String, b: String| if a.is_empty() { b } else { a };
+    let project = Some(text("project")).filter(|p| !p.is_empty()).and_then(|p| projects::exact(s, &p)).map(|r| r.s("name").to_string());
+    let place = first(first(text("place"), project.clone().unwrap_or_default()), "아직 없어요".into());
+    let (fitted, step) = (truthy(&it["fit_at"]), text("apply"));
+    let mut think = json!({"gist": head(&first(text("sum"), text("why")), 500), "line": text("one"), "where": place, "project": project, "step": step});
+    for k in ["act", "gets", "why", "points", "more", "install", "ask"] {
         think[k] = it[k].clone();
     }
-    table::set(s, m.i("id"), json!({"title": if m.s("title") == was { st(&it["title"]) } else { m.s("title") }, "think": think.to_string()}));
+    if fitted {
+        // 대어 본 일은 보고 고를 것을 만들어 오는 데까지라 작고 되돌릴 수 있다
+        let small = json!({"title": text("title"), "fit": it["fit"], "small": true, "safe": !thought::risky(&step), "read": "all", "at": it["fit_at"]});
+        small.as_object().into_iter().flatten().for_each(|(k, v)| think[k] = v.clone());
+    } else {
+        think["old"] = json!(true);
+    }
+    table::set(s, id, json!({"think": think.to_string(), "ponder_n": fitted as i64, "pondered_at": if fitted { it["fit_at"].clone() } else { Value::Null }}));
 }
 
 /// plop 이 찾아온 것 가운데 사용자가 담은 것(suggest)을 메모로 들인다.
@@ -279,12 +296,8 @@ pub fn adopt(s: &Store, it: &Value) -> Option<i64> {
     if m.s("origin") == "found" || (put.again && m.i("ponder_n") > 0) {
         return Some(put.id);
     }
-    let gist = if text("sum").is_empty() { text("why") } else { text("sum") };
-    let mut think = json!({"gist": head(&gist, 500), "line": text("one"), "where": "아직 없어요", "step": head(&text("apply"), 200), "old": true});
-    for k in ["act", "gets", "why", "points", "more", "install"] {
-        think[k] = it[k].clone();
-    }
-    table::set(s, put.id, json!({"state": "kept", "origin": "found", "think": think.to_string(), "fresh": 0, "ponder_n": 0, "archived": 0, "log": "[]"}));
+    table::set(s, put.id, json!({"state": "kept", "origin": "found", "fresh": 0, "archived": 0, "log": "[]"}));
+    settle(s, put.id, it);
     table::log(s, put.id, "plop 이 찾아온 것을 저장하셨어요.");
     Some(put.id)
 }

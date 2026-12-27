@@ -2,7 +2,7 @@
 import { does } from '../hand.mjs';
 import { fits } from '../narrow.mjs';
 import { open, s3 } from '../settings.mjs';
-import { act, binned, headOf, memoOf, rowOf, standIn, toMemos } from './memo.mjs';
+import { act, binned, headOf, memoOf, more, openMemo, rowOf, standIn, toMemos } from './memo.mjs';
 
 export const title = '메모 찾아온 것';
 
@@ -159,32 +159,61 @@ async function drawing(t) {
 }
 
 async function keeping(t) {
-  await t.check('담기: 담은 표시가 붙고 다음 것으로 넘어가며, 저장한 것에도 생김', async () => {
+  const gave = words => '.dig-acts .dig-gave >> text=' + words, next = '.dig-acts ' + does('me-next');
+  await t.check('저장: 보던 글은 그대로 있고 버튼이 저장했어요로 바뀌며, 다음 자료를 누르면 찾아온 것에서 빠져 저장한 것에만 있음', async () => {
     await pick(t, TENT);
     await t.press('.dig-acts ' + act('keep'));
-    await t.sees(/저장했어요/);
+    await t.sees(gave('저장했어요'));
     await t.sees(line(t, TENT).locator('.dig-check'));
-    await t.gone(headOf(t, TENT));
     await t.until(async () => (await memoOf(t, TENT))?.url === FOUND[0].url, '메모가 생기지 않았어요');
+    await stage(t, TENT);
+    await t.gone('.dig-acts ' + act('drop'));   // 정한 것을 여기서 버릴 수 없다
+    await t.keys('Backspace');
+    await t.press(next);
+    await t.gone(headOf(t, TENT));
+    await t.gone(line(t, TENT));
     await toMemos(t);
     await t.sees(rowOf(t, TENT));
+    if (await inBin(t, TENT)) throw Error('저장한 것이 버려졌어요');
   });
-  await t.check('저장 취소: 찾아온 것에는 남고 저장한 것에서는 빠짐', async () => {
-    await pick(t, TENT);
-    await t.press('.dig-acts ' + act('unkeep'));
+  await t.check('저장 취소: 저장한 것에서 빠지고 찾아온 것으로 돌아옴', async () => {
+    await openMemo(t, TENT);
+    await more(t, '저장 취소');
     await t.sees(/저장을 취소했어요/);
-    await t.gone(line(t, TENT).locator('.dig-check'));
-    await toMemos(t);
     await t.gone(rowOf(t, TENT));
+    await toMemos(t, 'found');
+    await t.sees(line(t, TENT));
   });
-  await t.check('Enter 로 담고 Ctrl+Z 로 되돌리기', async () => {
+  await t.check('저장한 자리의 되돌리기와 Ctrl+Z: 보던 자료가 그대로 있고 다시 정할 수 있음', async () => {
     await pick(t, RICE);
-    await t.keys('Enter');
-    await t.sees('#toast ' + does('undo'));   // 되돌리기는 보낸 것이 닿은 뒤에 나온다
-    await t.until(() => memoOf(t, RICE), '담기지 않았어요');
-    await t.keys('Control+z');
-    await t.until(async () => !(await memoOf(t, RICE)), '되돌려지지 않았어요');
-    await stage(t, RICE);
+    for (const undo of [() => t.press('.dig-acts ' + act('unkeep')), () => t.keys('Control+z')]) {
+      await t.keys('Enter');
+      await t.sees('.dig-acts ' + act('unkeep'));
+      await t.until(() => memoOf(t, RICE), '담기지 않았어요');
+      await undo();
+      await t.until(async () => !(await memoOf(t, RICE)), '되돌려지지 않았어요');
+      await stage(t, RICE);
+      await t.sees('.dig-acts ' + act('keep'));
+    }
+  });
+  await t.check('Enter 로 이어서 정하기: 한 번에 저장하고 한 번 더 누르면 다음 자료, 다 정하면 오늘은 여기까지와 새로 찾기가 나옴', async () => {
+    await pick(t, RICE);
+    const all = await t.page.locator('.dig-list > .dig-row b').allTextContents();
+    for (const _ of all) {
+      await t.keys('Enter');
+      await t.sees('.dig-acts ' + act('unkeep'));
+      await t.sees(next);
+      await t.keys('Enter');
+      await t.gone('.dig-acts ' + act('unkeep'));
+    }
+    await t.sees(/오늘은 여기까지예요/);
+    await t.sees('.dig-end ' + does('me-find'));
+    await t.gone('.dig-row');
+    for (const words of all) {
+      await openMemo(t, words);
+      await more(t, '저장 취소');
+      await t.gone(rowOf(t, words));
+    }
   });
 }
 
@@ -229,15 +258,19 @@ async function dropping(t) {
 }
 
 async function installing(t) {
-  await t.check('찾아온 도구 설치 맡기기: 적용한 것에 그 도구가 생기고, 다 되면 언제 썼는지 보임', async () => {
+  await t.check('찾아온 도구 설치 맡기기: 보던 글은 그대로 있다가 다음 자료를 누르면 찾아온 것에서 빠지고, 적용한 것에 그 도구가 생기며, 다 되면 언제 썼는지 보임', async () => {
     t.acts([{ when: '짐 목록', plan: { title: '짐 목록 도구 설치' }, do: [{ wait: 3 }, { end: '요약: 짐 목록 도구를 설치했어요.\n파일: 없음' }] }, DRAWS]);
     await pick(t, LIST);
     await t.press('.dig-acts ' + act('do'));
-    await t.sees('.dig-stage >> text=하는 중', 15);   // 보던 자리에 그대로 있어 다음 것을 이어서 본다
+    await t.sees('.dig-acts .dig-gave >> text=맡겼어요');
+    await stage(t, LIST);
+    await t.press('.dig-acts ' + does('me-next'));
+    await t.gone(line(t, LIST));
     await toMemos(t, 'installed');
     await t.sees(/적용하고 있어요|적용$/);
     await t.sees(rowOf(t, '짐 목록').getByText(/^\d+월 \d+일 (적용|사용)$/), 40);
     await t.press(rowOf(t, '짐 목록'));
+    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '줄을 눌렀는데 다른 칸으로 갔어요');
     await t.sees('.dig-text >> text=짐 목록 도구를 설치했어요');
   });
 }

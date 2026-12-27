@@ -12,6 +12,8 @@ const START: Duration = Duration::from_secs(60);
 /// 어떤 AI(agy)는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
 const PUSHES: usize = 5;
 const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
+/// AI 가 적은 까닭. Gemini 는 toolSummary 에 적는다
+const REASONS: [&str; 3] = ["description", "toolSummary", "toolAction"];
 const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
 
 /// 이 규약으로 말할 프로그램 하나.
@@ -52,6 +54,7 @@ pub fn text(req: &Req) -> String {
     let lead = match req.tools {
         Tools::None => "도구를 쓰지 말고 글로만 답한다.\n\n",
         Tools::Seek => "웹에서 찾는 도구만 쓴다.\n\n",
+        Tools::Files => "인터넷은 보지 말고 이 컴퓨터의 파일 읽기만 해서 답한다.\n\n",
         Tools::Read => "파일을 만들거나 고치지 말고, 읽기와 찾기만 해서 답한다.\n\n",
         Tools::All => "",
     };
@@ -275,12 +278,15 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
         return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());
     }
+    if req.tools == Tools::Files && kind == "fetch" {
+        return Err("파일만 보는 차례라 인터넷을 열지 않는다.".into());
+    }
     if let Some(said) = linked(call) {
         let (tool, input) = said?;
         return ask(&tool, input);
     }
     match (kind, path, command) {
-        (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": raw["description"]})),
+        (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": first(raw, &REASONS)})),
         ("execute", _, None) => Err("실행할 명령이 빠졌어요.".into()),
         ("read" | "search" | "think", Some(path), _) => ask("Read", json!({"file_path": path})),
         ("read" | "search" | "think" | "fetch", None, _) => Ok(()),

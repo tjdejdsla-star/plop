@@ -6,7 +6,6 @@ const digMark=k=>{
  const l=S.dig[k],n=k==='found'?l.filter(d=>d.new).length:0;
  return n?`<small>${n}</small>`:k==='kept'&&l.some(d=>d.turn)?mark('me'):k==='installed'&&l.some(d=>d.state==='run')?mark('run'):''
 };
-const checkMark='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12.500l4.200 4.200 8.800-9.400"/></svg>';
 function memoPage(){
  digWatch(DIG,()=>X.tool==='memo');if(!S.dig)return loadable();
  const p=memoSpot(),d=p.id&&p.id!=='end'?digOf(p.id):null;
@@ -22,17 +21,18 @@ function digFoot(tab){
  const rows=[tab==='found'&&(find?`<div class="dig-foot-row">${mark('run')}<span class="grow">찾고 있어요</span></div>`:footRow('me-find','새로 찾기','spark')),past&&footRow('me-sub','지난 자료 보기','hist',past,{k:'past'}),bin&&tab!=='installed'&&footRow('me-sub','휴지통','trash',bin,{k:'bin'})].filter(Boolean);
  return rows.length?`<div class="dig-foot">${rows.join('')}</div>`:''
 }
-const digRow=(d,on)=>btn('memo-one',d.title+' 열기',`${digPic(d)}<b class="grow">${esc(d.title)}</b>${d.kept?`<i class="dig-check" role="img" aria-label="저장함">${checkMark}</i>`:d.new?mark('new'):''}`,'dig-row',{key:'memo',id:d.key},on?'aria-current="true"':'');
+const digRow=(d,on)=>btn('memo-one',d.title+' 열기',`${digPic(d)}<b class="grow">${esc(d.title)}</b>${d.kept?`<i class="dig-check" role="img" aria-label="${digWorked(d)?'맡김':'저장함'}">${DIG_CHECK}</i>`:d.new?mark('new'):''}`,'dig-row',{key:'memo',id:d.key},on?'aria-current="true"':'');
 function foundPage(p,d){
- const l=S.dig.found;
+ const l=digLeft(ME.stay);
+ if(!l.length&&S.dig.found.length)return `<div class="dig-none">${endPage()}${digFoot('kept')}</div>`;
  if(!l.length)return `<div class="dig-none">${empty('아직 찾아온 것이 없어요',S.dig.busy?'지금 찾고 있어요':'하시는 일에 쓸 만한 자료를 plop 이 찾아 여기에 모아요',S.dig.busy?'':textBtn('me-find','새로 찾기'))}${digFoot('kept')}</div>`;
  let day='';
  const rows=l.map(v=>{const n=v.day===day?'':`<h3>${esc(day=v.day)}</h3>`;return n+digRow(v,v.key===p.id)}).join('');
  return twoPage(rows,digFoot('found'),d?digStage(d,p):endPage())
 }
 function endPage(){
- const l=S.dig.found;
- return `<div class="dig-end"><span class="dig-pic"><img alt="" src="${digPicOf({},night())}"></span><h1>오늘은 여기까지예요</h1><p>${digTally()}</p>${btn('memo-one','마지막 자료 다시 보기','마지막 자료 다시 보기','soft',{key:'memo',id:l.at(-1).key})}</div>`
+ const l=digLeft();
+ return `<div class="dig-end"><span class="dig-pic"><img alt="" src="${digPicOf({},night())}"></span><h1>오늘은 여기까지예요</h1><p>${digTally()}</p>${l.length?btn('memo-one','마지막 자료 다시 보기','마지막 자료 다시 보기','soft',{key:'memo',id:l.at(-1).key}):digFind.now()?mark('run'):btn('me-find','새로 찾기','새로 찾기','soft')}</div>`
 }
 /* 앞에 나온 하나: 제목, 한 문장, 꼭 알 것 셋까지만 크게. 나머지는 '자세히'에 있고, 자리가 넓으면 처음부터 펼쳐져 있다(memo.css). 단추는 늘 같은 자리 */
 const fact=rows=>{const l=rows.filter(([,t])=>t);return l.length?`<ul class="dig-facts">${l.map(([t,d])=>`<li><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ul>`:''};
@@ -69,11 +69,16 @@ const digSay=(d,p)=>p.tab==='found'||!d.memo||d.state==='read'?'':`<form class="
 function digActs(d,p){
  const b=(k,t,cls,hint='')=>btn('me-act',t,t,cls,{k,id:d.key},hint?`aria-keyshortcuts="${hint}"`:''),left=icon('me-act',p.tab==='found'?'버리기 ⌫':'버리기','trash',{k:'drop',id:d.key})+(d.memo&&p.tab!=='found'?icon('me-more','더 보기','more',{id:d.key}):'')+`<p class="dig-note grow">${['run','read'].includes(d.state)?mark('run'):''}${esc(digNote(d))}</p>`;
  if(d.state==='read')return left;
- if(ME.gave===d.key&&d.state==='run')return left+`<span class="dig-gave" role="status">${checkMark}맡겼어요</span>`;
- if(digWorked(d))return left+(p.tab==='found'&&d.undo?b('unkeep','저장 취소','soft'):'')+(d.thread?btn('thread','스레드 보기','스레드 보기','soft',{id:d.thread}):'');
+ if(digStay(d,ME.stay)){   // 방금 정했다. 왼쪽은 이 자료, 오른쪽은 다음 자료의 단추이고, 누른 단추가 그 자리에서 한 일을 말한다
+  const gave=t=>`<span class="dig-gave" role="status">${DIG_CHECK}${t}</span>`,run=digWorked(d),found=p.tab==='found',went=`<p class="dig-note grow went">${digWent(d)}</p>`;
+  const thread=btn('thread','스레드 보기','스레드 보기','soft',{id:d.thread||''},d.thread?'':'disabled');
+  if(!found)return went+(ME.gave?gave('맡겼어요'):thread);
+  return went+(ME.gave==='keep'?gave('저장했어요'):run?thread:b('unkeep','되돌리기','soft'))+(ME.gave==='do'?gave('맡겼어요'):btn('me-next',digNext(d.key)?'다음 자료':'마치기',digNext(d.key)?'다음 자료':'마치기','primary',{id:d.key},'aria-keyshortcuts="Enter"'))
+ }
+ if(digWorked(d))return left+(d.thread?btn('thread','스레드 보기','스레드 보기','soft',{id:d.thread}):'');
  const go=d.act?d.who==='mine'?(d.remind?'':b('remind','내일 알려 주기','primary')):b('do',d.act,'primary'):'';
  if(p.tab!=='found')return left+(d.turn?b('later','나중에','soft'):p.sub==='past'?b('front','다시 꺼내기','soft'):'')+go;
- return left+(d.kept?b('unkeep','저장 취소','soft')+go:b('keep','저장',go?'soft':'primary','Enter')+go)
+ return left+b('keep','저장',go?'soft':'primary','Enter')+go
 }
 const digForm=d=>`<div class="dig-text"><h2>고치기</h2><div class="card write"><input id="memo-title" data-id="${d.key}" maxlength="100" aria-label="제목" autocomplete="off" value="${esc(ME.edit.title)}"><textarea id="memo-text" data-id="${d.key}" rows="5" maxlength="2000" aria-label="${d.url?'함께 적은 말':'메모'}" placeholder="${d.url?'함께 적어 둘 말':'메모'}">${esc(ME.edit.text)}</textarea></div></div><div class="dig-acts"><span class="grow"></span>${btn('me-edit-no','취소','취소','soft')}${btn('me-edit-yes','저장','저장','primary')}</div>`;
 /* 저장한 것은 그림이 보이게 늘어놓고, 적용한 것의 지난 자료는 이름과 마지막에 쓴 때를 한 줄로 */
@@ -100,6 +105,7 @@ function memoPaint(){
   if(first)hl.style.transition='none';hl.style.cssText=ME.lit+(first?';transition:none':'');if(first){hl.offsetWidth;hl.style.transition=''}
   if(ME.shown!==p.id)row?.scrollIntoView({block:'nearest',behavior:first||reduce.matches?'auto':'smooth'})
  }else ME.lit='';
+ ME.after?.();ME.after=null;
  if(!S.dig||ME.shown===p.id)return;
  ME.shown=p.id;digSee(DIG,p.id,()=>X.tool==='memo'&&X.pick?.id===p.id);
  const img=q('.dig-hero img'),l=S.dig.found,i=l.findIndex(v=>v.key===p.id);
@@ -116,6 +122,19 @@ function foldRow(id){
  return()=>{
   if(next?.isConnected)next.before(ghost);else (q('.dig-list')||q('.dig-tools'))?.append(ghost);
   ghost.animate([{height:h+'px',opacity:1},{opacity:0,offset:.5},{height:0,opacity:0}],FOLD).onfinish=()=>ghost.remove()
+ }
+}
+/* 목록의 그림이 간 칸의 이름으로 옮겨 가고, 이름이 살짝 받는다. 돌려준 것은 다시 그린 뒤에 부른다 */
+function flyPic(id,tab){
+ const pic=lineOf(id)?.querySelector('.dig-pic'),room=q('#library');if(!pic||reduce.matches)return null;
+ const a=pic.getBoundingClientRect(),box=room.getBoundingClientRect(),z=room.offsetWidth/box.width||1,ghost=pic.cloneNode(true);
+ return()=>{
+  const to=q(`[data-do=me-tab][data-k=${tab}]`);if(!to)return;const b=to.getBoundingClientRect();
+  ghost.className='dig-pic dig-fly';ghost.style.cssText=`left:${(a.left-box.left)*z}px;top:${(a.top-box.top)*z}px;width:${a.width*z}px`;room.append(ghost);
+  const x=(b.left+b.width/2-a.left-a.width/2)*z,y=(b.top+b.height/2-a.top-a.height/2)*z;
+  ghost.animate([{transform:'none',opacity:1},{opacity:1,offset:.7},{transform:`translate(${x}px,${y}px) scale(.42)`,opacity:0}],{duration:440,easing:'cubic-bezier(.4,0,.15,1)'}).onfinish=()=>{
+   ghost.remove();to.animate([{transform:'none'},{transform:'scale(1.05)',offset:.35},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})
+  }
  }
 }
 function openRow(id){const row=lineOf(id);if(row&&!reduce.matches)row.animate([{height:0,minHeight:0,opacity:0},{opacity:0,offset:.4},{height:row.offsetHeight+'px',minHeight:0,opacity:1}],FOLD)}

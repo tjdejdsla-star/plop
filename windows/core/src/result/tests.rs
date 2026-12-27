@@ -128,3 +128,10 @@ fn the_record_tells_each_step_then_what_was_said_and_the_log_file() {
     std::fs::write(work.join("작업실/drafts/점검.md"), "버튼 셋을 눌러 봤어요.").unwrap();
     assert_eq!(serve::record(&job(json!({"path": "작업실/drafts/점검.md"}))), Vec::<Value>::new());
 }
+
+/// 번호가 붙은 것만 plop 에게 하는 말이다. 사람에게 한 말은 남는다.
+#[test]
+fn words_about_what_is_not_needed_stay_unless_they_name_a_question() {
+    let t = lines::last_words("출석부를 고쳤어요.\n- 필요 없음: 다시 켜기\n\n요약: 했어요\n필요 없음: a1, a2");
+    assert_eq!(t, "출석부를 고쳤어요.\n- 필요 없음: 다시 켜기");
+}

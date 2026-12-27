@@ -11,6 +11,8 @@ function openHash(first){
   try{key=decodeURIComponent(m[1])}catch(_){return}
   const serial=++hashRequest, revision=S.navRevision;
   let n=0, tries=0, busy=false;
+  const since=Date.now();
+  if(key.startsWith('memo'))digLoad(true);   // 막 찾아온 것이라 앞서 받아 둔 목록에는 없다
   /* 목록에는 프로젝트마다 요즘 스레드 몇 개뿐이다. 거기 없으면 그 스레드 하나를 받아 둔다. 컴퓨터가 바빠 못 받으면 2초 뒤에 세 번까지 */
   const fetchOne=async(kind,id)=>{
     tries++;busy=true;
@@ -21,8 +23,9 @@ function openHash(first){
     if(serial!==hashRequest||(location.hash&&location.hash!==hash))return;
     if(revision!==S.navRevision){consume();return}
     const [kind,id]=key.split(':');
-    const ready=S.on && (kind==='msg'?(D.msgs||[]).some(x=>x.id===id):
-      kind==='ask'?(D.asks||[]).some(x=>String(x.id)===id)||pendingRows().some(x=>x.need?.ref===key):
+    const ready=S.on && (kind==='msg'?(D.msgs||[]).some(x=>x.id===id)||n>8:   // 목록에는 요즘 글뿐이다. 거기 없으면 그 글만 받는다
+      kind==='memo'?S.digAt>=since||n>20:
+      kind==='ask'?(D.asks||[]).some(x=>String(x.id)===id)||pendingRows().some(x=>x.need?.ref===key)||n>8:   // 벌써 답한 것이면 목록에 없다
       kind==='thread'?!!findT(+id)[1]:
       kind==='job'||kind==='done'?(D.done||[]).some(x=>String(x.id)===id)||!!threadOfJob(id):true);
     if(!ready&&S.on&&n%8===2&&!busy&&tries<3&&/^(thread|job|done)$/.test(kind)&&/^\d+$/.test(id))fetchOne(kind,id);
