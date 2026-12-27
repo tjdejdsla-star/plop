@@ -261,9 +261,17 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     !(soft(word) && shown().all(soft)) || if bare { spots.is_some_and(|v| g.disk && v.iter().any(|s| !gone(&s.show))) } else { there }
 }
 
+/// $( ) 에서 찍은 이름을 받아 여는 것이 있는가. 이름만 보거나 찍는 것은 열지 않고, 변수에 담은 이름은 그 변수를 받은 것이 연다.
+pub fn taken(res: &Scan) -> bool {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?(\w+)"));
+    let got = |w: &String| w.contains("$()") || NAMED.captures_iter(w).any(|c| res.tainted.contains(&c[1]));
+    let opens = |p: &Prog| !has(SEES, &p.name) && !has(progs::QUIET, &p.name) && p.args.iter().any(got);
+    res.progs.iter().any(opens) || res.input && res.words.iter().any(got)
+}
+
 /// 이 줄이 비밀 파일을 여는가. words 는 프로그램 하나가 다루는 낱말들을 준다.
 pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> Vec<String>) -> bool {
-    let feeds = FEEDS.is_match(text);
+    let (feeds, taken) = (FEEDS.is_match(text), taken(res));
     let mut walk = Walk::new(d.g, res, d.cwd);
     // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
     let within = |walk: &Walk, w: &str, deep: bool| {
@@ -291,7 +299,7 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
         // cmd 와 PowerShell 의 type 은 파일을 여는 말이다. bash 의 type 은 이름만 본다
         let sees = has(SEES, &p.name) && !(p.name == "type" && d.g.style == Style::Windows);
         let only = sees || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
-        let quiet = has(progs::QUIET, &p.name) || only && !feeds;
+        let quiet = has(progs::QUIET, &p.name) || only && !feeds && !(p.handed && taken);
         let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
         if quiet || notes || has(progs::FINDERS, &p.name) {
             told.extend(&p.args);

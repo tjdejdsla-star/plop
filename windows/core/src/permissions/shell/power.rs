@@ -452,7 +452,7 @@ fn command(toks: &[Tok], head: &str, depth: u8, out: &mut Scan) -> Read<()> {
         return started(out, &args, depth);
     }
     if full != name {
-        out.progs.push(super::Prog { name: full.to_string(), args, head: head.to_string(), deep: depth > 0 });
+        out.progs.push(super::Prog { name: full.to_string(), args, head: head.to_string(), deep: depth > 0, handed: false });
         return Ok(());
     }
     let mut words = vec![head.to_string()];
@@ -473,7 +473,7 @@ fn service_or_content<'a>(name: &'a str, args: &[String]) -> &'a str {
 /// Start-Process 프로그램 -ArgumentList … : 띄우는 프로그램의 속도 읽는다.
 fn started(out: &mut Scan, args: &[String], depth: u8) -> Read<()> {
     let p = super::progs::params(args);
-    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start-process".into(), deep: depth > 0 });
+    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start-process".into(), deep: depth > 0, handed: false });
     let file = p.get(&["filepath"]).or_else(|| p.pos.first().cloned()).ok_or(No)?;
     if file.contains('$') {
         return Err(No);

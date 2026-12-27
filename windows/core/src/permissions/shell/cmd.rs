@@ -190,7 +190,7 @@ fn line(words: Vec<String>, depth: u8, out: &mut Scan) -> Read<()> {
         }
         "start" => start(&args, depth, out),
         "echo" => {
-            out.progs.push(super::Prog { name: "echo".into(), args, head, deep: depth > 0 });
+            out.progs.push(super::Prog { name: "echo".into(), args, head, deep: depth > 0, handed: false });
             Ok(())
         }
         "date" | "time" if !args.iter().any(|a| a.eq_ignore_ascii_case("/t")) && !args.is_empty() => {
@@ -238,7 +238,7 @@ fn start(args: &[String], depth: u8, out: &mut Scan) -> Read<()> {
             break;
         }
     }
-    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start".into(), deep: depth > 0 });
+    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start".into(), deep: depth > 0, handed: false });
     let rest = args.get(k..).unwrap_or(&[]);
     // 제목인지 프로그램인지 갈리므로 둘 다 본다
     for from in 0..rest.len().min(2) {

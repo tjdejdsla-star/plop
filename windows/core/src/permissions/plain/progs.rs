@@ -57,7 +57,7 @@ fn inside(p: &Prog) -> Option<Prog> {
     }
     let at = p.args.iter().position(|a| !a.starts_with('-') && !matches!(a.as_str(), "dlx" | "exec" | "x"))?;
     let name = p.args[at].split('@').next().filter(|n| site(n).is_some() || *n == "clasp")?;
-    Some(Prog { name: name.into(), args: p.args[at + 1..].to_vec(), head: name.into(), deep: p.deep })
+    Some(Prog { name: name.into(), args: p.args[at + 1..].to_vec(), head: name.into(), deep: p.deep, handed: p.handed })
 }
 
 /// 컴퓨터 전체에 닿는 것: 관리자, 전원, 디스크, 프로그램 끄기.

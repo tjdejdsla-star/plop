@@ -31,12 +31,14 @@ pub struct Prog {
     pub head: String,
     /// 껍질 속 껍질이나 $( ) 안에서 도는가(그 안의 cd 는 바깥에 남지 않는다)
     pub deep: bool,
+    /// $( ) 안에서 도는가: 찍은 것을 바깥 명령이 받는다
+    pub handed: bool,
 }
 
 impl Prog {
     /// 진짜 프로그램이 아니라 .NET 부르기처럼 하는 일만 아는 것.
     fn act(name: &str, depth: u8) -> Prog {
-        Prog { name: name.into(), args: vec![], head: name.into(), deep: depth > 0 }
+        Prog { name: name.into(), args: vec![], head: name.into(), deep: depth > 0, handed: false }
     }
 }
 
@@ -319,7 +321,7 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
         return Err(No);
     }
     let at = out.progs.len();
-    out.progs.push(Prog { name: name.clone(), args: args.to_vec(), head: head.clone(), deep: depth > 0 });
+    out.progs.push(Prog { name: name.clone(), args: args.to_vec(), head: head.clone(), deep: depth > 0, handed: false });
     if inner(out, &name, args, depth)? {
         out.progs.remove(at); // 속의 명령이 모두 목록에 있으므로 껍질은 하는 일이 없다
         out.writes.iter_mut().filter(|w| w.at > at).for_each(|w| w.at -= 1);
@@ -425,7 +427,7 @@ fn power_args(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bo
         }
         if is("file", 1) {
             let file = args.get(k + 1).ok_or(No)?;
-            out.progs.push(Prog { name: "powershell".into(), args: vec![file.clone()], head: file.clone(), deep: true });
+            out.progs.push(Prog { name: "powershell".into(), args: vec![file.clone()], head: file.clone(), deep: true, handed: false });
             return Ok(true);
         }
         let takes = is("executionpolicy", 2)
@@ -453,7 +455,7 @@ fn power_args(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bo
     }
     // pwsh 는 이름 없는 첫 값을 파일로, powershell 은 명령으로 읽는다
     if name == "pwsh" && first.to_ascii_lowercase().ends_with(".ps1") {
-        out.progs.push(Prog { name: "powershell".into(), args: vec![first.clone()], head: first.clone(), deep: true });
+        out.progs.push(Prog { name: "powershell".into(), args: vec![first.clone()], head: first.clone(), deep: true, handed: false });
         return Ok(true);
     }
     read(Shell::Power, &rest.join(" "), depth + 1, out).map(|_| true)

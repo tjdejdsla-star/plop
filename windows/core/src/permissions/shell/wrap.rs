@@ -35,7 +35,7 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
             _ => a.strip_prefix("--chdir=").or_else(|| a.strip_prefix("-C")),
         };
         if let Some(to) = into.filter(|_| name == "env") {
-            out.progs.push(Prog { name: "cd".into(), args: vec![to.into()], head: "cd".into(), deep: true });
+            out.progs.push(Prog { name: "cd".into(), args: vec![to.into()], head: "cd".into(), deep: true, handed: false });
         }
         if value(a) {
             k += 2;
@@ -56,7 +56,7 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
     for (i, a) in rest.iter().enumerate().skip(1) {
         let b = base(a);
         if progs::DELETE.has(&b) && literal(a) {
-            out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true });
+            out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true, handed: false });
         }
     }
     if rest.is_empty() {

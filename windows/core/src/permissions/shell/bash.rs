@@ -289,5 +289,8 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
     if cases != 0 || mixed && out.progs.iter().any(runs) {
         return Err(No); // 무엇이 섞일지 모르는 글을 돌린다
     }
-    subs.iter().filter(|s| !s.trim().is_empty()).try_for_each(|s| scan_in(Shell::Bash, s, depth + 1, out))
+    let from = out.progs.len();
+    subs.iter().filter(|s| !s.trim().is_empty()).try_for_each(|s| scan_in(Shell::Bash, s, depth + 1, out))?;
+    out.progs[from..].iter_mut().for_each(|p| p.handed = true);
+    Ok(())
 }

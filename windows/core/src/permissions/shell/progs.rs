@@ -36,6 +36,13 @@ pub fn sought(p: &Prog, words: &[String]) -> Option<usize> {
     words.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4))
 }
 
+/// find 의 -not -name '.env' 처럼 k 번째 표시가 빼고 찾을 이름을 받는가. 묶거나 두 번 뒤집은 것은 헷갈리므로 아니라고 본다.
+pub fn passes_over(p: &Prog, k: usize) -> bool {
+    const BY: Names = Names(&["-name -iname -path -ipath -wholename -iwholename"]);
+    let not = |back: usize| k.checked_sub(back).is_some_and(|i| matches!(p.args[i].as_str(), "!" | "-not"));
+    p.name == "find" && has(BY, &p.args[k]) && not(1) && !not(2) && !p.args.iter().any(|a| a.contains('('))
+}
+
 /// rg 의 -g '!.aws/**' 처럼 빼고 찾으라는 이름인가. 그 이름은 여는 것이 아니다. 괄호나 변수가 섞이면 셸이 다른 길로 펼칠 수 있어 아니라고 본다.
 pub fn left_out(p: &Prog, word: &str) -> bool {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^!(?:\*\*/)?[\w.-]+(?:/\*{0,2})?$").unwrap());

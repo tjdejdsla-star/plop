@@ -233,10 +233,12 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
         return vec![];
     }
     let (mut rest, mut skip) = (vec![], false);
-    for a in &p.args {
+    for (k, a) in p.args.iter().enumerate() {
         if skip {
             skip = false;
-        } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern") {
+        } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern")
+            || progs::passes_over(p, k)
+        {
             skip = true;
         } else if !a.starts_with("--exclude") {
             rest.push(a.clone());
@@ -244,7 +246,7 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
     }
     if has(progs::FINDERS, &p.name) {
         // rg --files 는 찾을 글 없이 이름만 찍는다. 그 이름을 다른 명령이 받아 열면 첫 값도 여는 길이다
-        let hands = p.args.iter().any(|a| a == "--files") && any(res, |q| q.name == "xargs");
+        let hands = p.args.iter().any(|a| a == "--files") && (any(res, |q| q.name == "xargs") || p.handed && look::taken(res));
         if let Some(k) = progs::sought(p, &rest).filter(|_| !hands) {
             rest.remove(k);
         }
