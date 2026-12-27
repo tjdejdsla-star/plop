@@ -21,7 +21,8 @@ const OLD_MOST: i64 = 12;
 const EDITION: &str = "2";
 const SIZE: usize = 560;
 const RAYS: u32 = 100;
-const STILLS: [&str; 7] = ["read", "film", "tool", "news", "data", "memo", "end"];
+/// 뒤의 셋은 새로 찾는 동안의 그림(web/dig-hunt.js): 클로버 밭, 네잎클로버가 물든 같은 밭, 돋보기
+const STILLS: [&str; 10] = ["read", "film", "tool", "news", "data", "memo", "end", "clover", "lucky", "lens"];
 
 /// 켜져 있는 동안 들고 있는 것.
 #[derive(Default)]

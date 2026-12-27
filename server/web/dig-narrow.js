@@ -10,7 +10,7 @@ const dgDark=()=>$('.app').classList.contains('t-dark');
 const dgLooking=()=>S.on&&narOn()&&S.page==='memo'&&!doc.hidden;
 /* 카드 더미가 지금 눈앞에 있다 */
 const dgDeck=()=>S.page==='memo'&&!S.stack.length&&dgSeg()==='found'?DGN.deck:null;
-const DGUI={draw:()=>render(false),say:(t,undo)=>wToast(t,undo?'되돌리기':null,undo,undo?5000:0),why:(e,t)=>e?.plop&&e.message?e.message:t,again:()=>digLoad(true)};
+const DGUI={draw:()=>render(false),say:(t,undo)=>wToast(t,undo?'되돌리기':null,undo,undo?5000:0),why:(e,t)=>e?.plop&&e.message?e.message:t,again:()=>digLoad(true),still:()=>dgStill(),reveal:()=>dgReveal()};
 
 /* ---------- 모양 ---------- */
 const dgB=(k,name,id,cls='',more='')=>`<button class="dg-b${cls?' '+cls:''}" data-act="dig" data-k="${k}"${id?` data-id="${id}"`:''}${more}>${esc(name)}</button>`;
@@ -31,11 +31,12 @@ function memoHTML(){
   digWatch(DGUI,dgLooking);
   const D=S.dig, head=LH('메모','',quickB('새로 적기')+srchB(),true)+qadd('링크나 메모 적기','memo')+tabs('mseg',seg,digTabs().map(([k,t])=>[k,t,dgCount(k)]),'메모');
   const body=!D?`<div class="bd">${empty('불러오는 중이에요')}</div>`:seg!=='found'?`<div class="bd">${seg==='kept'?dgWall(D.kept):dgRows(D.installed)}${dgFoot(seg)}</div>`
-    :D.found.length?'<div class="dg-deck" data-deck></div>'
-    :`<div class="bd"><div class="dg-none"><b>아직 찾아온 것이 없어요</b><p>${D.busy?'지금 찾고 있어요':'하시는 일에 쓸 만한 자료를 plop 이 찾아 여기에 모아요'}</p>${D.busy?dgRing:dgB('find','새로 찾기')}</div>${dgFoot('kept')}</div>`;
+    :D.found.length&&!(digFind.hold&&!DGN.deck)?'<div class="dg-deck" data-deck></div>'
+    :`<div class="bd"><div class="dg-none">${digMood()?dgHunt(digHuntSay()):`<b>아직 찾아온 것이 없어요</b><p>하시는 일에 쓸 만한 자료를 plop 이 찾아 여기에 모아요</p>${dgB('find','새로 찾기')}`}</div>${dgFoot('kept')}</div>`;
   const html=`<div class="pg dg${D?.art==='line'?' dg-lines':''}"><div class="dg-head">${head}</div>${body}</div>`;
   DGN.page=seg+S.quick+html; return html;
 }
+const dgHunt=([name,sub,again])=>`<span class="hunt-slot" data-hunt></span><b>${name}</b>${sub?`<p>${esc(sub)}</p>`:''}${again?dgB('find',again):''}`;
 /* 목록 맨 아래의 조용한 줄: 지난 것, 휴지통 */
 function dgFoot(tab){
   const row=(k,icon,name,n)=>n?`<button data-act="dig" data-k="${k}" data-id="${tab}">${ic(icon)}<span>${name}</span><small>${n}</small>${ic('fwd')}</button>`:'';
@@ -118,7 +119,7 @@ const dgLoad=c=>{ const m=c.querySelector('img'); if(c._src&&m.getAttribute('src
 function dgMake(){
   const host=DGN.host=doc.createElement('div'); host.className='dg-host';
   const end=doc.createElement('div'); end.className='dg-end';
-  end.innerHTML=`<button class="dg-up" data-act="dig" data-k="last">${ic('up')}<span>앞 카드 보기</span></button><span class="dg-pic"><img alt="" draggable="false"></span><h2 class="dg-hook">오늘은 여기까지예요</h2><p class="dg-p"></p>${dgB('bin','휴지통 보기')}${dgB('find','새로 찾기')}`;
+  end.innerHTML=`<button class="dg-up" data-act="dig" data-k="last">${ic('up')}<span>앞 카드 보기</span></button><span class="dg-pic"><img alt="" draggable="false"></span><span class="hunt-slot" data-hunt hidden></span><h2 class="dg-hook" aria-live="polite"></h2><p class="dg-p"></p>${dgB('bin','휴지통 보기')}${dgB('find','새로 찾기')}`;
   host.append(end);
   const dots=dgDots();
   DGN.deck=new PlopDeck(host,{card:dgCard,fill:dgFill,load:dgLoad,calm:dgStill,tap:dgOpen,keep:dgKeep,drop:dgDrop,
@@ -132,9 +133,11 @@ function dgEndAt(end,p,k){
   const e=clamp(0,p-k.n+1-k.endGap,1), show=clamp(0,(e-.3)/.6,1);
   end.style.visibility=show?'visible':'hidden'; end.inert=e<.9; if(!show) return;
   end.style.opacity=show.toFixed(3); end.style.transform=`translateY(${(-Math.max(0,p-k.n)*k.T).toFixed(1)}px) scale(${(.95+.05*e).toFixed(4)})`;
-  const say=end.querySelector('.dg-p'), t=digTally(), img=end.querySelector('img'), src=digPicOf({},dgDark());
-  if(say.textContent!==t) say.textContent=t; if(img.getAttribute('src')!==src) img.src=src;
-  end.querySelector('[data-k=bin]').hidden=!k.n||!S.dig.bin.length; end.querySelector('[data-k=find]').hidden=!!k.n; end.querySelector('.dg-up').hidden=!k.n;
+  const hunt=!k.n&&!!digMood(), [name,t,find]=hunt?digHuntSay():['오늘은 여기까지예요',digTally(),'새로 찾기'], img=end.querySelector('.dg-pic img'), src=digPicOf({},dgDark()), btn=end.querySelector('[data-k=find]');
+  for(const [e,v] of [[end.querySelector('.dg-hook'),name],[end.querySelector('.dg-p'),t],[btn,find]]) if(v&&e.textContent!==v||!v&&e!==btn) e.textContent=v;
+  if(img.getAttribute('src')!==src) img.src=src;
+  end.querySelector('.dg-pic').hidden=hunt; end.querySelector('[data-hunt]').hidden=!hunt; end.classList.toggle('is-hunt',hunt);
+  end.querySelector('[data-k=bin]').hidden=!k.n||!S.dig.bin.length; btn.hidden=!!k.n||!find; end.querySelector('.dg-up').hidden=!k.n;
 }
 /* 몇 번째인지: 카드 밖 왼쪽 여백의 작은 점. 일곱이 넘으면 일곱만 보이고 끝이 작아져 더 있음을 알린다. 여백을 끌면 훑는다 */
 function dgDots(){
@@ -164,13 +167,22 @@ function digMount(){
   if(slot&&S.dig){
     if(!DGN.host) dgMake();
     if(DGN.host.parentNode!==slot){ slot.append(DGN.host); if(DGN.lift) DGN.deck.top?.d.focus({preventScroll:true}); }
-    if(!DGN.deck.g){ const l=digLeft(); DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
+    if(digFind.hold) DGN.deck.lay();   // 새로 찾은 것은 찾았다고 말한 뒤에 나온다
+    else if(!DGN.deck.g){ const l=digLeft(); DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
   }
+  digHunt(slot?DGN.host?.querySelector('[data-hunt]:not([hidden])'):$('#mn .pane:not([data-gone]) .dg-none [data-hunt]'),DGUI,dgDark());
   if(DGN.went&&!S.stack.length){ dgBump(DGN.went); DGN.went=''; }
   const one=dgPane()?.querySelector('.dg-one'), bd=one?.querySelector('.bd'); if(!bd) return;
   const h=one.querySelector('.dg-hook'), mid=one.querySelector('.mid'), head=()=>one.classList.toggle('top',bd.scrollTop<h.offsetTop-bd.offsetTop+h.offsetHeight-8);
   mid.style.transition='none'; head(); mid.offsetWidth; mid.style.transition=''; digEdges(bd,one.querySelector('.dig-ends'),head);   // 새로 그릴 때는 머리 글이 깜빡이지 않게 바로
   DGN.said=digFollow(bd,digOf(dgTop()?.id),DGN.said,DG_TOP,dgStill());
+}
+
+/* 찾은 자료가 아래에서 올라와 앞에 선다 */
+function dgReveal(){
+  const was=$('#mn .pane:not([data-gone]) :is(.dg-end,.dg-none)'), up=()=>{ render(false); if(!dgStill()) DGN.deck?.box.animate([{opacity:0,transform:'translateY(56px) scale(.96)'},{opacity:1,transform:'none'}],{duration:520,easing:'cubic-bezier(.22,1,.36,1)'}); };
+  if(!was||dgStill()) return up();
+  was.animate([{opacity:1},{opacity:0,transform:'translateY(-12px)'}],{duration:200,easing:'ease-in'}).onfinish=up;
 }
 
 /* ---------- 누르면 ---------- */

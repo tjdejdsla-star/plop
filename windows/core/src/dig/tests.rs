@@ -187,7 +187,7 @@ fn a_line_drawing_with_anything_else_in_it_is_refused() {
 
 #[test]
 fn every_kind_has_a_picture_in_both_ways() {
-    for k in ["read", "film", "tool", "news", "data", "memo", "end"] {
+    for k in ["read", "film", "tool", "news", "data", "memo", "end", "clover", "lucky", "lens"] {
         assert!(line::check(&crate::web::text(&format!("dig/{k}.svg")).unwrap()).is_ok(), "{k}");
         assert!(crate::web::find(&format!("dig/{k}-l.webp")).is_some() && crate::web::find(&format!("dig/{k}-d.webp")).is_some(), "{k}");
     }
