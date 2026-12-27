@@ -1,7 +1,7 @@
 /* 느낌: 앱마다 여기부터 바꾼다. 아래는 그대로 두어도 따라온다. */
 :root {
   --accent: #1A1A1A; --on-accent: #FFFFFF;  /* 주인공과 가장 중요한 단추. 그 위의 글과 4.5:1 */
-  --hue: 0; --tint: 0;                      /* 회색에 밴 색: 색상 0~360, 세기 0~0.03 */
+  --hue: 0; --tint: 0;                      /* 회색에 밴 색: 색상 0~360, 세기 0~0.008 */
   --r1: 8px; --r2: 14px; --r3: 20px;        /* 모서리: 줄과 입력칸, 목록과 사진, 카드와 창 */
   --r-btn: 99px;
   --pad: 16px; --gap: 24px; --side: 24px;   /* 카드 안쪽, 묶음 사이, 화면 양옆 */
@@ -25,7 +25,7 @@
   }
 }
 :root {
-  --desk: oklch(from var(--g-desk) l var(--tint) var(--hue)); --paper: oklch(from var(--g-paper) l var(--tint) var(--hue)); --inset: oklch(from var(--g-inset) l var(--tint) var(--hue));
+  --desk: oklch(from var(--g-desk) l var(--tint) var(--hue)); --paper: oklch(from var(--g-paper) l calc(var(--tint) * .3) var(--hue)); --inset: oklch(from var(--g-inset) l var(--tint) var(--hue));
   --ink: oklch(from var(--g-ink) l var(--tint) var(--hue)); --text: oklch(from var(--g-text) l var(--tint) var(--hue));
   --mute: oklch(from var(--g-mute) l var(--tint) var(--hue)); --faint: oklch(from var(--g-faint) l var(--tint) var(--hue));
   --row: 14px; --body: 15px; --h-main: 40px; --h-btn: 32px; --h-row: 32px;
