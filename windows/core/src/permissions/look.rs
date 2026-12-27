@@ -3,9 +3,10 @@
 use super::classify::{path_of, shell_of, WRITES};
 use super::code;
 use super::command::Desk;
+use super::flow::{self, Gets};
 use super::place::{Ground, Spot, Style};
 use super::shell::progs::{self, git_args, has, plain, Names};
-use super::shell::{scan, Prog, Scan, Shell};
+use super::shell::{scan, Prog, Scan, Shell, Take};
 use super::touch::{touches, Walk};
 use super::words::{filled, secret, vault, KEYBOX, SECRET_FILE, VEIL};
 use crate::store::Store;
@@ -266,11 +267,12 @@ pub fn taken(res: &Scan) -> bool {
     static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?(\w+)"));
     let got = |w: &String| w.contains("$()") || NAMED.captures_iter(w).any(|c| res.tainted.contains(&c[1]));
     let opens = |p: &Prog| !has(SEES, &p.name) && !has(progs::QUIET, &p.name) && p.args.iter().any(got);
-    res.progs.iter().any(opens) || res.input && res.words.iter().any(got)
+    res.progs.iter().any(opens) || res.takes.iter().any(|t| got(&t.path)) || res.input && res.words.iter().any(got)
 }
 
-/// 이 줄이 비밀 파일을 여는가. words 는 프로그램 하나가 다루는 낱말들을 준다.
-pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> Vec<String>) -> bool {
+/// 이 줄이 비밀 파일을 여는가.
+pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
+    let words = |p: &Prog| super::command::words_of(p, res);
     let (feeds, taken) = (FEEDS.is_match(text), taken(res));
     let mut walk = Walk::new(d.g, res, d.cwd);
     // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
@@ -292,13 +294,38 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
             && w.split(|c: char| c.is_whitespace() || "()[]{};,='\"`|&<>".contains(c))
                 .any(|t| !t.is_empty() && SECRET_FILE.is_match(t) && hides(d.g, t, walk.spots(t, deep).as_deref()))
     };
+    // 변수에 든 것까지 풀어 본다
+    let shows = |walk: &Walk, w: &str, last: &str, deep: bool| flow::meant(res, w, last).iter().any(|w| inside(walk, w, deep) || check(walk, w, deep));
+    // < 로 넣어 준 파일도 연 것이다. 세기만 하는 것은 그 속을 보이지 않는다
+    let taken_in = |walk: &Walk, k: usize, last: &str| {
+        let counts = |t: &Take| !res.shifty && flow::counts(&t.to, res.progs.get(k));
+        res.takes.iter().any(|t| t.at.min(res.progs.len()) == k && !counts(t) && shows(walk, &t.path, last, t.deep))
+    };
+    // 이 글을 받은 것들이 그 속의 비밀 파일을 여는가
+    let passed = |walk: &Walk, to: &[&Prog], said: &str, last: &str, deep: bool| {
+        let said = said.replace("\\0", " ").replace("\\n", "\n");
+        let names = || said.lines().any(|l| shows(walk, l.trim(), last, deep));
+        flow::gets(to, &said).iter().any(|g| match g {
+            Gets::Names => names(),
+            // 명령으로 돌리는 글은 명령으로 읽는다. 읽지 못하면 이름만 본다
+            Gets::Runs if said.len() < text.len() => scan(Shell::Bash, &said).map_or_else(names, |r| opens_secret(d, &r, &said)),
+            Gets::Runs => names(),
+            Gets::Reads => flow::opened(&said).any(|f| check(walk, f, deep)),
+        })
+    };
+    let mut last = String::new();
     // 보기만 하는 것과 찾는 것, 남기는 글이 받은 낱말. 나머지는 < 로 받거나 for 로 돌거나 변수에 담은 길일 수 있다
     let (mut told, mut acts) = (vec![], false);
-    for p in &res.progs {
+    for (k, p) in res.progs.iter().enumerate() {
+        if taken_in(&walk, k, &last) {
+            return true;
+        }
         walk.go(p);
+        let before = std::mem::replace(&mut last, p.args.last().unwrap_or(&p.head).clone());
         // cmd 와 PowerShell 의 type 은 파일을 여는 말이다. bash 의 type 은 이름만 본다
         let sees = has(SEES, &p.name) && !(p.name == "type" && d.g.style == Style::Windows);
-        let only = sees || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
+        let only = sees && !flow::lists(p) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
+        let only = only && !(p.name == "git" && flow::lists(p));
         let quiet = has(progs::QUIET, &p.name) || only && !feeds && !(p.handed && taken);
         let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
         if quiet || notes || has(progs::FINDERS, &p.name) {
@@ -307,6 +334,11 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
             acts = true;
         }
         if quiet {
+            // 찍은 이름을 받아 여는 것이 뒤에 있으면 그 이름은 여는 길이다
+            let to = flow::flows(res, k);
+            if p.args.iter().any(|w| p.handed && taken && shows(&walk, w, &before, p.deep) || passed(&walk, &to, w, &before, p.deep)) {
+                return true;
+            }
             continue;
         }
         if names_only(p) && keeps_diary(res) {
@@ -314,12 +346,23 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
             continue;
         }
         // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
-        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep)) {
+        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep))
+            || !notes && words(p).iter().any(|w| w.contains(['$', '{']) && shows(&walk, w, &before, p.deep))
+            || flow::scripted(p).iter().any(|w| check(&walk, w, p.deep))
+        {
             return true;
         }
     }
-    let codes = res.docs.iter().filter(|d| res.progs.get(d.0).is_some_and(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
-    codes.chain(&res.code).any(|t| vault(t))
+    if taken_in(&walk, res.progs.len(), &last) {
+        return true;
+    }
+    // 이어 적은 글은 그것을 받는 프로그램과, 그 프로그램이 내놓은 것을 받는 것들이 쓴다
+    let fed = |at: usize| flow::owners(res, at).chain(flow::flows(res, at)).collect::<Vec<_>>();
+    if res.docs.iter().any(|(at, t)| passed(&walk, &fed(*at), t, &last, false)) {
+        return true;
+    }
+    let codes = res.docs.iter().filter(|(at, _)| fed(*at).iter().any(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
+    codes.chain(&res.code).any(|t| vault(t) || flow::opened(t).any(|f| check(&walk, f, false)))
         || acts && res.words.iter().any(|w| !told.contains(&w) && inside(&walk, w, false))
         || res.writes.iter().any(|w| inside(&walk, &w.path, w.deep) || check(&walk, &w.path, w.deep))
 }

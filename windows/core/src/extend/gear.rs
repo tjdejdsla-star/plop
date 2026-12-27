@@ -128,10 +128,14 @@ fn attach_servers(gear: &mut Gear, job: &Job, cwd: &Path, received: Vec<pack::Se
     gear.off = skip;
 }
 
+/// 설정의 이름에 그대로 적을 수 있는 이름인가.
+fn simple(n: &str) -> bool {
+    n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 /// Codex 의 설정 꼴로: 붙일 것은 통째로, 뺄 것은 끄는 표시로.
 pub fn for_codex(g: &Gear) -> Vec<(String, Value)> {
-    let key = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    let on = g.servers.iter().map(|(n, c)| (n.replace('.', "-"), c)).filter(|(n, _)| key(n)).map(|(n, c)| {
+    let on = g.servers.iter().map(|(n, c)| (n.replace('.', "-"), c)).filter(|(n, _)| simple(n)).map(|(n, c)| {
         let mut own = json!({});
         for (from, to) in [("command", "command"), ("args", "args"), ("env", "env"), ("url", "url"), ("headers", "http_headers")] {
             if !c[from].is_null() {
@@ -145,7 +149,7 @@ pub fn for_codex(g: &Gear) -> Vec<(String, Value)> {
     });
     // Codex 가 모르는 이름을 끄려 하면 설정이 깨졌다고 한다
     let known = servers::of_codex();
-    let off = g.off.iter().filter(|n| key(n) && known.contains(n)).map(|n| (format!("mcp_servers.{n}.enabled"), json!(false)));
+    let off = g.off.iter().filter(|n| simple(n) && known.contains(n)).map(|n| (format!("mcp_servers.{n}.enabled"), json!(false)));
     on.chain(off).collect()
 }
 

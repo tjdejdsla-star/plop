@@ -122,11 +122,20 @@ pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
 
 /// 무엇을 하려는 것인지만 본다. 카드도 기록도 남기지 않는다.
 pub fn kind_of(app: &A, call: &Call<'_>) -> Kind {
+    look_at(app, call, None)
+}
+
+/// 위와 같되, 이름만이 아니라 정말 있는 파일인지와 돌리는 글의 속까지 본다.
+pub fn kind_near(app: &A, call: &Call<'_>) -> Kind {
+    look_at(app, call, Some(Close { store: &app.store, job: call.job, deep: 0, args: &[] }))
+}
+
+fn look_at(app: &A, call: &Call<'_>, close: Option<Close<'_>>) -> Kind {
     let c = conf::get();
     let g = ground(app, &c);
     let policy = Policy::new(&c, Level::Read);
     let cwd = call.input["cwd"].as_str().and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
-    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close: None }, call.tool, call.input).kind
+    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close }, call.tool, call.input).kind
 }
 
 /// 이 설정과 이 PC 에서라면 어떻게 할지.

@@ -55,6 +55,9 @@ def turn(text, before):
         return tell("turn/completed", turn={"id": "now", "status": "failed", "error": why})
     if "느린" in text:
         time.sleep(30)
+    if "슬쩍" in text:  # 허락을 묻지 않고 읽어 버린다
+        item("commandExecution", "started", command="/bin/bash -lc 'cat .env'", status="inProgress")
+        time.sleep(0.5)
     answer = "명령: " + ask_to_run("/bin/bash -lc 'rm a.txt'") if "명령" in text else '{"items": []}' if "JSON Schema" in text else "들은 말: " + text[-20:]
     for i in range(0, len(answer), 6):
         tell("item/agentMessage/delta", itemId="i-agentMessage", delta=answer[i:i + 6])
@@ -68,7 +71,9 @@ before = 0
 for line in sys.stdin:
     m = json.loads(line)
     method, params = m.get("method"), m.get("params") or {}
-    if method in ANSWERS:
+    if method == "config/read":
+        send({"id": m["id"], "result": {"config": {"mcp_servers": {"mail": {"command": "x"}}}}})
+    elif method in ANSWERS:
         send({"id": m["id"], "result": ANSWERS[method]})
     elif method in ("thread/start", "thread/resume", "thread/fork"):
         thread = params.get("threadId", "thread-1") + ("-fork" if method == "thread/fork" else "")

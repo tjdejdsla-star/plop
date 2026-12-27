@@ -61,6 +61,9 @@ pub fn put(s: &Store, was: &Value, d: &Value) {
         if !truthy(&i["name"]) {
             i["name"] = i["title"].clone();
         }
+        if !truthy(&i["fit_at"]) {
+            i["first"] = json!({"title": i["title"], "why": i["why"]});
+        }
         // 맡길 일이 없다고 본 것이면 찾을 때 적은 것도 거둔다
         for (k, v) in d.as_object().into_iter().flatten() {
             i[k] = v.clone();

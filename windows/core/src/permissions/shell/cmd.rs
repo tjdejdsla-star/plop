@@ -107,7 +107,10 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
             }
             Tok::Op("<") => {
                 // 받아 읽는 파일도 이 명령이 여는 것이다
-                out.words.extend(toks.get(i + 1).and_then(|t| if let Tok::Word(w) = t { Some(w.clone()) } else { None }));
+                if let Some(Tok::Word(w)) = toks.get(i + 1) {
+                    out.words.push(w.clone());
+                    out.take(w, &words, depth);
+                }
                 i += 1;
             }
             Tok::Op("(") if words.first().is_some_and(|w| w.trim_start_matches('@').eq_ignore_ascii_case("for")) => {

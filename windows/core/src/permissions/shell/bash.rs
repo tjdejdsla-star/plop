@@ -2,7 +2,9 @@
 use super::lex::{is_name, Lex, Tok, ZSH};
 use super::progs::{CODERS, SHELLS};
 use super::{add, base, literal, read as scan_in, No, Prog, Read, Scan, Shell, LIST, MANY};
+use regex::Regex;
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 const SETTERS: &[&str] = &["read", "mapfile", "readarray", "getopts", "export", "local", "declare", "typeset", "readonly", "printf", "let"];
 /// 이름=값 을 받는 것
@@ -27,7 +29,12 @@ fn assigns<'a>(ws: &'a [String], out: &mut Scan) -> &'a [String] {
 fn note_var(out: &mut Scan, name: &str, val: &str) {
     out.shifty |= super::shifts(name);
     if let Some(list) = val.strip_prefix(LIST) {
-        list.split(LIST).filter(|v| !v.is_empty()).for_each(|v| note_var(out, name, v));
+        for v in list.split(LIST).filter(|v| !v.is_empty()) {
+            if let Some((_, v)) = v.split_once("]=").filter(|_| v.starts_with('[')) {
+                out.hint(name, v); // ([이름]=값)
+            }
+            note_var(out, name, v);
+        }
         return;
     }
     // 집 폴더는 ~ 로 적어도 같은 자리다. 집을 바꾸는 글이면 shifty 라 어차피 믿지 않는다
@@ -40,7 +47,7 @@ fn note_var(out: &mut Scan, name: &str, val: &str) {
         out.set(name, &vals);
         out.leans.extend(used.into_iter().map(|by| (name.to_string(), by)));
     } else {
-        out.said.extend(vals.into_iter().filter(|v| v.contains(char::is_whitespace)));
+        out.hold(name, &vals);
         out.tainted.insert(name.into());
     }
 }
@@ -51,6 +58,17 @@ fn finish(words: &mut Vec<String>, out: &mut Scan, depth: u8) -> Read<()> {
     spread(ws, out)?.iter().try_for_each(|ws| one(ws, out, depth))
 }
 
+/// 명령을 하다가 변수에 담는 것: printf -v F 값, ${F:=값}
+fn hints(ws: &[String], out: &mut Scan) {
+    static SETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{(\w+):?=([^}]*)\}").unwrap());
+    if let [first, flag, name, vals @ ..] = ws {
+        if first == "printf" && flag == "-v" {
+            vals.iter().for_each(|v| out.hint(name, v));
+        }
+    }
+    ws.iter().flat_map(|w| SETS.captures_iter(w)).for_each(|c| out.hint(&c[1], &c[2]));
+}
+
 fn one(ws: &[String], out: &mut Scan, depth: u8) -> Read<()> {
     let Some((first, rest)) = ws.split_first() else { return Ok(()) };
     // 받지 않은 인자는 빈 말이라 그 뒤가 명령이 된다
@@ -58,6 +76,7 @@ fn one(ws: &[String], out: &mut Scan, depth: u8) -> Read<()> {
     if out.argv.is_some() && unset(first) {
         return one(rest, out, depth);
     }
+    hints(ws, out);
     let (heads, used) = out.fill(first); // $X 인자 … 처럼 이름이 변수에 든 것
     out.leans.extend(used.into_iter().map(|by| (String::new(), by)));
     out.shifty |= first == "unset" && rest.iter().any(|a| matches!(a.as_str(), "PWD" | "HOME"));
@@ -149,6 +168,7 @@ fn each(toks: &[Tok], mut i: usize, out: &mut Scan) -> Read<usize> {
     } else if !vals.is_empty() && vals.iter().all(|w| literal(&w.replace(['*', '?'], ""))) {
         out.set(name, vals); // 별표는 펼친 이름들 대신 적힌 그대로 두어도 같은 파일들을 가리킨다
     } else {
+        out.hold(name, vals);
         out.tainted.insert(name.clone());
     }
     Ok(i)
@@ -246,6 +266,9 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
             Tok::Op(t @ ("<" | "<<<")) => {
                 out.input = true;
                 if let Some(Tok::Word(w)) = toks.get(i + 1) {
+                    if *t == "<" {
+                        out.take(w, &words, depth);
+                    }
                     let to = words.first().filter(|_| *t == "<<<").map(|w| base(w)).unwrap_or_default();
                     held.extend(into(w, &to, *t == "<<<", depth, out)?);
                     i += 1;

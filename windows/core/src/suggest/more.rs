@@ -54,11 +54,12 @@ fn fill(app: &A, name: &str, i: &Value) -> String {
     let know = know::gather(app);
     let few = |list: &[String]| lines(&list[..list.len().min(12)]);
     let text = |k: &str| st(&i[k]).to_string();
-    let why = if text("why").is_empty() { "(없음)".into() } else { text("why") };
+    let (title, why) = know::found(i);
+    let why = if why.is_empty() { "(없음)" } else { why };
     let fills = [
-        ("{title}", text("title")),
+        ("{title}", title.into()),
         ("{url}", text("url")),
-        ("{why}", why),
+        ("{why}", why.into()),
         ("{source}", text("source")),
         ("{kind}", text("kind")),
         ("{me}", few(&know.me)),

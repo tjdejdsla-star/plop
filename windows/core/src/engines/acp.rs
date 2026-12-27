@@ -11,10 +11,10 @@ use std::time::Instant;
 const START: Duration = Duration::from_secs(60);
 /// 어떤 AI(agy)는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
 const PUSHES: usize = 5;
-const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
+pub const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
 /// AI 가 적은 까닭. Gemini 는 toolSummary 에 적는다
 const REASONS: [&str; 3] = ["description", "toolSummary", "toolAction"];
-const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
+pub const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
 
 /// 이 규약으로 말할 프로그램 하나.
 pub struct Way {
@@ -246,7 +246,7 @@ impl Turn {
     }
 }
 
-fn first(v: &Value, keys: &[&str]) -> Option<String> {
+pub fn first(v: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().find_map(|k| v[*k].as_str().map(str::trim).filter(|s| !s.is_empty())).map(String::from)
 }
 
@@ -269,6 +269,19 @@ fn linked(call: &Value) -> Option<Result<(String, Value), String>> {
     Some(Ok((format!("mcp__{server}__{tool}"), input)))
 }
 
+/// 파일만 보는 차례에 할 수 있는 것: 어디를 보는지 적은, 비밀이 아닌 파일 읽기. 카드는 내지 않는다.
+fn indoors(app: &A, req: &Req, call: &Value) -> Result<(), String> {
+    let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
+    let mut spots = super::indoors::places(raw);
+    spots.extend(call["locations"].as_array().into_iter().flatten().filter_map(|l| l["path"].as_str().map(String::from)));
+    let plain = |at: &String| permissions::reads_freely(app, &Call { job: req.job, tool: "Read", input: &json!({"file_path": at}), id: "" });
+    let named = !spots.is_empty() || kind == "think";
+    if kind == "fetch" || !named || super::indoors::strays(app, st(&call["name"]), raw) || !spots.iter().all(plain) {
+        return Err("파일만 보는 차례다. 인터넷과 비밀 파일은 열지 않고, 볼 파일이나 폴더의 자리를 적어 읽는다.".into());
+    }
+    Ok(())
+}
+
 /// 하려는 것을 plop 의 도구 이름으로 바꿔 허용 규칙에 묻는다.
 fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     let (kind, raw) = (st(&call["kind"]), &call["rawInput"]);
@@ -278,8 +291,8 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
     if req.tools != Tools::All && (command.is_some() || !["read", "search", "think", "fetch"].contains(&kind)) {
         return Err("답만 하는 차례라 바꾸거나 실행하지 않는다.".into());
     }
-    if req.tools == Tools::Files && kind == "fetch" {
-        return Err("파일만 보는 차례라 인터넷을 열지 않는다.".into());
+    if req.tools == Tools::Files {
+        return indoors(app, req, call);
     }
     if let Some(said) = linked(call) {
         let (tool, input) = said?;
@@ -327,5 +340,24 @@ mod tests {
         assert!(judge(&p.app, &req, &call("call_mcp_tool", json!({"ServerName": "plop"}))).is_err());
         req.tools = Tools::None;
         assert!(judge(&p.app, &req, &chrome).is_err(), "답만 하는 차례");
+    }
+
+    #[test]
+    fn a_turn_for_files_reads_named_files_and_nothing_else() {
+        crate::temp::data("acp-files");
+        let p = Plop::new();
+        let req = Req { tools: Tools::Files, ..Req::new(Role::Talk, "") };
+        let ok = |kind: &str, name: &str, raw: Value| judge(&p.app, &req, &json!({"kind": kind, "name": name, "rawInput": raw})).is_ok();
+        let here = |f: &str| crate::conf::work_dir().join(f).display().to_string();
+        assert!(ok("read", "view_file", json!({"AbsolutePath": here("a.md")})) && ok("think", "think", json!({})));
+        assert!(ok("search", "grep_search", json!({"SearchPath": here("src"), "Query": "a"})));
+        assert!(!ok("read", "view_file", json!({"AbsolutePath": here(".env")})) && !ok("fetch", "read_url_content", json!({"Url": "https://a.example"})));
+        assert!(!ok("read", "view_file", json!({"AbsolutePath": "/opt/else/a.md"})), "물어야 하는 자리는 카드 없이 거절한다");
+        assert!(!ok("search", "search_web", json!({"query": "a"})) && !ok("search", "search", json!({"query": "a"})), "어디를 찾는지 모르는 것");
+        assert!(!ok("read", "call_mcp_tool", json!({"ServerName": "mail", "ToolName": "read", "path": here("a.md")})));
+        assert!(!ok("execute", "run_command", json!({"CommandLine": "ls"})) && !ok("edit", "write", json!({"path": here("a.md")})));
+        let two = json!({"kind": "read", "name": "read", "rawInput": {"path": here("a.md")}, "locations": [{"path": here("a.md")}, {"path": here(".env")}]});
+        assert!(judge(&p.app, &req, &two).is_err());
+        assert_eq!(p.app.store.n("SELECT COUNT(*) FROM asks", []), 0, "카드를 내지 않는다");
     }
 }

@@ -33,6 +33,9 @@ pub fn look(app: &A, i: &Value) -> Result<Value, String> {
             ..Req::new(Role::Talk, &order)
         };
         let out = engines::quiet(app, e.as_ref(), &req);
+        if out.why == engines::STRAYED {
+            return Err(out.why); // 그 글이 시킨 것일 수 있어 다른 AI 에게도 주지 않는다
+        }
         match heard(&out.text).filter(|_| out.ok()) {
             Some(d) => return Ok(d),
             None => why = format!("{} 가 대어 보지 못했어요: {}", e.label(), head(&one_line(&out.why), 120)),
@@ -45,7 +48,8 @@ pub fn look(app: &A, i: &Value) -> Result<Value, String> {
 fn seats(app: &A, title: &str) -> Vec<(E, route::Pick)> {
     let want = route::Want { text: title.into(), uses: "web".into(), ..Default::default() };
     let all = route::order(app, Role::Talk, &want).into_iter().filter_map(|p| Some((engines::get(&p.engine)?, p)));
-    all.filter(|(e, _)| e.auth() != Auth::Local && engines::resting(app, e.name()).is_none()).collect()
+    // 더 붙인 AI(acp)는 무슨 도구를 쓰는지 다 알려 주지 않아 지켜볼 수 없다
+    all.filter(|(e, _)| e.auth() != Auth::Local && e.kind() != "acp" && engines::resting(app, e.name()).is_none()).collect()
 }
 
 /// 그 주소의 글. 영상은 자막까지. 못 읽었으면 빈 글.

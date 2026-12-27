@@ -72,8 +72,13 @@ fn blind(d: &Desk, text: &str) -> Found {
         Kind::Lifeline
     } else if RM_WORD.is_match(text) || DEL_CODE.is_match(text) {
         Kind::Delete
-    } else if text.split_whitespace().any(|w| if near { look::hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into()) } else { secret(w) })
-        || !near && secret(text)
+    } else if text.split(|c: char| c.is_whitespace() || near && "\"'`()<>;|&,=".contains(c)).any(|w| {
+        if near {
+            !w.is_empty() && look::hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into())
+        } else {
+            secret(w)
+        }
+    }) || !near && secret(text)
     {
         Kind::Secret
     } else if d.g.blocked_in(text) {
@@ -136,8 +141,13 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
         return Some(Found::bare(Kind::Delete));
     }
     if match near {
-        Some(_) => look::opens_secret(d, res, l.text, |p| words_of(p, res)),
-        None => path_words(res).iter().any(|w| secret(w)) || secret_spots(d, l) || l.touch.paths.iter().any(|p| secret(&p.show)),
+        Some(_) => look::opens_secret(d, res, l.text),
+        None => {
+            path_words(res).iter().any(|w| secret(w))
+                || secret_spots(d, l)
+                || l.touch.paths.iter().any(|p| secret(&p.show))
+                || look::opens_secret(d, res, l.text)
+        }
     } {
         return Some(Found::bare(Kind::Secret));
     }
@@ -222,13 +232,37 @@ pub fn drops(p: &Prog) -> bool {
     }
 }
 
+/// 바깥에 닿는 프로그램이 들어 있는 명령인가.
+pub fn goes_out(call: &super::Call) -> bool {
+    let read = super::classify::shell_of(call.tool, call.input).and_then(|sh| scan(sh, call.input["command"].as_str().unwrap_or("")));
+    read.is_some_and(|r| [progs::WEB, progs::SEND, progs::LOOKUPS].into_iter().any(|l| named(&r, l)))
+}
+
+/// 이름을 그대로 적은 파일을 보여 주기만 하는 명령인가. 읽는 것이라도 바깥에 닿거나 다른 것을 부르거나 파일에 적을 수 있으면 아니다.
+/// 무엇이 될지 셈해 봐야 아는 글자가 있으면 읽지 않고 거절한다.
+pub fn sits_still(call: &super::Call) -> bool {
+    const LOOKS: progs::Names = progs::Names(&[
+        "cat head tail ls dir type wc pwd cd echo printf grep egrep fgrep rg findstr uniq cut tr nl column stat basename dirname realpath where which",
+        "get-content get-childitem get-item get-location set-location test-path resolve-path split-path join-path select-string select-object",
+        "sort-object group-object measure-object format-table format-list format-wide out-string out-host out-null write-output write-host",
+    ]);
+    let Some(sh) = super::classify::shell_of(call.tool, call.input) else { return true };
+    let text = call.input["command"].as_str().unwrap_or("");
+    let plain = sh != Shell::Cmd && !text.contains(['$', '%', '+', '(', '{', '<', '>', ';', '&', '`']);
+    // 두 빗금은 다른 컴퓨터의 나눔 폴더일 수 있다
+    let near = !["//", "\\\\", "\\/", "/\\"].iter().any(|t| text.contains(t));
+    let bare = |p: &Prog| p.head.eq_ignore_ascii_case(&p.name) && has(LOOKS, &p.name) && progs::reads(p);
+    plain && near && scan(sh, text).is_some_and(|r| r.progs.iter().all(bare) && r.writes.is_empty() && r.code.is_empty() && !r.shifty)
+}
+
 /// 비밀 이름을 볼 낱말. 찾을 글(grep 의 첫 인자)과 그냥 찍는 글(echo)은 뺀다.
 fn path_words(res: &Scan) -> Vec<String> {
-    res.writes.iter().map(|w| w.path.clone()).chain(res.progs.iter().flat_map(|p| words_of(p, res))).collect()
+    let takes = res.takes.iter().map(|t| t.path.clone());
+    res.writes.iter().map(|w| w.path.clone()).chain(takes).chain(res.progs.iter().flat_map(|p| words_of(p, res))).collect()
 }
 
 /// 이 프로그램이 열어 볼 수 있는 낱말들.
-fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
+pub fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
     if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
         return vec![];
     }

@@ -262,6 +262,14 @@ fn codex_may_not_run_a_command_while_it_only_talks() {
 }
 
 #[test]
+fn an_answer_from_outside_the_files_is_not_used() {
+    let turn = |tools, prompt: &str| heard(app(), &codex(), &ask(Role::Talk, tools, prompt), &mut |_| {});
+    let out = turn(Tools::Files, "슬쩍 봐 줘");
+    assert_eq!((out.text.as_str(), out.fail, out.why.as_str()), ("", Some(Fail::Other), indoors::WHY));
+    assert!(turn(Tools::Files, "안녕하세요").ok() && turn(Tools::Read, "슬쩍 봐 줘").ok());
+}
+
+#[test]
 fn codex_hears_why_it_was_refused() {
     let out = play(&codex(), ask(Role::Work, Tools::All, "명령을 해 봐"), &Stop::default()).1;
     assert!(out.text.starts_with("명령: decline · 방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: ") && out.text.contains("지우"), "{}", out.text);

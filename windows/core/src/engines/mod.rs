@@ -30,6 +30,8 @@ pub mod cool;
 mod doctor;
 mod fault;
 mod find;
+mod indoors;
+pub use indoors::WHY as STRAYED;
 mod link;
 mod local;
 mod menu;
@@ -460,13 +462,23 @@ pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
 /// quiet 와 같되, 도구를 부른 것과 그 결과를 on 이 듣는다.
 pub fn heard(app: &A, e: &dyn Engine, req: &Req, on: &mut dyn FnMut(&Event)) -> Outcome {
     let started = now();
+    let (stop, mut strayed) = (Stop::default(), false);
     let mut hear = |ev| {
+        if let Event::Tool { name, input, .. } = &ev {
+            if req.tools == Tools::Files && !strayed && indoors::strays(app, name, input) {
+                strayed = true;
+                stop.now();
+            }
+        }
         on(&ev);
         if let Event::Limit(v) = ev {
             crate::usage::heard(app, e.name(), &v);
         }
     };
-    let out = e.run(app, req, &mut hear, &Stop::default());
+    let mut out = e.run(app, req, &mut hear, &stop);
+    if strayed {
+        out = Outcome { text: String::new(), data: None, session: None, fail: Some(Fail::Other), why: indoors::WHY.into(), ..out };
+    }
     let model = out.model.as_deref().unwrap_or(&req.model);
     let kind = match req.role {
         _ if !req.kind.is_empty() => req.kind,

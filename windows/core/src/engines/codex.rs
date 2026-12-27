@@ -193,7 +193,8 @@ impl Codex {
         };
         let mut p = json!({
             "cwd": req.cwd, "sandbox": sandbox, "approvalPolicy": ask, "approvalsReviewer": "user", "model": self.model(req),
-            "config": {},
+            // Codex 는 터미널을 열지 않고 명령을 돌린다. 이 이름을 모르는 판은 그냥 넘긴다(명령줄로 주면 켜지지 않는다)
+            "config": {"features.unified_exec_tty": false},
         });
         if let size @ 1.. = self.conf["compact_at"].as_i64().unwrap_or(COMPACT_AT) {
             p["config"]["model_auto_compact_token_limit"] = json!(size);
@@ -239,7 +240,13 @@ impl Codex {
     /// 한 차례를 끝까지 듣는다. 도중에 끊기면 까닭.
     fn play(&self, app: &A, req: &Req, rpc: &mut Rpc, read: &mut Reader, on: &mut dyn FnMut(Event), stop: &Stop) -> Result<(), (Fail, String)> {
         let lost = |why: String| (fault::classify(&why), why);
-        let (method, params) = self.thread(req);
+        let (method, mut params) = self.thread(req);
+        if req.tools == Tools::Files {
+            let set = rpc.call("config/read", json!({"includeLayers": false, "cwd": req.cwd}), START).map_err(lost)?;
+            for name in linked(&set["config"]).map_err(|why| (Fail::Other, why))? {
+                params["config"][name] = json!(false);
+            }
+        }
         let opened = rpc.call(method, params, START).map_err(lost)?;
         let id = st(&opened["thread"]["id"]).to_string();
         read.opened(&id, st(&opened["model"]), on);
@@ -287,6 +294,20 @@ impl Codex {
     }
 }
 
+/// 이어 둔 서버(MCP)를 모두 끄는 설정의 이름들. 이 이름으로 끌 수 없는 것이 있으면 까닭.
+fn linked(set: &Value) -> Result<Vec<String>, String> {
+    let simple = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    let on = set["mcp_servers"].as_object().into_iter().flatten().filter(|(_, s)| s["enabled"] != false);
+    on.map(|(n, _)| {
+        if simple(n) {
+            Ok(format!("mcp_servers.{n}.enabled"))
+        } else {
+            Err(format!("Codex 에 이어 둔 '{n}' 을 끌 수 없어 파일을 맡기지 않았어요."))
+        }
+    })
+    .collect()
+}
+
 const LOOK_ONLY: &str = "묻고 답하는 중에는 읽고 찾기만 할 수 있다. 읽은 것만으로 답하고, 고치거나 돌려 봐야 하는 것은 그렇다고 말한다.";
 
 /// 왜 안 되는지 도는 차례에 덧붙이는 말.
@@ -301,7 +322,9 @@ fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut 
         let call = Call { job: req.job, tool, input: &input, id: "" };
         let said = match req.tools {
             Tools::All => permissions::ask(app, &call),
-            Tools::Read | Tools::Files if permissions::only_reads(app, &call) => Ok(()),
+            Tools::Read if permissions::only_reads(app, &call) => Ok(()),
+            // 울타리 없이 돌 수도 있어, 파일을 보여 주기만 하는 것만 받는다
+            Tools::Files if permissions::sits_still(app, &call) => Ok(()),
             Tools::Read | Tools::Files | Tools::Seek => Err(LOOK_ONLY.into()),
             Tools::None => Err(String::new()),
         };
@@ -333,7 +356,7 @@ fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut 
 }
 
 /// 셸을 불러 돌리는 명령에서 안의 명령만 꺼낸다: powershell.exe -Command "…", bash -lc '…'
-fn shell(raw: &str) -> (&'static str, String) {
+pub fn shell(raw: &str) -> (&'static str, String) {
     static WRAP: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(
             r#"(?is)^\s*(?:"[^"]*?|'[^']*?|[^\s"']*?)(pwsh|powershell|cmd|bash|zsh|sh)(?:\.exe)?["']?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c|/c)\s+(.*)$"#,
@@ -474,20 +497,42 @@ mod tests {
         let web = |tools| codex.thread(&Req { tools, ..Req::new(Role::Talk, "") }).1["config"]["web_search"].clone();
         assert_eq!((web(Tools::All), web(Tools::Read), web(Tools::None)), (json!("live"), json!("live"), Value::Null));
         assert_eq!(web(Tools::Files), "disabled", "정하지 않으면 모아 둔 글에서 찾는다");
+        let files = codex.thread(&Req { tools: Tools::Files, ..Req::new(Role::Talk, "") }).1;
+        assert_eq!((&files["sandbox"], &files["approvalPolicy"]), (&json!("read-only"), &json!(if cfg!(windows) { "untrusted" } else { "never" })));
+        assert_eq!(files["config"]["features.unified_exec_tty"], false);
+    }
+
+    #[test]
+    fn what_is_linked_to_codex_is_off_while_it_reads_files() {
+        let set = |s: Value| linked(&json!({"mcp_servers": s}));
+        assert_eq!(set(json!({"a-b": {"command": "x"}, "off": {"enabled": false}})), Ok(vec!["mcp_servers.a-b.enabled".to_string()]));
+        assert_eq!(linked(&json!({})), Ok(vec![]));
+        assert!(set(json!({"a.b": {"command": "x"}})).is_err(), "끌 수 없는 이름이면 맡기지 않는다");
     }
 
     #[test]
     fn a_talk_may_read_but_not_change() {
         let app = crate::engines::test_app();
-        let req = Req { tools: Tools::Read, ..Req::new(Role::Talk, "") };
-        let ask = |command: &str| {
+        let ask = |tools: Tools, command: &str| {
+            let req = Req { tools, ..Req::new(Role::Talk, "") };
             let mut why = String::new();
             let p = json!({"command": format!("powershell.exe -Command \"{command}\""), "cwd": conf::work_dir()});
             let said = permit(app, &req, "item/commandExecution/requestApproval", &p, &Reader::default(), &mut why).unwrap();
             (st(&said["decision"]).to_string(), why)
         };
-        assert_eq!(ask("Get-Content '메모.txt'"), ("accept".into(), String::new()));
-        assert_eq!(ask("Get-Content a.txt; Remove-Item b.txt"), ("decline".into(), LOOK_ONLY.into()));
+        assert_eq!(ask(Tools::Read, "Get-Content '메모.txt'"), ("accept".into(), String::new()));
+        for look in ["Get-Date", "git log --oneline", "git branch -a", "Get-Content package.json | ConvertFrom-Json", "rg '// TODO' src"] {
+            assert_eq!(ask(Tools::Read, look).0, "accept", "{look}");
+        }
+        for file in ["Get-Content README.md | Select-Object -First 5", "rg -n token src", "Get-ChildItem -Recurse docs"] {
+            assert_eq!(ask(Tools::Files, file).0, "accept", "{file}");
+        }
+        for away in
+            ["ping a.example", "git log", "Get-Content //other/share/a.txt", "Get-Content a.txt > b.txt", ".\\cat a.txt", "sort -uo b.txt a.txt", "npm view x"]
+        {
+            assert_eq!(ask(Tools::Files, away).0, "decline", "{away}");
+        }
+        assert_eq!(ask(Tools::Read, "Get-Content a.txt; Remove-Item b.txt"), ("decline".into(), LOOK_ONLY.into()));
     }
 
     #[test]

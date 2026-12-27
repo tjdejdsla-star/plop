@@ -28,11 +28,20 @@ pub fn gather(app: &A) -> Know {
     Know { me: memory::interests(app), ..done(&app.store) }
 }
 
+/// 이 자료를 찾을 때 적힌 (제목, 까닭). 대어 보며 다시 적은 말에는 이 컴퓨터의 파일에서 본 것이 들 수 있어, 인터넷을 보는 AI 에게는 이것만 준다.
+pub(super) fn found(i: &Value) -> (&str, &str) {
+    match &i["first"] {
+        Value::Null if truthy(&i["fit_at"]) => (st(&i["name"]), ""),
+        Value::Null => (st(&i["title"]), st(&i["why"])),
+        first => (st(&first["title"]), st(&first["why"])),
+    }
+}
+
 /// 맡긴 말과 골라 온 것에서 보이는 것.
 pub(super) fn done(s: &Store) -> Know {
     let shelf = Shelf::read(s);
     let titles = |list: Vec<&Value>| -> Vec<String> {
-        let line = |i: &&Value| format!("{}{}", head(st(&i["title"]), 60), if truthy(&i["topic"]) { format!(" ({})", st(&i["topic"])) } else { String::new() });
+        let line = |i: &&Value| format!("{}{}", head(found(i).0, 60), if truthy(&i["topic"]) { format!(" ({})", st(&i["topic"])) } else { String::new() });
         list.iter().take(10).map(line).collect()
     };
     let topics = |side: &str| -> Vec<String> {

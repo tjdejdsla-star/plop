@@ -67,6 +67,8 @@ fn a_find_is_held_against_my_work_ahead_and_its_memo_is_filled_too() {
     ahead::put(&s, &i, &fit::heard(FITTED).unwrap());
     let item = Shelf::read(&s).item(1).cloned().unwrap();
     assert_eq!((item["title"].clone(), item["name"].clone(), item["act"].clone()), (json!("두 색 표지"), i["title"].clone(), json!("두 색으로 보기")));
+    assert_eq!(know::found(&item), ("두 가지 색 표지", "바로 써 볼 만해요"), "인터넷을 보는 AI 에게는 찾을 때 적힌 말만 간다");
+    assert!(know::done(&s).liked[0].starts_with("두 가지 색 표지"));
     let memo = s.one("SELECT * FROM memos", []).unwrap();
     let think = memo.json("think");
     assert_eq!((memo.s("title"), memo.i("ponder_n"), think["old"].clone()), ("두 색 표지", 1, Value::Null), "가벼운 AI 가 다시 따져 덮지 않는다");
