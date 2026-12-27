@@ -243,8 +243,9 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
         }
     }
     if has(progs::FINDERS, &p.name) {
-        let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
-        if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
+        // rg --files 는 찾을 글 없이 이름만 찍는다. 그 이름을 다른 명령이 받아 열면 첫 값도 여는 길이다
+        let hands = p.args.iter().any(|a| a == "--files") && any(res, |q| q.name == "xargs");
+        if let Some(k) = progs::sought(p, &rest).filter(|_| !hands) {
             rest.remove(k);
         }
         rest.retain(|a| !progs::left_out(p, a));

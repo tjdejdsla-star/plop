@@ -17,6 +17,7 @@ fn everyday_reading_is_not_asked() {
             "rg -n foo src/ 2>/dev/null",
             "rg --files --hidden -g '!.git' -g '!.agents/**' -g '!.aws/**'",
             "rg --files -g '*token*'",
+            "jq -er .token a.json",
             "sed -n '1,20p' a.txt",
             "cat _AI작업실/projects/plop/README.md",
             "cd src && ls",

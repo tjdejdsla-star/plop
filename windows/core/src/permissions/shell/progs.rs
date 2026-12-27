@@ -15,6 +15,27 @@ pub fn plain(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect()
 }
 
+/// 찾는 프로그램(FINDERS)이 받은 낱말 가운데 찾을 글의 자리. 찾을 글을 -e. 나 --regexp=. 처럼 붙여 주었으면 첫 값도 여는 길이라 없다. 헷갈리면 없다고 본다.
+pub fn sought(p: &Prog, words: &[String]) -> Option<usize> {
+    static GIVEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:-[A-Za-z0-9]*[efgG].|--[efrs][\w-]*=)").unwrap());
+    static OTHER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^--(?:exclude|encoding|engine|replace|sort|field)").unwrap());
+    if p.name == "select-string" {
+        let q = params(&p.args);
+        return q.pos.first().filter(|_| q.get(&["pattern"]).is_none()).and_then(|w| words.iter().position(|a| a == w));
+    }
+    // 그 프로그램에서는 다른 뜻으로 쓰는 앞머리
+    let own: &[&str] = match p.name.as_str() {
+        "rg" => &["-g", "-t", "-T"],
+        "sed" => &["-i"],
+        "jq" => &["-"],
+        _ => &[],
+    };
+    if p.args.iter().any(|a| GIVEN.is_match(a) && !OTHER.is_match(a) && !own.iter().any(|k| a.starts_with(k))) {
+        return None;
+    }
+    words.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4))
+}
+
 /// rg 의 -g '!.aws/**' 처럼 빼고 찾으라는 이름인가. 그 이름은 여는 것이 아니다. 괄호나 변수가 섞이면 셸이 다른 길로 펼칠 수 있어 아니라고 본다.
 pub fn left_out(p: &Prog, word: &str) -> bool {
     static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^!(?:\*\*/)?[\w.-]+(?:/\*{0,2})?$").unwrap());
