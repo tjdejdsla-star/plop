@@ -1,7 +1,7 @@
 //! 일하는 AI 하나에 붙일 것 고르기: 꾸러미 폴더, MCP 서버, 그리고 AI 에게 알릴 말.
 //! 좁은 범위에서 고른 것이 넓은 범위를 이긴다: AI → 프로젝트 → 스레드 → 일.
 use super::pack::{self, Pack};
-use super::servers;
+use super::{look, servers};
 use crate::engines::Engine;
 use crate::permissions::levels::{self, Level};
 use crate::prelude::*;
@@ -53,7 +53,11 @@ pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path, chrome: bool) 
     scopes.extend(facts.thread.map(|t| format!("thread:{t}")));
     scopes.push(format!("job:{}", j.i("id")));
     let text = format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup"));
-    let (mut gear, note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
+    let (mut gear, mut note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
+    // plop 자신의 화면은 docs/디자인.md 를 그대로 따른다(own.md)
+    if crate::own::home(&app.store, j).is_none() {
+        note += &look::told(&format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup")));
+    }
     gear.servers = crate::project::servers(app, j, gear.servers);
     gear.servers.extend(crate::agents::server(app, j.i("id"), chrome).map(|s| (PLOP.to_string(), s)));
     (gear, note)
