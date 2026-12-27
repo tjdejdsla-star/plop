@@ -43,6 +43,10 @@ pub const PIECE: Piece = Piece {
     name: "msg",
     routes: |r| {
         r.get("/msgs", |app, rq| Ok(json!({"msgs": app.store.msg_list(rq.q_int("n", 100, 1, 300), rq.q("agent")), "agents": app.store.agent_list()}).into()));
+        r.get("/msg/{n}", |app, rq| match app.store.one("SELECT * FROM msgs WHERE id=?", [rq.n(0)]) {
+            Some(m) => Ok(app.store.msg_public(&m).into()),
+            None => bad(404, "그 말을 찾지 못했어요."),
+        });
         r.post("/msg", say);
         r.post("/msg/{n}/reply", reply);
         r.post("/msg/{n}/read", |app, rq| {

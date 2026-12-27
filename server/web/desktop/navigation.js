@@ -229,15 +229,28 @@ let sought='';
 deskOpen=function(kind,id){
  if(root.hasAttribute('data-studio-wait'))return null;
  if(!X.on)return false;
- if(['inbox','memo','made','auto'].includes(kind)){showTool(kind);return true}
+ if(kind==='memo'){showTool('memo',id?{key:'memo',id}:nook('found'));return true}
+ if(kind==='inbox'){showTool(kind);if(id)turnCard.show(id,q('#tool-list'));return true}
+ if(kind==='made'||kind==='auto'){showTool(kind);return true}
+ if(kind==='projects'){showTool('history');return true}   // 프로젝트는 늘 왼쪽에 있다. 무엇이 끝났는지는 기록에 새것부터 모인다
+ if(kind==='set'||kind==='keys'){if(kind==='keys')s3More=true;preferences(kind==='keys'?'mac':id&&(SETG[id]||'mac'));return true}
  if(kind==='plop'||kind==='talk'){goHome(false);return true}
  if(!['thread','ask','job','done'].includes(kind))return false;
  const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
- if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
+ if(t){
+  visit(t.project,t.id);if(job)chooseJob(job);
+  if(kind==='ask'){X.going={key:currentKey(),till:Date.now()+2500};towardTurn()}   // 스레드의 끝이 아니라 묻는 그 자리로
+  return true
+ }
  if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
  if(sought!==kind+id){sought=kind+id;refresh(true)}
  if(X.syncing)return null;
  sought='';
  if(kind==='ask')showTool('inbox');else if(job&&(D.done||[]).some(d=>+d.id===job))auxiliary('made',()=>openJobResult(job),{title:'결과',one:true});else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
  return true
+};
+/// 스레드도 메뉴도 아닌 한 장을 오른쪽 자리에 연다. 좁은 화면이면 false
+deskShow=function(title,prepare){
+ if(!X.on||root.hasAttribute('data-studio-wait'))return false;
+ auxiliary('made',prepare,{title,one:true});return true
 };

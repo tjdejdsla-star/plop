@@ -128,7 +128,7 @@ fn step(v: &str) -> String {
 }
 
 /// 새로 찾은 것을 메신저로 조용히 알린다.
-fn tell(s: &Store, found: &[Value]) {
+pub(super) fn tell(s: &Store, found: &[Value]) {
     if !conf(s).tell {
         return;
     }
@@ -139,8 +139,9 @@ fn tell(s: &Store, found: &[Value]) {
         text: format!("자료 {}개를 새로 찾아 왔어요.\n{}", found.len(), found.iter().take(5).map(title).collect::<Vec<_>>().join("\n")),
         kind: "report".into(),
         label: Some("plop".into()),
-        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows}),
+        card: json!({"v": 1, "title": format!("찾아온 것 {}개", found.len()), "sub": "찾아온 것", "rows": rows, "open": *super::OPEN}),
         quiet: true,
+        open: Some("memo".into()),
         ..Default::default()
     });
 }

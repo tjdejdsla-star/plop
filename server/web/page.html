@@ -5894,7 +5894,7 @@ function msgAsks(){ return (D.msgs||[]).filter(function(m){ return m.from==='age
 function needMe(){ return D.asks.length+msgAsks().length }   // everything that waits for my answer: things to allow and questions put to me
 function msgUnread(id){ return (D.msgs||[]).filter(function(m){ return (id==null||m.agent===id)&&m.from==='agent'&&m.unread }).length }   // of one of them, or of all when no one is named
 function msgNorm(m){ return {id:String(m.id),agent:String(m.agent||''),from:m.from==='me'?'me':'agent',kind:String(m.kind||'info'),text:String(m.text||''),at:String(m.at||''),day:String(m.day||''),
-  card:m.card||null,nid:String(m.nid||''),options:Array.isArray(m.options)?m.options.map(function(o){ return String(o) }):[],waiting:!!m.waiting,status:String(m.status||''),unread:!!m.unread,level:+m.level||(m.waiting?1:6)} }   // 플롭-246: 알림 등급 1~5, 828: 6 소식(등급 없이 온 말)
+  card:m.card||null,nid:String(m.nid||''),options:Array.isArray(m.options)?m.options.map(function(o){ return String(o) }):[],waiting:!!m.waiting,status:String(m.status||''),unread:!!m.unread,to:String(m.to||''),page:String(m.page||''),level:+m.level||(m.waiting?1:6)} }   // 플롭-246: 알림 등급 1~5, 828: 6 소식(등급 없이 온 말)
 function msgRender(){ if(!askAnim) renderAsks(); if(shOpen&&shAgent){ var b=$('#shB'); b.textContent=''; fillSay(shAgent,b); msgFoot() } }
 /* from the server: the whole list (state), or one new item (event: msg) */
 function msgApply(agents,msgs,one){
@@ -10060,10 +10060,10 @@ function defSel(pg){
   return null; }
 function pageHTML(id,m){ if(id==='workbench') return wbHTML(); if(id==='plop') return homeHTML(m); if(id==='memo') return memoHTML(); if(id==='made') return madeHTML(m);
   if(id==='auto') return autoHTML(m); if(id==='projects') return projectsHTML(m); if(id==='inbox') return inboxHTML(m); return ''; }
-function detailHTML(d,m){ return d.t==='wbprev'?wbPreviewHTML():d.t==='diff'?diffHTML(d.id,m):d.t==='dig'?digOneHTML(d.id):d.t==='digpast'?digPastHTML(d.id):d.t==='digbin'?digBinHTML():d.t==='thread'?threadHTML(d.id,m):d.t==='room'?roomHTML(d.id,m):d.t==='done'?doneHTML(d.id,m):d.t==='made'?madeOneHTML(d.id,m):d.t==='auto'?autoOneHTML(d.id,m):d.t==='none'?'<div class="pg pg-none"></div>':''; }
+function detailHTML(d,m){ return d.t==='wbprev'?wbPreviewHTML():d.t==='diff'?diffHTML(d.id,m):d.t==='dig'?digOneHTML(d.id):d.t==='msg'?noticeHTML(d.id,m):d.t==='digpast'?digPastHTML(d.id):d.t==='digbin'?digBinHTML():d.t==='thread'?threadHTML(d.id,m):d.t==='room'?roomHTML(d.id,m):d.t==='done'?doneHTML(d.id,m):d.t==='made'?madeOneHTML(d.id,m):d.t==='auto'?autoOneHTML(d.id,m):d.t==='none'?'<div class="pg pg-none"></div>':''; }
 const dkey=d=>d.t+':'+d.id;
 const pageName=id=>id==='workbench'?'작업실':id==='plop'?'맡긴 일':id==='memo'?'메모':id==='made'?'만든 것':id==='auto'?'자동화':id==='projects'?'프로젝트':id==='inbox'?'내 차례':'';
-const detName=d=>d.t==='wbprev'?'미리보기':d.t==='diff'?'바뀐 파일':d.t==='dig'?(digOf(d.id)?.title||'메모'):d.t==='digpast'?'지난 것':d.t==='digbin'?'휴지통':d.t==='made'?(made().find(o=>String(o.id)===String(d.id))?.t||'만든 것'):d.t==='auto'?(d.id==='addon:__mem'?'나를 기억하기':'자동화'):d.t==='done'?'결과':d.t==='room'?PN(d.id)+' 대화':(findT(d.id)[1]?.t||'');
+const detName=d=>d.t==='wbprev'?'미리보기':d.t==='diff'?'바뀐 파일':d.t==='dig'?(digOf(d.id)?.title||'메모'):d.t==='msg'?'알림':d.t==='digpast'?'지난 것':d.t==='digbin'?'휴지통':d.t==='made'?(made().find(o=>String(o.id)===String(d.id))?.t||'만든 것'):d.t==='auto'?(d.id==='addon:__mem'?'나를 기억하기':'자동화'):d.t==='done'?'결과':d.t==='room'?PN(d.id)+' 대화':(findT(d.id)[1]?.t||'');
 const spineHTML=(name,i)=>(name=PN(name)||'',`<button class="spine" data-act="spine" data-i="${i}" aria-label="${esc(name)}(으)로 돌아가기" title="${esc(name)}(으)로 돌아가기">${ic('back')}</button>`);
 
 /* ---------- 쌓이는 장 ---------- */
@@ -10596,7 +10596,7 @@ function s3legacy(r){ const b=r.querySelector('.bd>b,b'), nm=s3Name(b&&koOf(b)),
   return {nm,sub:st&&(WDPROB.test(st)||/아직 없/.test(st))?s3Tx(st):'',val}; }
 let s3EL=null, s3ELat=0; const s3Conn={};
 function s3ELoad(force){ if(!force&&Date.now()-s3ELat<60000) return; s3ELat=Date.now(); jget('/engines').then(r=>{ const m={}; ((r&&r.engines)||[]).forEach(e=>{ if(e&&e.link) m[e.name]=e.link }); s3EL=m; const w=doc.getElementById('wdS'); if(w) w._h=''; s3Soon(); }).catch(()=>{}); }
-var s3Look,s3Memo,ntBoxHTML,sfInput,sfFlash,deskOpen;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
+var s3Look,s3Memo,ntBoxHTML,sfInput,sfFlash,deskOpen,deskShow;   // web/desktop/settings.js·commands.js·spot.js·navigation.js 가 채운다
 function s3Eng(){ s3ELoad(); const box=doc.getElementById('mcEng'); if(!box||box.hidden) return '<p class="s3e">불러오는 중이에요</p>';
   const a=[s3r('AI 다시 찾기',`<button type="button" class="s3b ol" data-s3="scan"${AISCAN?' disabled':''}>${AISCAN?'찾는 중':'지금 찾기'}</button>`,'새로 설치하거나 로그인한 AI 를 바로 찾아요')]; const tm=box.querySelector('.tog.rt'); if(tm) a.push(s3r('고르는 법',s3seg(tm)));
   const sv=[...box.querySelectorAll('.wd-nv')].find(x=>/한도/.test(koOf(x))); const st=sv&&sv.querySelector('.tog'); if(st) a.push(s3r('한도 아끼기',s3seg(st)));
@@ -11392,9 +11392,10 @@ function openKey(key){ const m=String(key||'').match(/^([a-z_]+)(?::(.+))?$/); c
     if(k==='notif'&&v==='done'){ const t=allT().map(x=>x.t).filter(t=>t.s==='new').sort((a,b)=>(+b.raw.updated||0)-(+a.raw.updated||0))[0]; if(t){ openThread(t.id,true); return; } }
     if(k==='notif'||k==='today'){ go('projects'); return; }   /* 없앤 알림·오늘 화면의 옛 주소 */
     if(k==='talk'){ home(); setTimeout(()=>{ const c=doc.getElementById('tkChip'); if(c) c.click(); },300); return; }
-    if(k==='keys'){ S.setSec='mac'; try{ localStorage.setItem('plopSetG','mac'); }catch(_){} go('set'); return; }
-    if(k==='set'){ go('set'); return; }
-    if(['memo','made','auto','inbox','projects','plop'].includes(k)){ go(k); return; }
+    if(k==='keys'){ openSetting('keys'); return; }
+    if(k==='set'){ v?openSetting(v):go('set'); return; }
+    if(k==='memo'){ const id=/^\d+$/.test(v)?'m'+v:v; if(digOf(id)) dgGo(id); else{ S.memoSeg='found'; go('memo'); } return; }
+    if(['made','auto','inbox','projects','plop'].includes(k)){ go(k); return; }
   }catch(_){}
   home(); }
 var OH0=(()=>{ try{ const e=performance.getEntriesByType('navigation')[0]; const u=e&&e.name||''; const i=u.indexOf('#'); return i>-1?u.slice(i):''; }catch(_){ return ''; } })();

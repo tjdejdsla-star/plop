@@ -28,7 +28,7 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
     if !new {
         return Some((shelf::public(s, &item), "지금 알아보는 중이에요. 다 되면 이 자리에 보여 줄게요."));
     }
-    memo::adopt(s, &item);
+    let memo = memo::adopt(s, &item);
     let shown = shelf::public(s, &item);
     let a = app.clone();
     App::thread("더 알아보기", move || {
@@ -36,7 +36,7 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
         crate::pieces::safely("suggest", "더 알아보기", || found = look(&a, &item));
         found["at"] = json!(now());
         Shelf::change(&a.store, |shelf| shelf.item(id).map(|i| i["more_res"] = found.clone()));
-        tell(&a.store, &item, &found);
+        tell(&a.store, &item, memo, &found);
     });
     Some((shown, "알아보기 시작했어요. 다 되면 저장한 것의 이 자료 아래에 정리해 두고 알릴게요."))
 }
@@ -156,7 +156,7 @@ fn steps(text: &str) -> (String, Vec<String>) {
     (body, out)
 }
 
-fn tell(s: &Store, i: &Value, found: &Value) {
+fn tell(s: &Store, i: &Value, memo: Option<i64>, found: &Value) {
     if found["state"] != "done" || !conf(s).tell {
         return;
     }
@@ -168,7 +168,8 @@ fn tell(s: &Store, i: &Value, found: &Value) {
         text: format!("\"{title}\" 자료를 더 알아봤어요. 메모의 저장한 것에서 볼 수 있어요.\n{first}"),
         kind: "report".into(),
         label: Some("plop".into()),
-        card: json!({"v": 1, "title": "알아봤어요", "sub": title, "note": first}),
+        card: json!({"v": 1, "title": "알아봤어요", "sub": title, "note": first, "open": *super::OPEN}),
+        open: Some(memo.map_or("memo".into(), |id| format!("memo:m{id}"))),
         ..Default::default()
     });
 }

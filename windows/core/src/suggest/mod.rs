@@ -17,6 +17,7 @@ use crate::prelude::*;
 pub use more::dig;
 use parking_lot::Mutex;
 use shelf::Shelf;
+use std::sync::LazyLock;
 
 const CONF: &str = "suggest_conf";
 const NEXT: &str = "suggest_next";
@@ -25,6 +26,8 @@ const DAY: f64 = 86400.0;
 /// 컴퓨터가 꺼져 있어 이보다 오래 놓쳤으면 그날은 건너뛴다
 const LATE: f64 = 3.0 * 3600.0;
 const GONE: &str = "그 제안은 없어요.";
+/// `to` 를 모르는 앞 판의 폰 앱은 카드의 주소에 suggest 가 있어야 메모의 찾아온 것을 연다.
+static OPEN: LazyLock<Value> = LazyLock::new(|| json!({"label": "보기", "path": "/suggest"}));
 
 // ---------------------------------------------------------------- 설정
 pub(crate) struct Conf {

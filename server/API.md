@@ -215,6 +215,7 @@ POST /capture            {text, from, mode?, engine?, to?}
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
 POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)
+GET  /msg/:id            → state.msgs[] 의 한 줄과 같은 꼴. 목록에서 빠진 글을 알림에서 열 때
 POST /msg/:id/read       {}                         → {ok}        해당 알림만 읽음 처리
 POST /msg/read           {agent?}                   → {ok}        읽음 처리
 GET  /msgs?agent=..&n=100                           → {msgs, agents}   한 에이전트와 주고받은 말 더 보기
@@ -843,6 +844,10 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 - `state.msgs[]` 에 `level`(1~5)과 `nid`(알림 이름. 같으면 앞 알림을 바꿔 씀, 없으면 `msg-번호`)가 붙는다.
   서버 감시 `srv-<id>`(꺼짐 3 → 다시 켜짐 5, 소리 없이 바꿔 씀), 내 할 일 기한 `mine-<번호>`(2), 예약 알림(2).
+- `state.msgs[].to` 는 그 알림을 누르면 열 자리다: `ask:번호`, `thread:번호`, `job:번호`, `done:번호`, `memo`(찾아온 것), `memo:열쇠`(`/dig` 의 id. `m5` 메모, `s12` 찾아온 것),
+  `set:이름`(notify, ai, mac, devices …), `keys`, `projects`, `made`, `talk`, `inbox`, `msg:번호`(따로 갈 자리가 없어 그 글을 한 장으로 보임).
+  `page` 가 있으면 그 한 장에서 더 볼 plop 의 주소다. 웹은 `#open=<자리>` 로 연다. 모르는 자리는 첫 화면으로.
+- 푸시의 `open` 은 앞 판 앱도 아는 자리, `to` 는 그와 다를 때만 붙는 진짜 자리다. 앱은 `to` 를 먼저 본다.
 - `state.done[]` 의 `id`·`fresh` 로 앱이 알림 이름 `done-<id>` 를 만들고, 다른 기기에서 열어 보면(fresh 없어짐) 알림을 거둔다.
 - `state.notice = {quiet, span, push: {on, say, devices, can_test}}`: 지금 조용한 시간인가, 조용한 시간("23:00-07:00" | ""), 아이폰 푸시 상태.
 - `POST /notify/settings {quiet}`: `""`, `"22:00-07:00"`, `"23:00-07:00"`(기본), `"00:00-08:00"` 가운데 하나. 설정의 `notify.quiet` 에 적힌다.

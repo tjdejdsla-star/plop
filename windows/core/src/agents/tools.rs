@@ -287,10 +287,8 @@ impl Turn<'_> {
             return bad(403, format!("알림은 일 하나에 {NEWS}번까지 보낼 수 있어요."));
         }
         // 하는 중에 알리는 말은 끝남이 아니라 소식이다
-        let mut more = json!({"level": store::NEWS});
-        if let Some(t) = self.thread() {
-            more["open"] = json!(format!("thread:{t}"));
-        }
+        let open = self.thread().map_or_else(|| format!("job:{}", self.id()), |t| format!("thread:{t}"));
+        let more = json!({"level": store::NEWS, "open": open});
         self.s().notify("msg", &format!("plop 일 #{}", self.id()), &text, more);
         Ok(json!({"ok": true}))
     }
