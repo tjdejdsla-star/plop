@@ -32,7 +32,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let mut items = rounds::place(items, steps);
     if with_cards {
         let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
-        items = results::place(items, results::items(s, &page, &jobs, &history, how));
+        items = results::place(items, results::items(s, &page, &t, &jobs, &history, how));
         let last = d["end"]["job"].clone();
         if !last.is_null() && items.iter().any(|i| i["kind"] == "result" && i["latest"] == true && i["job"] == last) {
             d["end"]["inline"] = json!(true); // 맺음 카드와 같은 결과가 이미 흐름 안에 있다

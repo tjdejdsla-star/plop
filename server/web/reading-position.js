@@ -3,13 +3,14 @@ function threadReading() {
   const marks = new Map();
   const storageKey = API === '' ? 'plop.reading.v1' : null;
   const valid = s => typeof s === 'string' && /^(talk|ask|step|result|moved)-\d+(-\d+)?$/.test(s);
+  const news = s => /^result:\d+:\d+$/.test(s) ? s : '';
   let pending = 0, saveTimer, dirty = false, observer, scroller, restoreFrame, listeners;
   if (storageKey) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
       for (const [id,m] of saved.slice(-48)) {
         if (Number.isSafeInteger(id) && id>0 && valid(m.id) && Number.isFinite(m.y) && Number.isFinite(m.h))
-          marks.set(id,{id:m.id,y:m.y,h:m.h,prev:valid(m.prev)?m.prev:null,next:valid(m.next)?m.next:null});
+          marks.set(id,{id:m.id,y:m.y,h:m.h,prev:valid(m.prev)?m.prev:null,next:valid(m.next)?m.next:null,half:news(m.half)});
       }
     } catch (_) {}
   }
@@ -50,7 +51,7 @@ function threadReading() {
       const r=node.getBoundingClientRect();
       if (!r.height || r.bottom <= top+2) continue;
       if (r.top >= top+box.clientHeight) break;
-      remember(id,{id:key, y:r.top-top, h:r.height, prev:nodes[i-1]?.dataset.read, next:nodes[i+1]?.dataset.read});
+      remember(id,{id:key, y:r.top-top, h:r.height, prev:nodes[i-1]?.dataset.read, next:nodes[i+1]?.dataset.read, half:thNews?.half});
       break;
     }
   }
@@ -63,6 +64,7 @@ function threadReading() {
         remember(id,null);
       } else if (top < (S.thTop||0)-2) S.thUp=true;
       show(box);
+      thSeen();
       if (S.thUp) {
         cancelAnimationFrame(pending);
         pending=requestAnimationFrame(()=>capture(box,id));
@@ -93,7 +95,28 @@ function threadReading() {
     show(box);
     return true;
   }
+  // 다시 연 대화: 새 결과를 읽다 만 자리만 되찾는다. 다 본 대화는 맨 아래부터 보인다.
+  function reopen() {
+    const id=thread();
+    const half=marks.get(id)?.half;
+    if (half) { thNews?.resume(half); return restore(); }
+    remember(id,null);
+    return false;
+  }
+  // 여기에 세웠다. 맨 아래가 아니면 다시 그리거나 창이 바뀌어도 이 자리를 붙든다.
+  function settle(top) {
+    thV.scrollTop=top;
+    S.thTop=thV.scrollTop;
+    S.thUp=!nearBottom();
+    thSeen();
+    if (S.thUp) capture(thV,thread());
+    else remember(thread(),null);
+    show(thV);
+  }
+  // 아래에 아직 보지 않은 결과가 있으면 그 처음으로, 없으면 맨 아래로
   function latest() {
+    const el=thNews?.first(thLog);
+    if (el) { thNews.met(); settle(thEnd(el)); return; }
     remember(+S.th?.id,null);
     S.thUp=false;
     show(thV);
@@ -136,5 +159,5 @@ function threadReading() {
     if (scroller && S.thUp) capture(scroller,thread());
     flush();
   });
-  return {mount,restore,latest,forget:()=>remember(+S.th?.id,null)};
+  return {mount,restore,reopen,settle,latest,forget:()=>remember(+S.th?.id,null)};
 }

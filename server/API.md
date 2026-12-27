@@ -993,7 +993,8 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
   - 결과 카드(cards=3)의 `pass = {"label", "path", "body", "undo": {"path","body"}}`: 권하는 일(`next` 의 follow·reply·rerun·retry)을 안 하고 넘어가기. path 로 POST(body 그대로)하면 그 단추들이 `next` 에서 빠진다. 권하는 일이 없으면 `pass` 도 없다. 더 새 결과가 나오면 다시 온다.
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
   - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
-- `POST /threads/:id/seen` 줄을 열면 부른다. seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
+- `POST /threads/:id/seen` 줄을 열어 대화를 받은 뒤에 부른다(먼저 부르면 아래의 `fresh` 가 지워진 채 온다). seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
+- `GET /threads/:id` 의 결과 줄(`items[]` 의 `kind: "result"`)에 `fresh: true` 가 붙으면 아직 보지 않은 결과다. 화면은 그 가운데 맨 앞 것의 처음부터 보인다. 본 것과 이레가 지난 것에는 없다.
 - `POST /threads/:id/rename` 은 title_by=user(그 뒤 자동으로 바꾸지 않음).
 - `GET /inbox` → `{"count": 내 차례 줄 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
 - `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
