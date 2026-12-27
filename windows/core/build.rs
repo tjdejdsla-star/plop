@@ -35,6 +35,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "home",
             "conversation",
             "inspector",
+            "beside",
             "changes",
             "screen",
             "terminal",
@@ -52,7 +53,7 @@ const JOINED: [(&str, &[&str]); 3] = [
             "start",
         ],
     ),
-    ("desktop.css", &["drop", "layout", "conversation", "inspector", "terminal", "tools", "studio", "memo"]),
+    ("desktop.css", &["drop", "layout", "conversation", "inspector", "beside", "terminal", "tools", "studio", "memo"]),
     ("desktop-outside.css", &["outside"]),
 ];
 
@@ -70,6 +71,8 @@ const KIT: [&str; 9] = [
 ];
 /// 새 앱 만들기를 AI 에게 알리는 글
 const NEWAPP: &str = "addons_builtin/newapp/addon.json";
+/// 화면을 만드는 일에 주는 바탕(extend/look.rs)
+const LOOK: &str = "skills/look";
 /// plop 쓰는 법. 대화 AI 가 물을 때만 읽는다(prompts.rs 의 guide)
 const GUIDE: &str = "docs/쓰는-법.md";
 
@@ -197,7 +200,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=build");
     println!("cargo:rerun-if-env-changed=PLOP_VERSION");
-    for d in ["web", "prompts", "locales", "cards.json", "seek.json", "tools", NEWAPP, GUIDE] {
+    for d in ["web", "prompts", "locales", "cards.json", "seek.json", "tools", LOOK, NEWAPP, GUIDE] {
         println!("cargo:rerun-if-changed={}", server.join(d).display());
     }
     let mut out = Out { dir: PathBuf::from(env::var_os("OUT_DIR").unwrap()), table: String::new(), n: 0 };
@@ -235,6 +238,9 @@ fn main() {
         out.put(&format!("prompts/{}", name_of(&p)), words::prompt(&read(&p)).as_bytes(), true);
     }
     out.put("guide.md", words::prompt(&read(&server.join(GUIDE))).as_bytes(), true);
+    for p in files(&server.join(LOOK)) {
+        out.put(&format!("look/{}", name_of(&p)), read(&p).as_bytes(), true);
+    }
     out.put("cards.json", words::json(parse(&server.join("cards.json")), words::text).to_string().as_bytes(), true);
     out.put("seek.json", read(&server.join("seek.json")).as_bytes(), true);
     for p in files(&server.join("locales")) {

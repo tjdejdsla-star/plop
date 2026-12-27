@@ -187,7 +187,8 @@ impl Item {
     /// 누르면 생기는 일 한 줄과 AI 가 적은 까닭. plop 이 읽은 것과 AI 의 말을 섞지 않는다.
     fn reason(&self) -> (Option<String>, Option<String>) {
         let why = self.why.trim_end_matches(['.', ' ']);
-        let line = if why.is_empty() { self.line.clone() } else { one_line(&self.line.replace(&format!("{why}."), "").replace(why, "")) };
+        // AI 의 말은 늘 맨 앞에 붙어 있다. plop 의 말 속에 같은 글이 있어도 그것은 plop 의 말이다
+        let line = self.line.strip_prefix(why).filter(|l| l.is_empty() || l.starts_with('.')).map_or(&*self.line, |l| l.trim_start_matches('.')).to_string();
         let line = Some(line.trim()).filter(|l| !l.is_empty()).map(dot);
         let why = match why {
             "" if self.ask.is_empty() => None, // 까닭을 적지 않던 때의 것이거나 결과 글에 적힌 올리기

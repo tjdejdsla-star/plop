@@ -58,8 +58,10 @@ function buildFrame(){
    <aside id="home-side" class="pane" aria-label="내 차례와 지난 대화"><div id="side-tabs" class="strip"></div><div id="side-body"></div></aside>
    <div id="east" class="grip" role="separator" tabindex="0" aria-label="검토 창 너비" aria-orientation="vertical"></div>
    <aside id="inspect" class="pane" aria-label="검토 창">
+    <div id="beside"><div id="beside-head" class="strip"></div><div id="beside-body"></div>
+     <div id="beside-dock" hidden><textarea id="beside-entry" rows="1" placeholder="답장" aria-label="이 스레드에 답장"></textarea>${icon('beside-send','보내기','up',{},'send','disabled')}</div></div>
     <div id="inspect-tabs" class="strip"></div><div id="inspect-bar"></div>
-    <div id="evidence"><div id="output"></div><div id="meta"></div></div>
+    <div id="evidence"><div id="output"></div></div>
     <div id="inspect-footer"></div>
    </aside>
   </div>
@@ -72,24 +74,24 @@ function buildFrame(){
 /* 창은 늘 세 자리다: 메뉴, 목록, 하던 일. 메뉴를 고르면 목록만 바뀐다 */
 const paneOf=()=>X.aux?'aux':isHome()?'home':X.tool&&!X.thread&&!(X.tool==='made'&&X.job&&made().length)?'blank':'work';
 const inWork=()=>paneOf()==='work';
-/* 결과는 대화 안에서 다 보인다. 옆의 검토 창은 무엇을 열어 볼 때만 편다 */
+/* 스레드의 결과는 대화 안에서 다 보인다. 옆의 검토 창은 무엇을 열어 볼 때만 편다. 프로젝트 대화 옆에는 스레드 목록이 늘 있다(beside.js) */
 const here=()=>X.thread||X.project;
-const nothingYet=()=>X.tool!=='made'&&!X.pin&&X.tab==='preview'&&X.peek!==here()&&!X.loadError;
+const nothingYet=()=>guiding()?!rowsHere().length&&X.peek!==here():X.tool!=='made'&&!X.pin&&X.tab==='preview'&&X.peek!==here()&&!X.loadError;
 const seesPanel=()=>X.tool==='made'||X.inspect&&!X.subtle&&!X.quiet;
 const TALK=960;   // 만든 것 옆에 대화까지 펴는 데 드는 너비. 모자라면 대화로 옮겨 간다
 function layout(){
  if(!ui)return;
  const w=node.clientWidth||innerWidth,h=node.clientHeight||innerHeight;
- const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&!X.quiet&&(!X.tool||w>=1120));
+ const pane=paneOf(),work=pane==='work',made=X.tool==='made',full=work&&(made||X.inspect&&!X.subtle&&!X.quiet&&(w>=1120||!X.tool&&!(guiding()&&X.peek!==here())));
  const side=pane!=='home'&&X.tool!=='memo'&&(!!X.tool||!X.hidden&&!X.subtle&&(!full||w>=1120));
  const west=clamp(224,X.side,Math.min(410,w-918)), avail=w-76-(side?west+6:0),simple=easy(),alone=made&&work&&(avail<TALK||!X.thread||!X.talk);
  X.avail=avail;
- const east=!full?0:made?Math.round(clamp(420,avail*.62,avail-400)):Math.round(clamp(335,avail*X.split,avail-445));
+ const east=!full?0:made?Math.round(clamp(420,avail*.62,avail-400)):Math.round(clamp(335,avail*(inRoom()?X.aside:X.split),avail-445));
  const box=q('#shell');
  box.style.setProperty('--west',(side?west:0)+'px');
  box.style.setProperty('--east',east+'px');
  for(const [k,v] of Object.entries({'no-tree':!side||X.aux==='page'&&!host.hasAttribute('data-aux-one'),'no-inspector':!full,'is-easy':simple,'no-activity':simple||!work||X.tool||!X.activity||X.subtle||h<585,'is-home':pane==='home','is-tool':!!X.tool,'is-aux':pane==='aux','is-page':X.aux==='page','is-blank':pane==='blank','is-alone':alone,'is-made':made,
-  'no-meta':simple||!X.meta||east<636||X.compare||X.device==='desktop'&&east<780,compact:w<1230,small:h<750}))box.classList.toggle(k,!!v);
+  compact:w<1230,small:h<750}))box.classList.toggle(k,!!v);
  const show={sidebar:work&&!X.tool,activity:work&&!X.tool&&!simple,inspector:work&&!made};
  for(const k in show)q('[data-do='+k+']').hidden=!show[k];
  q('#west').setAttribute('aria-valuenow',west);q('#east').setAttribute('aria-valuenow',east);
@@ -100,12 +102,12 @@ function layout(){
 function resizeGrip(grip,x){
  const box=id=>q(id).getBoundingClientRect(),end=box('#inspect').right;
  if(grip==='west')X.side=clamp(224,x-q('#rail').offsetWidth-box('#panes').left,410);
- else X.split=clamp(.27,(end-x)/X.avail,.72);   // layout 이 곱하는 것과 같은 너비로 나눈다
+ else X[inRoom()?'aside':'split']=clamp(.27,(end-x)/X.avail,.72);   // layout 이 곱하는 것과 같은 너비로 나눈다
  layout()
 }
 /* 손잡이가 옮기는 칸의 끝. 손잡이는 잡기 쉽게 그보다 넓어, 손잡이 자리로 재면 칸이 튄다 */
 const gripEdge=g=>g.id==='west'?q('#projects').getBoundingClientRect().right:q('#inspect').getBoundingClientRect().left;
-function saveWidths(){write('width',X.side);write('split',X.split)}
+function saveWidths(){write('width',X.side);write('split',X.split);write('aside',X.aside)}
 function setupGrips(){
  let off=0;
  for(const g of qa('.grip')){
@@ -115,7 +117,7 @@ function setupGrips(){
   g.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
    e.preventDefault();resizeGrip(g.id,gripEdge(g)+(e.key==='ArrowRight'?15:-15));saveWidths()
   }};
-  g.ondblclick=()=>{if(g.id==='west')X.side=baseWidth();else X.split=.5;layout();saveWidths()}
+  g.ondblclick=()=>{if(g.id==='west')X.side=baseWidth();else if(inRoom())X.aside=ASIDE;else X.split=.5;layout();saveWidths()}
  }
 }
 function sidebar(){
@@ -192,14 +194,14 @@ function visit(p='',id=0,mode='push',tool=''){
  if(tool!=='made')X.of='';
  if(mode==='push')step({p,id,tool,of:X.of});
  rememberPosition();
- X.tool=tool;X.pick=null;if(p||id)FRESH.clear();sayAtHome('');
+ X.tool=tool;X.pick=null;X.beside=0;X.besideLog=null;X.deep=false;if(p||id)FRESH.clear();sayAtHome('');
  X.project=p;X.thread=id;X.limit=80;X.room=X.log=null;X.loading=true;X.loadError='';
  if(id&&!tool&&!X.tabs.includes(id))X.tabs.push(id);
  if(!tool&&(p||id))X.folded.delete(p);
  if(!tool&&!id&&p&&!X.tabs.some(n=>item(n)?.project===p))X.tabs.push(...group(p).slice(0,3).map(r=>r.id));
  write('folded',[...X.folded]);write('tabs',X.tabs.slice(-48));if(!tool&&(p||id))write('route',{p,id});
  sidebar();renderTool();loadDraft();renderConversation(true);
- if(!X.pin)chooseJob(t?.job||rowsHere().find(r=>r.job)?.job||0,true);
+ if(!X.pin)chooseJob(t?.job||(inRoom()?0:rowsHere().find(r=>r.job)?.job)||0,true);
  readConversation(true);
  q('#announce').textContent=currentTitle()+' 대화'
 }
@@ -229,15 +231,28 @@ let sought='';
 deskOpen=function(kind,id){
  if(root.hasAttribute('data-studio-wait'))return null;
  if(!X.on)return false;
- if(['inbox','memo','made','auto'].includes(kind)){showTool(kind);return true}
+ if(kind==='memo'){showTool('memo',id?{key:'memo',id}:nook('found'));return true}
+ if(kind==='inbox'){showTool(kind);if(id)turnCard.show(id,q('#tool-list'));return true}
+ if(kind==='made'||kind==='auto'){showTool(kind);return true}
+ if(kind==='projects'){showTool('history');return true}   // 프로젝트는 늘 왼쪽에 있다. 무엇이 끝났는지는 기록에 새것부터 모인다
+ if(kind==='set'||kind==='keys'){if(kind==='keys')s3More=true;preferences(kind==='keys'?'mac':id&&(SETG[id]||'mac'));return true}
  if(kind==='plop'||kind==='talk'){goHome(false);return true}
  if(!['thread','ask','job','done'].includes(kind))return false;
  const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
- if(t){visit(t.project,t.id);if(job)chooseJob(job);return true}
+ if(t){
+  visit(t.project,t.id);if(job)chooseJob(job);
+  if(kind==='ask'){X.going={key:currentKey(),till:Date.now()+2500};towardTurn()}   // 스레드의 끝이 아니라 묻는 그 자리로
+  return true
+ }
  if(X.waiting)return null;   // 지난번 목록을 보이는 중이다. 새 목록에는 있을 수 있다
  if(sought!==kind+id){sought=kind+id;refresh(true)}
  if(X.syncing)return null;
  sought='';
  if(kind==='ask')showTool('inbox');else if(job&&(D.done||[]).some(d=>+d.id===job))auxiliary('made',()=>openJobResult(job),{title:'결과',one:true});else goHome(false);   // 스레드가 없는 확인은 내 차례의 카드에서 답한다
  return true
+};
+/// 스레드도 메뉴도 아닌 한 장을 오른쪽 자리에 연다. 좁은 화면이면 false
+deskShow=function(title,prepare){
+ if(!X.on||root.hasAttribute('data-studio-wait'))return false;
+ auxiliary('made',prepare,{title,one:true});return true
 };

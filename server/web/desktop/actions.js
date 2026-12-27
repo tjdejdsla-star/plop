@@ -1,8 +1,9 @@
 function toggle(k,v=!X[k]){
  if(k==='inspect'&&v){X.peek=here();X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
- X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
+ X[k]=v;write(k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
- layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel();else renderInspector()
+ layout();if(!seesPanel())cancelTerm();else if(!guiding()&&(!X.panel||X.tab==='terminal'))loadPanel();else renderInspector();
+ if(k==='inspect'&&inWork())renderConversation(false,true)   // 옆에 보이는 시안은 대화에서 그림을 되풀이하지 않는다
 }
 function toggleSidebar(){toggle('hidden',!q('#shell').classList.contains('no-tree'))}
 async function action(b,e){
@@ -62,7 +63,7 @@ async function action(b,e){
   case 'set-folder':draft().folder=d.i==='-1'?null:X.near?.rows[+d.i]||null;renderControls();q('#entry').focus();break;
   case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
   case 'general':goHome();break;
-  case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
+  case 'thread':if(inRoom()&&b.closest?.('#messages')){openBeside(id);break}visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
   case 'moved':item(id)?visit('',id):hpOpenArc();break;   // 되돌리기 전의 차례처럼 보관된 것은 목록에 없다
   case 'close-tab':X.tabs=X.tabs.filter(n=>n!==id);write('tabs',X.tabs);if(id===X.thread)visit(X.project);else renderTabs();break;
   case 'new':scopePicker(true);break;
@@ -91,7 +92,13 @@ async function action(b,e){
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
   case 'memo-one':if(b.matches('.dig-row'))memoGo(d.id);else showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
-  case 'look':look(d);break;
+  case 'look':inRoom()&&id&&b.closest('#messages,#activity')?openBeside(id):look(d);break;
+  case 'pick-shown':pickSet()?.pick(+d.i);break;
+  case 'beside':openBeside(id);break;
+  case 'beside-back':besideBack();break;
+  case 'beside-big':visit('',id);break;
+  case 'beside-ends':X.ends=!X.ends;renderBeside();break;
+  case 'beside-send':await sendBeside();break;
   case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
   case 'listen':listen();break;
   case 'send':await sendRequest();break;
@@ -140,10 +147,7 @@ async function action(b,e){
   case 'bottom':toLatest();break;
   case 'details':await details(job);break;
   case 'inspect-tab':showPanel(d.tab);break;
-  case 'meta':
-   if(X.tab!=='preview'||q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());
-   else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
-   break;
+  case 'meta':popup('meta','작업 정보',metadata());break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
   case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
@@ -207,6 +211,7 @@ function setupEvents(){
   if(el.closest('#auto-sheet'))sheetDirty();
   if(el.dataset.focus==='note'&&care.note)care.note.text=el.value;
   if(el.id==='find'){X.find=el.value;renderTree()}
+  if(el.id==='beside-entry'){besideTexts.set(X.beside,el.value);renderBesideDock();return}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    if(el.id==='entry')hush();
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
@@ -304,6 +309,7 @@ studioKeys=function(e){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
+ if(el?.id==='beside-entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();sendBeside();return true}
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}

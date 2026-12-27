@@ -27,13 +27,13 @@ export async function run(t) {
 
 /// 아직 볼 것이 없을 때.
 async function nothing(t) {
-  await t.check('맡긴 일이 없을 때: 아직 결과가 없다고 알려 주고, 처음 쓰는 사람에게는 간단히 보기로 시작함', async () => {
+  await t.check('맡긴 일이 없을 때: 아직 스레드가 없다고 알려 주고, 처음 쓰는 사람에게는 간단히 보기로 시작함', async () => {
     await t.post('/projects', { name: PLACE });
     await t.reload();
     await t.press('#rail ' + does('main'));
     await t.gone('#inspect');
     await beside(t);
-    await reads(t, '/아직 결과가 없어요/');
+    await t.sees('#beside-body >> text=아직 스레드가 없어요');
     await t.same(() => t.page.evaluate(() => localStorage.getItem('plopView')), 'simple', '간단히 보기로 시작하지 않아요');
   });
 }
@@ -99,7 +99,7 @@ async function bar(t, trip, list) {
     await t.press('#tree ' + does('thread', { id: list.id }));
     await t.sees('#messages h1 >> text=장보기 목록');
     await reads(t, '/제주 2박 3일 가족 여행/');
-    await t.sees(BAR + '.select >> text=제주 2박 3일');
+    await t.sees(BAR + '.select >> text=제주 여행 일정');
   });
   await t.check('고정해 둔 결과의 스레드 열기: 그 대화로 감', async () => {
     await t.press(BAR + does('thread'));
@@ -163,26 +163,9 @@ async function width(t, trip) {
 
 /// 작업 정보와 세부 내용.
 async function about(t, trip) {
-  await t.check('작업 정보: 좁은 창에서는 덧창으로 뜨고, 같은 프로젝트의 스레드를 누르면 그 결과를 보임', async () => {
+  await t.check('작업 정보: 고칠 원본이나 권한을 고르지 않은 일에는 단추가 없음', async () => {
     await open(t, trip);
-    await t.press(TABS + does('meta'));
-    await t.sees('.sheet >> text=에이전트');
-    await t.sees('.sheet >> text=Claude');
-    await t.press('.sheet .related');
-    await t.gone('.sheet');
-    await reads(t, '/장보기 목록/');
-  });
-  await t.check('작업 정보: 넓은 창에서는 결과 옆에 붙고, 누를 때마다 들어가고 나옴', async () => {
-    await t.size(1800, 900);
-    await open(t, trip);
-    await t.sees('#meta >> text=에이전트');
-    await t.press('#meta ' + does('look'));
-    await reads(t, '/장보기 목록/');
-    await t.press(TABS + does('meta'));
-    await t.gone('#meta');
-    await t.press(TABS + does('meta'));
-    await t.sees('#meta');
-    await t.size(t.plop.width, t.plop.height);
+    await t.gone(TABS + does('meta'));
   });
   await t.check('세부 내용: 맡긴 말과 결과가 보이고, 검토 창에서 보기로 돌아옴', async () => {
     await open(t, trip);
@@ -219,10 +202,12 @@ async function others(t, trip, list) {
     await t.keys('Enter');
     await reads(t, '/소금/', 30);
   });
-  await t.check('검토할 결과 고르기: 같은 프로젝트의 다른 결과로 바꿔 봄', async () => {
+  await t.check('검토할 결과 고르기: 프로젝트 대화 옆에서 연 결과를 같은 프로젝트의 다른 결과로 바꿔 봄', async () => {
     await open(t, list);
     await t.press('#tree ' + does('project', { p: PLACE }));
     await beside(t);
+    await t.press('#beside-body ' + does('beside', { id: list.id }));
+    await t.press('#beside-head ' + does('look'));
     for (const [line, words] of [[trip, '/성산 일출봉/'], [list, '/달걀/']]) {
       await t.press(BAR + does('pick-job'));
       await t.press('.sheet ' + does('look', { id: line.id }));

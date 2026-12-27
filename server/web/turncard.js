@@ -117,7 +117,7 @@ const turnCard=(()=>{
     /* 할 것이 하나뿐이면 왼쪽은 내 차례에서 빼기다. 휴대폰 앱만 할 수 있는 것은 단추 대신 그렇게 적는다 */
     const skip=c.close?b('close','넘어가기','tc-no',off):'', left=no?act(no,'tc-no'):skip;
     const go=!main?b('look',c.open==='drafts'?'시안 보기':'열기','tc-main',keys?'data-tc-top':''):main.on?act(main,'tc-main'):'<small>아이폰에서 할 수 있어요</small>';
-    const pics=!s.why&&(drawn(c)||choose&&plain(c)), picks=pics?chooser(c,s,b,off,c.picks?skip:'',keys,c.picks?[b('look','시안 보기')]:[]):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
+    const pics=!s.why&&(drawn(c)||choose&&plain(c)), picks=pics?chooser(c,s,b,off,c.picks?skip:'',keys,c.picks?[b('look','시안 보기')]:[],view().showsPick?.(x)):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
     const last=c.form==='last', text=c.line||c.note, detail=last?listed(c,s,b,off):c.html||esc(c.detail||''), url=c.where?.url&&safe(String(c.where.url)), apart=!last&&x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
     const links=(detail?b('detail',(c.detail_label||'명령')+(opened(c,s)?' 접기':' 보기')+ic('chev'),'',`aria-expanded="${opened(c,s)}"`):'')+
       (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&c.kind!=='ask'&&!here&&main?b('job','결과 보기'):'');
@@ -138,10 +138,18 @@ const turnCard=(()=>{
   const options=c=>c.acts?.length?c.acts:c.picks||[];   // 시안 고르기의 보기는 picks 로 온다
   const drawn=c=>options(c).filter(a=>a.call).length>1&&options(c).every(a=>!a.call||a.pic&&picture(a.pic));
   const plain=c=>options(c).filter(a=>a.call&&a.place!=='more'&&a.place!=='after'&&a.id!=='skip').length>1;   // 글로만 된 보기도 그림이 있는 보기와 똑같이 고르고 정한다
-  function chooser(c,s,b,off,no,keys=true,more=[]){
-    const acts=options(c).map((a,i)=>({...a,i})).filter(a=>a.call&&a.place!=='more'&&a.place!=='after'&&a.id!=='skip'), on=acts[s.pick]?s.pick:Math.max(0,acts.findIndex(a=>a.rec));
+  const choosable=c=>options(c).map((a,i)=>({...a,i})).filter(a=>a.call&&a.place!=='more'&&a.place!=='after'&&a.id!=='skip');
+  const picked=(acts,s)=>acts[s.pick]?s.pick:Math.max(0,acts.findIndex(a=>a.rec));
+  /* 옆 창이 같은 시안을 크게 보일 때(넓은 화면의 검토 창): 보기들과 지금 고른 것, 고르기 */
+  function choices(ref){
+    const c=find(ref)?.card;if(!c||!drawn(c))return null;
+    const acts=choosable(c);
+    return {acts,on:picked(acts,see(ref)),pick(n){ see(ref).pick=n;view().redraw() }};
+  }
+  function chooser(c,s,b,off,no,keys=true,more=[],there=false){   // there: 같은 그림이 옆 창에 있어 여기서는 이름만
+    const acts=choosable(c), on=picked(acts,s);
     if(!acts.length)return '';
-    const look=drawn(c)?c.look||'side':'plain', each=look==='side'||look==='rows', img=a=>`<img alt="" src="${esc(picture(a.pic))}" loading="lazy">`;
+    const look=drawn(c)&&!there?c.look||'side':'plain', each=look==='side'||look==='rows', img=a=>`<img alt="" src="${esc(picture(a.pic))}" loading="lazy">`;
     const big=a=>b('pic:'+a.i,ic('expand'),'tc-zoom',`aria-label="${esc(a.label)} 크게 보기" title="크게 보기"`);
     const words=(a,n)=>`<span><b><i>${n+1}</i>${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}</span>`;
     return `<div class="tc-opts as-${look}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
@@ -153,11 +161,11 @@ const turnCard=(()=>{
     const c=x.card, s=see(c.ref), ref=esc(c.ref), off=s.busy?' disabled':'';
     if(!options(c).length||c.form!=='choose'&&!c.picks||holding(c)||s.said)return html(x,{keys:true});
     const b=(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-tc="${act}" data-focus="tc:${ref}:${act}" ${more}>${body}</button>`;
-    const best=options(c).findIndex(a=>a.rec), all=(c.show||[]).slice(0,3).map((m,i)=>({m,i,src:picture(m)})).filter(p=>p.src);
+    const there=view().showsPick?.(x,true), best=options(c).findIndex(a=>a.rec), all=(c.show||[]).slice(0,3).map((m,i)=>({m,i,src:picture(m)})).filter(p=>p.src);
     return `<section class="tc tc-told" data-ref="${ref}" data-focus="tc:${ref}"><p class="tc-ask">${esc(c.text)}</p>
       ${best>=0?`<p>${best+1}번을 추천해요.${c.note?' '+esc(c.note):''}</p>`:c.note?`<p>${esc(c.note)}</p>`:''}
       ${all.length?`<div class="rc-tiles">${all.map(p=>b('show:'+p.i,`<img alt="" src="${esc(p.src)}" loading="lazy"><span>${esc(p.m.caption||p.m.title||p.m.name||'그림')}</span>`)).join('')}</div>`:''}
-      ${c.picks&&c.close?chooser(c,s,b,off,b('close','넘어가기','tc-no',off),true,[b('say','다르게 말하기','',off)]):chooser(c,s,b,off,b('say','다르게 말하기','tc-no',off))}</section>`;
+      ${c.picks&&c.close?chooser(c,s,b,off,b('close','넘어가기','tc-no',off),true,[b('say','다르게 말하기','',off)],there):chooser(c,s,b,off,b('say','다르게 말하기','tc-no',off),true,[],there)}</section>`;
   }
   /* 마지막 확인: 할 일마다 우리말 한 줄과 그 아래 명령. 여럿이면 하나씩 뺄 수 있고, 뺀 것에 기대는 일도 함께 빠진다 */
   const carries=a=>a.call?.body?.allow===true;
@@ -426,5 +434,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,list,count,every,next,pair,cards,told,allOnce,write,key,show,find,asks,listen,view,safe,refused,join:v=>{ wide=v }};
+  return {narrow,list,count,every,next,pair,cards,told,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,join:v=>{ wide=v }};
 })();

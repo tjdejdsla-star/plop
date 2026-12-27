@@ -80,12 +80,10 @@ async function making(t) {
     await t.sees(/여름에 가족과 갈 곳/);
     await t.keys('Escape');
   });
-  await check(t, '볼 결과가 없는 프로젝트의 만든 것 보기: 누르면 만든 것 화면으로 감', async () => {
+  await check(t, '스레드가 없는 프로젝트의 오른쪽 창: 아직 없다고 알려 줌', async () => {
     await t.press(project('여행'));
     await beside(t);
-    await t.press('#output ' + does('made'));
-    await t.same(() => t.attr('#rail ' + does('made'), 'aria-current'), 'page', '만든 것 화면이 아니에요');
-    await t.press('#rail ' + does('main'));
+    await t.sees('#beside-body >> text=아직 스레드가 없어요');
   });
   await check(t, '새 프로젝트: 이름을 쓰고 Enter 를 눌러도 만들어짐', async () => {
     await open();

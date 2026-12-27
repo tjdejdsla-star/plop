@@ -177,11 +177,11 @@ pub(super) fn drop_spare(s: &Store, rec: &mut Rec, j: &Row) {
     if rec.items.is_empty() {
         return;
     }
+    let names = |j: &Row, id: &str| SPARE.captures_iter(j.s("result_text")).any(|m| ID.find_iter(&m[1]).any(|x| x.as_str() == id));
     let kids = s.children(j.i("id"));
-    let texts = std::iter::once(j).chain(&kids).map(|j| j.s("result_text"));
-    let ids: Vec<String> =
-        texts.flat_map(|t| SPARE.captures_iter(t)).flat_map(|m| ID.find_iter(&m[1]).map(|x| x.as_str().to_string()).collect::<Vec<_>>()).collect();
-    rec.items.retain(|x| !(x.spare() && ids.contains(&x.id)));
+    // 번호는 차례마다 처음부터 다시 매겨질 수 있다. 앞 차례에 끝난 갈래가 적은 번호는 이번 물음이 아니다
+    let dropped = |x: &Item| names(j, &x.id) || kids.iter().any(|k| k.f("finished") >= x.at && names(k, &x.id));
+    rec.items.retain(|x| !(x.spare() && dropped(x)));
 }
 
 /// plop 이 이 일에 연 가지들.

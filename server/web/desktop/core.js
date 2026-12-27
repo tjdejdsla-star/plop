@@ -12,13 +12,14 @@ const q=(selector,el=ui)=>el?.querySelector(selector), qa=(selector,el=ui)=>[...
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('plop.desktop.1.'+key))??fallback}catch{return fallback}};
 function write(key,data){try{ localStorage.setItem('plop.desktop.1.'+key,JSON.stringify(data)); }catch{}}
 const baseWidth=()=>clamp(256,Math.round(innerWidth*.156),300);
+const ASIDE=.4;   // 프로젝트 대화 옆 스레드 창의 폭
 const X={
   index:null, on:false, aux:'', pick:null, keep:null, offline:false, syncing:false, again:false, project:'', thread:0,
   at:-1, trail:[], tabs:[], room:null, log:null, limit:80, loading:true, loadError:'', activity:read('activity',false),
-  hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), inspect:read('inspect',true),
+  hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), aside:read('aside',ASIDE), beside:0, besideLog:null, deep:false, ends:false, inspect:read('inspect',true),
   subtle:read('subtle',false), folded:new Set(read('folded',[])), wide:new Set(), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
-  device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
+  device:read('device','phone'), compare:false, pin:false, locate:false,
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set()
 };
@@ -75,7 +76,7 @@ function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','tool-list','messages']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','beside-body','tool-list','messages']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
 function morph(live,next){
  const pool=new Map();

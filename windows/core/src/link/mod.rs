@@ -49,6 +49,8 @@ pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, st
 pub const WAY: &str = "x-plop-via";
 /// 폰의 설정 화면이 기기 목록이 있는지 이 이름으로 안다.
 pub const DEVICES: Piece = Piece { name: "link_devices", ..Piece::NONE };
+/// 기기가 이어졌다는 알림을 누르면 여는 자리.
+const SEE_DEVICES: &str = "set:devices";
 
 #[derive(Default)]
 struct Slot(OnceLock<Option<Arc<Link>>>);
@@ -296,7 +298,7 @@ impl Link {
         self.log.note("새 기기를 연결했어요", &d.name);
         if is_mine {
             // 컴퓨터 앞에서 QR 을 찍은 것이 아니라서, 이 컴퓨터에도 알린다
-            app.store.notify("msg", "새 기기가 연결됐어요", &d.name, json!({"nid": "link-new", "level": 3}));
+            app.store.notify("msg", "새 기기가 연결됐어요", &d.name, json!({"nid": "link-new", "level": 3, "open": SEE_DEVICES}));
         } else {
             self.tell_others(app, &d);
         }
@@ -314,6 +316,7 @@ impl Link {
             body: format!("{}\n{}", new.name, i18n::note(pc!("모르는 기기면 설정 > PC > 기기에서 끊어 주세요."))),
             collapse: Some("link-new".into()),
             only: Some(others),
+            data: Map::from_iter([("open".into(), json!(SEE_DEVICES))]),
             ..mail::Note::default()
         };
         let link = self.clone();
