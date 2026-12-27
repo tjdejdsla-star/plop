@@ -45,7 +45,7 @@ async function loadPanel(quiet=false,again=false){
 function showPanel(tab,force=true){
  if(!inspectorItems.some(([k])=>k===tab))return;
  if(X.tab==='terminal'&&tab!=='terminal')cancelTerm();
- X.tab=tab;write('inspector',tab);X.deep=inRoom();X.subtle=false;X.inspect=true;X.peek=here();X.quiet=false;
+ X.tab=tab;write('inspector',tab);X.deep=inRoom();if(X.deep&&!X.job)chooseJob(rowsHere().find(r=>r.job)?.job||0,true,0,false);X.subtle=false;X.inspect=true;X.peek=here();X.quiet=false;
  write('inspect',true);layout();
  if(force)loadPanel();else renderInspector()
 }
@@ -59,6 +59,7 @@ function look(d){
 function renderInspector(){
  if(!ui||!seesPanel())return;
  if(guiding()){renderBeside();return}
+ q('#inspect').classList.remove('guiding');
  const n=asList(X.patch?.files).length,job=X.panel,t=scopedJob(),bar=q('#inspect-bar'),output=q('#output');
  const label=t?.title||job?.title||(X.job?'작업 #'+X.job:currentTitle()),where=jobFile()?.name||'';
  const tabs=inspectorItems.filter(([k])=>!easy()||k==='preview'),one=tabs.length<2;q('#shell').classList.toggle('one-tab',one);

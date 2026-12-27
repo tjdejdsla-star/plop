@@ -71,6 +71,7 @@ async function readBeside(){
 }
 function openBeside(id){
  if(!item(id))return;
+ if(!X.pin)chooseJob(item(id).job||0,true,id,false);
  X.beside=+id;X.besideLog=null;X.besideError=false;X.deep=false;besideFresh=true;
  X.inspect=true;X.subtle=false;X.peek=here();X.quiet=false;write('inspect',true);
  layout();renderConversation(false,true);readBeside();
