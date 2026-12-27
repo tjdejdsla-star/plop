@@ -98,8 +98,9 @@ impl Shelf {
         self.of("hidden", "hid_at")
     }
 
-    /// 새로 찾은 것을 둔다.
-    pub fn put(&mut self, found: Vec<Value>, by: &str) {
+    /// 새로 찾은 것을 둔다 → 붙인 번호.
+    pub fn put(&mut self, found: Vec<Value>, by: &str) -> Vec<i64> {
+        let mut new = vec![];
         for mut i in found {
             let id = int(&self.0["next_id"]).max(1);
             for (k, v) in [("id", json!(id)), ("at", json!(now())), ("status", json!("new")), ("by", json!(by))] {
@@ -111,7 +112,9 @@ impl Shelf {
                     l.push(v);
                 }
             }
+            new.push(id);
         }
+        new
     }
 
     /// 그 주제를 더(more) 또는 덜(less) 찾을 것으로 세거나 물린다.
@@ -270,7 +273,13 @@ pub fn apply(app: &A, id: i64, line: &str, note: &str) -> Result<(Value, &'stati
     }
     let note = head(&one_line(note), 300);
     let said = if note.is_empty() { String::new() } else { format!(" ({} 의견: {note})", conf::owner_name()) };
-    let text = format!("{line}{said} (참고 자료: {} {} · plop 제안에서 적용하기로 한 일)", head(st(&item["title"]), 60), st(&item["url"]));
+    let facts = [
+        ("링크", st(&item["url"])),
+        ("핵심 내용", st(&item["sum"])),
+        ("보고 싶은 것", if line == one_line(st(&item["apply"])) { st(&item["gets"]) } else { "" }),
+    ];
+    let facts: Vec<String> = facts.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k}: {v}")).collect();
+    let text = format!("{line}{said}\n[참고 메모 · {}]\n{}", head(st(&item["title"]), 60), facts.join("\n"));
     let mut applied = json!({"line": line, "jobs": talk::hand_in(app, &text, "hub", json!({})), "at": now()});
     if !note.is_empty() {
         applied["note"] = json!(note);

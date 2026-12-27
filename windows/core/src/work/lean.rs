@@ -77,6 +77,14 @@ mod tests {
     }
 
     #[test]
+    fn a_found_thing_is_tried_on_my_own_work() {
+        let text = crate::prompts::read("work.md");
+        let of = |raw: &str| split(&text, &Row(serde_json::json!({"raw": raw}).as_object().unwrap().clone()), false);
+        assert!(of("표지 바꾸기\n[참고 메모 #3 · 두 색 표지]").contains("[자료를 써 보기]"));
+        assert!(!of("표지 바꾸기").contains("[자료를 써 보기]"));
+    }
+
+    #[test]
     fn only_parts_that_fit_are_kept() {
         let dir = crate::temp::folder("parts");
         let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n[화면]\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n[폰]\n폰 안내\n<!-- /part -->\n<!-- part:tools when=도구 about=도구 만들기 -->\n[도구]\n<!-- /part -->\n끝";

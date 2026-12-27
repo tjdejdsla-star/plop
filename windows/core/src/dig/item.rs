@@ -78,7 +78,7 @@ impl<'a> Desk<'a> {
         let (one, why) = if truthy(&i["one"]) { (st(&i["one"]), st(&i["why"])) } else { (st(&i["why"]), "") };
         let mut d = json!({"key": format!("s{}", int(&i["id"])), "kind": i["kind"], "src": i["source"], "url": i["url"], "title": i["title"],
             "name": i["name"], "one": one, "sum": st(&i["sum"]), "points": list(&i["points"]), "why": why,
-            "step": step, "act": act(step, st(&i["act"])), "gets": st(&i["gets"]), "more": digs(i), "new": !kept && !truthy(&i["seen"]), "kept": kept, "at": at,
+            "place": st(&i["place"]), "step": step, "act": act(step, st(&i["act"])), "gets": st(&i["gets"]), "more": digs(i), "new": !kept && !truthy(&i["seen"]), "kept": kept, "at": at,
             "day": day_name(at), "when": date(at), "pic": self.brush.pic(&art::id(st(&i["key"])), art::still(st(&i["kind"])))});
         if let Some(m) = self.memo_of(i).filter(|_| kept) {
             let over = self.live(m);

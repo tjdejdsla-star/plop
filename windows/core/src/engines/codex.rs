@@ -188,7 +188,7 @@ impl Codex {
             // 안전한 읽기 말고는 하나씩 plop 에 묻는다: 작업 폴더 안의 지우기도 plop 의 규칙을 거치게
             Tools::All => ("workspace-write", "untrusted"),
             // 윈도우의 Codex 는 따로 세운 울타리가 없으면 읽는 명령까지 묻지도 않고 막는다. 묻게 하고 읽는 것만 들인다(permit)
-            Tools::Read if cfg!(windows) => ("read-only", "untrusted"),
+            Tools::Read | Tools::Files if cfg!(windows) => ("read-only", "untrusted"),
             _ => ("read-only", "never"),
         };
         let mut p = json!({
@@ -207,7 +207,9 @@ impl Codex {
         for (name, server) in crate::extend::for_codex(&req.gear) {
             p["config"][name] = server;
         }
-        if req.tools != Tools::None && permissions::web_open() {
+        if req.tools == Tools::Files {
+            p["config"]["web_search"] = json!("disabled");
+        } else if req.tools != Tools::None && permissions::web_open() {
             p["config"]["web_search"] = json!("live"); // 정하지 않으면 모아 둔 옛 글에서만 찾는다
         }
         if !req.system.is_empty() {
@@ -299,8 +301,8 @@ fn permit(app: &A, req: &Req, method: &str, p: &Value, read: &Reader, why: &mut 
         let call = Call { job: req.job, tool, input: &input, id: "" };
         let said = match req.tools {
             Tools::All => permissions::ask(app, &call),
-            Tools::Read if permissions::only_reads(app, &call) => Ok(()),
-            Tools::Read | Tools::Seek => Err(LOOK_ONLY.into()),
+            Tools::Read | Tools::Files if permissions::only_reads(app, &call) => Ok(()),
+            Tools::Read | Tools::Files | Tools::Seek => Err(LOOK_ONLY.into()),
             Tools::None => Err(String::new()),
         };
         said.map_err(|e| *why = e).is_ok()
@@ -471,6 +473,7 @@ mod tests {
         let codex = Codex::new("codex", json!({"model": "one"}));
         let web = |tools| codex.thread(&Req { tools, ..Req::new(Role::Talk, "") }).1["config"]["web_search"].clone();
         assert_eq!((web(Tools::All), web(Tools::Read), web(Tools::None)), (json!("live"), json!("live"), Value::Null));
+        assert_eq!(web(Tools::Files), "disabled", "정하지 않으면 모아 둔 글에서 찾는다");
     }
 
     #[test]
