@@ -166,7 +166,7 @@
 @media(hover:none){.heard-from .icon{opacity:1}}
 .turn-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:14px;font-size:13px}
 .turn-bar b{color:var(--ink);font-weight:640}.turn-bar>svg{width:14px;height:14px;color:var(--faint)}
-.heard+.message,.heard+.asked{margin-top:32px}
+.heard+.message,.heard+.asked{margin-top:32px}.heard+.rc{margin-top:24px}
 #messages .worklist>.receipt:last-child{border-bottom:0}
 .relay,.earlier{margin:8px auto 15px;display:flex}
 .jump{position:absolute;bottom:10px;left:50%;translate:-50% 0;border:1px solid var(--line);border-radius:50%;background:var(--field);box-shadow:var(--shade)}

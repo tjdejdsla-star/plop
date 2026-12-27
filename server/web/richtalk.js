@@ -168,6 +168,13 @@ function rtStat(rows){
   for(const x of rows){ const it=h('div'); it.append(h('span','rt-sy',x.name),h('b',null,x.value)); if(x.say) it.append(h('span','rt-sy',x.say)); box.append(it) }
   return box;
 }
+/* 답에 적힌 스레드 이름. 누르면 그 스레드: 넓은 화면은 옆 창(actions.js), 폰은 그 화면으로(page.html 의 roomSay) */
+function rtThread(title,id){
+  const it=h('button','rt-th'); it.type='button'; it.dataset.do='thread'; it.dataset.id=id; it.setAttribute('aria-label',title+' 열기');
+  it.append(rtSvg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'}),h('span',null,title));
+  it.firstChild.append(rtSvg('path',{d:'M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z'}));
+  return it;
+}
 function rtLink(x){
   const a=rtOut('rt-lk',x.url), s=h('span'); s.append(h('span','rt-nm',x.title)); if(x.site&&x.site!==x.title) s.append(h('span','rt-sy',x.site));
   a.append(s,rtIcon('M6 3.5 10.5 8 6 12.5',16)); return a;

@@ -1,7 +1,7 @@
 // 프로젝트 대화: 빈 프로젝트에서 스레드 나눠 시작하기, 끝난 것 전해 듣기, 결과 모아 묻기, 최근 활동 칸, 대화 속의 내 차례, 이전 내용 보기.
 import { does } from '../hand.mjs';
 import { view } from '../panel.mjs';
-import { HERE, answer } from './asks.mjs';
+import { HERE, answer, choose } from './asks.mjs';
 
 export const title = '작업실: 프로젝트 대화';
 
@@ -17,6 +17,8 @@ export async function run(t) {
   await t.start();
   t.acts([
     { when: /결과를 모아/, talk: '둘 다 끝났고 남은 쟁점은 없어요.' },
+    { when: /어디까지/, talk: '하나씩 하고 있어요.\n\n- 간판: 다 고쳤어요.\n- 장부: 합계를 맞췄어요.' },
+    { when: /문패/, plan: { title: '문패 고르기' }, do: [{ choose: { q: '어떤 문패로 할까요?', options: [{ label: '나무' }, { label: '놋쇠' }], rec: 0 } }, { end: '요약: 고르신 문패로 했어요.\n파일: 없음' }] },
     { when: /표 도구/, plan: { title: '표 만드는 도구 깔기' }, do: [{ ask: 'winget install --id Test.Table', why: '표를 만들려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] },
     ...['그림', '소리'].map(k => ({ when: `${k} 도구`, plan: { title: `${k} 도구 깔기` }, do: [{ ask: `winget install --id Test.${k === '그림' ? 'Draw' : 'Sound'}`, why: `${k}을 다루려고` }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] })),
     { when: /더 크게/, do: [{ end: '요약: 간판 글을 두 배로 키웠어요.\n파일: 없음' }] },
@@ -29,6 +31,7 @@ export async function run(t) {
   await view(t, 'expert');   // 활동 칸은 간단히 보기에서는 숨는다
   await starting(t);
   await telling(t);
+  await naming(t);
   await gathering(t);
   await activity(t);
   await turn(t);
@@ -61,6 +64,28 @@ async function starting(t) {
     await t.press(layer('dismiss'));
     await t.gone(`${LAYER} [data-title="0"]`);
     if ((await t.threads()).length !== had) throw Error('취소했는데 스레드가 생겼어요');
+  });
+}
+
+async function naming(t) {
+  await t.check('답에 적힌 스레드 이름: 이름표가 되고, 누르면 옆에 열림', async () => {
+    await home(t);
+    await t.post('/capture', { text: '어디까지 했어?', from: 'windows', room: ROOM });
+    const tag = '#messages .answer .rt-th:has-text("장부")';
+    await t.sees(tag, 20);
+    await t.press(tag);
+    await t.same(() => t.text(BESIDE), '장부', '옆에 열리지 않아요');
+    await t.press(does('beside-back'));
+  });
+  await t.check('보기에서 고른 뒤: 물음과 고른 것만 카드로 남고, 스레드에서도 같음', async () => {
+    const { id } = await t.give('문패 골라 줘', { want: 'me', room: ROOM });
+    await choose(t, '#messages .tc-told', '놋쇠');
+    await t.phase(id, 'new');
+    const card = '#messages .tc-did:has-text("어떤 문패로 할까요?") .tc-chose >> text=놋쇠';
+    await t.sees(card);
+    await t.press('#tree ' + does('thread', { id }));
+    await t.sees(card);
+    await home(t);
   });
 }
 

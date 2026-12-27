@@ -380,6 +380,9 @@ mod tests {
     #[test]
     fn a_checklist_keeps_its_boxes() {
         let b = blocks("- [x] 재료비\n- [ ] 인건비\n- 그냥", false, None);
-        assert_eq!(b.iter().map(|x| (st(&x["text"]), x["done"].as_bool())).collect::<Vec<_>>(), [("재료비", Some(true)), ("인건비", Some(false)), ("그냥", None)]);
+        assert_eq!(
+            b.iter().map(|x| (st(&x["text"]), x["done"].as_bool())).collect::<Vec<_>>(),
+            [("재료비", Some(true)), ("인건비", Some(false)), ("그냥", None)]
+        );
     }
 }

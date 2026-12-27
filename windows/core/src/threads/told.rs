@@ -93,6 +93,7 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
         let mut it = row("ask", at, j);
         (it["id"], it["kind"], it["what"]) = (json!(0), json!(drafts::PICK_TITLE), json!(drafts::ask_text(n)));
         (it["state"], it["note"], it["pick"]) = (json!("answered"), json!(""), json!(name));
+        it["chose"] = json!(true);
         Some(it)
     };
     jobs.iter().filter_map(one).collect()
@@ -105,6 +106,7 @@ pub fn choose(it: &mut Value, ask: &Row) {
         if let Some(q) = ask.json("more")["say"].as_str().filter(|q| !q.is_empty()) {
             it["what"] = json!(cut(&one_line(q), 300)); // 묻는 동안의 what 은 보기까지 이은 글이라, 답한 뒤에는 물음만
         }
+        it["chose"] = json!(ask.json("more")["picked"].is_u64()); // 글로 한 답은 내 말이다
     } else if choice::is_choice(ask) {
         it["options"] = json!(choice::rows(ask));
     }
@@ -151,9 +153,7 @@ pub fn drop_twice(said: Vec<Value>, items: &[Value]) -> Vec<Value> {
 pub fn dress(s: &Store, items: &mut [Value]) {
     let of = |i: &Value| int(&i[if i["k"] == "me" { "talk" } else { "id" }]);
     let ids: Vec<i64> = items.iter().filter(|i| ["me", "reply"].contains(&st(&i["k"]))).map(of).filter(|id| *id > 0).collect();
-    let read = |ids: &[i64]| -> HashMap<i64, Row> {
-        select(s, "SELECT * FROM talk WHERE id IN ({ids})", ids).into_iter().map(|r| (r.i("id"), r)).collect()
-    };
+    let read = |ids: &[i64]| -> HashMap<i64, Row> { select(s, "SELECT * FROM talk WHERE id IN ({ids})", ids).into_iter().map(|r| (r.i("id"), r)).collect() };
     let rows = read(&ids);
     let asked = read(&rows.values().map(|r| int(&r.json("extra")["reply_to"])).filter(|id| *id > 0).collect::<Vec<_>>());
     for it in items.iter_mut() {

@@ -167,6 +167,8 @@ const turnCard=(()=>{
       ${all.length?`<div class="rc-tiles">${all.map(p=>b('show:'+p.i,`<img alt="" src="${esc(p.src)}" loading="lazy"><span>${esc(p.m.caption||p.m.title||p.m.name||'그림')}</span>`)).join('')}</div>`:''}
       ${c.picks&&c.close?chooser(c,s,b,off,b('close','넘어가기','tc-no',off),true,[b('say','다르게 말하기','',off)],there):chooser(c,s,b,off,b('say','다르게 말하기','tc-no',off),true,[],there)}</section>`;
   }
+  /* 고르고 난 카드: 물음과 고른 것만 남는다. 프로젝트 대화와 스레드에서 같다 */
+  const chosen=(q,pick)=>`<section class="tc tc-told tc-did">${q?`<p class="tc-ask">${esc(q)}</p>`:''}<div class="tc-chose"><b>${esc(pick)}</b>${ic('check')}</div></section>`;
   /* 마지막 확인: 할 일마다 우리말 한 줄과 그 아래 명령. 여럿이면 하나씩 뺄 수 있고, 뺀 것에 기대는 일도 함께 빠진다 */
   const carries=a=>a.call?.body?.allow===true;
   const opened=(c,s)=>s.open??(c.form==='last'&&c.open===true);   // 한 줄에 다 말하지 못한 카드는 펼친 채로 온다
@@ -434,5 +436,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,list,count,every,next,pair,cards,told,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,join:v=>{ wide=v }};
+  return {narrow,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,join:v=>{ wide=v }};
 })();

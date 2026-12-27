@@ -435,7 +435,7 @@ fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
         let Some(rec) = page.drafts.get(&j.i("id")).filter(|r| truthy(&r["picked"]) && truthy(&r["picked_at"])) else { continue };
         let k = rec["picked"].as_str().map(String::from).unwrap_or_else(|| rec["picked"].to_string());
         let name = if k.chars().count() == 1 || k.chars().all(|c| c.is_ascii_digit()) { format!("{k}안") } else { k };
-        out.push(json!({"kind": "answer", "t": format!("시안 고르기 · {name}"), "q": "시안 고르기", "pick": format!("{name} 할게요"), "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
+        out.push(json!({"kind": "answer", "t": format!("시안 고르기 · {name}"), "q": "시안 고르기", "pick": format!("{name} 할게요"), "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
     }
     let own: Vec<i64> = jobs.iter().map(|j| j.i("id")).collect();
     for r in select(s, "SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN ({ids})", &own) {
