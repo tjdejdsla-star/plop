@@ -1,0 +1,67 @@
+/* 느낌: 앱마다 여기부터 바꾼다. 아래는 그대로 두어도 따라온다. */
+:root {
+  --accent: #1A1A1A; --on-accent: #FFFFFF;  /* 주인공과 가장 중요한 단추. 그 위의 글과 4.5:1 */
+  --hue: 0; --tint: 0;                      /* 회색에 밴 색: 색상 0~360, 세기 0~0.03 */
+  --r1: 8px; --r2: 14px; --r3: 20px;        /* 모서리: 줄과 입력칸, 목록과 사진, 카드와 창 */
+  --r-btn: 99px;
+  --pad: 16px; --gap: 24px; --side: 24px;   /* 카드 안쪽, 묶음 사이, 화면 양옆 */
+  --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+  --font-head: var(--font); --bold: 640;    /* 제목의 글꼴과 굵기 */
+  --move: .24s cubic-bezier(.2, .8, .2, 1);
+}
+/* 회색: 밝게와 어둡게. 한쪽만 만드는 앱이면 다른 쪽을 지운다. */
+:root {
+  color-scheme: light dark;
+  --g-desk: #F7F7F7; --g-paper: #FFFFFF; --g-inset: #EFEFEF;
+  --g-ink: #1A1A1A; --g-text: #3C3C3C; --g-mute: #5F5F5F; --g-faint: #707070;
+  --line: rgb(0 0 0 / .08); --edge: rgb(0 0 0 / .14); --hover: rgb(0 0 0 / .04); --chosen: rgb(0 0 0 / .07);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #ECECEC; --on-accent: #1A1A1A;
+    --g-desk: #101010; --g-paper: #1D1D1D; --g-inset: #121212;
+    --g-ink: #ECECEC; --g-text: #C4C4C4; --g-mute: #A0A0A0; --g-faint: #8A8A8A;
+    --line: rgb(255 255 255 / .07); --edge: rgb(255 255 255 / .14); --hover: rgb(255 255 255 / .05); --chosen: rgb(255 255 255 / .08);
+  }
+}
+:root {
+  --desk: oklch(from var(--g-desk) l var(--tint) var(--hue)); --paper: oklch(from var(--g-paper) l var(--tint) var(--hue)); --inset: oklch(from var(--g-inset) l var(--tint) var(--hue));
+  --ink: oklch(from var(--g-ink) l var(--tint) var(--hue)); --text: oklch(from var(--g-text) l var(--tint) var(--hue));
+  --mute: oklch(from var(--g-mute) l var(--tint) var(--hue)); --faint: oklch(from var(--g-faint) l var(--tint) var(--hue));
+  --row: 14px; --body: 15px; --h-main: 40px; --h-btn: 32px; --h-row: 32px;
+}
+@media (max-width: 599px) {
+  :root { --r1: 12px; --r2: 18px; --r3: 24px; --gap: 28px; --side: 20px; --row: 15px; --body: 16px; --h-main: 48px; --h-btn: 44px; --h-row: 44px; }
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--desk); color: var(--text); font: 400 var(--body)/24px var(--font); letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { color: var(--ink); font-family: var(--font-head); font-weight: var(--bold); text-wrap: balance; }
+h1 { font-size: 28px; line-height: 34px; letter-spacing: -.03em; }
+h2 { font-size: 22px; line-height: 28px; letter-spacing: -.02em; }
+h3 { font-size: var(--body); line-height: 24px; }
+.sub { font-size: 13px; line-height: 18px; color: var(--faint); }
+.tiny { font-size: 12px; line-height: 16px; color: var(--faint); }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
+
+/* 단추: 진한 것은 한 화면에 하나 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--h-btn); padding: 0 14px; border: 0; border-radius: var(--r-btn); background: var(--chosen); color: var(--ink); font-size: var(--row); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background .12s, transform var(--move); }
+.btn.main { height: var(--h-main); padding: 0 20px; background: var(--accent); color: var(--on-accent); font-weight: var(--bold); }
+.btn.bare { background: none; color: var(--mute); }
+.btn:disabled { opacity: .4; cursor: default; }
+@media (hover: hover) { .btn:not(.main):hover { background: var(--hover); } .btn.main:hover { filter: brightness(1.08); } }
+@media (pointer: coarse) { .btn:active { transform: scale(.97); } }
+
+.field { width: 100%; height: var(--h-main); padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r1); background: var(--paper); font-size: max(16px, var(--body)); }
+.field::placeholder { color: var(--faint); opacity: 1; }
+.card { padding: var(--pad); border: 1px solid var(--line); border-radius: var(--r3); background: var(--paper); }
+.list { padding: 0; list-style: none; }
+.list > * { display: flex; align-items: center; gap: 12px; min-height: var(--h-row); color: var(--text); font-size: var(--row); line-height: 20px; }
+.list > * > :last-child:not(:first-child) { margin-left: auto; }
+.tabs { display: inline-flex; padding: 2px; border-radius: var(--r-btn); background: var(--chosen); }
+.tabs > * { height: calc(var(--h-btn) - 4px); padding: 0 14px; border: 0; border-radius: var(--r-btn); background: none; color: var(--mute); font-size: var(--row); font-weight: 500; cursor: pointer; }
+.tabs > [aria-selected=true] { background: var(--paper); color: var(--ink); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
