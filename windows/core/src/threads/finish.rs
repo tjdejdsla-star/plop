@@ -252,9 +252,9 @@ impl Desk<'_> {
 
     /// 차례마다의 결과(results::items) 하나를 카드로.
     pub fn result(&self, it: &Value) -> Value {
-        const KEEP: [&str; 18] = [
-            "kind", "job", "round", "at", "born", "latest", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai", "model",
-            "effort",
+        const KEEP: [&str; 19] = [
+            "kind", "job", "round", "at", "born", "latest", "fresh", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai",
+            "model", "effort",
         ];
         let mut out: Map<String, Value> = KEEP.iter().filter(|k| !it[**k].is_null()).map(|k| (k.to_string(), it[*k].clone())).collect();
         let latest = it["latest"] == true;

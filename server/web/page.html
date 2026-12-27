@@ -9174,12 +9174,22 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     thStepBar.hidden=!from; thStepBar.textContent='';
     if(from) thStepBar.appendChild(el('span','th-sl-origin',from));
   }
+  let thNews=null;   // 아직 보지 않은 결과(resultCard.unread)
   let thCard=null;   // 결과 카드(resultcard.js). 그것을 담은 안쪽 화면이 켜지며 채운다
   function thCardEl(it){
     const box=el('div');
     if(thCard){ box.innerHTML=it.kind==='step'?thCard.step(it):thCard.html(it); thCard.dress(box) } else box.appendChild(el('p','th-ans',it.head||it.now||it.t||''));   // plopWideOld=1 이면 카드 없이 한 줄
     return box.firstElementChild }
   const thEnd=card=>thCard?thCard.landing(thV,card):thV.scrollHeight-thV.clientHeight;
+  /* 몸통 없는 POST(줄 열어 봄): 서버 /threads/N/seen 은 몸통을 읽지 않아, {} 를 보내면 이어지는 요청이 깨진다 */
+  const nbPost=p=>{ try{ return fetch(API+p,{method:'POST',headers:{'Content-Type':'application/json'}}).catch(()=>{}) }catch(e){ return Promise.resolve() } };
+  /* 새 결과가 화면에 들어온 뒤에야 본 것으로 적는다. 먼저 적으면 어느 결과가 새것인지 모르는 채로 대화가 온다 */
+  function thSeen(){
+    const d=S.thD; if(!d||!thNews||S.thIn) return;
+    thNews.look(thV,thLog);
+    if(thNews.waiting||d.told||!(d.phase==='new'||(d.items||[]).some(it=>it.fresh))) return;
+    d.told=true; nbPost('/threads/'+d.id+'/seen');
+  }
   const thMine=(text,marks)=>{ const b=el('div','th-me',marks?.length?'':text); if(marks?.length) b.innerHTML=plopMark.line(marks); return b };
   /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
   function thRender(first,keep){ thHead(); var d=S.thD, items=((d&&d.items)||[]).filter(function(it){ return it&&it.kind!=='relay'&&it.relay!==true });
@@ -9223,11 +9233,12 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     if(thFlights.size) thCarry(first,known);
     const entering=S.thIn;
     if(d) S.thIn=false;
-    /* 막 도착한 결과와 물음은 끝이 아니라 그 처음부터. 이미 본 결과에서는 끝에 붙어 있던 대로 */
-    const card=thCard?thCard.last(thLog,thV.querySelector('.tc-here')||undefined):null, key=card?card.key:'';
-    const landed=(entering||key!==S.thLanded)&&card?.el; S.thLanded=key;
-    if(d && thReading.restore()) { S.thGo=0; }
-    else if(entering){ thV.scrollTop=thEnd(landed); S.thTop=thV.scrollTop }   // plopfix-345: 막 연 대화는 내용이 처음 온 그 그림부터 맨 아래(긴 결과면 그 처음). 부드럽게 내려가면 꼭대기가 먼저 보이고, 도중에 다시 그려지면 위에 멈췄다
+    /* 아직 보지 않은 결과와 막 온 물음은 끝이 아니라 그 처음부터. 이미 본 대화는 맨 아래부터 */
+    if(d) thNews?.read(items,entering);
+    const news=thNews?.first(thLog), ask=thCard?thCard.asked(thLog,thV.querySelector('.tc-here')||undefined):null, key=ask?ask.key:'';
+    const landed=news||((entering||key!==S.thLanded)&&ask?.el); S.thLanded=key;
+    if(d && !(entering&&news) && (entering?thReading.reopen():thReading.restore())) { S.thGo=0; }
+    else if(entering){ if(news) thNews.met(); if(d) thReading.settle(thEnd(landed)); else { thV.scrollTop=thEnd(landed); S.thTop=thV.scrollTop } }   // plopfix-345: 막 연 대화는 내용이 처음 온 그 그림부터 맨 아래(긴 결과면 그 처음). 부드럽게 내려가면 꼭대기가 먼저 보이고, 도중에 다시 그려지면 위에 멈췄다
     else if(stick){
       if(animateSend) S.thGoDone=true;
       const owner=S.th, pane=thV;
@@ -9235,6 +9246,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       requestAnimationFrame(function(){
         if(S.thUp || owner!==S.th || pane!==thV) return;
         const bottom=thEnd(landed);
+        if(landed && !animateSend){ if(news) thNews.met(); thReading.settle(bottom); return }
         // 전송 확인이 먼저 와도 같은 끝점을 향해 내려가는 중이면 이동을 끊지 않는다.
         if(!first && !animateSend && thFlights.size && S.thSendBottom===bottom) return;
         const smooth=animateSend && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -9244,6 +9256,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       });
     }
     else { thV.scrollTop=prevTop; S.thTop=thV.scrollTop }
+    if(d) thSeen();
     try{ perchUpdate() }catch(e){} }
   /* 일 799: "알아볼게요" 뒤에 지금 확인 중인지, 답이 끝났는지, 도중에 멈췄는지 답 아래 한마디로. "답변 끝"은 대화 맨 끝 답에만 */
   var THSTATE={writing:'확인 중',ended:'답변 끝',stopped:'도중에 멈춤'};
@@ -9612,8 +9625,6 @@ const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const AIC={claude:'#D97757',gemini:'#5B8DEF',codex:'#10A37F',local:'#9A9A9A'}, AIN={claude:'Claude',gemini:'Gemini',codex:'Codex',local:'로컬'};
 const aiDot=k=>k?`<i class="ai" style="background:${AIC[k]}" title="${AIN[k]}"></i>`:'';
 const WD='월화수목금토일';
-/* 몸통 없는 POST(줄 열어 봄): 서버 /threads/N/seen 은 몸통을 읽지 않아, {} 를 보내면 이어지는 요청이 깨진다 */
-const nbPost=p=>{ try{ return fetch(API+p,{method:'POST',headers:{'Content-Type':'application/json'}}).catch(()=>{}) }catch(e){ return Promise.resolve() } };
 const ptc=(n,j)=>n+(/^plop$/i.test(n)?' ':'')+j;
 const MOD=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent)?'⌘':'Ctrl ';
 
@@ -9630,7 +9641,7 @@ try{ S.lw=+localStorage.getItem('plopWdLw')||0; S.drHide=localStorage.getItem('p
 // piece inbox-data.js
 // piece turncard.js
 // piece resultcard.js
-thCard=resultCard;
+thCard=resultCard;thNews=resultCard.unread();
 const mineN=()=>turnCard.count();
 const isPaused=()=>{ try{ return !!paused }catch(e){ return false } };
 
@@ -10226,7 +10237,7 @@ function afterSync(W){
 }
 function dupHide(){ try{ const thp=$$('#mn .pane:not([data-gone]) .th-pg').pop(); const mp=thp&&thp.querySelector('.tc h4'); const txt=mp?mp.textContent.trim():''; [...thLog.querySelectorAll('.th-pl')].forEach(x=>{ const first=x.querySelector('.th-reply-body')?.firstChild; const own=(first?.nodeType===3?first.textContent:'').trim(); x.classList.toggle('wd-dup',!!txt&&own.length>0&&own.endsWith(txt)); }); [...thLog.children].forEach((x,i,arr)=>{ if(!x.classList.contains('th-pl')) return; const body=x.querySelector('.th-reply-body'); const nx=arr[i+1]; x.classList.toggle('wd-bare',body&&!body.textContent.trim()&&!body.childElementCount&&(!nx||nx.classList.contains('th-pl'))); }); }catch(_){} }
 try{ if(typeof thRender==='function'){ const _tr=thRender; thRender=function(){ const r=_tr.apply(this,arguments); dupHide(); return r; }; } }catch(_){}
-function lgThread(id){ const [p,t]=findT(id); if(!(SW.cur&&SW.cur.v==='th'&&+SW.cur.id===+id)) swGo({v:'th',id:+id,p:(t&&t.raw&&t.raw.project)||''}); if(t&&t.s==='new') nbPost('/threads/'+id+'/seen'); }
+function lgThread(id){ const [p,t]=findT(id); if(!(SW.cur&&SW.cur.v==='th'&&+SW.cur.id===+id)) swGo({v:'th',id:+id,p:(t&&t.raw&&t.raw.project)||''}); }
 /* 결과 화면: 맨 위에 결과 카드, 그 아래 글 전체. 자세히에서는 그 사이에 바뀐 파일·가지·차례·권한, 맨 아래에 AI 가 남긴 말 */
 function doneFill(id){
   const {jid,d}=doneOf(id), news=JSON.stringify([d?.summary,d?.next,d?.report?.execution,d?.super]), changed=DN.id===id&&DN.news!==news;

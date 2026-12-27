@@ -1,15 +1,16 @@
 //! 차례마다의 결과 카드(server/roundlog.py, cardrole.py, nextact.py): 일이 한 차례 끝날 때마다 진행 줄 대신 카드 한 장.
+use super::flow::{self, NEW_DAYS};
 use super::page::{kv_many, Page, ACTIVE};
 use super::process::{changes, files, fit, missed_of, preview, process, split_missed, HEAD_MAX};
 use super::rounds::{self, History, Round};
 use super::show;
 use super::text::{overlap, plain, report, rx};
-use super::{flow, who};
+use super::who;
 use crate::result::words::say;
 use crate::store::{Row, Store};
 use crate::util::*;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// kv: 앞 차례의 보고(다음 차례가 jobs.report 를 덮기 전에 남긴 것)
 pub(super) const SNAP: &str = "roundlog:";
@@ -64,11 +65,22 @@ pub struct How {
 }
 
 /// 이 스레드의 결과 카드 모두.
-pub fn items(s: &Store, page: &Page, jobs: &[&Row], h: &History, how: How) -> Vec<Value> {
+pub fn items(s: &Store, page: &Page, t: &Row, jobs: &[&Row], h: &History, how: How) -> Vec<Value> {
     let own: Vec<&Row> = jobs.iter().filter(|j| !j.b("parent")).copied().collect();
     let keys: Vec<String> = own.iter().flat_map(|j| h.done.get(&j.i("id")).into_iter().flatten()).map(|r| format!("{SNAP}{}", r.i("id"))).collect();
     let snaps = kv_many(s, &keys);
-    own.iter().flat_map(|j| of_job(s, page, j, h, &snaps, how)).collect()
+    let mut out: Vec<Value> = own.iter().flat_map(|j| of_job(s, page, j, h, &snaps, how)).collect();
+    let new: HashSet<i64> = own.iter().flat_map(|j| h.done.get(&j.i("id")).into_iter().flatten()).filter(|r| is_new(t, r)).map(|r| r.i("id")).collect();
+    for it in out.iter_mut().filter(|it| new.contains(&int(&it["done"]))) {
+        it["fresh"] = json!(true);
+    }
+    out
+}
+
+/// 아직 보지 않은 결과인가. 화면은 그 가운데 맨 앞 것의 처음부터 보여 준다.
+fn is_new(t: &Row, row: &Row) -> bool {
+    let at = row.f("at");
+    row.b("fresh") && t.of("seen_at").is_none_or(|seen| at > seen) && now() - at < NEW_DAYS * 86400.0
 }
 
 fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, Value>, how: How) -> Vec<Value> {
@@ -297,6 +309,27 @@ mod tests {
         let out = place(items, vec![json!({"kind": "result", "job": 1, "round": 1, "at": 1.0}), json!({"kind": "result", "job": 2, "round": 1, "at": 5.0})]);
         assert_eq!(out.iter().map(|i| st(&i["kind"])).collect::<Vec<_>>(), ["result", "result", "talk"]);
         assert_eq!(out[0]["took"], 5);
+    }
+
+    #[test]
+    fn only_results_i_have_not_seen_are_new() {
+        let s = crate::store::memory_store();
+        let t = crate::threads::open(&s, None, "표");
+        let j = s.ins("INSERT INTO jobs(title,status,created,finished,plan,notes) VALUES('표','done',1,?,'[]','[]')", [now()]);
+        crate::threads::attach(&s, "job", j, t);
+        let ended = |ago: f64| s.x("INSERT INTO done(job_id,at,title,summary,fresh) VALUES(?,?,'표','표를 만들었어요',1)", (j, now() - ago));
+        let new = || {
+            let (t, page) = (crate::threads::card::must(&s, t).unwrap(), Page::detail(&s, t));
+            let (jobs, how) = (page.jobs(t.i("id")), How { process: false, all: false });
+            items(&s, &page, &t, &jobs, &History::read(&s, &jobs), how).iter().map(|i| i["fresh"] == true).collect::<Vec<_>>()
+        };
+        ended(8.0 * 86400.0);
+        ended(60.0);
+        assert_eq!(new(), [false, true], "한 주가 지난 것은 새것이 아니다");
+        crate::threads::edit::seen(&s, t);
+        assert_eq!(new(), [false, false]);
+        ended(-1.0);
+        assert_eq!(new(), [false, false, true]);
     }
 
     #[test]

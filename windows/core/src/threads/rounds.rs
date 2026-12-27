@@ -48,7 +48,7 @@ impl History {
     pub fn read(s: &Store, jobs: &[&Row]) -> History {
         let ids: Vec<i64> = jobs.iter().map(|j| j.i("id")).collect();
         let mut h = History { records: s.get(ROUNDS), ..History::default() };
-        for r in select(s, "SELECT job_id,id,at,summary,path FROM done WHERE job_id IN ({ids}) ORDER BY job_id,at,id", &ids) {
+        for r in select(s, "SELECT job_id,id,at,summary,path,fresh FROM done WHERE job_id IN ({ids}) ORDER BY job_id,at,id", &ids) {
             h.done.entry(r.i("job_id")).or_default().push(r);
         }
         let sql = "SELECT job_id,started,engine,model,kind FROM runs WHERE job_id IN ({ids}) AND kind!='gate' AND started IS NOT NULL ORDER BY job_id,started,id DESC";
