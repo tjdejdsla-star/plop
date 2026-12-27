@@ -99,7 +99,7 @@ pub fn work(s: &Store) -> Work {
 }
 
 /// 그 프로젝트의 것이 든 폴더. plop 자신을 다루는 프로젝트는 알려 둔 원본에서 본다.
-fn folder(s: &Store, name: &str) -> Option<PathBuf> {
+pub fn folder(s: &Store, name: &str) -> Option<PathBuf> {
     let ours = || own::folder(s).filter(|_| ["plop", "플롭"].contains(&name.to_lowercase().as_str()));
     ours().or_else(|| rules::dir(s, name))
 }

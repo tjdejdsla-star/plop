@@ -65,6 +65,22 @@ fn with_the_source_a_wish_about_plop_becomes_a_fix() {
 }
 
 #[test]
+fn a_memo_button_about_plop_is_work_even_without_the_source() {
+    let app = &quiet(false);
+    let s = &app.store;
+    let text = "플롭에 적용: 허락 카드를 새 모양으로 그려 보기\n[참고 메모 #3 · 카드 모음]\n링크: https://cards.example/a";
+    let id = crate::talk::hand_in(app, text, "hub", json!({}))[0];
+    s.wait_for(10.0, || (s.n("SELECT COUNT(*) FROM jobs WHERE status='planning'", ()) == 0).then_some(())).expect("줄에 서지 않는다");
+    s.update_job_quiet(id, json!({"status": "planning"}));
+    let items = json!([{"raw": text, "title": "허락 카드 그려 보기", "body": "허락 카드를 새 모양으로 그린다", "size": "light", "feedback": true}]);
+    let planner = ai("planner", move |_, _, _| Outcome { data: Some(json!({"items": items})), ..Default::default() });
+    plan::run(app, s.job(id).unwrap().i("entry_id"), vec![(planner, String::new())]);
+    let j = s.job(id).unwrap();
+    assert!(j.s("status") != "canceled" && j.s("title") == "허락 카드 그려 보기", "{} {}", j.s("status"), j.s("error"));
+    assert!(s.feedback_list(None, 1.0, 9).is_empty());
+}
+
+#[test]
 fn a_wish_about_plop_does_not_change_what_was_being_made() {
     let app = &quiet(true);
     let s = &app.store;

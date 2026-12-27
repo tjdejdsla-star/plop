@@ -208,7 +208,9 @@ impl Plan<'_> {
         let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
         named::mark(&mut items, said);
         let own = own::on(s);
-        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true && !own);
+        // 메모의 버튼으로 맡긴 것은 plop 이야기여도 해 볼 일이다. 의견으로 옮기면 눌러도 아무것도 오지 않는다
+        let pressed = said.contains("\n[참고 메모 ");
+        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true && !own && !pressed);
         // 첨부가 붙은 글이면 사람이 할 일도 첨부를 읽어야 하므로 일로 둔다
         let files = self.entry.s("text").contains(ATT_MARK);
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);

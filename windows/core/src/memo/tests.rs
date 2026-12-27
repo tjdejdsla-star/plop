@@ -206,6 +206,7 @@ fn what_was_read_and_promised_goes_with_the_work() {
     for word in ["핵심 내용: 두 색으로 표지를", "알아 둔 것: 지금은: 색이 여섯이에요", "보고 싶은 것: 두 색 표지를"] {
         assert!(own.contains(word), "{own}");
     }
+    assert!(!own.contains("이 프로젝트의 폴더"), "폴더를 모르면 적지 않는다: {own}");
     let other = raw("https://promised.example/b", "글꼴만 바꿔 보기");
     assert!(other.contains("핵심 내용") && !other.contains("보고 싶은 것"), "다른 일을 시켰으면 권한 일의 결과를 바라지 않는다: {other}");
 }

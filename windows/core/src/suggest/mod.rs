@@ -16,6 +16,7 @@ pub mod shelf;
 #[cfg(test)]
 mod tests;
 use crate::prelude::*;
+pub use know::folder;
 pub use more::dig;
 use parking_lot::Mutex;
 use shelf::Shelf;

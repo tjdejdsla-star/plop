@@ -2,7 +2,7 @@
 use super::table::{self, State};
 use super::{answer, ask, card, desk, files, offers, remind, save, think};
 use crate::prelude::*;
-use crate::{memory, talk, threads, work};
+use crate::{memory, suggest, talk, threads, work};
 
 const GONE: &str = "그런 메모는 없어요.";
 const NOBODY: &str = "일을 맡을 AI 가 아직 없어요. 설정의 AI 연결에서 이어 주세요.";
@@ -60,7 +60,7 @@ impl Aim {
     }
 
     /// 일로 맡길 글: 할 일 한 줄, 바라는 것, 그리고 이 메모에 적힌 것.
-    fn words(&self, m: &Row) -> String {
+    fn words(&self, s: &Store, m: &Row) -> String {
         let (p, line) = (&self.program, &self.line);
         let named = p.is_empty() || line.to_lowercase().contains(&p.to_lowercase());
         let mut out = vec![if named { line.clone() } else { format!("{p}에 적용: {line}") }];
@@ -81,6 +81,7 @@ impl Aim {
             ("알아 둔 것", points.join(" / ")),
             ("왜 이 일인지", own("why")),
             ("보고 싶은 것", own("gets")),
+            ("이 프로젝트의 폴더", suggest::folder(s, p).map_or(String::new(), |d| d.display().to_string())),
         ];
         let facts: Vec<String> = facts.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k}: {v}")).collect();
         if !facts.is_empty() {
@@ -140,7 +141,7 @@ pub(super) fn told(app: &A, m: &Row, line: &str) -> Result<(), Bad> {
     let mut applied = m.json("applied");
     let old: Vec<Row> = applied["jobs"].as_array().into_iter().flatten().filter_map(|j| s.job(int(j))).collect();
     let thread = old.iter().find_map(|j| threads::of(s, "job", j.i("id")));
-    let new = talk::hand_on(app, &aim.words(m), "hub", thread.map_or(json!({}), |t| json!({"thread": t})));
+    let new = talk::hand_on(app, &aim.words(s, m), "hub", thread.map_or(json!({}), |t| json!({"thread": t})));
     // 앞에서 끝내지 못한 일은 이번 일로 갈음한다
     let kept = old.iter().filter(|j| !["failed", "canceled"].contains(&j.s("status"))).map(|j| j.i("id"));
     applied["jobs"] = json!(kept.chain(new).collect::<Vec<_>>());
@@ -158,7 +159,7 @@ fn send(app: &A, m: &Row, aim: Aim, give: fn(&A, &str, &str, Value) -> Vec<i64>)
         return bad(400, "이미 적용한 메모예요.");
     }
     let out = m.oi("out_thread").filter(|_| State::of(m) == State::Out);
-    let jobs = give(app, &aim.words(m), "hub", out.map_or(json!({}), |t| json!({"thread": t})));
+    let jobs = give(app, &aim.words(s, m), "hub", out.map_or(json!({}), |t| json!({"thread": t})));
     let mut applied = json!({"line": aim.line, "program": aim.program, "jobs": jobs, "at": now()});
     if let Some(i) = aim.offer {
         applied["proposal_index"] = json!(i);
