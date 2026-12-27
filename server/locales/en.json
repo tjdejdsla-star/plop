@@ -10872,6 +10872,15 @@
   "찾아보고 있어요": "Looking it up",
   "곧 다시 찾아볼게요": "Will look again soon",
   "맨 위로": "To the top",
-  "맨 아래로": "To the bottom"
+  "맨 아래로": "To the bottom",
+  "끝난 것": "Finished",
+  "끝난 것 접기": "Collapse finished",
+  "끝난 것 펼치기": "Expand finished",
+  "스레드 창 닫기": "Close threads",
+  "스레드 목록으로": "Back to threads",
+  "이 스레드에 답장": "Reply to this thread",
+  "수정 전후": "Before and after",
+  "지난 결과": "Last result",
+  "{1}/{2}단계": "Step {1} of {2}"
  }
 }

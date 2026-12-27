@@ -311,5 +311,5 @@ const resultCard=(()=>{
   }
   /* 카드 모양을 바꾸는 이 화면의 것까지 담은 표. 같으면 다시 그리지 않는다 */
   const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([{...it,fresh:0},at.get(keyOf(it,page))]):'';
-  return {html,body,report,dress,step,sign,listen,asked,landing,unread};
+  return {html,body,report,called,dress,step,sign,listen,asked,landing,unread};
 })();

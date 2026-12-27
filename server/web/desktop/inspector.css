@@ -12,28 +12,19 @@
 #evidence{position:relative;display:flex;min-height:0;flex:1;background:var(--inset)}
 #output{overflow:auto;flex:1;min-width:0;overscroll-behavior:contain;position:relative}
 #output .empty{min-height:80%}
-#meta{width:clamp(192px,28%,254px);background:var(--side);border-left:1px solid var(--line);padding:0 17px 24px;overflow:auto;overscroll-behavior:contain;flex:none}
 .job-location{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;white-space:normal}
 .job-location p.location{font-size:13px;line-height:1.5;color:var(--mute)}
 .job-location p+h3{margin-top:15px!important}
-#meta section,.sheet section{padding:20px 0;overflow-wrap:anywhere;font-size:13px}
-#meta section+section,.sheet section+section{border-top:1px solid var(--edge)}
-#meta h3,.sheet section h3{display:flex;align-items:center;gap:11px;margin:0 0 12px;font-size:13px}
-#meta h3 .icon{margin-left:auto;margin-right:-9px}
-#meta h3 small{font-size:13px;font-weight:640;color:var(--text)}
-#meta .stage,.sheet .stage{display:flex;gap:8px;align-items:center;min-height:32px;color:var(--mute);font-size:13px}
+.sheet section{padding:20px 0;overflow-wrap:anywhere;font-size:13px}
+.sheet section+section{border-top:1px solid var(--edge)}
+.sheet section h3{display:flex;align-items:center;gap:11px;margin:0 0 12px;font-size:13px}
+.sheet .stage{display:flex;gap:8px;align-items:center;min-height:32px;color:var(--mute);font-size:13px}
 .stage svg{width:15px;height:15px}
 .stage .aiName{color:var(--text)}
 .stage>:is(svg,.state):first-child{flex:none;width:16px;display:grid;place-items:center}
-.change,.file,.related{display:flex;justify-content:flex-start;padding:4px 6px;width:100%;font-size:13px;min-height:33px;gap:8px;border-radius:8px}
-.related{padding-left:0;font-size:13px}
-.related .truncate,.change .truncate,.file .truncate{flex:auto}
-.related .state{width:15px}
+.change,.file{display:flex;justify-content:flex-start;padding:4px 6px;width:100%;font-size:13px;min-height:33px;gap:8px;border-radius:8px}
 .change small,.file small{font-size:12px;color:var(--mute);margin-left:auto}
-.change svg,.file svg,.related svg{width:15px;height:15px;color:var(--mute)}
-#meta .change{width:calc(100% + 10px);padding-inline:5px;margin:0 -5px;font-size:12px;gap:6px}
-#meta .change svg{width:13px}
-#meta .change small{font-size:11px}
+.change svg,.file svg{width:15px;height:15px;color:var(--mute)}
 .devices,.device-wrap,.media{display:flex;align-items:center;justify-content:center;height:100%;width:100%;gap:13px;min-height:0;overflow:hidden}
 .devices{padding:clamp(14px,2.4vh,26px) clamp(14px,1.5vw,28px)}
 .device-wrap{flex-direction:column;overflow:visible;min-width:0}

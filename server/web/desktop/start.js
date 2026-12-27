@@ -49,17 +49,21 @@ function mountStudio(){
  (SR||doc.body).append(style,node);ui=node.attachShadow({mode:'open'});buildFrame();setupEvents();turnCard.listen(ui);resultCard.listen(ui);byHand.listen(ui);
  turnCard.join({
   on:()=>X.on,threads:()=>ids().filter(t=>t.phase==='me'),thread:item,
-  redraw(){X.thread||X.project?renderConversation(false,true):renderDecision();renderTool();sidebar();if(X.aux)render(false)},
+  redraw(){X.thread||X.project?renderConversation(false,true):renderDecision();renderTool();sidebar();if(pickSet()&&seesPanel())renderInspector();if(X.aux)render(false)},
+  /* 같은 시안 그림이 옆에 열려 있는지. room 은 프로젝트 대화에 놓인 물음 */
+  showsPick:(x,room=false)=>seesPanel()&&(guiding()?room&&X.beside===x.id:pickSet()?.ref===x.card.ref),
   tell:message,after(){if(X.project&&!X.thread&&belowEnd()<240)q('#log').scrollTop=q('#log').scrollHeight;ibLoad(true);cardsLoad(true);refresh()},
   open:x=>visit(x.project||'',x.id),
   look:(x,job,all)=>all?auxiliary('made',()=>openJobResult(job),{title:x.title,one:true}):look({id:x.id,job}),
-  compose(x){if(X.project&&!X.thread&&x.id)return answerTo(x.id);visit(x.project||'',x.id);q('#entry').focus()},
+  compose(x){
+   if(inRoom()&&X.beside===x.id&&guiding())return q('#beside-entry').focus();
+   if(X.project&&!X.thread&&x.id)return answerTo(x.id);visit(x.project||'',x.id);q('#entry').focus()},
   log(){renderConversation(false,true);if(X.aux){thRender(false,true);if(DN.id!=null)doneFill(DN.id)}},
   reload(){ibLoad(true);cardsLoad(true);refresh(true);if(X.aux)doneAgain()},
   own(job,line){look({id:X.thread||line,job});return true},
-  job:it=>X.aux?turnCard.narrow.job(it):look({id:X.thread,job:it.job}),   // 자세한 화면에서는 그 일의 창이 열린다(그만두기가 거기 있다)
-  changes(id){chooseJob(id,false,X.thread,false);showPanel('changes')},
-  pr(id){chooseJob(id,false,X.thread,false);careLoad(id,true);X.file='';showPanel('changes')},
+  job:it=>X.aux?turnCard.narrow.job(it):look({id:X.thread||X.beside,job:it.job}),   // 자세한 화면에서는 그 일의 창이 열린다(그만두기가 거기 있다)
+  changes(id){chooseJob(id,false,X.thread||X.beside,false);showPanel('changes')},
+  pr(id){chooseJob(id,false,X.thread||X.beside,false);careLoad(id,true);X.file='';showPanel('changes')},
   menu(el,rows){
    const r=el.getBoundingClientRect();
    popAt(r.right-210,r.bottom+4,m=>{
@@ -128,7 +132,8 @@ async function refresh(force=false){
    }
    sidebar();renderTool();wakeTool();renderControls();
    const latest=item(X.thread)?.job;
-   if(X.thread&&latest&&latest!==X.job&&!X.pin&&latest!==prior?.items.find(t=>t.id===X.thread)?.job)chooseJob(latest);
+   const was=prior?.items.find(t=>t.id===X.thread);
+   if(X.thread&&latest&&latest!==X.job&&!X.pin&&(latest!==was?.job||was.phase==='run'&&item(X.thread).phase!=='run'))chooseJob(latest);
    if((changed||back||!X.loading)&&!X.aux)await readConversation();
    if(seesPanel()&&X.job&&(changed||back)&&!X.aux&&X.tab!=='terminal'&&X.tab!=='files')await loadPanel(true)
   }catch(e){

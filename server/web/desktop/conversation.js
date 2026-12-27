@@ -14,7 +14,7 @@ async function readConversation(fresh=false){
   if(e.name==='AbortError'||seq!==X.contentSeq)return;
   X.loadError='대화를 불러오지 못했어요'
  }
- if(seq===X.contentSeq){X.loading=false; renderConversation(fresh)}
+ if(seq===X.contentSeq){X.loading=false; renderConversation(fresh);readBeside()}
 }
 /* ref: 이 말을 가리키는 것({talk|ask: 번호}). 있으면 그 말에서 다시 하거나 갈라 볼 수 있다 */
 function myLine(text,at,ref,marks){
@@ -39,6 +39,12 @@ const received=key=>{const s=sayings.get(key);if(s)s.got=X.contentSeq};
 function sayingHere(){
  const key=currentKey(),s=sayings.get(key);
  if(s&&(X.readSeq>s.got||saidTimes(s.text)>s.n))sayings.delete(key);
+ return sayings.get(key)
+}
+/* 옆 창에서 보낸 말(beside.js) */
+function sayingFor(key,rows,read=0){
+ const s=sayings.get(key);
+ if(s&&(read>s.got||rows.filter(r=>r.who==='me'&&r.text===s.text).length>s.n))sayings.delete(key);
  return sayings.get(key)
 }
 const sayingLine=s=>s?(s.to?`<p class="asked">${esc(s.to)}에 답장</p>`:'')+myLine(s.text,s.at,null,s.marks):'';
@@ -90,7 +96,7 @@ function workRows(lines,entry=0,results=[],total=lines.length){
 }
 /* 프로젝트 대화. 스레드가 끝나거나 막히거나 물으면 plop 이 여기서 말로 전한다. 맡긴 줄에는 아직 전하지 않은 스레드만 남는다 */
 const BUNCH=600;   // 이만큼(초) 사이에 끝난 것은 한 번에 전한다
-const reportHead=(e,reply=true,state='')=>`<div class="heard-from">${btn('thread',(e.title||'스레드')+' 열기',ic('room')+`<span class="truncate">${esc(e.title)}</span>`,'',{id:e.line})}${state||`<time>${hm(e.at)}</time>`}<span class="grow"></span>${reply?icon('answer-to',(e.title||'스레드')+'에 답장','answer',{id:e.line}):''}${icon('look',(e.title||'스레드')+' 옆에서 보기','side',{id:e.line,job:e.job},X.job===e.job?'chosen':'')}</div>`;
+const reportHead=(e,reply=true,state='')=>`<div class="heard-from">${btn('thread',(e.title||'스레드')+' 열기',ic('room')+`<span class="truncate">${esc(e.title)}</span>`,'',{id:e.line})}${state||`<time>${hm(e.at)}</time>`}<span class="grow"></span>${reply?icon('answer-to',(e.title||'스레드')+'에 답장','answer',{id:e.line}):''}${icon('look',(e.title||'스레드')+' 옆에서 보기','side',{id:e.line,job:e.job},(inRoom()?X.beside===e.line:X.job===e.job)?'chosen':'')}</div>`;
 const doneCard=e=>({kind:'result',...e.card,round:e.round||1,job:e.job,line:e.line,failed:!e.ok,head:e.card?.head||e.text||(e.ok?'끝났어요':'멈췄어요')});
 function reported(list){
  const many=list.length>1,bad=list.filter(e=>!e.ok).length;
@@ -137,9 +143,9 @@ function generalBody(){
  }).join('')
 }
 /* 스레드에는 내 말과 그 아래 결과 카드 하나(onecard.py 가 다시 놓은 차례 그대로) */
-function threadBody(){
- const asked=item(X.thread)?.need?.text;   // 지금 묻고 있는 카드의 말은 대화에 또 적지 않는다
- const now=sayingHere(),all=timeline(),cut=now?.ref?all.findIndex(r=>sameLine(r,now.ref)):-1;
+function threadBody(id=X.thread,rows=timeline(),now=sayingHere()){
+ const asked=item(id)?.need?.text;   // 지금 묻고 있는 카드의 말은 대화에 또 적지 않는다
+ const all=rows,cut=now?.ref?all.findIndex(r=>sameLine(r,now.ref)):-1;
  return (cut<0?all:all.slice(0,cut)).map((r,i,all)=>{
   if(asked&&r.text===asked&&r.who!=='me'&&i===all.length-1)return '';
   if(r.relocated?.thread)return textBtn('thread',(r.relocated.title||'이동한 스레드')+' 열기','relay',{id:r.relocated.thread});
@@ -147,7 +153,7 @@ function threadBody(){
   if(r.kind==='step')return resultCard.step(r);
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
-  if(r.who==='me')return myLine(r.text,r.at,r.marks?null:lineRef(r),r.marks);
+  if(r.who==='me')return myLine(r.text,r.at,r.marks||id!==X.thread?null:lineRef(r),r.marks);
   return plopLine(richText(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')+sayingLine(now)
 }
@@ -177,8 +183,8 @@ function renderConversation(fresh=false,keep=false){
   restoreAnchor(anchor||X.positions.get(k),opened);towardTurn();followEnd()
  }
  tellSeen(opened);
- if(!X.loading&&!!X.quiet!==nothingYet()){X.quiet=!X.quiet;layout();q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});if(seesPanel())loadPanel()}
- renderDecision();renderActivity();renderControls();holdEnd()
+ if(!X.loading&&!!X.quiet!==nothingYet()){X.quiet=!X.quiet;layout();q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});if(seesPanel()&&!guiding())loadPanel()}
+ renderBeside();renderDecision();renderActivity();renderControls();holdEnd()
 }
 const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.clientHeight};   // 아래로 더 남은 길이
 /* 창이 막 낮아졌으면 끝에서 멀어 보여도, 낮아지기 전에 끝을 보고 있었으면 끝이다 */
