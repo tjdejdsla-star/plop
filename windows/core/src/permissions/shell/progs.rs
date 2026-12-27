@@ -106,10 +106,11 @@ pub fn git_twisted(p: &Prog) -> bool {
         || sets && rest.iter().skip(1).any(|k| k.contains('.') && !calm_setting(k)) && rest.len() > 2
 }
 
-static SED: LazyLock<Regex> = LazyLock::new(|| {
-    let addr = r"(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?)";
-    Regex::new(&format!(r"^\s*(?:{addr}(?:\s*,\s*{addr})?\s*!?)?\s*(?:[pdq=]|s/(?:\\.|[^/\\\n])*/(?:\\.|[^/\\\n])*/[gpI0-9]*)\s*$")).unwrap()
-});
+/// sed 대본에서 명령이 닿을 줄: 3, 1,20, /가/,/나/!
+const LINES: &str = r"(?:(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?)(?:\s*,\s*(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?))?\s*!?)?";
+static SED: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{LINES}\s*(?:[pdq=]|s/(?:\\.|[^/\\\n])*/(?:\\.|[^/\\\n])*/[gpI0-9]*)\s*$")).unwrap());
+/// 여러 명령을 묶는 여는 괄호들
+static SED_OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^(?:\s*{LINES}\s*\{{)+")).unwrap());
 
 /// awk 대본이 다른 명령을 돌리거나 파일로 쓰는가.
 static AWK_ACTS: LazyLock<Regex> = LazyLock::new(|| {
@@ -175,7 +176,9 @@ fn sed_reads(args: &[String]) -> bool {
         }
         scripts.push(files.remove(0));
     }
-    scripts.iter().all(|s| !s.trim().is_empty() && s.split(';').filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(c)))
+    // 1,9{=;p;} 처럼 묶은 것은 속의 명령을 하나씩 본다
+    let bare = |c: &str| SED_OPEN.replace(c, "").trim_end_matches(|c: char| c == '}' || c.is_whitespace()).to_string();
+    scripts.iter().all(|s| !s.trim().is_empty() && s.split(';').map(bare).filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(&c)))
 }
 
 fn git_reads(args: &[String]) -> bool {
