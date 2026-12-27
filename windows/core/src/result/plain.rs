@@ -87,7 +87,7 @@ rx!(JOSA_GAP, format!(r"({})\x03 (에서는|에서도|에서|에는|에도|에�
 rx!(HELD, r"\x02(\d+)\x02");
 rx!(EXT_JOSA, format!(r"(?i)(\.(?:{}))(?=[가-힣])", *EXTS));
 rx!(CODE_PAREN, r"\s*[(（]\s*`[^`\n]{1,48}`(?:\s*[,·/와과및]\s*`[^`\n]{1,48}`)*\s*(?:등)?\s*[)）]");
-rx!(CODE_LINE, r"(코드|설정|글|화면)\s+\d{1,6}(?:\s*[~\-–,]\s*\d{1,6})*(?:\s*번?\s*줄)?(?![\d가-힣])");
+rx!(CODE_LINE, r"(코드|설정|글|화면)\s+\d{1,6}(?:\s*[~\-–,]\s*\d{1,6})*(?:\s*번?\s*줄)?(?![\d가-힣]|\s*[~\-–,]\s*\d)");
 rx!(CODE_RUN, r"(코드|설정)(\s*[,·]\s*\1)+");
 
 /// 바꾼 낱말 뒤에는 표시(\x03)를 달아 두었다가 조사를 맞춘 뒤 뗀다.
@@ -416,6 +416,8 @@ mod tests {
         assert_eq!(hide_paths("12/3 회의, node.js 설명"), "12/3 회의, node.js 설명");
         assert_eq!(hide_paths("점검표(a.md)를 만들고 server.py:12 를 고침"), "점검표를 만들고 코드를 고침");
         assert_eq!(hide_paths(r"`\\nas\share\a.pdf` 에 있어요"), "`문서` 에 있어요");
+        assert_eq!(hide_paths("고친 곳: a.py 17, 26줄"), "고친 곳: 코드");
+        assert_eq!(hide_paths("a.py 60,000번 돌렸어요"), "코드 60,000번 돌렸어요");
     }
 
     #[test]
