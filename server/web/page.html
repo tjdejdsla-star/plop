@@ -9325,7 +9325,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       task=post('/capture',body,15000);
     }
     window.dispatchEvent(new Event('plop-composer'));
-    thReading.forget(); S.thUp=false; S.thGo=Date.now()+1500; S.thGoDone=false; thRender(false);
+    thNews?.met(); thReading.forget(); S.thUp=false; S.thGo=Date.now()+1500; S.thGoDone=false; thRender(false);
     if(!again) thLaunch(p);
     try{ haptic('soft','send',.5) }catch(e){}
     const here=()=>S.cur.v==='th'&&+S.th?.id===+t.id;
