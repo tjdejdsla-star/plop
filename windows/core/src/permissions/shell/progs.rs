@@ -15,6 +15,12 @@ pub fn plain(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect()
 }
 
+/// rg 의 -g '!.aws/**' 처럼 빼고 찾으라는 이름인가. 그 이름은 여는 것이 아니다. 괄호나 변수가 섞이면 셸이 다른 길로 펼칠 수 있어 아니라고 본다.
+pub fn left_out(p: &Prog, word: &str) -> bool {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^!(?:\*\*/)?[\w.-]+(?:/\*{0,2})?$").unwrap());
+    p.name == "rg" && NAME.is_match(word)
+}
+
 /// git -C 폴더, -c 값 처럼 하위 명령 앞에 붙는 것을 뗀다.
 pub fn git_args(args: &[String]) -> Vec<String> {
     let mut k = 0;

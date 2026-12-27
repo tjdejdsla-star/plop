@@ -16,7 +16,7 @@ pub fn secret_spots(d: &Desk, l: &Line) -> bool {
         folder
             || !matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host")
                 && args_of(p, l.res)
-                    .filter(|a| a.contains(['/', '\\', '~', '$', '%']))
+                    .filter(|a| a.contains(['/', '\\', '~', '$', '%']) && !progs::left_out(p, a))
                     .any(|a| walk.spots(a, p.deep).is_some_and(|v| v.iter().any(|s| secret(&s.show))))
     })
 }

@@ -15,6 +15,8 @@ fn everyday_reading_is_not_asked() {
             "grep -rn 'TODO' src | wc -l",
             "find . -name '*.py' | xargs grep -l main",
             "rg -n foo src/ 2>/dev/null",
+            "rg --files --hidden -g '!.git' -g '!.agents/**' -g '!.aws/**'",
+            "rg --files -g '*token*'",
             "sed -n '1,20p' a.txt",
             "cat _AI작업실/projects/plop/README.md",
             "cd src && ls",

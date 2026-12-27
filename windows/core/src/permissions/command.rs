@@ -247,6 +247,7 @@ fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
         if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
             rest.remove(k);
         }
+        rest.retain(|a| !progs::left_out(p, a));
     }
     let mut out: Vec<String> = rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string).collect();
     if matches!(p.name.as_str(), "[read]" | "[file]") {
