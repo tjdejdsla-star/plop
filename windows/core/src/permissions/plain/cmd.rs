@@ -1,5 +1,6 @@
 //! 명령 한 줄에서 가장 무거운 것 하나를 골라 묻고, 함께 도는 무거운 것이 있으면 한마디 덧붙인다.
 use super::*;
+use crate::permissions::look;
 use crate::permissions::shell::{progs as names, scan, Prog, Scan, Shell};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -54,6 +55,9 @@ fn by_kind(at: &Scene<'_>, rank: u8, out: bool, res: Option<&Scan>, cmd: &str) -
     let ai = said(at.say);
     let ask = |text: &str, tail: &str| Some(Plain::cmd(0, text, join(&[ai.clone(), tail.into()])));
     match at.kind {
+        Kind::Secret if !out && secret(res, cmd).is_empty() && res.is_some_and(look::keeps_diary) => {
+            Some(Plain::cmd(0, "plop 기록을 봐도 될까요?", "대화와 작업 기록이 AI에게 보여요. 바뀌는 것은 없어요."))
+        }
         Kind::Secret if !out => {
             let line = join(&[dot(&secret(res, cmd)), "키나 비밀번호가 AI에게 보일 수 있어요.".into()]);
             Some(Plain::cmd(0, "비밀번호가 든 파일을 다뤄도 될까요?", line))

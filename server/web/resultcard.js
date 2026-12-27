@@ -105,12 +105,14 @@ const resultCard=(()=>{
   }
   /* 카드만 읽어도 결과를 알 수 있게: 이름과 내용의 표 */
   const facts=it=>list(it.points).length?`<dl class="rc-facts">${it.points.map(p=>`<dt>${esc(p.name)}</dt><dd>${esc(p.text)}</dd>`).join('')}</dl>`:'';
-  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 둘째가 왼쪽, 나머지는 작은 글. 위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
+  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 왼쪽은 안 하고 넘어가기(pass), 나머지는 작은 글. 넘어갈 것이 없으면(링크만 있을 때) 둘째가 왼쪽이다.
+     위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
   function nexts(it,b,off){
-    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
+    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next);
     if(!all.length)return '';
-    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main));
-    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,led?'tc-no':'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
+    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main)), left=it.pass?1:2;
+    const no=it.pass?b('pass',esc(it.pass.label),'tc-no',off):all[1]?act(all[1],1,'tc-no'):'';
+    return turnCard.pair(no,act(all[0],0,led?'tc-no':'tc-main'),all.slice(left).map((n,i)=>act(n,i+left,'')));
   }
   const lines=(it,b,off,but=-1)=>list(it.lines).map((l,i)=>i===but?'':line(l,i,b,off)).join('');
   /* 한 줄에 딸린 단추 둘: 나아가는 것이 오른쪽 */
@@ -216,7 +218,8 @@ const resultCard=(()=>{
     s.busy=true;view().log();
     try{
       const r=turnCard.refused(await post(call.path,call.body||{},30000));
-      if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
+      if(call.undo)view().tell(r.say,()=>send(k,call.undo));
+      else if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
       else if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
     }catch(e){ view().tell(e?.plop&&e.message||(e?.status===409?'이미 한 일이에요':'됐는지 확인하지 못했어요. 다시 눌러 주세요')) }
     s.busy=false;view().log();view().reload();
@@ -247,12 +250,13 @@ const resultCard=(()=>{
     if(what==='pr'){ const l=it.lines[i];if(view().pr)view().pr(l.job);else window.open(safe(String(l.url||'')),'_blank','noopener') }
     if(what==='more')view().menu(el,extras(it).map(n=>[n.do==='share'?'링크로 보내기':n.label,()=>run(it,k,n,el)]));
     if(what==='next')run(it,k,it.next[i],el);
+    if(what==='pass')send(k,it.pass);
     if(what==='act')send(k,it.lines[i].acts[n].call);
   }
-  /* 대화의 맨 끝에 놓인 결과나 물음(ask). 물음 앞에 붙은 과정 줄부터 한 덩이로 본다 */
-  function last(log,ask=log.querySelector('.tc-here')){
+  /* 대화의 맨 끝에 놓인 물음(ask). 그 앞에 붙은 과정 줄부터 한 덩이로 본다 */
+  function asked(log,ask=log.querySelector('.tc-here')){
     const end=log.lastElementChild;
-    if(!ask)return end?.matches('.rc:not(.rc-step)')?{el:end,key:end.dataset.card}:null;
+    if(!ask)return null;
     const step=ask===end?end.previousElementSibling:end;
     return {el:step?.matches('.rc-step')?step:ask,key:[...ask.querySelectorAll('[data-ref]')].map(c=>c.dataset.ref).join()};
   }
@@ -260,6 +264,32 @@ const resultCard=(()=>{
   function landing(scroll,card){
     const end=Math.max(0,scroll.scrollHeight-scroll.clientHeight);
     return card?Math.min(end,scroll.scrollTop+card.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16):end;
+  }
+  /* 아직 확인하지 않은 결과(서버가 fresh 로 알린다). 보고 있는 동안 저마다 한 번만 그 처음으로 데려간다.
+     read 받은 줄을 읽는다(opened 는 막 연 것), first 데려갈 맨 앞 결과, met 데려갔다, look 화면이 움직인 뒤 어디까지 보았는지 다시 셈한다,
+     waiting 아직 보지 못한 것이 있다, half 보기 시작해 끝까지는 보지 않은 것, resume 그것을 이어서 본다 */
+  function unread(){
+    const known=new Set();
+    let waits=[],tail='';
+    const find=(log,k)=>log.querySelector(`[data-card="${k}"]`);
+    const first=log=>{ for(const k of waits){ const el=find(log,k);if(el)return el } return null };
+    const met=()=>{ tail=waits.at(-1)||tail;waits=[] };
+    return {
+      first,met,
+      read(items,opened){
+        if(opened){ known.clear();waits=[];tail='' }
+        for(const it of items)if(it.kind==='result'){ const k=keyOf(it);if(it.fresh&&!known.has(k))waits.push(k);known.add(k) }
+      },
+      look(scroll,log){
+        const end=scroll.getBoundingClientRect().bottom, el=first(log);
+        if(!el||el.getBoundingClientRect().top<end-48)met();
+        const last=tail&&find(log,tail);
+        if(!last||last.getBoundingClientRect().bottom<=end+2)tail='';
+      },
+      get waiting(){ return waits.length>0 },
+      get half(){ return tail },
+      resume(k){ tail=k },
+    };
   }
   let ticking=0;
   const roots=new Set();
@@ -280,6 +310,6 @@ const resultCard=(()=>{
     },true);
   }
   /* 카드 모양을 바꾸는 이 화면의 것까지 담은 표. 같으면 다시 그리지 않는다 */
-  const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([it,at.get(keyOf(it,page))]):'';
-  return {html,body,report,dress,step,sign,listen,last,landing};
+  const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([{...it,fresh:0},at.get(keyOf(it,page))]):'';
+  return {html,body,report,dress,step,sign,listen,asked,landing,unread};
 })();

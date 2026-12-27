@@ -1,7 +1,7 @@
 //! 적어 둔 동작 하나를 읽어 쉬운 말로 푼다. 정해진 꼴로 다 읽어 낸 명령만 풀어 쓰고, 조금이라도 모르는 것이 있으면 짐작하지 않는다.
 use super::{split, Item};
 use crate::conf;
-use crate::permissions::plain::slug;
+use crate::permissions::plain::{shall, slug, stem};
 use crate::permissions::services::{self, Level};
 use crate::permissions::{real, shell_of, Shell};
 use crate::prelude::*;
@@ -59,6 +59,10 @@ pub struct Fact {
     pub other: bool,
     /// 다 읽어 내지 못한 명령
     pub blind: bool,
+    /// plop 이 지은 물음: '파일을 지울까요?'. 카드에 이것 하나뿐이면 제목이 된다
+    pub ask: String,
+    /// 못 푼 명령의 이름: "'파일 지우기'가 들어 있어요."
+    pub named: Option<String>,
     /// 못 풀었어도 덧붙일 말
     pub inside: Vec<String>,
     pub push: Vec<Push>,
@@ -160,19 +164,37 @@ impl Item {
         if let Some(mail) = mail(self) {
             return mail;
         }
-        let line = Some(&self.line).filter(|l| !l.is_empty()).map(|l| dot(l));
-        let (title, grave) = (&self.title, self.grave);
+        let (title, grave, ask) = (&self.title, self.grave, stem(&self.ask).map(|s| shall(&s)).unwrap_or_default());
+        let (line, why) = self.reason();
+        let kind = title.rsplit(' ').next().filter(|k| super::words::does(k).is_some()).unwrap_or("실행하기").to_string();
         if self.shell().is_none() {
-            let last = title.rsplit(' ').next().unwrap_or("");
-            let kind = if super::words::does(last).is_some() { last } else { "실행하기" };
-            let says = std::iter::once(format!("'{} 해요.", tie(title, "'을", "'를"))).chain(line).collect();
-            return Fact { kind: kind.into(), text: title.clone(), says, grave, other: true, ..Fact::default() };
+            let named = format!("'{} 해요.", tie(title, "'을", "'를"));
+            let inside: Vec<String> = line.into_iter().chain(why).collect();
+            let says = std::iter::once(named.clone()).chain(inside.clone()).collect();
+            return Fact { kind, text: title.clone(), ask, named: Some(named), says, inside, grave, other: true, ..Fact::default() };
         }
-        let named = !["명령", "스크립트"].iter().any(|w| title.contains(w));
+        let known = !["명령", "스크립트"].iter().any(|w| title.contains(w));
+        let named = known.then(|| format!("'{} 들어 있어요.", tie(title, "'이", "'가")));
         // 공개 저장소라는 말 같은 알림은 못 풀어도 남긴다
-        let inside: Vec<String> = named.then(|| format!("'{} 들어 있어요.", tie(title, "'이", "'가"))).into_iter().chain(line).collect();
-        let says = std::iter::once("명령 1개를 실행해요.".to_string()).chain(inside.clone()).collect();
-        Fact { kind: "실행하기".into(), text: "명령 실행하기".into(), says, inside, grave, blind: true, ..Fact::default() }
+        let inside: Vec<String> = line.into_iter().chain(why).collect();
+        if ask.is_empty() {
+            let says = std::iter::once("명령 1개를 실행해요.".to_string()).chain(named.clone()).chain(inside.clone()).collect();
+            return Fact { kind: "실행하기".into(), text: "명령 실행하기".into(), named, says, inside, grave, blind: true, ..Fact::default() };
+        }
+        Fact { kind, text: title.clone(), ask, named, says: inside.clone(), inside, grave, blind: true, ..Fact::default() }
+    }
+
+    /// 누르면 생기는 일 한 줄과 AI 가 적은 까닭. plop 이 읽은 것과 AI 의 말을 섞지 않는다.
+    fn reason(&self) -> (Option<String>, Option<String>) {
+        let why = self.why.trim_end_matches(['.', ' ']);
+        let line = if why.is_empty() { self.line.clone() } else { one_line(&self.line.replace(&format!("{why}."), "").replace(why, "")) };
+        let line = Some(line.trim()).filter(|l| !l.is_empty()).map(dot);
+        let why = match why {
+            "" if self.ask.is_empty() => None, // 까닭을 적지 않던 때의 것이거나 결과 글에 적힌 올리기
+            "" => Some("AI가 까닭은 적지 않았어요.".into()),
+            w => Some(format!("AI가 적은 까닭: {w}.")),
+        };
+        (line, why)
     }
 
     /// 다 읽어 낸 명령.

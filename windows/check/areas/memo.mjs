@@ -289,14 +289,15 @@ async function handing(t) {
     await t.gone('.dig-line ' + act('when'));
     await t.until(async () => !(await memoOf(t, '커튼')).remind, '알림이 거둬지지 않았어요');
   });
-  await t.check('plop 이 지은 단추로 맡기기: 하는 중이 보이다가 저절로 끝남으로 바뀜', async () => {
+  await t.check('plop 이 지은 단추로 맡기기: 보던 자리에 그대로 있고, 어디로 옮겼는지 보이다가 저절로 끝남으로 바뀜', async () => {
     await jot(t, '책장 정리');
     await openMemo(t, '책장 정리');
     t.acts([{ when: '책장 자료', plan: { title: '책장 자료 모으기' }, do: [{ wait: 8 }, { end: '요약: 책장 자료를 모았어요.\n파일: 없음' }] }, ...SCRIPT]);
     const now = words => t.page.locator('.dig-note', { hasText: words });
     await t.press('.dig-acts ' + act('do'));
     await t.sees(/맡겼어요/);
-    await t.sees(now('하는 중'), 15);
+    await t.sees(now('적용한 것으로 옮겼어요'));
+    await t.sees('.dig-acts ' + does('thread'), 15);
     await t.until(async () => (await memoOf(t, '책장')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 40);
     await t.sees(now('끝났어요'), 15);   // 보고만 있어도 바뀌어야 한다
     await t.sees('.dig-text >> text=책장 자료를 모았어요');
@@ -317,7 +318,7 @@ async function handing(t) {
 }
 
 async function tools(t) {
-  await t.check('적용한 것: 도구를 붙이는 메모를 맡기면 그 칸으로 옮겨 가고, 지난 것과 휴지통을 거쳐 돌아옴', async () => {
+  await t.check('적용한 것: 도구를 붙이는 메모를 맡기면 저장한 것에서 빠져 그 칸에 있고, 지난 것과 휴지통을 거쳐 돌아옴', async () => {
     t.acts([{ when: '번역기 도구 설치', plan: { title: '번역기 도구 설치' }, do: [{ wait: 3 }, { end: '요약: 번역기 도구를 설치했어요.\n파일: 없음' }] },
       thinks('번역기', { step: '번역기 도구 설치하기', act: '설치하기', install: '번역기 도구' })]);
     await toMemos(t, 'installed');
@@ -325,7 +326,11 @@ async function tools(t) {
     await jot(t, '번역기 붙이기');
     await openMemo(t, '번역기 붙이기');
     await t.press('.dig-acts ' + act('do'));
-    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '적용한 것으로 옮겨 가지 않아요');
+    await t.sees('.dig-acts ' + does('thread'), 15);
+    await t.sees(headOf(t, '번역기 붙이기'));
+    await toMemos(t);
+    await t.gone(rowOf(t, '번역기'));
+    await toMemos(t, 'installed');
     await t.sees(rowOf(t, '번역기 도구').getByText(/적용/), 20);
     await t.until(async () => (await memoOf(t, '번역기')).applied?.state === 'done', '맡긴 일이 끝나지 않아요', 30);
     await openMemo(t, '번역기 도구', 'installed').catch(() => t.sees(headOf(t, '번역기 붙이기')));   // 줄에는 도구 이름, 펼치면 메모 제목

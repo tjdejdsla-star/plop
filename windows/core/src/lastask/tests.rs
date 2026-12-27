@@ -10,6 +10,8 @@ use crate::turn::card::MAIL;
 use std::process::Command;
 use std::time::Duration;
 
+mod looks;
+
 const SEE: &str = "보기에서 확인해 주세요.";
 
 struct Shop {
@@ -429,7 +431,7 @@ fn every_word_around_the_card_is_said_in_english_too() {
         pc!("하는 동안 묻지 않고 끝까지 해요. 원본에 넣기, 원본 삭제, 인증 정보, 결제·외부 전송, 운영 서버와 보안 설정 변경은 다 한 뒤 한 번에 여쭤봐요. PC 접근은 직접 켜 주세요."),
     ];
     assert_eq!(without_english(said), Vec::<String>::new());
-    let soon = ["지우기", "보내기", "올리기", "실행하기", "넣기", "진행하기"].map(|k| format!("3초 뒤에 {}", does(k).unwrap()));
+    let soon = ["지우기", "보내기", "올리기", "실행하기", "넣기", "진행하기", "보기"].map(|k| format!("3초 뒤에 {}", does(k).unwrap()));
     assert_eq!(without_english(soon), Vec::<String>::new());
 }
 

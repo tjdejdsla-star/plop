@@ -8,13 +8,7 @@ async function readConversation(fresh=false){
    X.project?await jget(roomPath(X.project)+'/room?desktop=1&cards=1&limit='+X.limit,contentRequest.signal):null;
   if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
   if(data&&!Array.isArray(data.items))throw Error('room');
-  if(X.thread){
-   X.log=data;
-   if((fresh||doc.hasFocus())&&item(X.thread)?.phase==='new'&&!doc.hidden){   // 보고 있는 동안 온 결과도 본 것이다
-    const id=X.thread;
-    nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
-   }
-  }else X.room=data;
+  if(X.thread)X.log=data;else X.room=data;
   X.readSeq=seq;X.loadError=''
  }catch(e){
   if(e.name==='AbortError'||seq!==X.contentSeq)return;
@@ -160,8 +154,10 @@ function threadBody(){
 /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
 function renderConversation(fresh=false,keep=false){
  const container=q('#log'),inner=q('#messages'),k=currentKey(),r=rowsHere(),t=item(X.thread);
- const anchor=!fresh&&saveAnchor();
+ const opened=!X.loading&&!X.shown;X.shown=!X.loading;   // 막 연 대화가 처음 그려지는 때
+ const anchor=!fresh&&!opened&&saveAnchor();
  if(keep&&anchor)anchor.bottom=false;
+ if(X.thread&&!X.loading)news.read(timeline(),opened);
  const head=`<div class="chathead${t?' told':''}"><div class="grow">
    <div class="headline"><h1>${esc(currentTitle())}</h1></div>
    ${t?'':`<div class="headsub">${summary(r)}</div>`}</div>
@@ -178,8 +174,9 @@ function renderConversation(fresh=false,keep=false){
  if(t&&!X.loading)body+=turnCard.cards(turnsHere(),{here:true,keys:true});
  if(setHtml(inner,head+body)){
   dressAnswers(inner);
-  restoreAnchor(anchor||X.positions.get(k));towardTurn();followEnd()
+  restoreAnchor(anchor||X.positions.get(k),opened);towardTurn();followEnd()
  }
+ tellSeen(opened);
  if(!X.loading&&!!X.quiet!==nothingYet()){X.quiet=!X.quiet;layout();q('#tabs .chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});if(seesPanel())loadPanel()}
  renderDecision();renderActivity();renderControls();holdEnd()
 }
@@ -187,23 +184,39 @@ const belowEnd=()=>{const el=q('#log');return el.scrollHeight-el.scrollTop-el.cl
 /* 창이 막 낮아졌으면 끝에서 멀어 보여도, 낮아지기 전에 끝을 보고 있었으면 끝이다 */
 function saveAnchor(){
  const scroll=q('#log'), top=scroll.getBoundingClientRect().top;
- const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>el.getBoundingClientRect().bottom>top);
+ const nodes=[...q('#messages').children],idx=nodes.findIndex(el=>!el.matches('.told')&&el.getBoundingClientRect().bottom>top);   // 숨긴 제목은 늘 같은 자리에 있어 가늠이 되지 않는다
  return {bottom:belowEnd()<56||X.ended&&scroll.clientHeight!==X.tall,y:scroll.scrollTop,
-  len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top}
+  len: nodes.length,idx,dy:idx<0?0:nodes[idx].getBoundingClientRect().top-top,half:news.half}
 }
 function rememberPosition(){if(!X.loading&&!X.loadError)X.positions.set(currentKey(),saveAnchor())}
-/* 막 연 스레드, 막 도착한 결과와 물음은 끝이 아니라 그 처음부터 보인다. 화면보다 길면 결론이 위로 지나가 버린다.
-   이미 본 것에서는 끝에 붙어 있던 대로 둔다 */
-function landing(scroll,inner,opened){
- const card=X.thread?resultCard.last(inner):null,key=card?currentKey()+card.key:'',fresh=opened||key!==X.landed;
+/* 스레드를 열면 아직 보지 않은 결과의 처음부터, 읽다 만 결과면 읽던 자리부터, 다 보았으면 맨 아래부터 보인다.
+   보는 동안 막 온 결과와 물음도 그 처음부터: 화면보다 길면 결론이 위로 지나가 버린다. 위를 읽고 있으면 움직이지 않는다 */
+const news=resultCard.unread();
+function restoreAnchor(pos,opened){
+ const scroll=q('#log'),inner=q('#messages'),nodes=inner.children,to=el=>{scroll.scrollTop=resultCard.landing(scroll,el)};
+ const first=X.thread?news.first(inner):null,ask=X.thread?resultCard.asked(inner):null,key=ask?currentKey()+ask.key:'';
+ const asked=(opened||key!==X.landed)&&ask?.el;
  X.landed=key;
- return resultCard.landing(scroll,fresh&&card?.el)
-}
-function restoreAnchor(pos){
- const scroll=q('#log'),nodes=q('#messages').children;
- if(!pos||pos.bottom)scroll.scrollTop=landing(scroll,q('#messages'),!pos);
+ if(first&&(opened||pos?.bottom)){news.met();to(first);return}
+ if(opened&&X.thread){if(pos?.half)news.resume(pos.half);else pos=null}
+ if(!pos||pos.bottom)to(asked);
  else if(nodes[pos.idx]&&pos.len===nodes.length)scroll.scrollTop+=nodes[pos.idx].getBoundingClientRect().top-scroll.getBoundingClientRect().top-pos.dy;
  else scroll.scrollTop=pos.y
+}
+/* 새 결과가 화면에 들어온 뒤에야 본 것으로 적는다. 보고 있는 동안 온 결과도 본 것이다 */
+function tellSeen(opened=false){
+ const d=X.log,id=X.thread;
+ if(!id||!d||X.loading||X.aux)return;
+ news.look(q('#log'),q('#messages'));
+ if(news.waiting||d.told||doc.hidden||!opened&&!doc.hasFocus()||!(d.phase==='new'||timeline().some(r=>r.fresh)))return;
+ d.told=true;
+ nbPost('/threads/'+id+'/seen').then(r=>{if(r?.ok)schedule()})
+}
+/* 아래에 아직 보지 않은 결과가 있으면 그 처음으로, 없으면 맨 아래로 */
+function toLatest(){
+ const scroll=q('#log'),el=X.thread?news.first(q('#messages')):null;
+ if(el)news.met();
+ scroll.scrollTo({top:resultCard.landing(scroll,el),behavior:'instant'})
 }
 /* 작성칸의 말을 이 스레드에 보내게 한다. 프로젝트 대화를 떠나지 않는다 */
 function answerTo(id){const t=item(id);if(!t)return;draft().reply={id,title:t.title};renderControls();q('#entry').focus()}
@@ -211,7 +224,7 @@ function answerTo(id){const t=item(id);if(!t)return;draft().reply={id,title:t.ti
 function towardTurn(){if(X.going?.key===currentKey()&&Date.now()<X.going.till)q('#messages [data-turn]')?.scrollIntoView({block:'center',behavior:reduce.matches?'auto':'smooth'})}
 /* 다시 그리는 사이 창이 낮아졌거나 작성칸이 커졌으면 보던 끝으로 */
 function holdEnd(){const el=q('#log');if(X.ended&&el.clientHeight!==X.tall)el.scrollTop=el.scrollHeight;followEnd()}
-function followEnd(){const left=belowEnd();X.ended=left<56;X.tall=q('#log').clientHeight;q('.jump').hidden=left<72;if(X.project&&!X.thread)turnBar()}
+function followEnd(){const left=belowEnd();X.ended=left<56;X.tall=q('#log').clientHeight;q('.jump').hidden=left<72;if(X.project&&!X.thread)turnBar();tellSeen()}
 function renderActivity(){
  const events=X.thread?timeline().map(r=>({id:X.thread,title:currentTitle(),at:r.at,text:r.head||r.text||r.pick||r.now||r.t||r.to?.title||'',job:r.job||0})):
   roomEvents().filter(r=>['step','done','start','ask'].includes(r.k)).map(r=>({id:r.line,title:r.title,at:r.at,text:r.text||r.what||(r.k==='start'?'시작':''),job:r.job}));

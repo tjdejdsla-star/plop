@@ -10,6 +10,7 @@ use super::words::Level;
 use crate::app::A;
 use crate::store::{Row, Store};
 use crate::threads::{finish, process, stopped};
+use crate::turn::close::Closed;
 use crate::util::*;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -38,12 +39,14 @@ pub fn state(app: &A, out: &mut Map<String, Value>) {
     let jobs = jobs(&app.store, &ids);
     let (pairs, checks, sums) = (shots::of(&app.store, &ids), open_checks(&app.store, &ids), changes::sums(&app.store, &ids));
     let (ends, wide) = (used::ends(&app.store, &join(&ids)), crate::permissions::kept::counts(&app.store, &join(&ids)));
+    let passed = Closed::read(&app.store);
     let mut met: HashMap<i64, usize> = HashMap::new();
     for d in done {
         let Some(j) = d["id"].as_i64().and_then(|id| jobs.get(&id)) else { continue };
         let one = One { j, pairs: pairs.get(&j.i("id")).map(Vec::as_slice).unwrap_or(&[]), check: checks.get(&j.i("id")).copied() };
         let (title, path, summary) = (st(&d["title"]).to_string(), st(&d["path"]).to_string(), st(&d["summary"]).to_string());
         d["plan"] = json!(one.put(d, &title, &path, &summary));
+        skim(&passed, j, d);
         if let Some(x) = sums.get(&j.i("id")) {
             d["x"] = x.clone();
         }
@@ -74,6 +77,13 @@ fn close(d: &mut Value, why: &str, text: &str) {
     next.retain(|b| VIEW_ONLY.contains(&st(&b["do"])));
     for b in next.iter_mut().filter_map(Value::as_object_mut) {
         b.shift_remove("primary");
+    }
+}
+
+/// 넘어간 결과에는 권하던 일을 다시 내지 않는다.
+fn skim(passed: &Closed, j: &Row, d: &mut Value) {
+    if let Some(next) = d["next"].as_array_mut() {
+        passed.skim(j.i("id"), j.f("finished"), next);
     }
 }
 
@@ -127,6 +137,7 @@ fn result(app: &A, j: &Row, d: &mut Value) {
     }
     crate::gitpr::decorate(app, id, d);
     crate::ship::decorate(app, id, d);
+    skim(&Closed::read(&app.store), j, d);
     let rep = report(j);
     if d["report"].is_object() {
         for k in ["said_blocks", "judge"] {
