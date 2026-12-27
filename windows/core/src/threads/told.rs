@@ -102,6 +102,9 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
 pub fn choose(it: &mut Value, ask: &Row) {
     if it["state"] == "answered" {
         it["pick"] = json!(choice::picked(ask));
+        if let Some(q) = ask.json("more")["say"].as_str().filter(|q| !q.is_empty()) {
+            it["what"] = json!(cut(&one_line(q), 300)); // 묻는 동안의 what 은 보기까지 이은 글이라, 답한 뒤에는 물음만
+        }
     } else if choice::is_choice(ask) {
         it["options"] = json!(choice::rows(ask));
     }

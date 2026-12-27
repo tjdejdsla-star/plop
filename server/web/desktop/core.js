@@ -88,7 +88,7 @@ function morph(live,next){
   if(old===at)at=at.nextSibling;else live.insertBefore(old,at);
   if(old.nodeType!==1){if(old.nodeValue!==n.nodeValue)old.nodeValue=n.nodeValue;continue}
   for(const {name} of [...old.attributes])if(!n.hasAttribute(name)&&name!=='data-doing')old.removeAttribute(name);
-  for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value);
+  for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value&&!(name==='class'&&old._said!=null))old.setAttribute(name,value);   // 글 꼴을 입힌 답의 class(md rt)는 다시 그려도 남긴다
   if(old._said!=null&&old._said===n.textContent)continue;   // 이미 글 꼴을 입힌 답은 다시 만들지 않는다
   delete old._html;delete old._said;morph(old,n)
  }

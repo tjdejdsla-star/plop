@@ -92,7 +92,7 @@ fn a_choice_is_told_with_its_answers_and_then_with_the_one_picked() {
     s.set(SENT, json!([{"via": "line", "p": "여행", "thread": t, "jobs": [], "talk": [], "text": "작은 가방으로", "at": 5001.0}]));
     let got = room(&s);
     let ask = got.iter().find(|i| i["k"] == "ask").unwrap();
-    assert_eq!((st(&ask["pick"]), num(&ask["at"])), ("작은 가방", 5000.0));
+    assert_eq!((st(&ask["what"]), st(&ask["pick"]), num(&ask["at"])), ("어느 가방?", "작은 가방", 5000.0));
     assert!(!got.iter().any(|i| i["text"] == "작은 가방으로"), "물음에 글로 한 답은 물음 아래에 이미 있다");
 }
 
