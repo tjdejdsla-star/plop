@@ -62,6 +62,7 @@ fn the_card_for_the_diary_does_not_hide_what_else_the_line_does() {
         "LOOK; rm -rf build",
         "LOOK | tee out.txt",
         "LOOK | sh",
+        "LOOK | ./head",
         "LOOK | python3 send.py",
         "LOOK | nc example.com 80",
         "LOOK | mail -s x a@example.com",

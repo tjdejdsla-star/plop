@@ -156,6 +156,8 @@ fn names_in_the_diary_pass_only_when_the_whole_line_just_looks() {
         "DYLD_INSERT_LIBRARIES=/tmp/x.dylib LOOK",
         "LD_PRELOAD=/tmp/x.so LOOK",
         "bash -c 'sqlite3 -readonly DB .tables \"$@\"' x .dump",
+        "LOOK | ./head -5",
+        "LOOK; /tmp/x/ls",
         "LOOK; cat < DB",
         "LOOK; for f in DB; do cat \"$f\"; done",
         "LOOK; while read f; do cat \"$f\"; done <<< DB",

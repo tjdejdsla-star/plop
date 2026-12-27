@@ -360,7 +360,9 @@ pub fn keeps_diary(res: &Scan) -> bool {
     const TAKES: Names = Names(&["head tail wc"]);
     let takes = |p: &Prog| has(TAKES, &p.name) && p.args.iter().all(|a| a.starts_with('-') && !a.contains('=') || a.bytes().all(|c| c.is_ascii_digit()));
     let bare = !(res.shifty || res.fed || res.input || res.pours) && res.code.is_empty() && res.known.is_empty() && res.tainted.is_empty();
-    let calm = |p: &Prog| !p.deep && (diary(p) || !p.args.iter().any(|a| secret(a)) && has(NAMES, &p.name) || takes(p));
+    // ./head 처럼 자리를 적은 것은 이름만 같은 다른 프로그램일 수 있다
+    let real = |p: &Prog| ["", "/bin/", "/usr/bin/"].iter().any(|d| p.head.strip_prefix(d) == Some(&*p.name));
+    let calm = |p: &Prog| !p.deep && (diary(p) || real(p) && (!p.args.iter().any(|a| secret(a)) && has(NAMES, &p.name) || takes(p)));
     bare && res.writes.iter().all(|w| w.path == "/dev/null") && res.progs.iter().any(diary) && res.progs.iter().all(calm)
 }
 
