@@ -111,7 +111,13 @@ fn a_leave_does_not_hold_when_what_the_diary_says_would_be_run() {
     let db = conf::data().join("plop.db");
     let kept = std::fs::read(&db).ok();
     let mut bad = vec![];
-    for cmd in ["sqlite3 -readonly DB \"select v from kv\" | sh", "sqlite3 -readonly DB \"select v from kv\" | xargs -I{} sh -c {}", "sh DB", "source DB"] {
+    for cmd in [
+        "sqlite3 -readonly DB \"select v from kv\" | sh",
+        "sqlite3 -readonly DB \"select v from kv\" | ./head",
+        "sqlite3 -readonly DB \"select v from kv\" | xargs -I{} sh -c {}",
+        "sh DB",
+        "source DB",
+    ] {
         let cmd = cmd.replace("DB", &format!("\"{}\"", db.display()));
         let mark = || Act::new("Bash", &json!({"command": cmd}), "/").mark();
         std::fs::write(&db, "하나").unwrap();
