@@ -318,6 +318,7 @@ if [ -n "$NEXT" ]; then
   post /update/undo '{}' >/dev/null
   want "앞 판이 다시 켜졌다" soon new_is_up
   want "메모가 그대로" soon memo "올리기 앞에 적은 메모"
+  want "앱도 앞 판으로 돌아왔다" soon test ! -e "$ROOT/updates/mac-app"   # 본체가 켜진 뒤에 앱을 되돌린다. 기다리지 않으면 아래에서 앱을 놓다가 서로 부딪힌다
   /usr/bin/hdiutil detach "$OUT/next" >/dev/null || true
 fi
 save_log
