@@ -3,8 +3,8 @@ use super::page::{marks, select, Page};
 use super::process::{files, fit, head_of, missed_of, split_missed, ROOM_MAX};
 use super::text::{bubble, duration, key, report, tag_of};
 use super::{assign, flow, told};
-use crate::result::plain::one_line as said_line;
 use crate::prelude::*;
+use crate::result::plain::one_line as said_line;
 use std::collections::{HashMap, HashSet};
 
 /// 말을 어디서 보냈는지 적은 것: [{"via": "room"|"line", "p", "jobs", "talk", "at"}]. 받는 쪽(talk)이 적는다.

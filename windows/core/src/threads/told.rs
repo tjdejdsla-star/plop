@@ -148,9 +148,7 @@ pub fn drop_twice(said: Vec<Value>, items: &[Value]) -> Vec<Value> {
 pub fn dress(s: &Store, items: &mut [Value]) {
     let of = |i: &Value| int(&i[if i["k"] == "me" { "talk" } else { "id" }]);
     let ids: Vec<i64> = items.iter().filter(|i| ["me", "reply"].contains(&st(&i["k"]))).map(of).filter(|id| *id > 0).collect();
-    let read = |ids: &[i64]| -> HashMap<i64, Row> {
-        select(s, "SELECT * FROM talk WHERE id IN ({ids})", ids).into_iter().map(|r| (r.i("id"), r)).collect()
-    };
+    let read = |ids: &[i64]| -> HashMap<i64, Row> { select(s, "SELECT * FROM talk WHERE id IN ({ids})", ids).into_iter().map(|r| (r.i("id"), r)).collect() };
     let rows = read(&ids);
     let asked = read(&rows.values().map(|r| int(&r.json("extra")["reply_to"])).filter(|id| *id > 0).collect::<Vec<_>>());
     for it in items.iter_mut() {
