@@ -124,12 +124,43 @@ async function digMore(ui,d,at){
   try{ await digPost(d.key,'more',{q:it.q}); }catch(e){ it.state=''; ui.say(ui.why(e,'알아보지 못했어요. 잠시 뒤에 다시 해 주세요')); }
   ui.again(); ui.draw();
 }
-const digFind={busy:false,asked:false,now:()=>digFind.busy||!!S.dig?.busy};
+/* 새로 찾기. 끝나면 end 에 어떻게 됐는지 적는다: got 찾음, none 찾은 것이 없음, fail 찾지 못함.
+   찾은 것은 돋보기가 네잎클로버 위에 서고(land) 몇 개인지 말한 뒤(tell)에 나온다. 그동안(hold) 자료는 그대로 둔다 */
+const digFind={busy:false,asked:false,end:null,hold:false,hunt:null,now:()=>digFind.busy||!!S.dig?.busy};
+const digMood=()=>digFind.now()?'run':digFind.end?.k||'';
 async function digSeek(ui){
-  if(digFind.now()) return; digFind.busy=true; ui.draw();
-  try{ await post('/suggest/run',{},15000); if(S.dig) S.dig.busy=true; digFind.asked=true; ui.say('찾고 있어요. 찾으면 여기에 보여 드릴게요'); }
-  catch(e){ ui.say(ui.why(e,'찾지 못했어요. 잠시 뒤에 다시 해 주세요')); }
+  if(digFind.now()||digFind.hold) return; digFind.busy=true; digFind.end=null; ui.draw();
+  try{ await post('/suggest/run',{},15000); if(S.dig) S.dig.busy=true; digFind.asked=true; if(!digHuntSeen()) ui.say('찾고 있어요. 찾으면 여기에 보여 드릴게요'); }
+  catch(e){ digFound(ui,{k:'fail',why:ui.why(e,'잠시 뒤에 다시 해 주세요')}); }
   digFind.busy=false; ui.again(); ui.draw();
+}
+const digHuntSeen=()=>{ const e=digFind.hunt?.el; return !!e?.isConnected&&!doc.hidden&&(e.checkVisibility?.({visibilityProperty:true})??true); };
+function digFound(ui,end){
+  if(!digHuntSeen()) return ui.say(end.k==='got'?`새 자료 ${end.n}개를 찾았어요`:end.k==='none'?'새로 찾은 것이 없어요':end.why);
+  digFind.end=end; if(end.k!=='got') return;
+  const land=ui.still()?0:HUNT.land; digFind.hold=true;
+  setTimeout(()=>{ end.said=true; ui.draw(); },land);
+  setTimeout(()=>{ digFind.hold=false; digFind.end=null; ui.reveal(); },land+HUNT.tell);
+}
+/* 끝난 뒤 받은 자료(last)로 어떻게 됐는지 가른다 */
+const digEnd=last=>!last?.fail?{k:'got',n:last?.n||digLeft().filter(d=>d.new).length}:/^새로 찾은 것이 없어요/.test(last.fail)?{k:'none'}:{k:'fail',why:last.fail};
+function digAgain(){
+  if(S.dig.on===false) return '';
+  const [h,m]=(S.dig.at||'07:30').split(':').map(Number), now=new Date(), next=now.getHours()*60+now.getMinutes()<h*60+m;
+  return `${next?'오늘':'내일'} ${h<12?'아침':'오후'} ${h%12||12}시${m?` ${m}분`:''}에 다시 찾아 둘게요`;
+}
+/* 그림 아래의 말: [제목, 한 줄, 단추] */
+function digHuntSay(){
+  const e=digFind.end;
+  if(!e||e.k==='got'&&!e.said) return ['새 자료를 찾고 있어요','보통 1분에서 4분 걸려요.\n다른 화면에 가 있어도 계속 찾아요',''];
+  if(e.k==='got') return [`새 자료 ${e.n}개를 찾았어요`,'',''];
+  return e.k==='none'?['새로 찾은 것이 없어요',digAgain(),'다시 찾기']:[/찾지 않았어요/.test(e.why)?'아직 찾지 않았어요':'찾지 못했어요',e.why,'다시 찾기'];
+}
+/* 그린 뒤 그림을 제자리에 넣는다. 화면을 새로 그려도 같은 그림이라 돋보기가 하던 대로 간다 */
+function digHunt(slot,ui,dark){
+  if(!slot) return; const h=digFind.hunt||=new PlopHunt(ui.still);
+  if(h.el.parentNode!==slot) slot.append(h.el);
+  h.dress(name=>`${API}/dig/pic/${name}-${S.dig?.art||'solid'}-${dark?'d':'l'}`); h.mood(digMood());
 }
 /* 읽는 중, 하는 중, 찾는 중이면 그 화면을 보는 동안 끝날 때까지 다시 받는다 */
 const digBusy=()=>{ const d=S.dig; return !!d&&(d.busy||[...d.found,...d.kept,...d.installed].some(v=>v.state==='read'||v.state==='run'||v.wait||(v.more||[]).some(q=>q.state==='busy'))); };
@@ -137,7 +168,7 @@ let digEye=0, digTried=0;
 function digWatch(ui,looking){
   const d=S.dig; if(!d&&Date.now()-digTried>3000){ digTried=Date.now(); ui.again(); }
   digLoad(); if(!d||digEye) return;
-  if(digFind.asked&&!digFind.now()){ digFind.asked=false; ui.say(d.last?.fail||'새 자료를 찾았어요'); }
+  if(digFind.asked&&!digFind.now()){ digFind.asked=false; digFound(ui,digEnd(d.last)); }
   if(!digBusy()) return;
   digEye=setTimeout(()=>{ digEye=0; if(looking()) ui.again(); },3000);
 }

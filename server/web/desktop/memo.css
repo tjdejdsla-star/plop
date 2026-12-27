@@ -54,7 +54,7 @@
 .dig-gave{display:flex;align-items:center;gap:5px;height:40px;padding:0 14px 0 12px;border-radius:20px;background:var(--hover);font-size:14px;font-weight:560;color:var(--ink);animation:dig-gave .24s cubic-bezier(.2,.8,.2,1)}.dig-gave svg{width:16px;height:16px;stroke-width:2.2}@keyframes dig-gave{from{transform:scale(.94)}}
 .dig-acts .soft:disabled{color:var(--faint)}
 .dig-text .card{margin-top:16px}
-.dig-end{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.dig-end .dig-pic{width:240px;margin-bottom:-4px}.dig-end p{margin:4px 0 20px;color:var(--faint)}.dig-end .soft{min-height:32px}
+.dig-end{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.dig-end .dig-pic{width:240px;margin-bottom:-4px}.dig-end p{margin:4px 0 20px;color:var(--faint)}.dig-end .soft{min-height:32px}.dig-end p{max-width:30em;white-space:pre-line;text-wrap:balance}.is-hunt p{min-height:44px;margin-bottom:12px}.is-hunt:not(:has(.soft))::after{content:'';height:32px}.dig-end .hunt-slot{--hunt:var(--desk);display:block;width:min(360px,46cqh,80cqw);margin:-32px 0 -12px}
 .dig-crumb{position:absolute;left:12px;top:10px;z-index:3;height:32px;padding:0 12px 0 8px;gap:4px;font-size:13px;color:var(--mute)}.dig-crumb svg{width:15px;height:15px}
 .dig-page{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .dig-cards{width:min(100% - 40px,1160px);margin:0 auto;padding:20px 0 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px 8px;align-items:start}

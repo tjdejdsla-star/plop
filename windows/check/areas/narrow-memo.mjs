@@ -244,12 +244,14 @@ async function handing(t) {
 
 async function finding(t) {
   const found = async () => (await t.get('/dig')).found;
-  await t.check('찾아온 것의 새로 찾기: 찾은 자료가 카드로 나옴', async () => {
+  await t.check('찾아온 것의 새로 찾기: 찾는 중과 몇 개를 찾았는지가 보이고, 찾은 자료가 카드로 나옴', async () => {
     await t.give('주말 캠핑 준비물 정리해 줘');
     await goTab(t, 'memo');
     await t.press(seg('found'));
     await t.press(dig('find'));
-    await t.sees(CARD, 25);
+    await t.sees(`${PANE} .hunt-lens`, 3);
+    await t.sees(/새 자료 \d+개를 찾았어요/, 25);
+    await t.sees(CARD);
     await t.same(async () => (await found()).length, FOUND.length, '찾은 자료의 수가 달라요');
   });
   await t.check('메모의 단추: 창을 좁히고 넓혀도 넘치거나 두 줄로 갈라지지 않음', async () => {

@@ -76,7 +76,11 @@
 .dg-lines .dg-end .dg-pic img {padding:6.25%}
 .dg-end .dg-p {margin-top:4px;color:var(--ink3)}
 .dg-end .dg-b {margin-top:20px;padding:0 24px}
-.dg-end .dg-b[hidden] {display:none}
+.dg-end :is(.dg-b,.dg-pic,.hunt-slot)[hidden] {display:none}
+.dg :is(.dg-end,.dg-none) .hunt-slot {--hunt:var(--bg);display:block;width:min(340px,88vw,46cqh);margin:-24px 0 -8px}
+.dg-none .hunt-slot {margin:-72px 0 0}
+.dg-end.is-hunt .dg-p {min-height:48px}
+.dg-end.is-hunt [data-k=find][hidden] {display:flex;visibility:hidden}
 .dg-up {position:absolute;top:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 12px;font-size:15px;line-height:20px;font-weight:500;color:var(--ink2)}
 .dg-up[hidden] {display:none}
 .dg-up svg {width:18px;height:18px;stroke-width:1.8}

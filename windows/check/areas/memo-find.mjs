@@ -61,14 +61,18 @@ async function finding(t) {
     await t.press(does('me-find'));
     await t.sees(/아직 관심사를 몰라 찾지 않았어요/, 15);
   });
-  await t.check('새로 찾기: 찾는 중이 보이다가 찾은 자료가 날짜 아래 줄로 생김', async () => {
+  await t.check('새로 찾기: 돋보기가 밭을 훑다가 몇 개를 찾았는지 말하고, 찾은 자료가 날짜 아래 줄로 생김', async () => {
     t.acts([FINDS, DRAWS]);
     await t.give('주말 캠핑 준비물 정리해 줘');
     await toMemos(t, 'found');
     await t.press(does('me-find'));
-    await t.sees(/지금 찾고 있어요/, 3);
-    for (const f of FOUND) await t.sees(line(t, f.title), 20);
-    await t.sees(/새 자료를 찾았어요/);
+    await t.sees(/새 자료를 찾고 있어요/, 3);
+    const lens = () => t.page.locator('.dig-end .hunt-lens').evaluate(e => getComputedStyle(e).transform);
+    const at = await lens();
+    await t.until(async () => await lens() !== at, '찾는 동안 돋보기가 움직이지 않아요');
+    await t.sees(/새 자료 \d+개를 찾았어요/, 20);
+    for (const f of FOUND) await t.sees(line(t, f.title));
+    await t.gone('.dig-end');
     await t.sees('.dig-side h3 >> text=오늘');
   });
 }

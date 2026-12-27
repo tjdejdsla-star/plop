@@ -11,7 +11,7 @@ rx! {
     NOTE = r"(?s)<!--.*?-->";
     PART = r#"<(/?)([a-zA-Z]+)((?:\s+[\w-]+="[^"<>]*")*)\s*(/?)>"#;
     ATTR = r#"([\w-]+)="([^"]*)""#;
-    CLASS = r"^(?:[hpskrbgy]|(?:n )?l[kshrbgy] [tmw])$";
+    CLASS = r"^(?:[hpskrbgyf]|(?:n )?l[kshrbgyf] [tmw])$";
     SHAPE = r"^[-\d.,\sa-zA-Z()]*$";
     REF = r"^url\(#[\w-]+\)$";
     NAME = r"^[\w-]+$";
@@ -101,6 +101,8 @@ const SMALL: &str =
 /// 색과 선을 입힌 SVG 한 장.
 pub fn dress(parts: &str, night: bool) -> String {
     let (colors, edge, white, faint) = if night { (NIGHT, "#E4E4E2", "#1D1D1D", "#6B6B69") } else { (DAY, "#1F1F1F", "#FFFFFF", "#A9A8A4") };
+    // plop 이 그려 둔 그림만 쓰는 둘: f 는 뒤에 깔린 것의 테두리 없는 면, lf 는 색이 든 면 위의 밝은 무늬
+    let (under, pale) = if night { ("#2B2B2B", "#C9DACF") } else { ("#E4E3E0", "#FFFFFF") };
     let mut css = String::new();
     for (n, c) in colors {
         let _ = write!(css, ".{n}{{fill:{c}}}.l{n}{{fill:none;stroke:{c}}}");
@@ -110,7 +112,7 @@ pub fn dress(parts: &str, night: bool) -> String {
     }
     let _ = write!(
         css,
-        ".n{{fill:none}}.h,.p,.s,.r,.b,.g,.y{{stroke:{edge};stroke-width:3.2;stroke-linejoin:round}}.lh{{stroke:{white}}}.ls{{stroke:{faint}}}{SMALL}"
+        ".n{{fill:none}}.h,.p,.s,.r,.b,.g,.y{{stroke:{edge};stroke-width:3.2;stroke-linejoin:round}}.lh{{stroke:{white}}}.ls{{stroke:{faint}}}.f{{fill:{under}}}.lf{{fill:none;stroke:{pale}}}{SMALL}"
     );
     format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-20 -20 440 440\"><style>{css}</style>{parts}</svg>")
 }

@@ -2407,6 +2407,7 @@ html[data-studio]:not(.wd-lift):not(.wd-settings):not(.wd-preview) .phone{visibi
 html[data-studio] #wd[data-studio-overlay]{pointer-events:none!important}
 </style><!--/wide-1210-css--><style id="desktop-style" media="not all">
 /* piece desktop.css */
+/* piece dig-hunt.css */
 /* piece turncard.css */
 /* piece resultcard.css */
 /* piece mark.css */
@@ -3233,6 +3234,7 @@ li.gone{ opacity:.45; }
 /* piece settings-pane.css */
 /* piece surfaces.css */
 /* piece dig.css */
+/* piece dig-hunt.css */
 /* piece reading-position.css */
 /* piece projects.css */
 /* Keep controls aligned across all panes. */
@@ -9871,6 +9873,7 @@ function workRow(p,t,cur,same){
 /* ---------- 메모 ---------- */
 const rmSay=m=>{ const r=m&&m.state!=='applied'&&m.remind; if(!r) return ''; const k=dKey(TODAY()), k1=dKey(dAdd(TODAY(),1)); if(r.day===k) return '오늘 알림'; if(!r.day||r.day===k1) return '내일 알림'; const d=/^\d{4}-(\d\d)-(\d\d)$/.exec(r.day); return d?`${+d[1]}월 ${+d[2]}일 알림`:'알림'; };
 const ED={};   // 고치는 칸의 글. 다시 그려도 남는다
+// piece dig-hunt.js
 // piece dig.js
 // piece dig-deck.js
 // piece dig-narrow.js

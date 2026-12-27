@@ -3,7 +3,7 @@
 const ME={tab:'found',at:'',tool:'',edit:null,shown:'',lit:'',side:'',open:null,said:'',stay:'',gave:'',after:null};
 const homeTab=()=>digTabs().some(([k])=>k===ME.tab)?ME.tab:digTabs()[0][0];
 const nook=(tab,id='',sub='')=>({key:'memo',tab,sub,id});
-const DIG={draw:()=>renderTool(),say:(text,undo)=>message(text,undo),why:(e,text)=>failure(e,text),again:()=>reload(digRead.busy,digLoad)};
+const DIG={draw:()=>renderTool(),say:(text,undo)=>message(text,undo),why:(e,text)=>failure(e,text),again:()=>reload(digRead.busy,digLoad),still:()=>reduce.matches,reveal:()=>memoReveal()};
 /* 다른 화면에서 온 번호(메모 12, 찾아온 것 3)와 적어 둔 자리를 지금 있는 자리로 */
 function memoPick(p){
  if(!p)return nook(homeTab());
