@@ -120,3 +120,11 @@ fn the_next_search_is_at_the_set_time() {
     assert!(next > now() && next - now() <= DAY + 60.0 && hm(next) == "23:59");
     assert_eq!((clock("07:30"), clock("7:30"), clock("24:00")), (Some(27000.0), None, None));
 }
+
+#[test]
+fn the_notice_of_new_finds_opens_the_found_ones() {
+    let s = store();
+    find::tell(&s, &find::pick(ANSWER, &json!([]), 5));
+    let sent = s.msg_public(&s.one("SELECT * FROM msgs", []).unwrap());
+    assert_eq!((&sent["to"], &sent["card"]["open"]["path"]), (&json!("memo"), &json!("/suggest")));
+}

@@ -261,7 +261,7 @@ impl Store {
 
     fn tell_done(&self, title: &str, cat: &str, f: &Finish, jid: Option<i64>) {
         let nid = jid.map(|j| format!("done-{j}")).unwrap_or_else(|| format!("done-{}", head(title, 40)));
-        let open = jid.map(|j| format!("done:{j}")).unwrap_or_else(|| "talk".into());
+        let open = jid.map(|j| format!("done:{j}")).unwrap_or_else(|| "made".into());
         let extra = json!({"path": f.path, "cat": cat, "id": jid, "level": 4, "open": open, "nid": nid});
         self.notify("done", title, f.summary.as_deref().unwrap_or(""), extra);
     }
