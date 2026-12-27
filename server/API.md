@@ -990,6 +990,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|new|done), `need`, `steps`, `sub`, `title_by`(auto|user).
   - `need = {"kind": "ask|pick|ship|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`. 끝난 일을 봐 달라는 것(check)은 답이 없어도 되므로 need 가 아니다: phase 는 new 이고, 결과 카드의 `lines` 에 id `look` 한 줄로 온다(목록정돈-1225).
     단추는 `call` 이 있으면 그 path 로 POST(body 그대로), `open: "compose"` 면 줄 작성칸으로, pick 은 시안 고르기 창(`open: "drafts"`, ref "job:N").
+  - 결과 카드(cards=3)의 `pass = {"label", "path", "body", "undo": {"path","body"}}`: 권하는 일(`next` 의 follow·reply·rerun·retry)을 안 하고 넘어가기. path 로 POST(body 그대로)하면 그 단추들이 `next` 에서 빠진다. 권하는 일이 없으면 `pass` 도 없다. 더 새 결과가 나오면 다시 온다.
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
   - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
 - `POST /threads/:id/seen` 줄을 열면 부른다. seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
