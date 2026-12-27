@@ -77,7 +77,7 @@ pub fn read(text: &str, asked: &Asked, ran: Vec<String>) -> Eye {
             }
         };
         if eye.got.get(&k).is_none_or(|g| g.0 != "fail") {
-            eye.got.insert(k, (r, head(&how, 400)));
+            eye.got.insert(k, (r, head(&how, 800)));
         }
     }
     eye.better =
