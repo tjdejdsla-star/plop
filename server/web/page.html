@@ -10951,7 +10951,7 @@ function palItems(q){ q=q.trim().toLowerCase(); const L=[];
   [['plop','plop 첫 화면','0'],['memo','메모','1'],['made','만든 것','2'],['auto','자동화','3'],['projects','프로젝트','4'],['inbox','내 차례',''],['set','설정',''],['use','AI 사용량','']].forEach(x=>L.push({g:'화면',t:x[1],k:x[2],run:()=>go(x[0])})); L.push({g:'화면',t:'나를 기억하기',k:'',run:goMem});
   projects().forEach(p=>L.push({g:'프로젝트',t:PN(p.n),s:`스레드 ${p.threads.length}개`,run:()=>go('proj:'+p.n)}));
   allT().forEach(x=>L.push({g:'대화',t:x.t.t,s:PN(x.p.n),run:()=>openThread(x.t.id,true)}));
-  digAll().forEach(({sub,d})=>L.push({g:'메모',t:d.title,s:sub==='bin'?'휴지통':d.one||'',run:()=>dgGo(d.key)}));
+  digAll().filter(({tab,d})=>tab!=='found'||!d.kept).forEach(({sub,d})=>L.push({g:'메모',t:d.title,s:sub==='bin'?'휴지통':d.one||'',run:()=>dgGo(d.key)}));
   let out=q?L.filter(x=>(x.t+' '+(x.s||'')).toLowerCase().includes(q)):L.filter(x=>x.g==='화면'||x.g==='프로젝트');
   out=out.slice(0,q?12:16); if(q) out.push({g:'맡기기',t:`"${q}" 맡기기`,s:'plop 이 알맞은 프로젝트로 나눠요',run:()=>sendToPlop(q)});
   return out; }

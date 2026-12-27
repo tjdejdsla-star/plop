@@ -278,12 +278,45 @@ async function finding(t) {
     await t.sees(TITLE(b.title));
     await t.press(`${PANE} ${act('back')}`);
   });
-  await t.check('찾아온 카드를 다 보면: 오늘은 여기까지가 나오고, 앞 카드 보기를 누르면 마지막 장으로 돌아와 저장을 취소할 수 있음', async () => {
+  const left = async () => (await found()).filter(d => !d.kept).map(d => d.title);
+  await t.check('찾아온 카드 안에서 저장: 보던 글은 그대로 있고, 되돌리면 다시 정할 수 있으며, 돌아가면 그 카드는 없음', async () => {
     const [, b] = await found();
-    await t.press(`${CARD}:has-text("${b.title}") [data-k=keep]`);
-    await t.press(dig('last'));
-    await t.sees(`${CARD}:has-text("${b.title}")`);
-    await t.press(`${CARD} [data-k=unkeep]`);
-    await t.until(async () => !(await memoOf(t, b.title)), '담기가 취소되지 않았어요');
+    await t.press(`${CARD}:has-text("${b.title}") .dg-art`);
+    await t.press(dig('keep'));
+    await t.sees(`${PANE} .dg-gave >> text=저장했어요`);
+    await t.until(() => memoOf(t, b.title), '저장되지 않았어요');
+    await t.sees(TITLE(b.title));
+    await t.press(dig('unkeep'));
+    await t.until(async () => !(await memoOf(t, b.title)), '되돌려지지 않았어요');
+    await t.press(dig('keep'));
+    await t.sees(dig('next'));
+    await t.sees(`${PANE} .dg-one >> text=마치기`);   // 남은 카드가 없다
+    await t.press(dig('next'));
+    await t.sees(/오늘은 여기까지예요/);
+    await t.gone(CARD);
+    await t.gone(dig('last'));
+    await t.sees(dig('find'));
+  });
+  await t.check('저장한 것의 저장 취소: 찾아온 카드로 돌아오고, 카드 안에서 맡기면 다음 자료로 이어짐', async () => {
+    for (const { title } of await found()) {
+      await goTab(t, 'memo');
+      await t.press(seg('kept'));
+      await open(t, title);
+      await more(t, '저장 취소');
+      await t.until(async () => (await left()).includes(title), '찾아온 것으로 돌아오지 않았어요');
+    }
+    await goTab(t, 'memo');
+    await t.press(seg('found'));
+    const [a, b] = await left();
+    await t.press(`${CARD}:has-text("${a}") .dg-art`);
+    await t.press(dig('do'));
+    await t.sees(`${PANE} .dg-gave >> text=맡겼어요`);
+    await t.sees(TITLE(a));
+    await t.sees(`${PANE} ${act('thread')}`, 15);
+    await t.press(dig('next'));
+    await t.sees(TITLE(b));
+    await t.press(`${PANE} ${act('back')}`);
+    await t.sees(`${CARD}:has-text("${b}")`);
+    await t.gone(`${CARD}:has-text("${a}")`);
   });
 }

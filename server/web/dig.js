@@ -3,6 +3,8 @@
 const digLists=()=>S.dig?[['found','',S.dig.found],...['kept','installed'].flatMap(k=>[[k,'',S.dig[k]],[k,'past',S.dig.past[k]]]),['kept','bin',S.dig.bin]]:[];
 const digAll=()=>digLists().flatMap(([tab,sub,rows])=>rows.map(d=>({tab,sub,d})));
 const digAt=id=>digAll().find(v=>v.d.key===id);
+/* 이미 정한 찾아온 것은 간 칸에서 연다 */
+const digHome=id=>{ const at=digAt(id), to='m'+at?.d.memo; return at?.tab==='found'&&at.d.kept&&digAt(to)?to:id; };
 const digOf=id=>digAt(id)?.d;
 const digTake=id=>{ for(const [,,rows] of digLists()){ const i=rows.findIndex(d=>d.key===id); if(i>=0) return rows.splice(i,1); } };
 /* 먼저 찾아오기를 끄면 '찾아온 것' 칸이 없다 */
@@ -11,6 +13,13 @@ const digTabs=()=>DIG_TABS.filter(([k])=>k!=='found'||S.dig?.on!==false);
 const digTab=k=>DIG_TABS.find(t=>t[0]===k)[1];
 const digPicOf=(d,dark)=>API+(d.pic?dark?d.pic.d:d.pic.l:`/dig/pic/end-${S.dig?.art||'solid'}-${dark?'d':'l'}`);
 const digWorked=d=>['run','done','fail'].includes(d.state);
+/* 찾아온 것에는 아직 정하지 않은 것만 남는다. 저장하거나 맡긴 것은 제 칸으로 가고, 보고 있던 하나(stay)만 다른 것으로 넘어갈 때까지 그대로 있다 */
+const digLeft=(stay='')=>(S.dig?.found||[]).filter(d=>!d.kept||d.key===stay);
+const digNext=id=>{ const l=S.dig.found, i=l.findIndex(d=>d.key===id); return [...l.slice(i+1),...l.slice(0,i)].find(d=>!d.kept)?.key||''; };
+/* 방금 보던 자리에서 정한 것인가. 보내지 못해 되돌아왔으면 아니다 */
+const digStay=(d,stay)=>!!d&&d.key===stay&&(d.key[0]==='s'?!!d.kept:digWorked(d));
+const digWent=d=>['done','fail'].includes(d.state)?digNote(d):(digWorked(d)?'적용한':'저장한')+' 것으로 옮겼어요';
+const DIG_CHECK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12.500l4.200 4.200 8.800-9.400"/></svg>';
 
 /* 자료의 글 */
 const digSame=(a,b)=>String(a||'').replace(/[\s.]/g,'')===String(b||'').replace(/[\s.]/g,'');
@@ -67,8 +76,8 @@ function digEdges(box,host,also){
 const digEnds=make=>`<div class="dig-ends">${make('up','맨 위로')}${make('down','맨 아래로')}</div>`;
 const digRun=(box,k,still)=>box?.scrollTo({top:k==='up'?0:box.scrollHeight,behavior:still?'instant':'smooth'});
 function digTally(){
-  const l=S.dig.found, kept=l.filter(d=>d.kept).length, left=l.filter(d=>d.new).length, gone=S.dig.bin.filter(d=>d.when==='오늘'||d.day==='오늘').length;
-  return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`저장 ${kept}`,gone&&`오늘 버림 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
+  const l=S.dig.found, kept=l.filter(d=>d.kept&&!digWorked(d)).length, gave=l.filter(d=>d.kept&&digWorked(d)).length, left=l.filter(d=>d.new).length, gone=S.dig.bin.filter(d=>d.when==='오늘'||d.day==='오늘').length;
+  return left?`아직 안 본 것이 ${left}개 있어요`:[kept&&`저장 ${kept}`,gave&&`맡김 ${gave}`,gone&&`버림 ${gone}`].filter(Boolean).join(' · ')||'또 찾아 둘게요';
 }
 
 async function digPost(id,what,body={}){
