@@ -122,7 +122,7 @@ fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) 
         push("x");
     } else if p.contains("기록 보기") {
         run(&looks::peek(shop));
-        let spare = p.contains("없이도").then_some("\n필요 없음: a1").unwrap_or_default();
+        let spare = if p.contains("없이도") { "\n필요 없음: a1" } else { "" };
         return done(&format!("요약: 표를 만들었어요\n다음: 표 넓히기 | 칸을 셋 더 넣어 줘{spare}"));
     }
     done("요약: 했어요")

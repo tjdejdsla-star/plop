@@ -1,7 +1,7 @@
 //! 두 동작이 같은 것인가. 도구, 입력, 도는 폴더, 그 명령이 여는 파일들의 내용이 모두 같을 때만 같다.
 //! git 으로 내보내는 것은 나갈 커밋과 가는 곳까지 견준다.
 use super::split;
-use crate::permissions::{glob, real, shell_of, Shell};
+use crate::permissions::{glob, keeps_diary, real, shell_of, Shell};
 use crate::prelude::*;
 use crate::site::git::git;
 use crate::threads::text::rx;
@@ -70,7 +70,8 @@ fn digest(p: &Path) -> String {
     std::fs::read(p).map_or("?".into(), |b| sha256_hex(&b))
 }
 
-/// plop 이 켜져 있는 동안 스스로 늘 고쳐 적는 제 기록. 내용을 견주면 허락한 바로 그 명령도 다시 막히므로 이름만 견준다.
+/// plop 이 켜져 있는 동안 스스로 늘 고쳐 적는 제 기록. 내용을 견주면 허락한 바로 그 명령도 다시 막히므로,
+/// 보기만 하는 명령에서는 이름만 견준다. 거기에는 AI 가 쓴 글도 있어서, 그 글을 돌리는 명령은 내용이 바뀌면 다른 명령이다.
 fn diary(p: &Path) -> bool {
     p.file_name().is_some_and(|n| ["plop.db", "plop.db-wal", "plop.db-shm"].iter().any(|k| n == *k)) && p.parent() == Some(&*at(&conf::data()))
 }
@@ -194,6 +195,7 @@ impl<'a> Act<'a> {
     /// 이 동작이 여는 파일들과 그 내용. 스크립트가 부르는 스크립트까지 따라간다. 폴더째 가리킨 것은 속까지 보지 않는다.
     fn files(&self) -> BTreeMap<String, String> {
         let (dirs, end) = (self.dirs(), Instant::now() + LONG);
+        let looks = self.line().is_some_and(|(sh, cmd)| keeps_diary(sh, cmd));
         let mut got = BTreeMap::new();
         let mut todo: VecDeque<(PathBuf, u8)> = found(&self.words(), &dirs, false, true).into_iter().map(|p| (p, 0)).collect();
         while let Some((p, deep)) = todo.pop_front() {
@@ -205,7 +207,7 @@ impl<'a> Act<'a> {
                 got.insert("다 보지 못함".into(), token(16)); // 견주지 못한 파일이 있으면 어느 허락과도 같지 않다
                 break;
             }
-            if diary(&p) {
+            if looks && diary(&p) {
                 got.insert(name, "plop 기록".into());
                 continue;
             }

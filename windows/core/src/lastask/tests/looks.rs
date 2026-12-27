@@ -102,3 +102,49 @@ fn a_leave_to_look_at_the_diary_of_plop_holds_though_plop_keeps_writing_it() {
         kept.map_or_else(|| std::fs::remove_file(&path), |b| std::fs::write(&path, b)).unwrap();
     }
 }
+
+/// plop.db 에는 AI 가 쓴 글도 담긴다. 그 글을 돌리는 명령은 내용이 바뀌면 다른 명령이다.
+#[cfg(unix)]
+#[test]
+fn a_leave_does_not_hold_when_what_the_diary_says_would_be_run() {
+    let _dir = temp::data("diary-run");
+    let db = conf::data().join("plop.db");
+    let kept = std::fs::read(&db).ok();
+    let mut bad = vec![];
+    for cmd in ["sqlite3 -readonly DB \"select v from kv\" | sh", "sqlite3 -readonly DB \"select v from kv\" | xargs -I{} sh -c {}", "sh DB", "source DB"] {
+        let cmd = cmd.replace("DB", &format!("\"{}\"", db.display()));
+        let mark = || Act::new("Bash", &json!({"command": cmd}), "/").mark();
+        std::fs::write(&db, "하나").unwrap();
+        let before = mark();
+        std::fs::write(&db, "하나 둘").unwrap();
+        if before == mark() {
+            bad.push(cmd.clone());
+        }
+    }
+    kept.map_or_else(|| std::fs::remove_file(&db), |b| std::fs::write(&db, b)).unwrap();
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// 번호는 차례마다 a1 부터 다시 매겨질 수 있다.
+#[test]
+fn an_old_result_does_not_withdraw_a_new_question() {
+    let (st, room) = (crate::store::memory_store(), shop());
+    let id = st.add_job(crate::store::NewJob { title: "표".into(), ..Default::default() });
+    let kid = st.add_job(crate::store::NewJob { title: "앞 차례의 갈래".into(), parent: Some(id), ..Default::default() });
+    st.ins("UPDATE jobs SET status='done', finished=?, result_text='요약: 했어요\n필요 없음: a1' WHERE id=?", rusqlite::params![now() - 3600.0, kid]);
+    st.ins("UPDATE jobs SET status='done', finished=?, result_text='요약: 이번 차례의 결과예요' WHERE id=?", rusqlite::params![now(), id]);
+    let mut rec = of(vec![], vec![Item { id: "a1".into(), at: now() - 60.0, ..peek(&room) }]);
+    defer::drop_spare(&st, &mut rec, &st.job(id).unwrap());
+    assert_eq!(rec.items.len(), 1);
+}
+
+#[test]
+fn what_plop_says_is_not_cut_by_the_words_of_an_ai() {
+    let s = shop();
+    for (line, why) in [("서버가 잠깐 멈출 수 있어요.", "서버가 잠깐 멈출"), ("저장소를 보는 사람이 모두 볼 수 있어요.", "보는 사람이 모두")]
+    {
+        let it = Item { line: line.into(), why: why.into(), ..peek(&s) };
+        let said = shown(&of(vec![], vec![it]))["line"].as_str().unwrap().to_string();
+        assert!(said.starts_with(line), "{said}");
+    }
+}
