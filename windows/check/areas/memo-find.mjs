@@ -238,6 +238,7 @@ async function installing(t) {
     await t.sees(/적용하고 있어요|적용$/);
     await t.sees(rowOf(t, '짐 목록').getByText(/^\d+월 \d+일 (적용|사용)$/), 40);
     await t.press(rowOf(t, '짐 목록'));
+    await t.same(() => t.attr(does('me-tab', { k: 'installed' }), 'aria-selected'), 'true', '줄을 눌렀는데 다른 칸으로 갔어요');
     await t.sees('.dig-text >> text=짐 목록 도구를 설치했어요');
   });
 }

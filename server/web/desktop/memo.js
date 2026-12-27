@@ -34,7 +34,8 @@ function memoSpot(){
  if(ME.open?.id!==p.id)ME.open=null;   // 다른 것을 보고 오면 다시 접혀 있다
  ME.tab=p.tab;return p
 }
-function memoGo(id){X.pick=nook('found',id);renderTool()}
+/* 옆 목록의 다른 줄로. 찾아온 것이든 적용한 것이든 보던 칸 안에서 */
+function memoGo(id){X.pick=nook(X.pick.tab,id);renderTool()}
 const memoShow=(p,mode='push')=>showTool('memo',p,mode);
 const nextNew=id=>{const l=S.dig.found,i=l.findIndex(d=>d.key===id);return ([...l.slice(i+1),...l.slice(0,i)].find(d=>!d.kept)||{key:'end'}).key};
 function memoKeep(d){
