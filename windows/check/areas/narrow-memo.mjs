@@ -19,12 +19,18 @@ const thinks = (words, more = {}) => {
 };
 const PAPER = { name: '치수.txt', mimeType: 'text/plain', buffer: Buffer.from('가로 120') };
 const FOUND = [
-  { kind: '글', topic: '캠핑', title: '비 오는 날 텐트 치기', url: 'https://example.com/tent', why: '주말 캠핑에 바로 쓸 수 있어요', apply: '비 올 때 챙길 것 적기' },
-  { kind: '도구', topic: '캠핑', title: '짐 목록 만드는 표', url: 'https://example.org/list', why: '빠뜨린 짐이 없는지 볼 수 있어요', apply: '짐 목록 표로 만들기' },
+  { kind: '글', topic: '캠핑', title: '비 오는 날 텐트 치기', url: 'https://example.com/tent', sum: '비가 올 때 텐트를 치는 차례예요', why: '주말 캠핑에 바로 쓸 수 있어요', apply: '비 올 때 챙길 것 적기' },
+  { kind: '도구', topic: '캠핑', title: '짐 목록 만드는 표', url: 'https://example.org/list', sum: '짐을 적어 두는 표예요', why: '빠뜨린 짐이 없는지 볼 수 있어요', apply: '짐 목록 표로 만들기' },
 ];
+/// plop 이 뒤에서 자료를 읽고 내 일에 대어 본 답.
+const fitted = f => {
+  const points = [{ t: '지금은', d: '짐을 머리로만 챙겨요' }, { t: '써 보면', d: '적어 둔 것을 보며 챙겨요' }];
+  const more = ['바람이 불면 어떻게 하나요', '몇 명까지 되나요'];
+  return { when: `자료 대어 보기\\][\\s\\S]*제목: ${f.title}`, talk: JSON.stringify({ ...f, one: `${f.title} 한 줄 이야기`, points, act: '만들어 보기', gets: '적어 둔 목록이 생겨요', more, fit: 60 }) };
+};
 const SCRIPT = [
   asks('작은 방이라', '흰색이면 작은 방도 넓어 보여요.'), asks('비싸?', '한 롤에 만 원쯤이에요.'), thinks('벽지'), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
-  { when: '이 자료는 무엇이고', talk: JSON.stringify({ sum: '캠핑 갈 때 보는 자료예요', points: [], more: ['바람이 불면 어떻게 하나요'] }) },   // plop 이 뒤에서 미리 읽어 둔다
+  ...FOUND.map(fitted),
   { when: '자료 이어 보기', talk: JSON.stringify({ sum: '바람을 등지고 치면 돼요', points: [], why: '', url: '', source: '' }) },
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
   { when: /책장|캠핑|커튼/, plan: { title: '자료 모으기' }, do: [{ end: '요약: 모아 뒀어요.\n파일: 없음' }] },
@@ -259,7 +265,7 @@ async function finding(t) {
     await t.sees(`${CARD}:has-text("${a.title}")`);
     await t.press(`${CARD} .dg-art`);
     await t.sees(TITLE(a.title));
-    await t.sees(`${PANE} .dg-one >> text=${a.why}`);
+    await t.sees(`${PANE} .dg-one >> text=${a.one}`);
     await t.gone(dig('ask'));
     await t.press(dig('deep'));
     await t.press(dig('ask'));

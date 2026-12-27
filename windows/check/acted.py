@@ -271,7 +271,8 @@ def main():
     prompt = heard()
     # 켜 둔 자리로 오는 짧은 물음은 대화처럼 줄마다 말하지만, 답의 꼴(--json-schema)이 정해져 있다
     streams = after("--output-format") != "json"
-    short, chat = not streams or "--json-schema" in args, "--include-partial-messages" in args
+    short = not streams or "--json-schema" in args
+    chat = "--include-partial-messages" in args or after("--tools") == "Read,Glob,Grep"   # 파일만 보고 답하는 물음은 답을 한 번에 준다
     if os.environ.get("PLOP_ACTS"):
         how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
         keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})
