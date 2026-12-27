@@ -12,6 +12,8 @@
 .app.nar .pane.dg-in.enter {animation:fin .5s cubic-bezier(.32,.72,0,1) both}
 .app.nar .pane.dg-in.leave {translate:100% 0;opacity:1}
 .app.nar .pane.dg-under {translate:-26% 0}
+/* 연 채로 다음 자료로 넘어갈 때: 다음 장이 덮으며 밀려온다 */
+.app.nar.dg-on .pane.dg-in.leave {translate:-26% 0;z-index:1!important}
 .app.nar:not(.tabs) .pane.dg-under {bottom:var(--tbh,68px)}
 .app.nar.tabs .pane.dg-in.leave {bottom:calc(-1*var(--tbh,68px))}
 
@@ -37,6 +39,7 @@
 .dg-b.sm {flex:none;position:relative;height:32px;border-radius:16px;font-size:13px}
 .dg-b.sm::after {content:"";position:absolute;inset:-6px 0}
 .dg-b:active {scale:.96}
+.dg-b:disabled {color:var(--ink3)}
 
 /* 카드 더미 */
 .dg-deck {flex:1;position:relative;min-height:0}
@@ -53,7 +56,6 @@
 .dg-art {flex:1;position:relative;min-height:0;container-type:size}
 .dg-art .dg-pic {position:absolute;left:50%;top:50%;width:min(370px,100cqw,112cqh);transform:translate(-50%,-50%);overflow:visible}
 .dg-lines .dg-art .dg-pic {width:min(280px,77cqw,84cqh)}
-.dg-card.was .dg-art {opacity:.55}
 .dg-tx {flex:none;position:relative;padding:0 20px 20px}
 .dg-tx .dg-p {margin-top:6px;line-height:24px;text-wrap:balance}
 .dg-tx .acts {margin-top:20px}
@@ -76,6 +78,7 @@
 .dg-end .dg-b {margin-top:20px;padding:0 24px}
 .dg-end .dg-b[hidden] {display:none}
 .dg-up {position:absolute;top:0;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 12px;font-size:15px;line-height:20px;font-weight:500;color:var(--ink2)}
+.dg-up[hidden] {display:none}
 .dg-up svg {width:18px;height:18px;stroke-width:1.8}
 
 /* 저장한 것 */

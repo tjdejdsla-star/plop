@@ -109,7 +109,7 @@ class PlopDeck{
   step(by){ this.go((this.to??this.now)+by); }
   /* 훑을 때는 움직임 없이 바로 그 장으로 */
   jump(i){ this.p=i; this.to=null; this.v=0; this.arrive(); this.lay(); clearTimeout(this.wait); this.wait=setTimeout(()=>this.stand(),220); }
-  /* 맨 앞 장을 내보낸다. side 1 담기, -1 버리기. 담은 장은 그 자리에 다시 서고, 버린 장은 빠져 뒷장이 온다 */
+  /* 맨 앞 장을 내보낸다. side 1 담기, -1 버리기. 어느 쪽이든 더미에서 빠지고 뒷장이 온다 */
   out(id,side,v=0){
     const i=this.cs.findIndex(k=>k.id===id); if(i<0) return;
     const k=this.cs[i], q=this.pull(k); this.cs.splice(i,1); k.d.inert=true; k.d.style.pointerEvents='none';
@@ -119,8 +119,7 @@ class PlopDeck{
       this.ghosts.push({id,k,x0:k.x,x:k.x,v:side*Math.min(Math.max(0,v*side),2600),to:side*this.W*1.5,sink:side<0?46:0,r:this.tilt(k),r1:side*(side<0?7:4)});
       this.cs.forEach((c,j)=>{ if(j>=i) c.gap+=1-q; }); if(i>=this.cs.length) this.endGap=1-q;
     }
-    if(side>0) this.cs.splice(i,0,this.make(id));
-    this.fresh(side>0?i+1:i);
+    this.fresh(i);
   }
   /* 되돌리면 나간 쪽에서 돌아와 맨 앞에 선다 */
   put(id,i,side){
