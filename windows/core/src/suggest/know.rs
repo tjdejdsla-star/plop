@@ -1,12 +1,16 @@
 //! AI 에게 넘길 '이 사람에 대해 아는 것'(server/suggest.py interests). 받은 글을 통째로 넘기지 않고 한 줄씩 짧게, 비밀처럼 보이는 줄은 빼고 넘긴다.
 use super::shelf::Shelf;
-use crate::memory;
 use crate::prelude::*;
+use crate::project::rules;
 use crate::talk::ATT_MARK;
+use crate::{memory, own};
 use regex::Regex;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
 const DAYS: f64 = 14.0 * 86400.0;
+/// 프로젝트 하나에서 보는 끝낸 일의 수
+const EACH: i64 = 14;
 
 #[derive(Default)]
 pub struct Know {
@@ -71,6 +75,42 @@ fn recent(s: &Store) -> Vec<String> {
 fn cats(s: &Store) -> Vec<String> {
     let rows = s.q("SELECT cat FROM jobs WHERE created>=? AND IFNULL(cat,'')!='' GROUP BY cat ORDER BY MAX(id) DESC LIMIT 10", [now() - DAYS]);
     rows.iter().map(|r| r.s("cat").trim().to_string()).collect()
+}
+
+/// 지금 하는 일의 모습.
+#[derive(Default)]
+pub struct Work {
+    /// "이름: 무엇을 하는 곳 / 폴더"
+    pub projects: Vec<String>,
+    /// 요즘 끝낸 일 "[프로젝트] 무엇: 어떻게 됐는지"
+    pub done: Vec<String>,
+}
+
+pub fn work(s: &Store) -> Work {
+    let rows = s.q("SELECT name, about FROM projects WHERE state='on' ORDER BY updated DESC LIMIT 12", []);
+    let project = |r: &Row| {
+        let name = r.s("name");
+        // 다른 프로젝트와 가르려고 적은 뒷말은 뺀다
+        let about = head(&one_line(r.s("about").split("맡지 않는 일").next().unwrap_or("")), 120);
+        let dir = folder(s, name).map_or(String::new(), |d| format!(" / {}", d.display()));
+        format!("{name}: {about}{dir}")
+    };
+    Work { projects: rows.iter().map(project).collect(), done: finished(s) }
+}
+
+/// 그 프로젝트의 것이 든 폴더. plop 자신을 다루는 프로젝트는 알려 둔 원본에서 본다.
+fn folder(s: &Store, name: &str) -> Option<PathBuf> {
+    let ours = || own::folder(s).filter(|_| ["plop", "플롭"].contains(&name.to_lowercase().as_str()));
+    ours().or_else(|| rules::dir(s, name))
+}
+
+/// 프로젝트마다 요즘 끝낸 일 몇. 무엇이 이미 있고 어떤 모습인지 아는 바탕이 된다.
+fn finished(s: &Store) -> Vec<String> {
+    let sql = "SELECT topic, title, summary FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY topic ORDER BY finished DESC) AS n FROM jobs \
+               WHERE status='done' AND parent IS NULL AND IFNULL(topic,'')!='' AND IFNULL(summary,'')!='' AND finished>=?) WHERE n<=? ORDER BY topic, n LIMIT 80";
+    let rows = s.q(sql, (now() - 1.5 * DAYS, EACH));
+    let kept = rows.iter().filter(|r| !memory::secret(r.s("title")) && !memory::secret(r.s("summary")));
+    kept.map(|r| format!("[{}] {}: {}", r.s("topic"), head(r.s("title"), 40), head(&one_line(r.s("summary")), 110))).collect()
 }
 
 /// "- 하나\n- 둘"

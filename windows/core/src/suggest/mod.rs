@@ -2,12 +2,14 @@
 //!
 //!   shelf  찾아온 것을 두는 자리와 손짓(담기, 관심 없음, 맡기기)
 //!   find   아는 것을 모아 AI 에게 찾게 하고(know), 답을 걸러 둔다
+//!   fit    찾아온 것을 읽고 지금 하는 일의 모습에 대어 보아 카드를 채운다
+//!   ahead  그것을 화면을 열기 앞에 조용히 해 둔다
 //!   more   하나를 골라 더 알아본다
-//!   ahead  내용이 빈 자료를 조용히 미리 읽어 채운다
 //!
 //! 스스로 "이렇게 적용해 볼까요?" 하고 묻는 카드는 내지 않는다. 먼저 묻는 길은 메모 하나뿐이다.
 mod ahead;
 mod find;
+mod fit;
 mod know;
 mod more;
 pub mod shelf;
@@ -79,7 +81,8 @@ fn plan(s: &Store) {
 #[derive(Default)]
 struct Now {
     finding: Mutex<bool>,
-    reading: Mutex<bool>,
+    /// 자료를 내 일에 대어 보는 동안 쥐고 있다. 틀려서 끝나도 저절로 놓인다
+    fitting: Mutex<()>,
 }
 
 pub fn busy(app: &A) -> bool {
@@ -94,10 +97,13 @@ pub fn begin(app: &A) -> bool {
     }
     let app = app.clone();
     App::thread("자료 찾기", move || {
-        crate::pieces::safely("suggest", "자료 찾기", || find::run(&app));
+        let mut found = vec![];
+        crate::pieces::safely("suggest", "자료 찾기", || found = find::run(&app));
         *now.finding.lock() = false;
         app.store.changed();
-        ahead::poke(&app);
+        // 화면에는 바로 올리고, 알림은 내 일에 대어 본 뒤에 구체적인 말로 보낸다
+        crate::pieces::safely("suggest", "자료 대어 보기", || ahead::work(&app));
+        find::tell(&app.store, &found);
     });
     true
 }
@@ -186,8 +192,10 @@ fn start(app: &A) {
 }
 
 fn tick(app: &A) {
-    ahead::poke(app);
     let s = &app.store;
+    if conf(s).on {
+        ahead::poke(app);
+    }
     let next = num(&s.get(NEXT));
     if next > now() {
         return;

@@ -53,6 +53,7 @@ const SUMS: [&str; 3] = ["input_tokens", "output_tokens", "cache_read"];
 /// 대화와 글로만 답하는 일은 짧은 우리 에이전트로 부른다. 도구 이름은 agy 가 아는 것이어야 한다. 모르는 이름이 하나라도 있으면 시작하지 못한다.
 const TEXT: (&str, &str) = ("plop-text", "");
 const READ: (&str, &str) = ("plop-read", "view_file, search_web");
+const FILES: (&str, &str) = ("plop-files", "view_file");
 const SEEK: (&str, &str) = ("plop-seek", "search_web");
 const DRAW: (&str, &str) = ("plop-draw", "generate_image");
 const ANSWER: &str = "너는 plop 이 부르는 AI 다. 글 앞에 [지시문]이 있으면 처음부터 끝까지 그대로 따른다.";
@@ -67,7 +68,7 @@ fn agents() -> std::io::Result<PathBuf> {
     let root = conf::data().join("run").join("agy");
     let whole = if cfg!(windows) { "드라이브 이름부터 적은" } else { "/ 로 시작하는" };
     let read = format!("{ANSWER} 파일을 읽을 때는 늘 {whole} 전체 경로를 쓴다.");
-    for ((name, tools), body) in [(TEXT, ANSWER), (READ, &read), (SEEK, ANSWER), (DRAW, PAINT)] {
+    for ((name, tools), body) in [(TEXT, ANSWER), (READ, &read), (FILES, &read), (SEEK, ANSWER), (DRAW, PAINT)] {
         let text = format!(
             "---\nname: {name}\ndescription: plop 이 묻는 글에 답하기\nexcludeDefaultComponents: true\nmainAgent: true\nsubagent: false\ntools: [{tools}]\n---\n{body}\n"
         );
@@ -138,6 +139,7 @@ impl Agy {
         let plain = req.role != Role::Work && req.tools != Tools::All && req.allow.is_empty();
         let seat = match req.tools {
             Tools::Read => READ,
+            Tools::Files => FILES,
             Tools::Seek => SEEK,
             _ => TEXT,
         };
@@ -160,7 +162,7 @@ impl Agy {
 
     /// 묻는 글과 그 길에 맞는 옵션들.
     fn asked(&self, req: &Req, agent: Option<&[String; 4]>) -> (String, Vec<String>) {
-        let read = req.tools == Tools::Read;
+        let read = matches!(req.tools, Tools::Read | Tools::Files);
         let text = match agent {
             None => acp::text(req),
             Some(_) if read && req.resume.is_none() => format!("[파일 도구의 시작 폴더] {}\n\n{}", req.cwd.display(), acp::body(req)),
@@ -400,12 +402,18 @@ impl Engine for Agy {
         }
         let req = &opened(req);
         let agent = self.agent(req);
+        // 도구를 좁혀 주는 우리 에이전트가 없으면, 파일만 보기는 하나씩 묻는 길로 간다
+        let plain =
+            |on: &mut dyn FnMut(Event)| if req.tools == Tools::Files { self.acp(app, &p, req, on, stop) } else { self.print(app, &p, req, None, on, stop) };
+        if agent.is_none() {
+            return plain(on);
+        }
         let out = self.print(app, &p, req, agent.as_ref(), on, stop);
-        if agent.is_none() || !unknown_agent(&out) {
+        if !unknown_agent(&out) {
             return out;
         }
         self.agent_off();
-        self.print(app, &p, req, None, on, stop)
+        plain(on)
     }
 
     fn draws(&self) -> bool {
@@ -491,6 +499,7 @@ mod tests {
         assert_eq!(agent[1], "plop-read");
         assert_eq!(e.asked(&req, Some(&agent)).0, "[파일 도구의 시작 폴더] /work\n\n[지시문]\n지시\n\n[받은 글]\n안녕");
         assert!(e.asked(&req, None).0.starts_with("파일을 만들거나 고치지 말고"));
+        assert_eq!(e.agent(&Req { tools: Tools::Files, ..req.clone() }).unwrap()[1], "plop-files");
         // 이어 말할 때는 지시문도 시작 폴더도 이미 받았다
         assert_eq!(e.asked(&Req { resume: Some("g1".into()), ..req }, Some(&agent)).0, "안녕");
     }

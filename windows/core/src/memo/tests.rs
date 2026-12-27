@@ -193,6 +193,24 @@ fn a_memo_is_handed_over_only_once_and_can_be_taken_back() {
 }
 
 #[test]
+fn what_was_read_and_promised_goes_with_the_work() {
+    let (app, s) = (app(), &app().store);
+    let think = json!({"gist": "두 색으로 표지를 만드는 법이에요.", "points": [{"t": "지금은", "d": "색이 여섯이에요"}], "step": "표지를 두 색으로 바꿔 보기", "gets": "두 색 표지를 만들어 와요"});
+    let raw = |url: &str, line: &str| {
+        let id = kept(s, url);
+        table::set(s, id, json!({"think": think.to_string()}));
+        let done = acts::hand(app, &memo(s, id), &json!({"line": line})).unwrap();
+        s.job(int(&done["jobs"][0])).unwrap().s("raw").to_string()
+    };
+    let own = raw("https://promised.example/a", "");
+    for word in ["핵심 내용: 두 색으로 표지를", "알아 둔 것: 지금은: 색이 여섯이에요", "보고 싶은 것: 두 색 표지를"] {
+        assert!(own.contains(word), "{own}");
+    }
+    let other = raw("https://promised.example/b", "글꼴만 바꿔 보기");
+    assert!(other.contains("핵심 내용") && !other.contains("보고 싶은 것"), "다른 일을 시켰으면 권한 일의 결과를 바라지 않는다: {other}");
+}
+
+#[test]
 fn the_chosen_number_is_the_one_on_the_screen() {
     let (app, s) = (app(), &app().store);
     let id = kept(s, "https://order.example/a");

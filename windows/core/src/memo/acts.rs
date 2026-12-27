@@ -69,7 +69,19 @@ impl Aim {
                 out.push(format!("{label}: {text}"));
             }
         }
-        let facts = [("링크", m.s("url").to_string()), ("보낸 의도", m.s("intent").into()), ("핵심 내용", head(&one_line(m.s("summary")), 360))];
+        let think = m.json("think");
+        let gist = Some(st(&think["gist"])).filter(|t| !t.is_empty()).unwrap_or(m.s("summary"));
+        let points: Vec<String> = think["points"].as_array().into_iter().flatten().map(|p| format!("{}: {}", st(&p["t"]), st(&p["d"]))).collect();
+        // 메모가 권한 걸음 그대로일 때만 거기서 보기로 한 것을 함께 넘긴다
+        let own = |k: &str| if *line == one_line(st(&think["step"])) { st(&think[k]).to_string() } else { String::new() };
+        let facts = [
+            ("링크", m.s("url").to_string()),
+            ("보낸 의도", m.s("intent").into()),
+            ("핵심 내용", head(&one_line(gist), 500)),
+            ("알아 둔 것", points.join(" / ")),
+            ("왜 이 일인지", own("why")),
+            ("보고 싶은 것", own("gets")),
+        ];
         let facts: Vec<String> = facts.iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!("{k}: {v}")).collect();
         if !facts.is_empty() {
             out.push(format!("[참고 메모 #{} · {}]\n{}", m.i("id"), m.s("title"), facts.join("\n")));

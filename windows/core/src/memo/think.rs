@@ -12,6 +12,8 @@ const DAY: f64 = 86400.0;
 /// 저절로 다시 보는 것은 메모마다 일주일에 한 번, 모두 여섯 번까지
 const AGAIN: f64 = 7.0 * DAY;
 const AGAIN_MOST: i64 = 6;
+/// 찾아온 것은 이만큼 기다렸다가도 비어 있으면 스스로 따져 본다
+const FITTING: f64 = 12.0 * 3600.0;
 /// 같은 얘기인지 견줄 다른 메모 수
 const OTHERS: i64 = 40;
 const ORDER: &str = "위 안내대로 이 메모를 읽고 따져 본 생각을 JSON 하나로 적어 줘.";
@@ -62,13 +64,18 @@ fn worth_again(s: &Store) -> Option<i64> {
     let recent = desk::conf().move_hours * 3600.0;
     let rows = s.q("SELECT * FROM memos WHERE IFNULL(state,'kept')='kept' AND IFNULL(try_at,0)<? ORDER BY updated DESC LIMIT 200", [now()]);
     let moved = |m: &Row| ask::moved(s, m.s("program")).0;
-    let fresh = rows.iter().filter(|m| m.i("ponder_n") == 0).min_by_key(|m| !(m.b("program") && now() - moved(m) < recent));
+    let fresh = rows.iter().filter(|m| m.i("ponder_n") == 0 && !fitting(m)).min_by_key(|m| !(m.b("program") && now() - moved(m) < recent));
     let due = |m: &&Row| {
         let age = now() - m.f("pondered_at");
         let near = ask::Case::of(s, m).near && age > DAY;
         m.i("ponder_n") < AGAIN_MOST && (near || (age > AGAIN && m.b("program") && moved(m) > m.f("pondered_at")))
     };
     fresh.or_else(|| rows.iter().find(due)).map(|m| m.i("id"))
+}
+
+/// 찾아온 것을 막 저장했으면, 내 일에 대어 보는 쪽(suggest::fit)이 먼저 채우게 기다린다.
+fn fitting(m: &Row) -> bool {
+    m.s("origin") == "found" && m.json("think")["old"] == true && now() - m.f("created") < FITTING
 }
 
 // ---------------------------------------------------------------- 묻기
