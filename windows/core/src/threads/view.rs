@@ -224,11 +224,11 @@ impl Items<'_> {
         here.iter().for_each(|job| self.job(*job));
         // "~할게요" 한 줄은 그 일보다 먼저
         if self.out.len() > before && here.iter().any(|j| self.tl.born.get(j) == Some(&row.i("id"))) {
-            self.out.insert(before, talk(row, self.tl));
+            self.out.insert(before, talk(self.s, row, self.tl));
         }
         match relocated(row.v("extra")) {
             Some(mv) => self.moved(row, mv),
-            None if away.is_empty() && self.out.len() == before => self.out.push(talk(row, self.tl)),
+            None if away.is_empty() && self.out.len() == before => self.out.push(talk(self.s, row, self.tl)),
             None => {}
         }
     }
@@ -270,20 +270,17 @@ impl Items<'_> {
     fn moved(&mut self, row: &Row, (job, to): (i64, i64)) {
         let there = to != self.thread && self.tl.threads.contains_key(&to) && (job == 0 || self.tl.home.get(&job) == Some(&to));
         if there && self.linked.insert((job, to)) {
-            let mut it = talk(row, self.tl);
+            let mut it = talk(self.s, row, self.tl);
             it["relay"] = json!(true); // 말풍선이 아니라 간 곳을 여는 줄로 그린다
             self.out.push(it);
         }
     }
 }
 
-fn talk(r: &Row, tl: &Timeline) -> Value {
+fn talk(s: &Store, r: &Row, tl: &Timeline) -> Value {
     let me = r.s("role") == "me";
     let mut it =
         json!({"kind": "talk", "id": r.i("id"), "who": if me { "me" } else { "plop" }, "text": bubble(r.s("text")), "at": r.v("at"), "done": r.b("done")});
-    if !me && r.b("failed") {
-        it["failed"] = json!(true);
-    }
     if !me && r.b("engine") {
         it["ai"] = json!(models::family(r.s("engine"), ""));
         it["model"] = json!(models::label(r.s("engine"), ""));
@@ -311,14 +308,26 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
     }
-    if !me && truthy(&extra["rich"]) {
+    if me {
+        s.put_attached(&mut it, r);
+    } else {
+        answered(&mut it, r, extra);
+    }
+    it
+}
+
+/// 답에 딸린 것: 끝내지 못했는지, 답 아래에 띄울 파일, 카드에 끼울 사진(result::dress 가 끼운다).
+pub(super) fn answered(it: &mut Value, r: &Row, extra: &Value) {
+    if r.b("failed") {
+        it["failed"] = json!(true);
+    }
+    if truthy(&extra["rich"]) {
         it[rich::FOUND] = extra["rich"].clone();
     }
     let media = media(extra);
     if !media.is_empty() {
         it["media"] = json!(media);
     }
-    it
 }
 
 /// 표시 없이 글로만 적어 둔 옛 줄이 바꾼 앞 일: 적힌 일, 이름이 같은 일, 이 스레드에 하나뿐인 일(이어 하며 이름이 바뀌기도 한다).

@@ -3,6 +3,7 @@ use super::page::{marks, select, Page};
 use super::process::{files, fit, head_of, missed_of, split_missed, ROOM_MAX};
 use super::text::{bubble, duration, key, report, tag_of};
 use super::{assign, flow, told};
+use crate::result::plain::one_line as said_line;
 use crate::prelude::*;
 use std::collections::{HashMap, HashSet};
 
@@ -61,7 +62,8 @@ pub(super) fn born(reply: &Row) -> HashMap<i64, bool> {
 }
 
 /// 방의 줄을 만드는 데 쓰는 자료.
-struct Feed {
+struct Feed<'a> {
+    s: &'a Store,
     sent: Sent,
     born: HashMap<i64, bool>,
     asks: HashMap<i64, Vec<Row>>,
@@ -103,7 +105,7 @@ fn feed(s: &Store, name: &str, before: Option<f64>, how: How) -> Vec<Value> {
     for a in select(s, "SELECT * FROM asks WHERE job_id IN ({ids}) AND (status='pending' OR (kind='고르기' AND status='answered'))", &ids) {
         asks.entry(a.i("job_id")).or_default().push(a);
     }
-    let mut f = Feed { sent, born, asks, how, out: vec![] };
+    let mut f = Feed { s, sent, born, asks, how, out: vec![] };
     let groups = groups(jobs, name);
     for group in &groups {
         f.requests(group);
@@ -152,7 +154,7 @@ fn groups(jobs: Vec<Row>, name: &str) -> Vec<Vec<Row>> {
     out
 }
 
-impl Feed {
+impl Feed<'_> {
     /// 내가 한 말과, 그 말이 나뉘어 들어간 스레드.
     fn requests(&mut self, group: &[Row]) {
         let first = &group[0];
@@ -168,7 +170,9 @@ impl Feed {
         if !talked {
             let here = first.s("entry_src") == "room" || self.sent.jobs.contains(&ids[0]) || tag_of(said).is_some();
             let text = bubble(if said.is_empty() { first.s("title") } else { said });
-            self.out.push(json!({"k": "me", "text": text, "at": at, "via": if here { "room" } else { "home" }, "entry": entry, "jobs": ids}));
+            let mut me = json!({"k": "me", "text": text, "at": at, "via": if here { "room" } else { "home" }, "entry": entry, "jobs": ids});
+            self.s.put_attached_text(&mut me, said);
+            self.out.push(me);
         }
         let mut seen = HashSet::new();
         let lines: Vec<Value> = group
@@ -278,7 +282,7 @@ fn summary(items: &[Value]) -> Value {
             "done" => format!("{} {}", st(&i["title"]), if i["ok"] == true { "끝났어요" } else { "멈췄어요" }),
             "ask" if i["state"] == "pending" => st(&i["what"]).into(),
             "ask" => String::new(),
-            "reply" => cut(&one_line(st(&i["text"])), 60),
+            "reply" => cut(&said_line(st(&i["text"]), false), 60),
             _ => match i["lines"].as_array().map(Vec::as_slice) {
                 Some([one]) => format!("{}에 맡겼어요", st(&one["title"])),
                 many => format!("{}줄로 나눠 맡겼어요", many.map_or(0, <[Value]>::len)),
@@ -325,6 +329,7 @@ fn r_room(app: &A, rq: &Rq) -> Res {
     items.drain(..items.len().saturating_sub(limit));
     let mut out = summary(&items);
     mark_lines(s, &mut items);
+    told::dress(s, &mut items);
     for it in items.iter_mut().filter(|i| how.cards && i["k"] == "done" && i["card"].is_null()) {
         it["card"] = json!(told::card(app, int(&it["job"])));
     }

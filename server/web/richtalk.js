@@ -1,7 +1,23 @@
 /* 답을 내용에 맞는 모양으로 (richtalk-1225, 서버 richtalk.py 의 글 덩이). 서버가 고른 모양(look)대로 그린다. 받은 것은 모두 글로만 넣는다. */
-function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.some(x=>x&&(x.t==='cards'||x.graph||x.glance||x.versus||x.stat||x.video||x.link))?b:null }
-/* 글로만 된 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
+function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.length?b:null }
+/* 아직 쓰는 중이라 덩이가 없는 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
 function richText(t){ return t.rich||t.text||'' }
+/* 놓은 답에 글 꼴을 입히고 딸린 파일을 붙인다. 내 말풍선에는 붙여 보낸 사진과 영상을. 어느 화면의 말풍선이나 이 한 벌이다 */
+const tkEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const richData=v=>v?tkEsc(JSON.stringify(v)):'';
+function richDress(root){
+  for(const el of root.querySelectorAll('.answer,.with-answer,.sent-with')){
+    if(el._rich!=null) continue;
+    el._rich=el.dataset.rich||el.dataset.k||'';
+    const plain=el.textContent;
+    try{
+      if(el.matches('.sent-with')) el.append(tkStrip(JSON.parse(el._rich)));
+      else if(el.matches('.with-answer')){ const box=mediaListEl(JSON.parse(el._rich),{compact:true}); if(box) el.append(box) }
+      else if(el._rich) richInto(el,JSON.parse(el._rich));
+      else mdInto(el,plain);
+    }catch{ el.textContent=plain }
+  }
+}
 /* 카드에 이미 나온 사진은 답 아래에 되풀이하지 않는다 */
 function richRest(media,blocks){ return blocks?(media||[]).filter(m=>m.in!=='cards'):media||[] }
 function richInto(box,blocks){

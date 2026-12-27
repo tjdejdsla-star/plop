@@ -36,7 +36,7 @@
 .rm-me.wait{opacity:.6}
 .rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:11.5px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-.rm-pl p{margin:0;white-space:pre-wrap}
+.rm-pl.rich{box-sizing:border-box;width:96%;max-width:96%}
 /* plop 이 전하는 결과와 물음: 말풍선 없이 폭을 다 쓴다 */
 .rm-say{align-self:stretch;min-width:0;margin-top:8px}.rm-say+:is(.rm-me,.rm-q){margin-top:16px}
 .rm-from{display:flex;align-items:center;gap:8px;max-width:100%;min-height:32px;padding:0;color:var(--s-mute,var(--ink3));font-size:13px;font-weight:500;text-align:left}

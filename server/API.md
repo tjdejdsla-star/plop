@@ -1472,6 +1472,8 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
   - `tree`: `from: {name, sub?}, to: [{name, sub?, value?, items?: [글]}]`
 - `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
 - `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
+- `{t: "li", text, done: true|false}`: 할 일 목록의 칸. `done` 이 없으면 그냥 목록이다.
+- 프로젝트 대화(`GET /project/P/room` 의 `items[]`)도 같은 칸을 쓴다. `k: "reply"` 는 `text`(기호 없는 글), `rich`, `blocks`, `media`, `failed`. `k: "me"` 는 붙여 보낸 것이 있으면 `att`(짧은 말), `pics`(길), `videos`(`{url, frames}`)이고, 스레드(`GET /threads/N` 의 `who: "me"`)와 첫 화면의 내 말도 같다. 어디서나 말풍선 하나의 속은 같은 것으로 그린다.
 - 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.
 - 사진은 답이 끝날 때 한 번 찾는다(늦어도 7초). 찾은 사진은 그림을 볼 수 있는 가벼운 AI 가 한 장에 모아 직접 보고 맞는 것만 고른다(5~10초, `event: doing` 의 "사진 고르는 중"). 맞는 것이 없거나 볼 수 있는 AI 가 없으면 사진 없이 오고, 사진을 달라는 말이었으면 답의 글에 그렇게 적힌다. 인터넷에는 사용자가 말했거나 방금 인터넷에서 찾은 이름만 보내고, 일정의 장소는 인터넷에서 찾은 것만 보낸다.
 

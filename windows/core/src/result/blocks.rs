@@ -106,6 +106,9 @@ impl<'a> Reader<'a> {
             self.flush();
             if let Some(url) = self.image.and_then(|f| f(grp(&c, 2).trim())) {
                 self.out.push(json!({"t": "img", "url": url, "alt": inline(grp(&c, 1), self.places)}));
+            } else {
+                self.para.push(line); // 인터넷의 그림은 링크로 남고, 나머지는 빈 글이 되어 빠진다
+                self.flush();
             }
             self.at += 1;
             return;
@@ -184,15 +187,18 @@ impl<'a> Reader<'a> {
     /// 목록 한 줄이거나 그 항목에 이어지는 줄이면 처리하고 true.
     fn list(&mut self, line: &str) -> bool {
         let found = match (BULLET.captures(line), NUMBERED.captures(line)) {
-            (Ok(Some(c)), _) => Some((grp(&c, 1).to_string(), grp(&c, 2).to_string(), None)),
-            (_, Ok(Some(c))) => Some((grp(&c, 1).to_string(), grp(&c, 3).to_string(), grp(&c, 2).parse::<i64>().ok())),
+            (Ok(Some(c)), _) => Some((grp(&c, 1).to_string(), grp(&c, 3).to_string(), None, c.get(2).map(|m| m.as_str() != " "))),
+            (_, Ok(Some(c))) => Some((grp(&c, 1).to_string(), grp(&c, 3).to_string(), grp(&c, 2).parse::<i64>().ok(), None)),
             _ => None,
         };
-        if let Some((pad, body, n)) = found {
+        if let Some((pad, body, n, done)) = found {
             self.flush();
             let mut b = json!({"t": "li", "text": self.rich(&body), "depth": (pad.replace('\t', "    ").len() / 2).min(2)});
             if let Some(n) = n {
                 b["n"] = json!(n);
+            }
+            if let Some(done) = done {
+                b["done"] = json!(done); // 할 일 목록의 칸
             }
             self.out.push(b);
             self.item = Some(self.at);
@@ -368,5 +374,12 @@ mod tests {
         let img = |s: &str| (s == "a.png").then(|| "/x".to_string());
         let b = blocks("![그림](a.png)\n![없음](b.png)", false, Some(&img));
         assert_eq!(b, vec![json!({"t": "img", "url": "/x", "alt": "그림"})]);
+        assert_eq!(blocks("![간판](https://a.com/b.png)", false, None), vec![json!({"t": "p", "text": "[간판](https://a.com/b.png)"})]);
+    }
+
+    #[test]
+    fn a_checklist_keeps_its_boxes() {
+        let b = blocks("- [x] 재료비\n- [ ] 인건비\n- 그냥", false, None);
+        assert_eq!(b.iter().map(|x| (st(&x["text"]), x["done"].as_bool())).collect::<Vec<_>>(), [("재료비", Some(true)), ("인건비", Some(false)), ("그냥", None)]);
     }
 }

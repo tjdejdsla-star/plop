@@ -128,3 +128,15 @@ button.rt-it:active{opacity:.72}
 .th-pl:has(> .rt){max-width:96%}.th-reply-body.rt{white-space:normal}
 /* 표: 첫 칸은 글과 같은 세로선에서 시작하고, 짧은 이름은 낱말 가운데에서 꺾지 않는다 */
 .md .md-tbl :is(th,td):first-child{padding-left:0}.md .md-tbl.k :is(th,td):first-child{overflow-wrap:break-word}
+/* 내 말풍선에 붙여 보낸 것. 첫 화면, 스레드, 프로젝트 대화가 같다 */
+.tk-att{display:block;margin-top:4px;font-size:12px;line-height:17px;letter-spacing:0;color:var(--s-mute)}
+.tk-att[hidden]{display:none}
+.tk-pics{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;max-width:100%}
+.tk-pics+.tx:not(:empty){display:block;margin-top:7px}
+.tk-pics a{display:block;position:relative;overflow:hidden;line-height:0;border-radius:12px;background:var(--s-bg);width:min(78px,22vw);aspect-ratio:1}
+.tk-pics a:only-child{width:min(180px,52vw)}
+.tk-pics.four{width:calc(min(78px,22vw) * 2 + 5px);margin-left:auto}
+.tk-pics :is(img,video){display:block;width:100%;height:100%;object-fit:contain}
+.tk-pics .tk-play:after{content:"";position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.62) center/17px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 2L18 10L5 18Z' fill='white'/%3E%3C/svg%3E")}
+.tk-missing{font-size:12px;line-height:18px;color:var(--s-mute)}
+.sent-with{display:block}.sent-with+.tx{display:block;margin-top:7px}

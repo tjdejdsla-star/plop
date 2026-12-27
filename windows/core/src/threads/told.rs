@@ -7,8 +7,9 @@ use super::results::{points, SNAP};
 use super::room::{born, talks, title};
 use super::rounds::{History, Round};
 use super::text::{bubble, key, report};
-use super::{saying, show};
+use super::{saying, show, view};
 use crate::prelude::*;
+use crate::result::dress as bubbles;
 use crate::{choice, drafts};
 use std::collections::HashMap;
 
@@ -122,7 +123,7 @@ pub fn answers(s: &Store, sent: &[Value], before: f64) -> Vec<Value> {
         if text.is_empty() {
             continue;
         }
-        out.push(json!({"k": "me", "text": text, "at": at, "via": "room", "to": to}));
+        out.push(json!({"k": "me", "text": text, "at": at, "via": "room", "to": to, "talk": said.map(|m| m.i("id"))}));
         for a in said.and_then(|m| replies.get(&m.i("id"))).into_iter().flatten() {
             let born = born(a);
             if born.is_empty() || born.values().any(|only| !only) {
@@ -140,4 +141,27 @@ pub fn drop_twice(said: Vec<Value>, items: &[Value]) -> Vec<Value> {
     let under: Vec<(i64, String)> = items.iter().filter(|i| i["k"] == "ask" && truthy(&i["pick"])).map(|i| (int(&i["line"]), key(st(&i["pick"])))).collect();
     let twice = |i: &Value| i["k"] == "me" && under.iter().any(|(line, w)| *line == int(&i["to"]["id"]) && key(st(&i["text"])).starts_with(w.as_str()));
     said.into_iter().filter(|i| !twice(i)).collect()
+}
+
+/// 말풍선을 화면에 그릴 꼴로: 답은 글 꼴(rich, blocks)과 딸린 것(media), 내 말은 붙여 보낸 것. 첫 화면과 스레드의 말풍선과 같은 칸이다.
+/// 방의 기록은 대화 AI 에게도 건네므로(room::context) 적은 그대로 두고, 화면에 줄 때만 입힌다.
+pub fn dress(s: &Store, items: &mut [Value]) {
+    let of = |i: &Value| int(&i[if i["k"] == "me" { "talk" } else { "id" }]);
+    let ids: Vec<i64> = items.iter().filter(|i| ["me", "reply"].contains(&st(&i["k"]))).map(of).filter(|id| *id > 0).collect();
+    let read = |ids: &[i64]| -> HashMap<i64, Row> {
+        select(s, "SELECT * FROM talk WHERE id IN ({ids})", ids).into_iter().map(|r| (r.i("id"), r)).collect()
+    };
+    let rows = read(&ids);
+    let asked = read(&rows.values().map(|r| int(&r.json("extra")["reply_to"])).filter(|id| *id > 0).collect::<Vec<_>>());
+    for it in items.iter_mut() {
+        match (st(&it["k"]), rows.get(&of(it))) {
+            ("me", Some(r)) => s.put_attached(it, r),
+            ("reply", Some(r)) => {
+                let extra = r.json("extra");
+                view::answered(it, r, &extra);
+                bubbles::dress(s, it, asked.get(&int(&extra["reply_to"])).map_or("", |a| a.s("text")));
+            }
+            _ => {}
+        }
+    }
 }

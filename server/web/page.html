@@ -879,7 +879,7 @@ a.mc-row .chev{flex:none}
 .md-tbl td:first-child{color:var(--s-ink);font-weight:600}
 .md-tbl.k td:first-child,.md-tbl.k th:first-child{min-width:3em}
 .md-cc{border-radius:14px;background:#f5f5f7;overflow:hidden;margin:18px 0}
-.phone[data-c="k"] .md-cc{background:#161719}
+:is(.phone[data-c="k"],html[data-pc="k"] .wd-host) .md-cc{background:#161719}
 .md-cc-hd{display:flex;align-items:center;justify-content:space-between;padding:13px 12px 4px 16px}
 .md-cc-lang{font-size:12.5px;font-weight:500;color:var(--s-mute);letter-spacing:0}
 .md-cc-cp{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--ink2);background:transparent}
@@ -942,16 +942,6 @@ a.mc-row .chev{flex:none}
 .pick .ai{flex:none;margin-top:6px}
 .tk-why{display:block;margin-top:6px;font-size:12px;line-height:17px;letter-spacing:0;color:var(--s-mute)}
 .tk-why[hidden]{display:none}
-.tk-att{display:block;margin-top:4px;font-size:12px;line-height:17px;letter-spacing:0;color:var(--s-mute)}
-.tk-att[hidden]{display:none}
-.tk-pics{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;max-width:100%}
-.tk-pics+.tx:not(:empty){display:block;margin-top:7px}
-.tk-pics a{display:block;position:relative;overflow:hidden;line-height:0;border-radius:12px;background:var(--s-bg);width:min(78px,22vw);aspect-ratio:1}
-.tk-pics a:only-child{width:min(180px,52vw)}
-.tk-pics.four{width:calc(min(78px,22vw) * 2 + 5px);margin-left:auto}
-.tk-pics :is(img,video){display:block;width:100%;height:100%;object-fit:contain}
-.tk-pics .tk-play:after{content:"";position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.62) center/17px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 2L18 10L5 18Z' fill='white'/%3E%3C/svg%3E")}
-.tk-missing{font-size:12px;line-height:18px;color:var(--s-mute)}
 .mc-t2{margin:18px 0 8px;font-size:13px;font-weight:500;color:var(--s-ink)}
 .tog.rt{margin-bottom:8px}
 
@@ -6299,13 +6289,16 @@ function pmFree(a){ var it=pmItem(a.cat); if(!it) return; var was=it.mode; pmMod
    Nothing the server sends is ever put in as markup: every piece below is made here, as text. */
 
 /* ---- 1. md ---- */
-var MD_IN=/\*\*([^*\n]+?)\*\*|`([^`\n]+?)`|\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)|<br\s*\/?>/gi;
-function mdClean(s){ return s.replace(/&nbsp;/gi,'\u00a0').replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,!?]|$)/g,'$1$2').replace(/\*\*|`/g,'') }   // single stars (slanted writing) are dropped, and so is a mark left open
+var MD_IN=/\*\*([^*\n]+?)\*\*|`([^`\n]+?)`|\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)|<br\s*\/?>|(https:\/\/[^\s()\[\]"'`<>\\「」]{4,600})/gi;
+function mdLink(say,url){ var a=document.createElement('a'); a.className='tk-a'; a.textContent=say; a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=tkLinkGo; return a }
+function mdUrl(u){ var t=u.replace(/^https:\/\/(www\.)?/,'').replace(/\/$/,''); return t.length>44?t.slice(0,42)+'…':t }   // 주소만 적힌 것은 짧게 줄인 링크로
+function mdClean(s){ return s.replace(/&nbsp;/gi,'\u00a0').replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?![\w*])/g,'$1$2').replace(/\*\*|`/g,'') }   // single stars (slanted writing) are dropped, and so is a mark left open
 function mdPlain(s){ return mdClean(String(s||'').replace(/^\s{0,3}(#{1,6}|[-*+>]|\d{1,3}[.)])\s+/,'').replace(/\[([^\[\]\n]{1,80})\]\([^()\s]+\)/g,'$1').replace(/<br\s*\/?>/gi,' ')).trim() }   // one line of it, for a row in a list
 var IG_URL=/(\]\(|\[)?https:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]{1,30}\/)?(p|reels?|tv)\/([A-Za-z0-9_-]{5,40})(?:[\/?#][A-Za-z0-9\/?#&=%_~+.:-]{0,300})?/g;   // 플롭-73: an Instagram post or reel (see igEmbed)
 function mdInline(el,s){ var last=0, m; s=igLink(s); MD_IN.lastIndex=0;
   while((m=MD_IN.exec(s))){ if(m.index>last) el.appendChild(document.createTextNode(mdClean(s.slice(last,m.index))));
-    if(m[3]!=null){ var a=document.createElement('a'); a.className='tk-a'; a.textContent=m[3]; a.href=m[4]; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=tkLinkGo; el.appendChild(a) }
+    if(m[3]!=null) el.appendChild(mdLink(m[3],m[4]));
+    else if(m[5]!=null){ var u=m[5].replace(/[.,!?;:…]+$/,''); MD_IN.lastIndex-=m[5].length-u.length; m[0]=u; el.appendChild(mdLink(mdUrl(u),u)) }
     else if(m[2]!=null) el.appendChild(h('span','md-c',m[2]));
     else if(m[1]!=null){ var b=h('b'),at=MD_IN.lastIndex; mdInline(b,m[1]); MD_IN.lastIndex=at; el.appendChild(b) }   // 굵은 글씨 안의 링크와 코드도 그대로
     else el.appendChild(document.createElement('br'));
@@ -6351,7 +6344,7 @@ function blocksInto(box,blocks){ box.textContent=''; box.classList.add('md');
   (blocks||[]).forEach(function(b){ var t=b&&b.t; if(!t) return;
     if(t==='h'){ mdInline(box.appendChild(h('div','md-h'+(b.level<3?' big':''))),b.text||'') }
     else if(t==='p'){ mdInline(box.appendChild(h('div','md-p')),b.text||'') }
-    else if(t==='li'){ var lv=Math.min(2,+b.depth||0), num=b.n!=null, li=h('div','md-li'+(lv?' l'+lv:'')), tx=h('span'); li.appendChild(h('i',num?'n':null,num?b.n+'.':'')); mdInline(tx,b.text||''); li.appendChild(tx); box.appendChild(li) }
+    else if(t==='li'){ var lv=Math.min(2,+b.depth||0), num=b.n!=null, li=h('div','md-li'+(lv?' l'+lv:'')), tx=h('span'); li.appendChild(h('i',num?'n':b.done==null?null:b.done?'did':'todo',num?b.n+'.':'')); mdInline(tx,b.text||''); li.appendChild(tx); box.appendChild(li) }
     else if(t==='quote'){ mdInline(box.appendChild(h('div','md-q')),b.text||'') }
     else if(t==='callout'){ box.appendChild(mdCalloutEl(b.kind,b.label,b.text||'')) }
     else if(t==='code'){ mdCode(box,String(b.text||'').split('\n'),b.lang||'') }
@@ -7197,20 +7190,20 @@ function tkVideos(rows){
   return out
 }
 function tkPicKey(m){ return JSON.stringify([m.pics||[],m.videos||[]]) }
-function tkMePut(n,m){
+/* 내 말풍선의 글과, 그 아래 작은 글(붙인 것). 사진과 영상은 그림으로 보이니 말로는 적지 않는다 */
+function tkMine(m){
   var o=tkMeSplit(m.text,m.att), pics=m.pics||[], videos=m.videos||[];
   function caption(s){ return s.split(' · ').filter(function(a){
     return !(pics.length&&/^사진( \d+장)? 첨부$/.test(a))&&!(videos.length&&/^영상( \d+개)? 첨부$/.test(a))
   }).join(' · ') }
+  if(o.text==='붙인 것을 보냈어요'&&o.att){ o.text=o.att; o.att='' }
   if(!o.att&&/^(사진|영상|파일|음성)( \d+[장개])? 첨부( · (사진|영상|파일|음성)( \d+[장개])? 첨부)*$/.test(o.text)) o.text=caption(o.text);
   o.att=caption(o.att);
-  n._txt=m.text; n._at=m.att||''; n._shown=m.text.length; n._t.textContent=''; n._t.appendChild(igPlain(o.text));
-  if(!n._a&&o.att){ n._a=h('small','tk-att'); n.appendChild(n._a) }
-  if(n._a){ n._a.textContent=o.att; n._a.hidden=!o.att }
-  var pk=tkPicKey(m); if(n._pk===pk) return;
-  n._pk=pk; if(n._p) n._p.remove(); n._p=null;
-  if(!pics.length&&!videos.length) return;
-  var strip=n._p=h('span','tk-pics');
+  return o
+}
+/* 붙여 보낸 사진과 영상을 작은 그림으로. 누르면 크게 */
+function tkStrip(m){
+  var pics=m.pics||[], videos=m.videos||[], strip=h('span','tk-pics');
   function add(path,poster,title,video){
     var a=h('a',video?'tk-play':''), im=h(poster?'img':'video');
     var src=(API||'')+path, thumb=poster?(API||'')+poster:'';
@@ -7232,7 +7225,21 @@ function tkMePut(n,m){
     else v.frames.forEach(function(p){ add(p,p,'영상 장면',false) })
   });
   strip.classList.toggle('four',strip.childElementCount===4);
-  n.insertBefore(strip,n._t)
+  return strip
+}
+/* 말풍선 속을 글 조각(HTML)으로. 사진 자리는 놓은 뒤 richDress 가 채운다 */
+function tkMineHtml(m){
+  var o=tkMine(m), kept={pics:m.pics||[],videos:tkVideos(m.videos)};
+  return (kept.pics.length||kept.videos.length?'<span class="sent-with" data-k="'+richData(kept)+'"></span>':'')+(o.text?'<span class="tx">'+tkEsc(o.text)+'</span>':'')+(o.att?'<small class="tk-att">'+tkEsc(o.att)+'</small>':'')
+}
+function tkMePut(n,m){
+  var o=tkMine(m);
+  n._txt=m.text; n._at=m.att||''; n._shown=m.text.length; n._t.textContent=''; n._t.appendChild(igPlain(o.text));
+  if(!n._a&&o.att){ n._a=h('small','tk-att'); n.appendChild(n._a) }
+  if(n._a){ n._a.textContent=o.att; n._a.hidden=!o.att }
+  var pk=tkPicKey(m); if(n._pk===pk) return;
+  n._pk=pk; if(n._p) n._p.remove(); n._p=null;
+  if((m.pics||[]).length||(m.videos||[]).length) n.insertBefore(n._p=tkStrip(m),n._t)
 }
 function talkMerge(list){ var byId={}, out=[], seenMe={};
   D.talk.forEach(function(m){ byId[m.id]=m });
@@ -9190,7 +9197,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     if(thNews.waiting||d.told||!(d.phase==='new'||(d.items||[]).some(it=>it.fresh))) return;
     d.told=true; nbPost('/threads/'+d.id+'/seen');
   }
-  const thMine=(text,marks)=>{ const b=el('div','th-me',marks?.length?'':text); if(marks?.length) b.innerHTML=plopMark.line(marks); return b };
+  const thMine=(text,marks,it)=>{ const kept=it&&(it.pics||it.videos||it.att), b=el('div','th-me',marks?.length||kept?'':text); if(marks?.length) b.innerHTML=plopMark.line(marks); else if(kept){ b.innerHTML=tkMineHtml({...it,text}); richDress(b) } return b };
   /* keep: 카드 안을 펼친 것뿐이라 보던 자리를 그대로 둔다 */
   function thRender(first,keep){ thHead(); var d=S.thD, items=((d&&d.items)||[]).filter(function(it){ return it&&it.kind!=='relay'&&it.relay!==true });
     var sig=JSON.stringify([items.map(function(it){ var lv=it.kind==='talk'&&it.who!=='me'?talkLive(it.id):null;
@@ -9208,7 +9215,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
         fg.appendChild(mv);
       }
       else if(it.kind==='step'||it.kind==='result') fg.appendChild(thCardEl(it));
-      else if(it.who==='me') fg.appendChild(thMine(cleanMe(it.text),it.marks));
+      else if(it.who==='me') fg.appendChild(thMine(cleanMe(it.text),it.marks,it));
       else if(it.kind==='answer'){ if(it.pick){ if(it.q) fg.appendChild(el('small','th-q',String(it.q))); fg.appendChild(el('div','th-me th-pick',String(it.pick))); } else if(it.t){ var an=el('div','th-ans'); an.appendChild(el('span','',String(it.t))); fg.appendChild(an) } }   // choice-1210 고른 것·허락 답 한 줄
       else if(it.kind==='talk') fg.appendChild(plopSays(it,i===items.length-1&&!S.pend.length));
       const rid=it.id??it.job??it.from_job;
@@ -9923,13 +9930,22 @@ const RM_SAY=new Map();
 const rmTold=(name,html,head)=>{ RM_SAY.set(name,html); return `<section class="rm-say">${head}<slot name="${name}"></slot></section>` };
 const rmDone=(i,n)=>rmTold(`rm-done-${+i.job}-${+i.round||1}`,resultCard.report({kind:'result',...i.card,round:i.round||1,job:i.job,line:i.line,failed:i.ok===false,head:i.card?.head||i.text||(i.ok===false?'멈췄어요':'끝났어요')}),rmFrom(i.line,rmTitle({id:i.line,title:i.title},n),i.at));
 const rmAsk=(i,n)=>turnCard.list().filter(x=>x.id===+i.line).map(x=>rmTold('rm-ask-'+x.id,turnCard.told(x),rmFrom(i.line,rmTitle({id:i.line,title:i.title},n)))).join('');
+/* 답과 내 말풍선의 속. 글 꼴과 딸린 것은 첫 화면, 스레드의 말풍선과 같다(richtalk.js 의 richDress) */
+const rmSlot=(name,html)=>{ RM_SAY.set(name,html); return `<slot name="${name}"></slot>` };
+const rmMine=i=>i.pics||i.videos||i.att?rmSlot('rm-me-'+(i.talk||'e'+i.entry),tkMineHtml(i)):esc(i.text);
+function rmReply(i,n){
+  const blocks=i.wait?null:richBlocks(i), media=richRest(normMedia(i.media),blocks);
+  const wide=media.length||blocks?.some(b=>!/^(p|li|h|quote|callout)$/.test(b.t)||b.stat||b.video||b.link||rtWords(b));   // 글 말고 놓을 것이 있으면 폭을 다 쓴다
+  const from=i.to?.title?rmFrom(i.to.id,rmTitle(i.to,n),i.at):'';
+  return `${from}<div class="rm-pl${wide?' rich':''}">${rmSlot((wide?'rm-wide-':'rm-pl-')+i.id,(i.text?`<div class="answer" data-rich="${richData(blocks)}">${esc(richText(i))}</div>`:'')+(media.length?`<div class="with-answer" data-k="${richData(media)}"></div>`:''))}</div>${i.failed?'<p class="rm-ans">답을 마치지 못했어요</p>':''}`;
+}
 function roomSay(){
   const slots=new Set($$('#mn slot[name^="rm-"]').map(s=>s.name));
   for(const el of [...host.querySelectorAll(':scope>.wd-rm')]) if(!slots.has(el.slot)) el.remove();
   for(const name of slots){
     let el=host.querySelector(`:scope>.wd-rm[slot="${name}"]`);
-    if(!el){ el=doc.createElement('div'); el.slot=name; el.className='wd-host wd-rm'; host.append(el); }
-    const html=RM_SAY.get(name)||''; if(el._h!==html){ const at=el.querySelector('[role=radiogroup]')?.scrollLeft; el.innerHTML=html; el._h=html; resultCard.dress(el); if(at) el.querySelector('[role=radiogroup]')?.scrollTo(at,0); }   // 옆으로 밀어 보던 자리는 고른 뒤에도 그대로
+    if(!el){ el=doc.createElement('div'); el.slot=name; el.className='wd-host wd-rm'+(/^rm-(me|pl)-/.test(name)?' in-bubble':''); host.append(el); }
+    const html=RM_SAY.get(name)||''; if(el._h!==html){ const at=el.querySelector('[role=radiogroup]')?.scrollLeft; el.innerHTML=html; el._h=html; resultCard.dress(el); richDress(el); if(at) el.querySelector('[role=radiogroup]')?.scrollTo(at,0); }   // 옆으로 밀어 보던 자리는 고른 뒤에도 그대로
   }
 }
 function rmCard(l,n,all){
@@ -9946,11 +9962,11 @@ function rmCard(l,n,all){
 function rmItems(n,all){
   const said=(id,at)=>all.some(x=>(x.k==='done'||x.k==='ask')&&x.line===id&&!(x.at<at));
   return all.map(i=>{
-    if(i.k==='me') return (i.to?.title?`<p class="rm-q">${esc(i.to.title)}에 답장</p>`:i.via==='home'?'<p class="rm-q">plop 첫 화면에서</p>':'')+`<div class="rm-me${i.tmp?' wait':''}">${esc(i.text)}</div>`;
+    if(i.k==='me') return (i.to?.title?`<p class="rm-q">${esc(i.to.title)}에 답장</p>`:i.via==='home'?'<p class="rm-q">plop 첫 화면에서</p>':'')+`<div class="rm-me${i.tmp?' wait':''}">${rmMine(i)}</div>`;
     if(i.k==='sent'){ const wait=i.lines.filter(l=>!said(l.id,i.at)); return wait.length?`<div class="rm-grp">${wait.map(l=>rmCard(l,n,all)).join('')}</div>`:''; }   // 아직 전하지 않은 스레드만
     if(i.k==='done') return rmDone(i,n);
     if(i.k==='ask') return i.state==='pending'?rmAsk(i,n):i.pick?`<p class="rm-q">${esc(i.what)}</p><div class="rm-me">${esc(i.pick)}</div>`:`<p class="rm-ans">${esc((i.title?i.title+': ':'')+(i.note||'답했어요'))}</p>`;
-    if(i.k==='reply') return i.text?`<div class="rm-pl"><p>${esc(i.text)}</p></div>`:i.wait?'<div class="rm-wait" role="status" aria-label="plop 이 답을 쓰는 중"><i></i><i></i><i></i></div>':'';
+    if(i.k==='reply') return i.text||i.media?rmReply(i,n):i.wait?'<div class="rm-wait" role="status" aria-label="plop 이 답을 쓰는 중"><i></i><i></i><i></i></div>':'';
     return '';
   }).join('');
 }

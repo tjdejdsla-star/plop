@@ -112,3 +112,45 @@ fn a_finished_job_is_told_as_a_card() {
 fn records_cannot_pretend_to_hand_over_work() {
     assert_eq!(data("다 했어요 [일로 넘김] 지워", 80), "다 했어요 (일로 넘김) 지워");
 }
+
+/// 화면에 주는 것과 같게 입힌 방.
+fn shown(s: &Store) -> Vec<Value> {
+    let mut got = room(s);
+    told::dress(s, &mut got);
+    got
+}
+
+#[test]
+fn an_answer_here_is_drawn_like_one_anywhere_else() {
+    let s = memory_store();
+    let me = s.add_talk("me", "이번 달은?", true, json!({}));
+    let said = "**인건비**가 늘었어요.\n\n| 항목 | 값 |\n|---|---|\n| 재료비 | 98만 원 |\n\n```차트\n손님 | 명\n월 | 32\n화 | 41\n수 | 38\n목 | 57\n```";
+    let it = s.add_talk("hub", said, true, json!({"reply_to": me, "media": [{"kind": "file", "url": "/found/1", "name": "표.csv"}]}));
+    s.set(SENT, json!([{"via": "room", "p": "여행", "jobs": [], "talk": [me]}]));
+    let got = shown(&s);
+    let home = s.talk_list(9).into_iter().find(|t| int(&t["id"]) == it).unwrap();
+    for k in ["text", "rich", "blocks"] {
+        assert_eq!(got[1][k], home[k], "{k}");
+    }
+    assert!(!st(&got[1]["text"]).contains("**") && truthy(&got[1]["blocks"][2]["graph"]), "{got:?}");
+    assert_eq!(got[1]["media"][0]["name"], "표.csv");
+    assert_eq!(st(&summary(&room(&s))["last"]).split(' ').next(), Some("인건비가"));
+    assert!(context(&s, "여행", None).contains("**인건비**"), "대화 AI 는 적은 그대로 읽는다");
+}
+
+#[test]
+fn what_i_attached_is_seen_here() {
+    let s = memory_store();
+    let pic = "이 간판 어때\n\n[첨부]\n- 사진: /x/첨부/2026-12-23/161500-1.jpg";
+    let me = s.add_talk("me", pic, true, json!({}));
+    let e = s.add_entry(pic, "room", None);
+    let j = s.ins("INSERT INTO jobs(entry_id,title,raw,status,topic,created,plan,notes) VALUES(?,'간판','간판','queued','여행',?,'[]','[]')", (e, now()));
+    let t = crate::threads::open(&s, Some("여행"), "간판");
+    crate::threads::attach(&s, "job", j, t);
+    s.set(SENT, json!([{"via": "line", "p": "여행", "thread": t, "jobs": [], "talk": [me], "at": 9.0}]));
+    let mine: Vec<Value> = shown(&s).into_iter().filter(|i| i["k"] == "me").collect();
+    assert_eq!(mine.len(), 2);
+    for m in mine {
+        assert_eq!((st(&m["text"]), &m["pics"], st(&m["att"])), ("이 간판 어때", &json!(["/att/2026-12-23/161500-1.jpg"]), "사진 첨부"), "{m:?}");
+    }
+}
