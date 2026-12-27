@@ -94,7 +94,7 @@
 }
 
 /* 휴대폰 폭의 프로젝트 대화(page.html 의 roomSay)와 스레드 */
-.wd-rm{display:block}.wd-rm,.th-log{container:pane/inline-size}
+.wd-rm{display:block}.wd-rm:not(.in-bubble),.th-log{container:pane/inline-size}
 /* 고르기: 이름과 설명과 그 그림이 늘 한 덩이. 고른 것은 검은 테두리 */
 @container pane (width < 440px){
   .rc-body .md-tbl:has(th:nth-child(4)){width:max-content;min-width:100%}.rc-body .md-tbl:has(th:nth-child(4)) :is(th,td):first-child{min-width:5.2em;position:sticky;left:0;z-index:1;background:var(--bg)}

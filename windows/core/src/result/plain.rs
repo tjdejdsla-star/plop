@@ -203,17 +203,17 @@ pub(super) fn looks_like_path(s: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- 마크다운 기호 걷기
-rx!(IMG, r"!\[[^\]]*\]\([^)]*\)");
+rx!(IMG, r"!\[([^\]]*)\]\(([^)]*)\)");
 rx!(LINK, r#"\[([^\]\n]+)\]\(\s*<?([^)>\s]*)>?(?:\s+"[^"]*")?\s*\)"#);
 rx!(BOLD, r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1");
-rx!(ITALIC, r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])");
+rx!(ITALIC, r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![A-Za-z0-9_*])");
 rx!(STRIKE, r"~~(?=\S)(.+?)(?<=\S)~~");
 rx!(TICK, r"`([^`\n]+)`");
 rx!(TABLE_SEP, r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$");
 rx!(RULE, r"^\s*([-*_])(\s*\1){2,}\s*$");
 rx!(HEADING, r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$");
 rx!(HEADING_BARE, r"^\s{0,3}#{1,6}\s*$");
-rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[[ xX]\]\s+)?(.*)$");
+rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[([ xX])\]\s+)?(.*)$");
 rx!(QUOTE, r"^\s*(?:>\s?)+");
 rx!(TIP, r"^\s*(?:>\s?)+\[!\s*([^\]\s]+)\s*\]\s*(.*)$");
 rx!(TAG, r"(?i)</?(?:br|b|strong|i|em|u|code|span|div|p|sup|sub|small|mark)\b[^>]*>");
@@ -239,7 +239,8 @@ fn stray_hash(t: String) -> String {
 }
 
 fn common(text: &str) -> String {
-    let t = sub(&IMG, text, |_| String::new());
+    // 인터넷의 그림은 이름을 누르는 링크로. 바깥에서 바로 받아 보이지 않는다
+    let t = sub(&IMG, text, |m| if is_web(grp(m, 2).trim()) && !grp(m, 1).trim().is_empty() { grp(m, 0)[1..].to_string() } else { String::new() });
     let t = sub(&ANGLE_URL, &t, |m| grp(m, 1).to_string());
     let t = sub(&BR, &t, |_| " ".into());
     sub(&TAG, &t, |_| String::new())
@@ -358,7 +359,7 @@ pub fn md_plain(text: &str, places: bool) -> String {
         }
         if let Ok(Some(c)) = BULLET.captures(ln.clone().as_str()) {
             let deep = grp(&c, 1).replace('\t', "    ").len() >= 2;
-            ln = format!("{}· {}", if deep { "  " } else { "" }, grp(&c, 2));
+            ln = format!("{}· {}", if deep { "  " } else { "" }, grp(&c, 3));
         }
         out.push(inline(&ln, places).trim_end().into());
     }
@@ -436,6 +437,8 @@ mod tests {
         assert_eq!(one_line("- 하나\n- 둘", false), "하나 둘");
         assert_eq!(inline("[보고서](https://a.com/x) 와 [글](drafts/a.md)", false), "보고서 와 글");
         assert_eq!(inline(r"`C:\내 문서\보고 서.md` 를 고침", false), "글을 고침");
+        assert_eq!(inline("*기울임*도, 2*3*4 와 *a*b", false), "기울임도, 2*3*4 와 *a*b");
+        assert_eq!(inline("![간판](https://a.com/x.png) ![](https://a.com/y.png)![글](x.png)", false).trim(), "간판");
     }
 
     #[test]

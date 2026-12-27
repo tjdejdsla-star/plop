@@ -17,10 +17,10 @@ async function readConversation(fresh=false){
  if(seq===X.contentSeq){X.loading=false; renderConversation(fresh);readBeside()}
 }
 /* ref: 이 말을 가리키는 것({talk|ask: 번호}). 있으면 그 말에서 다시 하거나 갈라 볼 수 있다 */
-function myLine(text,at,ref,marks){
+function myLine(text,at,ref,marks,kept){
  if(!text)return '';
  const again=ref?`<span class="again">${icon('redo','고쳐서 다시 하기','pen',ref)}</span>`:'';
- return `<div class="message user">${again}<div title="${hm(at)}">${marks?.length?plopMark.line(marks):esc(text)}</div></div>`
+ return `<div class="message user">${again}<div title="${hm(at)}">${marks?.length?plopMark.line(marks):kept?.pics||kept?.videos||kept?.att?tkMineHtml({...kept,text}):esc(text)}</div></div>`
 }
 /* 보낸 말은 plop 이 적어 둔 것이 돌아오기 전에도 바로 대화 끝에 보인다. 돌아온 대화에 같은 말이 하나 늘었거나, 받았다는 답(got) 뒤에
    대화를 새로 읽었으면 거둔다. 고쳐서 다시 하는 말(ref)이면 그 말부터 뒤를 가린다 → 못 보냈을 때 글을 칸에 되돌리는 함수 */
@@ -71,7 +71,7 @@ function plopLine(text,at,waiting=false,a='',model='',media=[],blocks=null){
 /* 답의 글을 꾸미고, 딸린 사진과 파일을 그 아래에 놓는다. _said 는 꾸미기 전의 글: 그대로면 다시 만들지 않는다(core.js 의 morph) */
 function dressAnswers(root){
  for(const a of qa('.answer',root)){const rich=a.dataset.rich||'';if(a._said!=null&&(a._rich||'')===rich)continue;const v=a._said??a.textContent;a._said=v;a._rich=rich;try{rich?dressRich(a,JSON.parse(rich)):wordsInto(a,v)}catch{a.textContent=v}}
- for(const a of qa('.with-answer',root)){if(a._said!=null)continue;a._said='';putMedia(a,JSON.parse(a.dataset.k))}
+ for(const a of qa('.with-answer,.sent-with',root)){if(a._said!=null)continue;a._said='';const kept=JSON.parse(a.dataset.k);mediaLook();if(a.matches('.sent-with'))a.append(tkStrip(kept));else putMedia(a,kept)}
 }
 const mediaLook=()=>{const look=q('#media-style');if(!look.textContent)look.textContent=doc.getElementById('mediaout-css').textContent};   // 이 모양은 쪽의 맨 끝에 있어, 틀을 지을 때는 아직 없기도 하다
 const dressRich=(el,blocks)=>{mediaLook();richInto(el,blocks)};
@@ -120,8 +120,8 @@ function roomBody(){
   }
   if(e.k==='start'||e.k==='step')continue;
   flush();
-  if(e.k==='me')body+=(e.to?.title?`<p class="asked">${esc(e.to.title)}에 답장</p>`:'')+myLine(e.text,e.at,null,e.marks)+(e.to?doing(e.to.id,e.to.title,e.at):'');
-  if(e.k==='reply'){const line=plopLine(richText(e),e.at,e.wait);body+=e.to&&line?`<section class="heard">${reportHead({line:e.to.id,title:e.to.title,at:e.at})}${line}</section>`:line}
+  if(e.k==='me')body+=(e.to?.title?`<p class="asked">${esc(e.to.title)}에 답장</p>`:'')+myLine(e.text,e.at,null,e.marks,e)+(e.to?doing(e.to.id,e.to.title,e.at):'');
+  if(e.k==='reply'){const line=plopLine(richText(e),e.at,e.wait,'','',normMedia(e.media),e.wait?null:richBlocks(e))+(e.failed?'<p class="error">답을 마치지 못했어요</p>':'');body+=e.to&&line?`<section class="heard">${reportHead({line:e.to.id,title:e.to.title,at:e.at})}${line}</section>`:line}
   if(e.k==='sent'){
    const all=asList(e.results),wait=asList(e.lines).filter(l=>!asking.has(l.id)&&!told(l.id,e.at));
    body+=workRows(wait,e.entry,all,asList(e.lines).length)
@@ -138,7 +138,7 @@ function roomBody(){
 }
 function generalBody(){
  return asList(D.talk).map(m=>{
-  if(m.role==='me')return myLine(m.text||m.att,m.at);
+  if(m.role==='me')return myLine(m.text||m.att,m.at,null,null,m);
   return plopLine(richText(m),m.at,m.done===false&&!m.failed,m.ai,m.model,normMedia(m.media,m.extra),m.blocks)+(m.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')
 }
@@ -153,7 +153,7 @@ function threadBody(id=X.thread,rows=timeline(),now=sayingHere()){
   if(r.kind==='step')return resultCard.step(r);
   if(r.kind==='result')return resultCard.html(r);
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
-  if(r.who==='me')return myLine(r.text,r.at,r.marks||id!==X.thread?null:lineRef(r),r.marks);
+  if(r.who==='me')return myLine(r.text,r.at,r.marks||id!==X.thread?null:lineRef(r),r.marks,r);
   return plopLine(richText(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')
  }).join('')+sayingLine(now)
 }

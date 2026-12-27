@@ -223,24 +223,47 @@ impl Store {
             }
         }
         if mine {
-            let mut pics: Vec<String> = r.json("pics").as_array().map(|a| a.iter().map(|v| st(v).to_string()).collect()).unwrap_or_default();
-            if !raw.is_empty() {
-                pics.extend(talk_pics(&format!("[첨부]\n{raw}")));
-                let videos = self.talk_videos(&raw);
-                if !videos.is_empty() {
-                    d["videos"] = json!(videos);
-                }
-            }
-            let mut seen = std::collections::HashSet::new();
-            pics.retain(|p| PIC_NAME.is_match(p) && seen.insert(p.clone()));
-            if !pics.is_empty() {
-                d["pics"] = json!(pics.iter().map(|p| format!("/att/{p}")).collect::<Vec<_>>());
-            }
+            let kept = r.json("pics").as_array().map(|a| a.iter().map(|v| st(v).to_string()).collect()).unwrap_or_default();
+            self.attached(&mut d, kept, &raw);
         }
         if let Some(th) = self.talk_thread(r.i("id"), Some(&extra)) {
             d["thread"] = th;
         }
         d
+    }
+
+    /// 말에 붙여 보낸 사진과 영상. raw 는 [첨부] 덩어리, kept 는 따로 적어 둔 사진 이름.
+    fn attached(&self, d: &mut Value, mut pics: Vec<String>, raw: &str) {
+        if !raw.is_empty() {
+            pics.extend(talk_pics(&format!("[첨부]\n{raw}")));
+            let videos = self.talk_videos(raw);
+            if !videos.is_empty() {
+                d["videos"] = json!(videos);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        pics.retain(|p| PIC_NAME.is_match(p) && seen.insert(p.clone()));
+        if !pics.is_empty() {
+            d["pics"] = json!(pics.iter().map(|p| format!("/att/{p}")).collect::<Vec<_>>());
+        }
+    }
+
+    /// 내 말풍선에 놓을 것(att, pics, videos)을 it 에 옮긴다. 프로젝트 대화와 스레드가 첫 화면의 대화와 같은 것을 보인다.
+    pub fn put_attached(&self, it: &mut Value, r: &Row) {
+        let mut d = self.talk_public(r);
+        for k in ["att", "pics", "videos"] {
+            if !d[k].is_null() {
+                it[k] = d[k].take();
+            }
+        }
+    }
+
+    /// 대화를 거치지 않은 말(entries)의 글에서.
+    pub fn put_attached_text(&self, it: &mut Value, text: &str) {
+        if let Some(raw) = att_block(text) {
+            it["att"] = json!(split_talk_att(text).1);
+            self.attached(it, vec![], raw);
+        }
     }
 
     /// 같은 말의 기록 번호로만 잇는다. 예전 장면을 틀 수 있는 영상으로 보이지 않는다.
