@@ -5,7 +5,7 @@ async function readConversation(fresh=false){
  contentRequest?.abort();contentRequest=new AbortController();
  try{
   const data=X.thread?await jget('/threads/'+X.thread+'?steps=3&cards=3',contentRequest.signal):
-   X.project?await jget(roomPath(X.project)+'/room?desktop=1&cards=1&limit='+X.limit,contentRequest.signal):null;
+   X.project?await jget(roomPath(X.project)+'/room?desktop=1&cards=1&names=1&limit='+X.limit,contentRequest.signal):null;
   if(key!==currentKey()||seq!==X.contentSeq||!X.on)return;
   if(data&&!Array.isArray(data.items))throw Error('room');
   if(X.thread)X.log=data;else X.room=data;
@@ -129,6 +129,7 @@ function roomBody(){
   if(e.k==='ask'){
    const x=turns.find(x=>x.card.ref==='ask:'+e.id);
    if(x){put.add(x.card.ref);body+=askedIn(x,e)}
+   else if(e.state==='answered'&&e.chose){const run=statusOf(item(e.line)?.phase||'')==='run'&&!told(e.line,e.at);body+=`<section class="heard"><article>${reportHead(e,false,run?mark('run'):'')}${turnCard.chosen(e.what,e.pick)}</article></section>`}
    else if(e.state==='answered'&&e.pick)body+=`<p class="asked">${esc(e.what)}</p>`+myLine(e.pick,e.at)+doing(e.line,e.title,e.at)
   }
  }
@@ -152,6 +153,7 @@ function threadBody(id=X.thread,rows=timeline(),now=sayingHere()){
   if(r.kind==='moved')return r.to?.id?textBtn('moved',(r.to.title||'이동한 스레드')+' 열기','relay',{id:r.to.id}):'';
   if(r.kind==='step')return resultCard.step(r);
   if(r.kind==='result')return resultCard.html(r);
+  if(r.kind==='answer'&&r.chose)return `<div class="heard">${turnCard.chosen(r.q,r.chose)}</div>`;
   if(r.kind==='answer')return r.pick?(r.q?`<p class="asked">${esc(r.q)}</p>`:'')+myLine(r.pick,r.at):'';
   if(r.who==='me')return myLine(r.text,r.at,r.marks||id!==X.thread?null:lineRef(r),r.marks,r);
   return plopLine(richText(r),r.at,r.done===false&&!r.failed,r.ai,r.model,normMedia(r.media),richBlocks(r))+(r.failed?'<p class="error">답을 마치지 못했어요</p>':'')

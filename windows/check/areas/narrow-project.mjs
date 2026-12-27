@@ -25,7 +25,7 @@ async function all(t, far) {
   t.acts([
     { when: /\[이 방\]|몇 곳/, talk: '여섯 곳을 살펴보고 있어요.' },
     ...PLACES.map(p => ({ when: p, plan: { title: `${p} 숙소 찾기` }, do: [{ write: `${p}.md`, text: `# ${p} 숙소\n\n- 바다 앞 집\n` }, { end: `요약: ${p} 숙소를 찾았어요.\n파일: {file}` }] })),
-    { when: /견줘/, talk: '**제주**가 나아요.\n\n| 곳 | 값 |\n|---|---|\n| 제주 | 9만 원 |\n| 부산 | 12만 원 |\n\n- [x] 제주 확인\n- [ ] 부산 확인\n\n```한눈에 진행\n숙소\n제주 | 마침\n부산 | 지금\n```' },
+    { when: /견줘/, talk: '**제주**가 나아요. 「제주 숙소 찾기」에 적어 뒀어요.\n\n| 곳 | 값 |\n|---|---|\n| 제주 | 9만 원 |\n| 부산 | 12만 원 |\n\n- [x] 제주 확인\n- [ ] 부산 확인\n\n```한눈에 진행\n숙소\n제주 | 마침\n부산 | 지금\n```' },
     { when: /우유/, plan: { title: '우유 값 알아보기' }, do: [{ end: '요약: 한 병에 3,000원이에요.\n파일: 없음' }] },
   ]);
   await t.post('/projects', { name: NAME });
@@ -192,6 +192,12 @@ async function shapes(t) {
     await t.sees(`${SAID} .tk-pics img`);
     const words = await t.text(`${SAID}:has(.md-tbl)`);
     if (/[|`*]|\[x\]|한눈에/.test(words)) throw Error('기호가 보여요: ' + words);
+  });
+  await t.check('답에 적힌 스레드 이름: 이름표를 누르면 그 스레드가 열리고, 뒤로 가면 대화로 돌아옴', async () => {
+    await t.press(`${SAID} .rt-th`);
+    await t.sees('.wd-th >> text=제주 숙소를 찾았어요');
+    await t.press(PANE + ' ' + act('back'));
+    await t.sees(ROOM);
   });
 }
 

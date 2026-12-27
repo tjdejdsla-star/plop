@@ -6291,7 +6291,7 @@ function pmFree(a){ var it=pmItem(a.cat); if(!it) return; var was=it.mode; pmMod
    Nothing the server sends is ever put in as markup: every piece below is made here, as text. */
 
 /* ---- 1. md ---- */
-var MD_IN=/\*\*([^*\n]+?)\*\*|`([^`\n]+?)`|\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)|<br\s*\/?>|(https:\/\/[^\s()\[\]"'`<>\\「」]{4,600})/gi;
+var MD_IN=/\*\*([^*\n]+?)\*\*|`([^`\n]+?)`|\[([^\[\]\n]{1,80})\]\((https:\/\/[^\s()"'<>\\]{1,600})\)|<br\s*\/?>|\[([^\[\]\n]{1,200})\]\(plop:thread\/(\d{1,12})\)|(https:\/\/[^\s()\[\]"'`<>\\「」]{4,600})/gi;
 function mdLink(say,url){ var a=document.createElement('a'); a.className='tk-a'; a.textContent=say; a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.onclick=tkLinkGo; return a }
 function mdUrl(u){ var t=u.replace(/^https:\/\/(www\.)?/,'').replace(/\/$/,''); return t.length>44?t.slice(0,42)+'…':t }   // 주소만 적힌 것은 짧게 줄인 링크로
 function mdClean(s){ return s.replace(/&nbsp;/gi,'\u00a0').replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?![\w*])/g,'$1$2').replace(/\*\*|`/g,'') }   // single stars (slanted writing) are dropped, and so is a mark left open
@@ -6300,7 +6300,8 @@ var IG_URL=/(\]\(|\[)?https:\/\/(?:www\.)?instagram\.com\/(?:[A-Za-z0-9_.]{1,30}
 function mdInline(el,s){ var last=0, m; s=igLink(s); MD_IN.lastIndex=0;
   while((m=MD_IN.exec(s))){ if(m.index>last) el.appendChild(document.createTextNode(mdClean(s.slice(last,m.index))));
     if(m[3]!=null) el.appendChild(mdLink(m[3],m[4]));
-    else if(m[5]!=null){ var u=m[5].replace(/[.,!?;:…]+$/,''); MD_IN.lastIndex-=m[5].length-u.length; m[0]=u; el.appendChild(mdLink(mdUrl(u),u)) }
+    else if(m[5]!=null) el.appendChild(rtThread(m[5],+m[6]));
+    else if(m[7]!=null){ var u=m[7].replace(/[.,!?;:…]+$/,''); MD_IN.lastIndex-=m[7].length-u.length; m[0]=u; el.appendChild(mdLink(mdUrl(u),u)) }
     else if(m[2]!=null) el.appendChild(h('span','md-c',m[2]));
     else if(m[1]!=null){ var b=h('b'),at=MD_IN.lastIndex; mdInline(b,m[1]); MD_IN.lastIndex=at; el.appendChild(b) }   // 굵은 글씨 안의 링크와 코드도 그대로
     else el.appendChild(document.createElement('br'));
@@ -9218,6 +9219,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       }
       else if(it.kind==='step'||it.kind==='result') fg.appendChild(thCardEl(it));
       else if(it.who==='me') fg.appendChild(thMine(cleanMe(it.text),it.marks,it));
+      else if(it.kind==='answer'&&it.chose){ var ch=el('div','th-chose'); ch.innerHTML=turnCard.chosen(it.q,it.chose); fg.appendChild(ch) }
       else if(it.kind==='answer'){ if(it.pick){ if(it.q) fg.appendChild(el('small','th-q',String(it.q))); fg.appendChild(el('div','th-me th-pick',String(it.pick))); } else if(it.t){ var an=el('div','th-ans'); an.appendChild(el('span','',String(it.t))); fg.appendChild(an) } }   // choice-1210 고른 것·허락 답 한 줄
       else if(it.kind==='talk') fg.appendChild(plopSays(it,i===items.length-1&&!S.pend.length));
       const rid=it.id??it.job??it.from_job;
@@ -9899,7 +9901,7 @@ function roomLoad(n,force){
     return;
   }
   RMD.busy[n]=1;
-  jget('/project/'+encodeURIComponent(n)+'/room?limit=80&cards=1').then(r=>{
+  jget('/project/'+encodeURIComponent(n)+'/room?limit=80&cards=1&names=1').then(r=>{
     const was=RMD.data[n]; RMD.at[n]=Date.now();
     if(!r||!Array.isArray(r.items)) return;
     const keep=was?was.items.filter(i=>i.tmp&&i.k==='reply'&&Date.now()/1000-i.at<20&&!r.items.some(x=>x.k==='reply'&&x.at>=i.at-5)):[];
@@ -9947,7 +9949,7 @@ function roomSay(){
   for(const el of [...host.querySelectorAll(':scope>.wd-rm')]) if(!slots.has(el.slot)) el.remove();
   for(const name of slots){
     let el=host.querySelector(`:scope>.wd-rm[slot="${name}"]`);
-    if(!el){ el=doc.createElement('div'); el.slot=name; el.className='wd-host wd-rm'+(/^rm-(me|pl)-/.test(name)?' in-bubble':''); host.append(el); }
+    if(!el){ el=doc.createElement('div'); el.slot=name; el.className='wd-host wd-rm'+(/^rm-(me|pl)-/.test(name)?' in-bubble':''); el.addEventListener('click',e=>{ const to=e.target.closest('.rt-th'); if(to) openThread(+to.dataset.id) }); host.append(el); }
     const html=RM_SAY.get(name)||''; if(el._h!==html){ const at=el.querySelector('[role=radiogroup]')?.scrollLeft; el.innerHTML=html; el._h=html; resultCard.dress(el); richDress(el); if(at) el.querySelector('[role=radiogroup]')?.scrollTo(at,0); }   // 옆으로 밀어 보던 자리는 고른 뒤에도 그대로
   }
 }
@@ -9968,7 +9970,7 @@ function rmItems(n,all){
     if(i.k==='me') return (i.to?.title?`<p class="rm-q">${esc(i.to.title)}에 답장</p>`:i.via==='home'?'<p class="rm-q">plop 첫 화면에서</p>':'')+`<div class="rm-me${i.tmp?' wait':''}">${rmMine(i)}</div>`;
     if(i.k==='sent'){ const wait=i.lines.filter(l=>!said(l.id,i.at)); return wait.length?`<div class="rm-grp">${wait.map(l=>rmCard(l,n,all)).join('')}</div>`:''; }   // 아직 전하지 않은 스레드만
     if(i.k==='done') return rmDone(i,n);
-    if(i.k==='ask') return i.state==='pending'?rmAsk(i,n):i.pick?`<p class="rm-q">${esc(i.what)}</p><div class="rm-me">${esc(i.pick)}</div>`:`<p class="rm-ans">${esc((i.title?i.title+': ':'')+(i.note||'답했어요'))}</p>`;
+    if(i.k==='ask') return i.state==='pending'?rmAsk(i,n):i.chose?rmTold('rm-chose-'+(i.id||'j'+i.job),turnCard.chosen(i.what,i.pick),rmFrom(i.line,rmTitle({id:i.line,title:i.title},n),i.at)):i.pick?`<p class="rm-q">${esc(i.what)}</p><div class="rm-me">${esc(i.pick)}</div>`:`<p class="rm-ans">${esc((i.title?i.title+': ':'')+(i.note||'답했어요'))}</p>`;
     if(i.k==='reply') return i.text||i.media?rmReply(i,n):i.wait?'<div class="rm-wait" role="status" aria-label="plop 이 답을 쓰는 중"><i></i><i></i><i></i></div>':'';
     return '';
   }).join('');

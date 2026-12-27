@@ -366,6 +366,7 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
     let line = |a: Row| {
         let m = a.json("more");
         let label = m["picked"].as_u64().map(|i| st(&m["options"][i as usize]["label"]).to_string());
+        let chose = json!(label);
         let (got, pick) = match label {
             Some(l) => (l.clone(), format!("{l} 선택")),
             None if a.s("status") == "answered" => (plain(&m["words"], 40), plain(&m["words"], 40)),
@@ -373,7 +374,7 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
         };
         let q = plain(&m["say"], 28);
         let at = a.of("decided").unwrap_or_else(|| a.f("created"));
-        json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "at": at, "ref": format!("ask:{}", a.i("id"))})
+        json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "chose": chose, "at": at, "ref": format!("ask:{}", a.i("id"))})
     };
     let shown = |a: &Row| is_choice(a) && a.json("more")["auto"] != true && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
     jobs.iter().flat_map(closed).filter(shown).map(line).collect()

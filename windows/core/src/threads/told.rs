@@ -93,6 +93,7 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
         let mut it = row("ask", at, j);
         (it["id"], it["kind"], it["what"]) = (json!(0), json!(drafts::PICK_TITLE), json!(drafts::ask_text(n)));
         (it["state"], it["note"], it["pick"]) = (json!("answered"), json!(""), json!(name));
+        it["chose"] = json!(true);
         Some(it)
     };
     jobs.iter().filter_map(one).collect()
@@ -102,6 +103,10 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
 pub fn choose(it: &mut Value, ask: &Row) {
     if it["state"] == "answered" {
         it["pick"] = json!(choice::picked(ask));
+        if let Some(q) = ask.json("more")["say"].as_str().filter(|q| !q.is_empty()) {
+            it["what"] = json!(cut(&one_line(q), 300)); // 묻는 동안의 what 은 보기까지 이은 글이라, 답한 뒤에는 물음만
+        }
+        it["chose"] = json!(ask.json("more")["picked"].is_u64()); // 글로 한 답은 내 말이다
     } else if choice::is_choice(ask) {
         it["options"] = json!(choice::rows(ask));
     }

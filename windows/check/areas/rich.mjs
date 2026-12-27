@@ -69,6 +69,9 @@ async function room(t) {
     await t.outside(() => t.press(LOG + ' .tk-a:text-is("guide.example/b")'), /guide\.example\/b/);
     const words = await t.text(LOG);
     if (/[|`]|\*\*|https:/.test(words)) throw Error('기호가 보여요: ' + words);
+    await t.post('/capture', { text: '하나 더, 방에서 물어 볼까?', from: 'windows', room: '나들이' });
+    await t.until(async () => await t.count(LOG + ' .rt-ch') === 2, '두 번째 답이 보이지 않아요', 20);
+    await t.same(() => t.count(LOG + '.md.rt'), 2, '새 말이 온 뒤에 앞의 답이 글 꼴을 잃었어요');
   });
 }
 

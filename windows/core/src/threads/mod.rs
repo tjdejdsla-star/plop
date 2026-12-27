@@ -14,6 +14,7 @@ pub mod flow;
 pub mod inbox;
 mod lay;
 pub mod menu;
+mod named;
 mod need;
 pub mod news;
 pub mod notice;
