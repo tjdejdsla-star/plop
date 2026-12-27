@@ -1,7 +1,7 @@
 //! 다 한 뒤: 여쭐 것을 카드 한 장에 모은다. 여쭐 것이 없으면 카드도 없다.
 use super::read::dot;
 use super::words::{self, Line, LOGIN};
-use super::{alone, apply, go_key, going, ok_key, Rec, Seat, KIND};
+use super::{alone, apply, defer, go_key, going, ok_key, Rec, Seat, KIND};
 use crate::prelude::*;
 use crate::site::{self, git::git, rec};
 use crate::store::NewAsk;
@@ -36,6 +36,7 @@ pub fn settle(app: &A, root: i64) {
         return;
     }
     let mut rec = Rec::load(s, root);
+    defer::drop_spare(s, &mut rec, &j);
     rec.sites = seats(app, root, &rec.was);
     (rec.was, rec.back, rec.sent) = Default::default();
     rec.withdrawn.clear();
@@ -50,7 +51,7 @@ pub fn settle(app: &A, root: i64) {
     s.note_quiet(root, "다 하고 마지막 확인을 여쭤봤어요.");
 }
 
-fn ask(s: &Store, j: &Row, rec: &Rec, lines: &[Line]) -> i64 {
+pub(super) fn ask(s: &Store, j: &Row, rec: &Rec, lines: &[Line]) -> i64 {
     let chose: Vec<String> = rec.chose.iter().map(|c| format!("{} '{}' 쪽으로 정했어요.", c.q, c.pick)).collect();
     let mut hand = rec.own.clone();
     for site in LOGIN_LINE.captures_iter(j.s("result_text")).map(|m| head(m[1].trim(), 160) + LOGIN) {
@@ -172,16 +173,31 @@ pub fn need_of(a: &Row) -> Value {
         acts.push(json!({"id": "only", "label": "원본에만 넣기", "place": "more", "call": call(json!({"allow": true, "seen": true, "only": true}))}));
     }
     acts.push(json!({"id": "drop", "label": m["no_label"], "place": "more", "call": call(json!({"allow": false}))}));
-    let line = if truthy(&m["line"]) { m["line"].clone() } else { Value::Null };
+    let open = m["whole"] != true; // 한 줄에 다 적지 못했으면 처음부터 펼친다
+    let label = if truthy(&m["fold"]) { st(&m["fold"]) } else { "명령" };
+    let mut line = m["line"].clone();
+    // 다 적었고 이미 펼쳐 보이면 열어 보라는 말은 군말이다
+    if let Some(l) = m["line"].as_str().filter(|l| open && !l.contains('…')) {
+        let see = format!("{label} {}", words::SEE);
+        line = json!(l.lines().filter(|r| *r != see).collect::<Vec<_>>().join("\n"));
+    }
+    let line = if truthy(&line) { line } else { Value::Null };
+    let mut items = if m["last"].is_array() { m["last"].clone() } else { json!([]) };
+    // 하나뿐이면 펼친 자리에는 명령만 둔다. 위에 적은 말을 되풀이하지 않는다
+    if let Some([one]) = items.as_array_mut().map(Vec::as_mut_slice) {
+        if st(&one["line"]).lines().all(|r| st(&line).lines().any(|l| l == r)) {
+            one["line"] = json!("");
+        }
+    }
     let list = |k: &str| if m[k].is_array() { m[k].clone() } else { json!([]) };
     let mut out = json!({
         "kind": "ask", "form": "last", "text": a.s("title"), "note": line, "line": line, "detail": a.s("what"),
-        "detail_label": if truthy(&m["fold"]) { m["fold"].clone() } else { json!("명령") },
-        "step": KIND, "items": list("last"), "chose": list("chose"), "self": [], "ref": format!("ask:{id}"), "job": a.v("job_id"), "acts": acts,
+        "detail_label": label,
+        "step": KIND, "items": items, "chose": list("chose"), "self": [], "ref": format!("ask:{id}"), "job": a.v("job_id"), "acts": acts,
         "write": {"path": format!("/ask/{id}"), "body": {}, "key": "text", "hint": "고칠 곳 말하기"},
     });
-    if m["whole"] != true {
-        out["open"] = json!(true); // 한 줄에 다 적지 못했으면 처음부터 펼친다
+    if open {
+        out["open"] = json!(true);
     }
     if m["last"].as_array().into_iter().flatten().any(|r| r["grave"] == true) {
         out["grave"] = json!(true);

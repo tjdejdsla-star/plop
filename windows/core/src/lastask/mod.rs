@@ -87,7 +87,11 @@ struct Item {
     /// 잃는 것이 있나
     grave: bool,
     title: String,
+    /// plop 이 지은 물음 한 문장. AI 가 쓴 글은 여기 넣지 않는다
+    ask: String,
     line: String,
+    /// AI 가 적은 까닭
+    why: String,
     detail: String,
     at: f64,
 }

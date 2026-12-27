@@ -113,6 +113,15 @@ fn every_button_named_after_the_work_has_english() {
 }
 
 #[test]
+fn every_question_can_be_the_title_of_the_last_card() {
+    let sources = [include_str!("mod.rs"), include_str!("cmd.rs"), include_str!("progs.rs"), include_str!("git.rs")];
+    let asked = sources.iter().flat_map(|s| s.lines()).flat_map(crate::testing::korean_in).filter(|s| s.ends_with("도 될까요?"));
+    let said: Vec<String> = asked.map(|s| shall(&stem(&s).unwrap_or_else(|| panic!("{s}")))).collect();
+    assert!(said.len() > 60, "{said:?}");
+    english(said.iter().map(String::as_str));
+}
+
+#[test]
 fn a_question_becomes_a_name() {
     for (question, want) in [
         ("파일을 지워도 될까요?", "파일 지우기"),

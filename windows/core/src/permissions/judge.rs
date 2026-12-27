@@ -8,10 +8,9 @@ use super::look::Close;
 use super::outbox::Seen;
 use super::place::{Ground, Spot, Style};
 use super::{again, caged, doing, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
-use crate::app::A;
 use crate::store::{NewAsk, Row};
 use crate::util::{cut, now, st, truthy};
-use crate::{conf, lastask};
+use crate::{app::A, conf, lastask};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -305,11 +304,12 @@ impl Case<'_> {
     fn for_the_end(&self, j: &Row) -> Decision {
         let (title, more) = self.words();
         let more = Value::Object(more);
-        let text = |v: &Value, or: &str| if truthy(v) { st(v).to_string() } else { or.to_string() };
         let d = lastask::Deed {
             title: &title,
+            ask: st(&more["plain"]["text"]),
+            why: st(&more["say"]),
             line: st(&more["plain"]["line"]),
-            detail: &text(&more["detail"], &self.face.what),
+            detail: if truthy(&more["detail"]) { st(&more["detail"]) } else { &self.face.what },
             out: self.kind == Kind::Outbox || more["plain"]["out"] == true,
             grave: self.kind == Kind::Delete,
             dim: self.dim,

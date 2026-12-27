@@ -12,6 +12,8 @@ const START: Duration = Duration::from_secs(60);
 /// 어떤 AI(agy)는 허락을 거절당하면 말없이 차례를 끝낸다. 까닭을 알려 주고 이만큼까지 이어 시킨다.
 const PUSHES: usize = 5;
 const PATHS: [&str; 9] = ["Path", "file_path", "path", "filePath", "AbsolutePath", "TargetFile", "target_file", "absolute_path", "DirectoryPath"];
+/// AI 가 적은 까닭. Gemini 는 toolSummary 에 적는다
+const REASONS: [&str; 3] = ["description", "toolSummary", "toolAction"];
 const COMMANDS: [&str; 4] = ["CommandLine", "command", "cmd", "commandLine"];
 
 /// 이 규약으로 말할 프로그램 하나.
@@ -280,7 +282,7 @@ fn judge(app: &A, req: &Req, call: &Value) -> Result<(), String> {
         return ask(&tool, input);
     }
     match (kind, path, command) {
-        (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": raw["description"]})),
+        (_, _, Some(cmd)) => ask(if cfg!(windows) { "PowerShell" } else { "Bash" }, json!({"command": cmd, "description": first(raw, &REASONS)})),
         ("execute", _, None) => Err("실행할 명령이 빠졌어요.".into()),
         ("read" | "search" | "think", Some(path), _) => ask("Read", json!({"file_path": path})),
         ("read" | "search" | "think" | "fetch", None, _) => Ok(()),

@@ -70,6 +70,11 @@ fn digest(p: &Path) -> String {
     std::fs::read(p).map_or("?".into(), |b| sha256_hex(&b))
 }
 
+/// plop 이 켜져 있는 동안 스스로 늘 고쳐 적는 제 기록. 내용을 견주면 허락한 바로 그 명령도 다시 막히므로 이름만 견준다.
+fn diary(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| ["plop.db", "plop.db-wal", "plop.db-shm"].iter().any(|k| n == *k)) && p.parent() == Some(&*at(&conf::data()))
+}
+
 fn code(p: &Path, body: &str) -> bool {
     CODE.contains(&ext(p).as_str()) || body.starts_with("#!") || p.file_name().is_some_and(|n| ["Makefile", "package.json", "Fastfile"].iter().any(|k| n == *k))
 }
@@ -199,6 +204,10 @@ impl<'a> Act<'a> {
             if got.len() >= MOST || Instant::now() > end {
                 got.insert("다 보지 못함".into(), token(16)); // 견주지 못한 파일이 있으면 어느 허락과도 같지 않다
                 break;
+            }
+            if diary(&p) {
+                got.insert(name, "plop 기록".into());
+                continue;
             }
             got.insert(name, digest(&p));
             // plop 이 준 도구는 그 파일만 견준다

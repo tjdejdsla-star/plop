@@ -31,6 +31,9 @@ macro_rules! ship_how {
 pub const SHIP_NOTE: &str = concat!("\n- 이 일은 [Super] 다. 올리는 명령을 이미 시도해서 plop 이 적어 두었으면 '올리기:' 줄을 쓰지 않는다. 아직 시도하지 않은 올리기가 있을 때만 '올리기:' 줄을 쓰고, 바로 아래에 명령을 순서대로 한 줄에 하나씩 적는다(실행하지 않는다).\n", ship_how!());
 
 rx!(SHIP_CMD, r"(?m)^\s*(?:[-*]\s*)?올리기 명령\s*[:：]\s*(.+)$");
+// 하지 않고도 다 끝나 여쭐 까닭이 없어진 것. 번호는 적어 둘 때 plop 이 준다
+rx!(SPARE, r"(?m)^\s*(?:[-*]\s*)?(?:\*\*)?필요\s*없음(?:\*\*)?\s*[:：]\s*(.+)$");
+rx!(ID, r"\ba\d+\b");
 // 명령이 도는 폴더를 스스로 밝혔나
 rx!(PLACED, r#"(?i)^\s*\(?\s*(?:cd|chdir|pushd|sl|set-location)\s+(?:/d\s+)?["']?(?:[/~\\]|[a-z]:)"#);
 
@@ -41,7 +44,11 @@ pub struct Deed<'a> {
     pub input: &'a Value,
     pub cwd: &'a str,
     pub title: &'a str,
+    /// plop 이 지은 물음(… 도 될까요?). 제목이 AI 의 글일 수 있으면 비워 둔다
+    pub ask: &'a str,
     pub line: &'a str,
+    /// AI 가 적은 까닭
+    pub why: &'a str,
     pub detail: &'a str,
     /// 이 컴퓨터 밖으로 나가나
     pub out: bool,
@@ -57,7 +64,7 @@ pub struct Deed<'a> {
 
 impl<'a> Deed<'a> {
     pub fn new(tool: &'a str, input: &'a Value, cwd: &'a str) -> Deed<'a> {
-        Deed { tool, input, cwd, title: "", line: "", detail: "", out: false, grave: false, dim: false, blind: false, redo: "" }
+        Deed { tool, input, cwd, title: "", ask: "", line: "", why: "", detail: "", out: false, grave: false, dim: false, blind: false, redo: "" }
     }
 
     /// 카드에 보일 전부. 풀이는 줄인 것일 수 있어 입력을 그대로 덧붙인다. 허락할 것을 다 볼 수 있어야 한다.
@@ -100,6 +107,7 @@ pub fn defer(app: &A, j: &Row, d: &Deed<'_>) -> (String, bool) {
         }
     }
     let (root, fp, shown, title) = (owner(j), act.mark(), d.shown(&act), named(d.title));
+    let told;
     {
         let _one = alone();
         let mut rec = Rec::load(s, root);
@@ -110,8 +118,8 @@ pub fn defer(app: &A, j: &Row, d: &Deed<'_>) -> (String, bool) {
             rec.save(s, root);
             return no(SPLIT);
         }
-        if rec.items.iter().any(|x| x.fp == fp) {
-            return (SAID.into(), true);
+        if let Some(x) = rec.items.iter().find(|x| x.fp == fp) {
+            return (said(x), true);
         }
         if rec.items.len() >= MOST {
             return no(&format!("{SAID}{FULL}"));
@@ -131,15 +139,49 @@ pub fn defer(app: &A, j: &Row, d: &Deed<'_>) -> (String, bool) {
             redo: d.redo.into(),
             grave: d.grave,
             title: title.clone(),
+            ask: d.ask.into(),
             line: head(&one_line(d.line), 200),
+            why: head(&one_line(d.why), 120),
             detail: shown,
             at: now(),
         };
+        told = said(&item);
         rec.items.push(item);
         rec.save(s, root);
     }
     s.note_quiet(id, &format!("{NOTE}: {title}"));
-    (SAID.into(), true)
+    (told, true)
+}
+
+/// 적어 둔 뒤 AI 에게 줄 말. 보기만 하려던 것처럼 나가지도 잃지도 않는 것은, 없이도 일이 끝났으면 거둘 수 있다.
+fn said(x: &Item) -> String {
+    if x.spare() {
+        format!(
+            "{SAID} 이 동작을 하지 않고도 부탁받은 것을 다 끝냈으면 결과 끝에 '필요 없음: {}' 한 줄을 적는다. 그러면 plop 이 사용자에게 묻지 않고 거둔다.",
+            x.id
+        )
+    } else {
+        SAID.into()
+    }
+}
+
+impl Item {
+    /// 묻지 않고 거두어도 되는가. 밖으로 나가는 것과 잃는 것은 사용자가 정한다.
+    fn spare(&self) -> bool {
+        !self.out && !self.grave
+    }
+}
+
+/// AI 가 결과에 '필요 없음:' 으로 적은 것을 거둔다.
+pub(super) fn drop_spare(s: &Store, rec: &mut Rec, j: &Row) {
+    if rec.items.is_empty() {
+        return;
+    }
+    let kids = s.children(j.i("id"));
+    let texts = std::iter::once(j).chain(&kids).map(|j| j.s("result_text"));
+    let ids: Vec<String> =
+        texts.flat_map(|t| SPARE.captures_iter(t)).flat_map(|m| ID.find_iter(&m[1]).map(|x| x.as_str().to_string()).collect::<Vec<_>>()).collect();
+    rec.items.retain(|x| !(x.spare() && ids.contains(&x.id)));
 }
 
 /// plop 이 이 일에 연 가지들.
@@ -212,7 +254,10 @@ pub fn ship(app: &A, j: &Row, text: &str, what: &str, how: &str) {
     }
     let title = if to == ship::KIND { what } else { to };
     // 하나가 안 적혀도 나머지는 적는다
-    let told: Vec<bool> = cmds.iter().map(|c| defer(app, j, &Deed { title, line: what, out: true, blind: true, ..Deed::new(SHELL, c, &work) }).1).collect();
+    let told: Vec<bool> = cmds
+        .iter()
+        .map(|c| defer(app, j, &Deed { title, ask: "고친 것을 올려도 될까요?", line: what, out: true, blind: true, ..Deed::new(SHELL, c, &work) }).1)
+        .collect();
     let all = told.iter().all(|t| *t);
     let ask = {
         let _one = alone();

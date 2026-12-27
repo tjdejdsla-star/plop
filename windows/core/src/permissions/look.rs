@@ -309,6 +309,10 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
         if quiet {
             continue;
         }
+        if names_only(p) {
+            told.extend(&p.args);
+            continue;
+        }
         // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
         if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep)) {
             return true;
@@ -332,6 +336,38 @@ fn only_asks(p: &Prog) -> bool {
     });
     let said = plain(&p.args);
     said.len() > 1 && said[1..].iter().all(|q| SEE.is_match(q) && !CHANGE.is_match(q))
+}
+
+/// plop 의 기록 파일을 보기만 하는 sqlite3 인가.
+fn diary(p: &Prog) -> bool {
+    let said = plain(&p.args);
+    let named = said.first().is_some_and(|f| DIARY.is_match(f)) && !said[1..].iter().any(|q| secret(q) || OPENS.is_match(q));
+    ["sqlite3", "/usr/bin/sqlite3"].contains(&p.head.as_str()) && named && p.args.iter().any(|a| a == "-readonly") && only_asks(p)
+}
+/// 물음 속에서 다른 파일을 여는 말
+static OPENS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(?:readfile|fsdir|edit|load_extension)\s*\("));
+static DIARY: LazyLock<Regex> = LazyLock::new(|| re(r"^[^$`:]*/plop\.db$"));
+
+/// 이 줄에서 비밀로 치는 것이 plop 의 기록을 보는 것뿐인가. 그 밖의 비밀은 하나도 없어야 한다.
+pub fn keeps_diary(res: &Scan) -> bool {
+    let rest = |p: &Prog| p.args.iter().any(|a| secret(a));
+    res.writes.iter().all(|w| w.path == "/dev/null") && res.progs.iter().any(diary) && !res.progs.iter().any(|p| !diary(p) && rest(p))
+}
+
+/// plop 의 기록에 어떤 표와 칸이 있는지만 보는가. 이름뿐이라 적힌 글은 한 줄도 나오지 않는다.
+/// 정해진 꼴 그대로일 때만 그렇다고 본다: 함수, 괄호, 묶음 물음, 다른 표가 하나라도 있으면 아니다.
+fn names_only(p: &Prog) -> bool {
+    const FLAGS: Names = Names(&["-readonly -header -noheader -column -line -list -csv -json -table -box -markdown"]);
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| {
+        re(concat!(
+            r"(?i)^\s*(?:\.(?:tables|schema|indexes)(?:[ \t]+\w+)?",
+            r"|select\s+(?:count\(\*\)|\*|(?:name|sql|type|tbl_name)(?:\s*,\s*(?:name|sql|type|tbl_name))*)\s+from\s+sqlite_(?:master|schema)",
+            r"(?:\s+where\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*'(?:\s+and\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*')*)?(?:\s+order\s+by\s+(?:name|type|tbl_name))?",
+            r"|pragma\s+table_info\(\s*'?\w+'?\s*\))\s*;?\s*$"
+        ))
+    });
+    let said = plain(&p.args);
+    diary(p) && p.args.iter().filter(|a| a.starts_with('-')).all(|a| has(FLAGS, a)) && said.len() > 1 && said[1..].iter().all(|q| NAMES.is_match(q))
 }
 
 /// 이 프로그램이 읽어 가기만 하는 인자들을 뺀 나머지: 베끼는 것은 마지막 자리만 바꾼다.
