@@ -132,6 +132,7 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
         if j.s("status") == "done" {
             crate::ship::button(s, j.i("id"), &mut next);
         }
+        page.closed.skim(j.i("id"), j.f("finished"), &mut next);
         next.truncate(if how.all { next.len() } else { BUTTONS });
         if !next.is_empty() {
             it["next"] = json!(next);

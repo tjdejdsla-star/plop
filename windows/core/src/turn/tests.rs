@@ -243,6 +243,37 @@ fn a_card_closed_with_x_leaves_every_list_and_comes_back() {
 }
 
 #[test]
+fn what_a_result_suggests_can_be_passed_until_a_newer_result() {
+    let p = Plop::new();
+    let s = p.store();
+    let (j, t) = job(&p, "running");
+    let finish = |next: Value| {
+        s.update_job(j, json!({"status": "running", "report": {"head": "글을 썼어요.", "said": "글을 썼어요. https://example.com/a", "next": next}}));
+        s.finish_job(j, crate::store::Finish { summary: Some("글을 썼어요.".into()), ..Default::default() });
+    };
+    let card = || p.call("GET", &format!("/jobs/{j}?cards=3"), Value::Null).unwrap()["job"]["card"].clone();
+    let does = |c: &Value| c["next"].as_array().into_iter().flatten().map(|b| st(&b["do"]).to_string()).collect::<Vec<_>>();
+    finish(json!([{"label": "짧게 줄이기", "text": "줄여 줘"}, {"label": "영어로 옮기기", "text": "옮겨 줘"}]));
+    let line = |cards: i64| p.call("GET", &format!("/threads/{t}?steps=3&cards={cards}"), Value::Null).unwrap().to_string();
+    let lines = || [2, 3].map(|c| line(c).contains("짧게 줄이기"));
+    assert_eq!(lines(), [true, true]);
+    let first = card();
+    assert_eq!(does(&first), ["follow", "link", "follow"]);
+    let pass = &first["pass"];
+    assert_eq!((st(&pass["label"]), st(&pass["path"])), ("넘어가기", format!("/threads/{t}/need/close").as_str()));
+    assert_eq!(p.call("POST", st(&pass["path"]), pass["body"].clone()).unwrap()["say"], "넘어갔어요");
+    let left = card();
+    assert_eq!((does(&left), &left["pass"]), (vec!["link".to_string()], &Value::Null), "볼 것은 남는다");
+    assert_eq!(lines(), [false, false], "이 칸을 모르는 앱에서도 사라진다");
+    p.call("POST", st(&pass["undo"]["path"]), pass["undo"]["body"].clone()).unwrap();
+    assert_eq!(does(&card()).len(), 3);
+    p.call("POST", st(&pass["path"]), pass["body"].clone()).unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    finish(json!([{"label": "그림 넣기", "text": "넣어 줘"}]));
+    assert_eq!(card()["next"][0]["label"], "그림 넣기", "새로 나온 결과의 제안은 다시 보인다");
+}
+
+#[test]
 fn a_letter_waiting_for_me_can_be_closed() {
     let p = Plop::new();
     let s = p.store();

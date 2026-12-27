@@ -11,7 +11,7 @@ use crate::result::next::for_failed;
 use crate::result::{changes, files};
 use crate::site::landed;
 use crate::store::{Row, Store};
-use crate::turn::missed;
+use crate::turn::{close, missed};
 use crate::util::*;
 use crate::work::early::{CHECK, FIX};
 use crate::work::{self, hold};
@@ -236,6 +236,9 @@ impl Desk<'_> {
         }
         if lines.iter().any(|l| l["acts"].as_array().into_iter().flatten().any(|a| a["id"] == "more")) {
             now.retain(|b| b["label"] != "마저 고치기"); // 원본 줄에 같은 단추가 있다
+        }
+        if let Some(pass) = close::pass(self.store(), j.i("id"), &now) {
+            card.insert("pass".into(), pass);
         }
         for (k, v) in [("lines", lines), ("next", now), ("more", more)] {
             if !v.is_empty() {
