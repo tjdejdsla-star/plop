@@ -1,6 +1,5 @@
 //! 보기만 하려던 동작을 여쭙는 카드의 글과, 그 허락이 통하는 때.
 use super::*;
-use std::path::Path;
 
 /// 2004번 일에서 정말로 뜬 카드. '명령 1개를 실행할까요?' 로는 무슨 부탁인지 알 수 없었다.
 fn peek(s: &Shop) -> Item {
@@ -92,7 +91,7 @@ fn a_look_that_was_not_needed_is_not_asked_but_what_leaves_or_is_lost_always_is(
 fn a_leave_to_look_at_the_diary_of_plop_holds_though_plop_keeps_writing_it() {
     let (dir, other) = (temp::data("diary"), shop());
     std::fs::create_dir_all(&dir).unwrap();
-    let mark = |p: &Path| Act::new("Bash", &json!({"command": format!("sqlite3 -readonly \"{}\" .tables", p.display())}), "/").mark();
+    let mark = |p: &std::path::Path| Act::new("Bash", &json!({"command": format!("sqlite3 -readonly \"{}\" .tables", p.display())}), "/").mark();
     for (path, same) in [(conf::data().join("plop.db"), true), (other.dir.join("plop.db"), false), (dir.join("config.json"), false)] {
         let kept = std::fs::read(&path).ok();
         std::fs::write(&path, "하나").unwrap();
