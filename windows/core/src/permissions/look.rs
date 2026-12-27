@@ -228,7 +228,8 @@ const GIT_SEES: &[&str] = &["status", "ls-files", "check-ignore", "branch", "rem
 /// 이름만으로 열쇠를 꺼내 주는 바깥 서비스의 프로그램들. 파일이 없어도 비밀로 본다
 const CLOUD: Names = Names(&["gcloud aws az gh vault op kubectl heroku vercel wrangler doctl fly flyctl supabase firebase docker stripe pass bw"]);
 /// 찾은 이름을 넘겨받아 열어 보는 글
-static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|\bread\b|\bfor\b"));
+static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|\bread\b"));
+static LOOPS: LazyLock<Regex> = LazyLock::new(|| re(r"\bfor\b"));
 /// 비밀 낱말이 보이지만 비밀이 아닌 것: 코드 속 환경값, 보기 파일, 표시, 누구나 보는 인증서
 static FINE: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -262,6 +263,22 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     !(soft(word) && shown().all(soft)) || if bare { spots.is_some_and(|v| g.disk && v.iter().any(|s| !gone(&s.show))) } else { there }
 }
 
+/// 읽어 내지 못한 글에 비밀 파일의 이름이 적혀 있는가. 빈칸으로 떼고, 따옴표와 괄호에서도 떼어 본다.
+pub fn names_secret(d: &Desk, text: &str) -> bool {
+    let quote = |c: Option<char>| c.is_some_and(|c| "\"'`".contains(c));
+    let hit = |w: &str| !w.is_empty() && hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into());
+    let there = |w: &str| d.g.spot(Some(d.cwd), w).is_some_and(|s| !gone(&s.show));
+    let cuts = text.char_indices().filter(|(_, c)| c.is_whitespace() || "\"'`()<>;|&,=".contains(*c)).map(|(i, c)| (i, i + c.len_utf8()));
+    let mut from = 0;
+    let mut pieces = cuts.chain([(text.len(), text.len())]).map(|(end, next)| (std::mem::replace(&mut from, next), end));
+    // 코드의 m.key 는 파일이 아니다. 자리가 적혔거나 통째로 따옴표에 든 것, 정말 있는 것만 이름으로 센다
+    let named = |a: usize, b: usize| {
+        let w = &text[a..b];
+        w.starts_with('.') || w.contains(['/', '\\', '~', '$']) || quote(text[..a].chars().last()) && quote(text[b..].chars().next()) || there(w)
+    };
+    text.split_whitespace().any(hit) || pieces.any(|(a, b)| hit(&text[a..b]) && named(a, b))
+}
+
 /// $( ) 에서 찍은 이름을 받아 여는 것이 있는가. 이름만 보거나 찍는 것은 열지 않고, 변수에 담은 이름은 그 변수를 받은 것이 연다.
 pub fn taken(res: &Scan) -> bool {
     static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?(\w+)"));
@@ -273,7 +290,8 @@ pub fn taken(res: &Scan) -> bool {
 /// 이 줄이 비밀 파일을 여는가.
 pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
     let words = |p: &Prog| super::command::words_of(p, res);
-    let (feeds, taken) = (FEEDS.is_match(text), taken(res));
+    let (feeds, loops, taken) = (FEEDS.is_match(text), LOOPS.is_match(text), taken(res));
+    let kept = res.shifty || res.fed || res.input || res.writes.iter().any(|w| !super::place::sink(&w.path));
     let mut walk = Walk::new(d.g, res, d.cwd);
     // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
     let within = |walk: &Walk, w: &str, deep: bool| {
@@ -326,6 +344,8 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
         let sees = has(SEES, &p.name) && !(p.name == "type" && d.g.style == Style::Windows);
         let only = sees && !flow::lists(p) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
         let only = only && !(p.name == "git" && flow::lists(p));
+        // 화면에만 보인 이름은 for 가 있어도 넘겨받는 것이 없다
+        let feeds = feeds || loops && (p.handed || p.deep || kept || !flow::flows(res, k).is_empty());
         let quiet = has(progs::QUIET, &p.name) || only && !feeds && !(p.handed && taken);
         let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
         if quiet || notes || has(progs::FINDERS, &p.name) {

@@ -496,3 +496,21 @@ fn a_name_handed_from_one_program_to_another_is_followed() {
         "cat <<'E' | python3\nprint('.env')\nE",
     ]);
 }
+
+#[test]
+fn a_field_of_code_and_a_name_on_the_screen_are_not_files() {
+    let h = home();
+    h.passes(&[
+        "curl -s https://x.example | node -e 'a.map(m=>console.log(m.key, m.v))'; \"$X\" y",
+        "G=/tmp/a/.git; ls -ld \"$G\" \"$G/config\" 2>/dev/null; for w in \"$G\"/w/*; do printf '%s %s' \"$(basename \"$w\")\" \"$(ls -l \"$w/index\" | awk '{print $5}')\"; done",
+        "for f in .env a.txt; do ls -l $f; done",
+    ]);
+    h.asks(&[
+        ("\"$X\" y; python3 -c 'open(\"server.key\")'", Secret),
+        ("\"$X\" y; python3 -c 'open(token.json)'", Secret),
+        ("for f in $(ls .env); do cat $f; done", Secret),
+        ("for f in a; do ls .env; done | python3 x.py", Secret),
+        ("for f in a; do ls .env; done > l; python3 x.py l", Secret),
+        ("f() { ls .env; }; for w in $(f); do cat $w; done", Secret),
+    ]);
+}

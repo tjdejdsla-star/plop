@@ -72,14 +72,7 @@ fn blind(d: &Desk, text: &str) -> Found {
         Kind::Lifeline
     } else if RM_WORD.is_match(text) || DEL_CODE.is_match(text) {
         Kind::Delete
-    } else if text.split(|c: char| c.is_whitespace() || near && "\"'`()<>;|&,=".contains(c)).any(|w| {
-        if near {
-            !w.is_empty() && look::hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into())
-        } else {
-            secret(w)
-        }
-    }) || !near && secret(text)
-    {
+    } else if if near { look::names_secret(d, text) } else { secret(text) || text.split_whitespace().any(secret) } {
         Kind::Secret
     } else if d.g.blocked_in(text) {
         Kind::Servers
