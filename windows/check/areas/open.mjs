@@ -54,6 +54,7 @@ export async function every(t, screen) {
   await t.check('소식 한 장: 주소만 눌러지고, 본 것으로 적힘', async () => {
     await t.same(() => t.attr('.nt-text a', 'href'), 'https://example.com/log?a=1&b=2', '주소가 달라요');
     await t.until(async () => !(await t.state()).msgs.find(m => m.id === news)?.unread, '본 것으로 적히지 않아요');
+    await t.outside(() => t.press('.nt-text a'), /example\.com\/log\?a=1&b=2/);
     await t.shot('notice');
   });
   await lands(t, 'msg:999999', '지워진 알림', 'text=이 알림을 찾지 못했어요', /404 GET .msg.999999/);

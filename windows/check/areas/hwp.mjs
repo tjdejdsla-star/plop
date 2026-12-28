@@ -41,6 +41,10 @@ async function results(t, line) {
       await t.until(() => t.page.locator(cover).first().evaluate(img => img.complete && img.naturalHeight > 500).catch(() => false), '대화에 첫 쪽이 보이지 않아요', 25);
       await t.press(cover);
       await pages(t, '.vw iframe', 2);
+      for (const value of ['true', 'false']) {
+        await t.press('.vw.on .vw-pin');
+        await t.same(() => t.attr('.vw.on .vw-pin', 'aria-pressed'), value, '문서의 위치 표시가 바뀌지 않아요');
+      }
       const saved = await t.download(() => t.press('.vw button:text-is("저장")'));
       if (!readFileSync(saved).equals(sample(kind))) throw Error('미리보기에서 저장한 문서가 달라요');
       await t.keys('Escape');

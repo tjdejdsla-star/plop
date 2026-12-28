@@ -32,6 +32,21 @@ export async function run(t) {
 
 async function results(t, menu) {
   const pass = RC + ' [data-rc=pass]', next = RC + ' [data-rc^=next]';
+  // 이어서 하는 일은 뒤의 넘어가기 시험을 위해 요청의 대상과 문구까지만 받아 본다.
+  const follow = async (label, words) => {
+    const job = menu.job || menu.end?.job || (await t.state()).done.find(d => d.title === '메뉴판 만들기').id;
+    const path = '**/jobs/' + job + '/followup';
+    let sent;
+    const handle = route => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { ok: true } });
+    };
+    await t.page.route(path, handle);
+    try {
+      await t.press(next + ':text-is("' + label + '")');
+      await t.same(() => sent?.text, words, '이어 할 말이나 대상이 달라요');
+    } finally { await t.page.unroute(path, handle); }
+  };
   await t.check('권하는 일이 있는 결과: 왼쪽에 넘어가기, 오른쪽에 권하는 일이 있고, 볼 것만 있는 결과에는 넘어가기가 없음', async () => {
     await open(t, '링크 찾기');
     await t.sees(next);
@@ -39,6 +54,8 @@ async function results(t, menu) {
     await open(t, '메뉴판 만들기');
     await t.same(() => t.find(RC + ' .tc-acts button').allInnerTexts().then(l => l.join('/')), '넘어가기/크게 인쇄하기', '단추가 달라요');
     await t.sees(RC + ' .tc-small >> text=영어로도 만들기');
+    await follow('크게 인쇄하기', '크게 인쇄해 줘');
+    await follow('영어로도 만들기', '영어로도 만들어 줘');
   });
   await t.check('넘어가기: 단추가 모두 사라지고, 되돌리기를 누르면 다시 나옴', async () => {
     await t.press(pass);
@@ -57,6 +74,7 @@ async function results(t, menu) {
     await t.post(`/jobs/${menu.job || (await t.get('/state')).done.find(d => d.title === '메뉴판 만들기').id}/followup`, { text: '더 진하게 해 줘' });
     await t.sees(next + ':text-is("액자에 넣기")', 40);
     await settled(t, menu);
+    await follow('액자에 넣기', '액자에 넣기');
   });
 }
 

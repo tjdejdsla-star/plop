@@ -218,6 +218,22 @@ async function media(t, lines) {
       await open(t, lines[name]);
       await t.sees(`#output ${tag}[controls]`);
       await t.until(() => t.page.locator('#output ' + tag).evaluate(m => m.readyState > 0 && !m.error), '파일을 읽지 못해요');
+      if (tag === 'video') {
+        const card = '#messages .md-vid';
+        const play = card + ' .md-film-open', tile = '#messages .rt-visual[aria-label$="틀기"]';
+        await t.sees(play + ', ' + tile);
+        if (await t.count(play)) {
+          await t.press(play);
+          await t.until(() => t.find(card + ' video').first().evaluate(v => (v.currentTime > 0 || v.ended) && !v.error), '결과 카드에서 재생되지 않아요');
+          await t.press(card + ' .md-big');
+        } else {
+          await t.press(tile);
+        }
+        await t.sees('.vw.on video[controls]');
+        await t.until(() => t.find('.vw.on video').first().evaluate(v => v.readyState > 0 && !v.error), '크게 본 영상이 열리지 않아요');
+        await t.keys('Escape');
+        await t.gone('.vw.on');
+      }
     });
   }
 }

@@ -57,7 +57,7 @@ async function places(t, web) {
 async function room(t) {
   await t.check('프로젝트 대화의 답도 첫 화면의 답과 같은 모양: 사진 카드, 표, 차트, 주소, 영상', async () => {
     const LOG = '#messages .answer';
-    t.acts([{ when: '방에서 물어', talk: `${PLACES}\n\n| 곳 | 값 |\n|---|---|\n| 온실 | 3천 원 |\n\n${fence('차트', '손님 | 명', '월 | 32', '화 | 41', '수 | 38', '목 | 57')}\n\n자세한 것은 https://guide.example/b 에 있어요.\n\nhttps://youtu.be/${TUBE}` }]);
+    t.acts([{ when: '방에서 물어', talk: `${PLACES}\n\n| 곳 | 값 |\n|---|---|\n| 온실 | 3천 원 |\n\n${fence('차트', '손님 | 명', '월 | 32', '화 | 41', '수 | 38', '목 | 57')}\n\n자세한 것은 https://guide.example/b 에 있고 영상 주소는 https://youtu.be/${TUBE} 예요.\n\nhttps://youtu.be/${TUBE}` }]);
     await t.post('/projects', { name: '나들이' });
     await t.post('/capture', { text: '별빛온실이랑 달마루 전망대, 방에서 물어 볼까?', from: 'windows', room: '나들이' });
     await t.reload();
@@ -67,6 +67,8 @@ async function room(t) {
     await loaded(t, LOG + ' .rt-big', 2);
     for (const one of ['.md-tbl td >> text=3천 원', '.rt-ch >> text=57', '.rt-vd']) await t.sees(`${LOG} ${one}`);
     await t.outside(() => t.press(LOG + ' .tk-a:text-is("guide.example/b")'), /guide\.example\/b/);
+    await t.outside(() => t.press(LOG + ' .tk-a:text-is("youtu.be/' + TUBE + '")'), new RegExp(TUBE));
+    await play(t, LOG);
     const words = await t.text(LOG);
     if (/[|`]|\*\*|https:/.test(words)) throw Error('기호가 보여요: ' + words);
     await t.post('/capture', { text: '하나 더, 방에서 물어 볼까?', from: 'windows', room: '나들이' });

@@ -310,6 +310,8 @@ async function finding(t) {
     for (const { title } of await found()) {
       await goTab(t, 'memo');
       await t.press(seg('kept'));
+      await t.press(row(title), { button: 'right' });
+      await t.outside(() => t.press('#ctx button:text-is("원본 열기")'), /example\.(?:org|com)\/(?:tent|list)/);
       await open(t, title);
       await more(t, '저장 취소');
       await t.until(async () => (await left()).includes(title), '찾아온 것으로 돌아오지 않았어요');

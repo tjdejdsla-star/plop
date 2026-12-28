@@ -37,6 +37,17 @@ export async function run(t) {
   await turn(t);
   await longer(t);
   await more(t);
+  await t.check('옆 스레드에서 답장을 보내고 창을 닫아도 프로젝트 대화는 그대로 남음', async () => {
+    await t.press('#beside-body ' + does('beside-ends'));
+    await t.press('#beside-body .side-row:has-text("장부")');
+    await t.same(() => t.text(BESIDE), '장부', '다른 스레드예요');
+    await t.write('#beside-entry', '합계를 더 크게 해 줘');
+    await t.press('#beside-dock ' + does('beside-send'));
+    await t.sees('#beside-body >> text=두 배로 키웠어요', 30);
+    await t.press('#beside-head ' + does('inspector'));
+    await t.gone('#beside-head b');
+    await t.same(() => t.text('#messages h1'), ROOM, '프로젝트 대화를 벗어났어요');
+  });
 }
 
 async function starting(t) {
@@ -79,6 +90,15 @@ async function naming(t) {
   });
   await t.check('보기에서 고른 뒤: 물음과 고른 것만 카드로 남고, 스레드에서도 같음', async () => {
     const { id } = await t.give('문패 골라 줘', { want: 'me', room: ROOM });
+    await t.press('#messages [id^="turn-ask:"] ' + does('thread', { id }));
+    await t.same(() => t.text(BESIDE), '문패 고르기', '물음이 있는 스레드가 열리지 않아요');
+    await t.press('#beside-head ' + does('beside-back'));
+    const ends = '#beside-body ' + does('beside-ends');
+    if (await t.count(ends + '[aria-expanded=true]')) await t.press(ends);
+    for (const value of ['true', 'false']) {
+      await t.press(ends);
+      await t.same(() => t.attr(ends, 'aria-expanded'), value, '끝난 스레드를 접고 펼 수 없어요');
+    }
     await choose(t, '#messages .tc-told', '놋쇠');
     await t.phase(id, 'new');
     const card = '#messages .tc-did:has-text("어떤 문패로 할까요?") .tc-chose >> text=놋쇠';
@@ -97,8 +117,13 @@ async function telling(t) {
     for (const [name, end] of [['간판', '간판 글을 세 줄로 줄였어요'], ['장부', '이번 달 합계가 맞아요']]) await t.sees(`${heard(name)} >> text=${end}`);
     await t.press(`${heard('장부')} .heard-from ${does('thread')}`);
     await t.same(() => t.text(BESIDE), '장부', '옆에 열리지 않아요');
+    // 읽기 표시가 동기화되면 장부가 새 결과에서 끝난 것으로 옮겨간다.
+    await t.until(async () => (await t.threads()).some(l => l.title === '장부' && l.phase === 'done'), '장부가 본 것으로 바뀌지 않아요');
     await t.press(does('beside-back'));
     await t.same(() => t.text(BESIDE), '스레드', '목록으로 돌아오지 않아요');
+    const ends = '#beside-body ' + does('beside-ends');
+    await t.until(async () => await t.count(ends) || await t.count('#beside-body .side-row:has-text("장부")'), '읽은 스레드가 목록에 반영되지 않아요');
+    if (await t.count(ends + '[aria-expanded=false]')) await t.press(ends);
     await t.press('#beside-body ' + does('beside') + ' >> text=장부');
     await t.press(does('beside-big'));
     await t.same(() => t.text('#messages h1'), '장부', '그 스레드로 가지 않아요');

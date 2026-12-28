@@ -64,6 +64,14 @@ export async function run(t) {
   await putting(t);
   await handing(t);
   await tools(t);
+  await t.check('직접 하는 일은 본문의 내일 알려 주기로 알림을 정함', async () => {
+    t.acts([thinks('산책', { step: '공원에 가기', act: '산책하기' })]);
+    await jot(t, '산책 다녀오기');
+    await openMemo(t, '산책 다녀오기');
+    await t.press('.dig-acts ' + act('remind'));
+    await t.until(async () => (await memoOf(t, '산책'))?.remind?.sched, '내일 알림이 없어요');
+    await t.sees('.dig-bell >> text=내일');
+  });
 }
 
 async function writing(t) {

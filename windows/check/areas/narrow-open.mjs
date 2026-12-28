@@ -10,4 +10,12 @@ const NARROW = {
   cards: `${PANE} .pg.inbox`, projects: '.wtabs [data-act=page][data-v=projects][aria-current=page]',
 };
 
-export const run = t => every(t, NARROW);
+export async function run(t) {
+  await every(t, NARROW);
+  await t.check('프로젝트에서 바깥 AI의 물음을 누르면 그 물음으로 감', async () => {
+    const fold = '.pjh:not([data-pj]) .pjcv';
+    if (await t.attr(fold, 'aria-expanded') !== 'true') await t.press(fold);
+    await t.press('[data-act=pjmsg]:has-text("몇 시에 쓸까요?")');
+    await t.sees(NARROW.cards + ' .tc >> text=몇 시에 쓸까요?');
+  });
+}

@@ -208,6 +208,9 @@ async function others(t, trip, list) {
     await beside(t);
     await t.press('#beside-body ' + does('beside', { id: list.id }));
     await t.press('#beside-head ' + does('look'));
+    await t.press(TABS + does('beside-back'));
+    await t.sees('#beside-head ' + does('look'));
+    await t.press('#beside-head ' + does('look'));
     for (const [line, words] of [[trip, '/성산 일출봉/'], [list, '/달걀/']]) {
       await t.press(BAR + does('pick-job'));
       await t.press('.sheet ' + does('look', { id: line.id }));

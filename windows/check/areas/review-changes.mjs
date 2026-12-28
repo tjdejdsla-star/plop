@@ -48,6 +48,10 @@ const shown = t => t.text(OUT + '.change.chosen b');
 async function look(t, line) {
   await t.check('변경 갈래: 고친 파일이 모두 나오고, 몇 줄이 바뀌었는지 보임', async () => {
     await open(t, line, 'changes');
+    await t.press('#inspect-tabs ' + does('meta'));
+    await t.sees('#layer >> text=작업 정보');
+    await t.keys('Escape');
+    await t.gone('#layer >> text=작업 정보');
     await t.same(() => t.count(OUT + does('change')), 4, '고친 파일의 수가 달라요');
     const rows = await list(t);
     for (const want of ['안내.md +1 −1', '새 소식.md +3 −0', '지울 글.txt +0 −1', '로고.png']) if (!rows.some(r => r.startsWith(want))) throw Error(`${want} 이 없어요: ${rows.join(' | ')}`);

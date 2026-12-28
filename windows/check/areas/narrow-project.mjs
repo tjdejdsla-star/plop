@@ -195,6 +195,10 @@ async function shapes(t) {
     await t.sees(pic);
     await pic.scrollIntoViewIfNeeded();
     await t.until(() => pic.evaluate(im => im.complete && im.naturalWidth > 0), '보낸 사진이 열리지 않아요');
+    await t.press(mine.locator('[aria-label="보낸 사진 크게 보기"]'));
+    await t.sees('.vw.on img');
+    await t.keys('Escape');
+    await t.gone('.vw.on');
     const words = await t.text(`${SAID}:has(.md-tbl)`);
     if (/[|`*]|\[x\]|한눈에/.test(words)) throw Error('기호가 보여요: ' + words);
   });

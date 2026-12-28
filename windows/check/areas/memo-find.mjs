@@ -192,6 +192,7 @@ async function keeping(t) {
   });
   await t.check('저장 취소: 저장한 것에서 빠지고 찾아온 것으로 돌아옴', async () => {
     await openMemo(t, TENT);
+    await t.outside(() => more(t, '원본 열기'), /example\.com\/tent/);
     await more(t, '저장 취소');
     await t.sees(/저장을 취소했어요/);
     await t.gone(rowOf(t, TENT));

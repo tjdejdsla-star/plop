@@ -1,4 +1,5 @@
 // 사진 크게 보기: 창을 가득 채우고, 같은 결과의 그림을 옆으로 넘기고, 고친 화면의 앞뒤를 한 화면에서 견준다.
+import { readFileSync } from 'node:fs';
 import { does } from '../hand.mjs';
 import { BLUE, RED } from '../panel.mjs';
 
@@ -47,10 +48,38 @@ async function selection(t) {
     await at('2 / 2')(t);
     await t.keys('Escape');
     await t.gone(VIEW);
+    await t.press(gallery + ' [aria-label="이전 비교"]');
+    await t.same(() => t.text(title), first, '이전 비교로 가지 않아요');
+    await t.press(gallery + ' [aria-label="다음 비교"]');
+    await t.same(() => t.text(count), '2 / 2', '다시 앞으로 가지 않아요');
     await t.press(title);
     await t.press(gallery + ' .rt-pairlist .rt-action');
     await t.same(() => t.text(title), first, '고른 제목으로 돌아오지 않았어요');
     await t.same(() => t.text(count), '1 / 2', '첫 비교로 돌아오지 않았어요');
+    // 시스템 공유 창 대신 이 시험의 파일만 받아서 앞뒤가 뒤바뀌지 않았는지 본다.
+    await t.page.evaluate(() => {
+      Object.defineProperties(navigator, {
+        canShare: { configurable: true, value: data => data.files?.length === 1 },
+        share: { configurable: true, value: async ({ files }) => {
+          const bytes = new Uint8Array(await files[0].arrayBuffer());
+          window.testSharedPhoto = btoa(String.fromCharCode(...bytes));
+        } },
+      });
+    });
+    const menu = gallery + ' .rt-actions[open]';
+    for (const [index, data] of [RED, BLUE].entries()) {
+      await t.press(gallery + ' button[aria-label="저장 및 공유"]');
+      await t.press(menu + ' button:has-text("저장")');
+      await t.same(() => t.count(menu + ' button'), 2, '두 사진을 따로 고를 수 없어요');
+      const file = await t.download(() => t.press(menu + ' button', { nth: index }));
+      if (readFileSync(file).toString('base64') !== data) throw Error('고른 사진과 저장한 사진이 달라요');
+      await t.gone(menu);
+    }
+    await t.press(gallery + ' button[aria-label="저장 및 공유"]');
+    await t.press(menu + ' button:has-text("공유")');
+    await t.press(menu + ' button', { nth: 1 });
+    await t.same(() => t.page.evaluate(() => window.testSharedPhoto), BLUE, '공유할 사진이 달라요');
+    await t.gone(menu);
   });
 }
 

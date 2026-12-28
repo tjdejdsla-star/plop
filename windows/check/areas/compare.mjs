@@ -1,6 +1,6 @@
 // 고르기 전에는 답이 나가지 않는다. 일반 답장과 각 시안의 덧붙일 말, 다시 만들기의 글은 서로 따로 둔다.
 import { does } from '../hand.mjs';
-import { openTalk, PANE } from '../narrow.mjs';
+import { goTab, openTalk, PANE } from '../narrow.mjs';
 import { BLUE, RED } from '../panel.mjs';
 
 export const title = '시안을 한곳에서 보고 고르기';
@@ -66,6 +66,11 @@ export async function run(t) {
     await t.press(row);
     await t.sees(tile(3));
     await t.sees('#messages .tc-draft-actions button:text-is("넘어가기")');
+    const details = '#messages [data-rc="draft-details"]';
+    for (const value of ['true', 'false']) {
+      await t.press(details);
+      await t.same(() => t.attr(details, 'aria-expanded'), value, '시안 설명을 접고 펼 수 없어요');
+    }
     const ys = await t.find('#messages .tc-drafts [role=radio]').evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
     if (ys.length !== 3 || new Set(ys).size !== 1) throw Error('세 안이 나란히 있지 않아요');
     firstEdges = JSON.stringify(await edges(t));
@@ -134,6 +139,12 @@ export async function run(t) {
   await t.give('포스터 그려 줘', { want: 'me' });
   await t.check('좁은 창에서도 답장 자리에 적고, 다시 만들기에는 다시 만들 때 쓴 말만 보냄', async () => {
     await t.size(390, 844);
+    await goTab(t, 'projects');
+    const fold = '.pjh:not([data-pj]) .pjcv';
+    if (await t.attr(fold, 'aria-expanded') !== 'true') await t.press(fold);
+    await t.press('[data-act=pjmine]:has-text("포스터 그리기")');
+    await t.sees(PANE + ' >> text=포스터 그리기');
+    await t.sees(tile(3, PANE));
     await openTalk(t, '포스터 그리기');
     await t.press(tile(2, PANE));
     await marked(t, PANE);
