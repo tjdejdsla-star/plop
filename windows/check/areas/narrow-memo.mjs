@@ -29,7 +29,7 @@ const fitted = f => {
   return { when: `자료 대어 보기\\][\\s\\S]*제목: ${f.title}`, talk: JSON.stringify({ ...f, one: `${f.title} 한 줄 이야기`, points, act: '만들어 보기', gets: '적어 둔 목록이 생겨요', more, fit: 60 }) };
 };
 const SCRIPT = [
-  asks('작은 방이라', '흰색이면 작은 방도 넓어 보여요.'), asks('비싸?', '한 롤에 만 원쯤이에요.'), thinks('벽지'), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
+  asks('작은 방이라', '흰색이면 작은 방도 넓어 보여요.'), asks('비싸?', '한 롤에 만 원쯤이에요.' + '\n방마다 창과 문을 빼고 벽지를 재 보세요.'.repeat(14)), thinks('벽지'), thinks('우유'), thinks('화분'), thinks('책장'), thinks('커튼'), thinks('치수'),
   ...FOUND.map(fitted),
   { when: '자료 이어 보기', talk: JSON.stringify({ sum: '바람을 등지고 치면 돼요', points: [], why: '', url: '', source: '' }) },
   { when: '제안 찾기', talk: JSON.stringify({ items: FOUND }) },
@@ -39,6 +39,7 @@ const memoOf = async (t, words) => (await t.get('/memos?state=all')).items.find(
 
 export async function run(t) {
   await t.start({ config: { suggest: { on: true, at: '23:59' } } });   // 찾아온 것 칸은 찾아오기를 켜 두었을 때만 있다
+  await t.post('/dig/settings', { art: 'solid' });   // 이 차례에서는 그림을 켠 메모도 눌러 본다.
   t.acts(SCRIPT);
   await writing(t);
   await reading(t);

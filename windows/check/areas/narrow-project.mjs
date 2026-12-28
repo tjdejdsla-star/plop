@@ -185,11 +185,16 @@ async function room(t) {
 
 async function shapes(t) {
   await t.check('프로젝트 대화의 답: 표와 할 일 칸, 도식이 첫 화면의 답처럼 그려지고, 기호는 보이지 않음. 붙여 보낸 사진은 내 말풍선에 보임', async () => {
-    await t.post('/capture', { text: '이 사진 보고 견줘 볼까?', from: 'windows', room: NAME, files: [{ name: '집.png', mime: 'image/png', data: PIC }] });
+    await t.post('/capture', { text: '이 사진 보고 견줘 볼까?', from: 'windows', room: NAME, files: [{ name: '집.png', type: 'image/png', data: PIC }] });
     await t.sees(`${SAID} .md-tbl td >> text=9만 원`, 20);
     await t.same(() => t.count(`${SAID} .md-li .did`), 1, '할 일 칸이 보이지 않아요');
     await t.sees(`${SAID} .gl-box >> text=부산`);
-    await t.sees(`${SAID} .tk-pics img`);
+    // 실제 첨부와 같은 type 으로 보내고, 내 말풍선의 사진이 열리는지도 확인한다.
+    const mine = t.find(`${SAID}[slot^="rm-me-"]`).filter({ hasText: '이 사진 보고 견줘 볼까?' }).last();
+    const pic = mine.locator('.tk-pics img').first();
+    await t.sees(pic);
+    await pic.scrollIntoViewIfNeeded();
+    await t.until(() => pic.evaluate(im => im.complete && im.naturalWidth > 0), '보낸 사진이 열리지 않아요');
     const words = await t.text(`${SAID}:has(.md-tbl)`);
     if (/[|`*]|\[x\]|한눈에/.test(words)) throw Error('기호가 보여요: ' + words);
   });

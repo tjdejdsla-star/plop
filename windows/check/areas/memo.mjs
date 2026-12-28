@@ -111,7 +111,7 @@ async function reading(t) {
     await t.sees(rowOf(t, '벽지 고르기'));
   });
   await t.check('이 자료에 대해 묻거나 시키기: 물은 말 아래에 plop 의 답이 이어지고, 두 번째를 보내도 위로 튀지 않음', async () => {
-    t.acts([asks('작은 방이라', '흰색이 가장 넓어 보여요.\n[근거] 벽지 고르는 법 | https://example.com/paper'), asks('비싸?', '한 롤에 만 원쯤이에요.', 1), ...SCRIPT]);
+    t.acts([asks('작은 방이라', '흰색이 가장 넓어 보여요.\n[근거] 벽지 고르는 법 | https://example.com/paper'), asks('비싸?', '한 롤에 만 원쯤이에요.' + '\n방마다 창과 문을 빼고 벽지를 재 보세요.'.repeat(14), 1), ...SCRIPT]);
     await openMemo(t, '벽지 고르기');
     await t.write('#auto-ask', '작은 방이라 흰색이 좋겠어');
     await t.keys('Enter');

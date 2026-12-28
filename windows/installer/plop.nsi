@@ -10,6 +10,8 @@
 ;   uninstall.exe /S /PURGE    자료까지 지운다
 Unicode true
 SetCompressor /SOLID lzma
+; Match the assets shared by the app and CLI across the intervening HWP helper.
+SetCompressorDictSize 64
 ManifestDPIAware true
 RequestExecutionLevel user
 

@@ -30,6 +30,16 @@ export async function run(t) {
   await t.start();
   await standIn(t);
   await settings(t);
+  await t.check('메모 그림은 처음에는 꺼져 있고, 켜면 입체로 찾아옴', async () => {
+    const art = async () => (await t.get('/dig')).art;
+    await t.same(art, 'none', '설치할 때 그림이 이미 켜져 있어요');
+    await open(t, 'memo');
+    await t.gone(s3('digart'));
+    await t.press(s3('digdraw'));
+    await t.same(art, 'solid', '그림이 켜지지 않았어요');
+    await t.sees(s3('digart', { v: 'solid' }));
+    await t.keys('Escape');
+  });
   await finding(t);
   await looking(t);
   await drawing(t);
@@ -143,7 +153,7 @@ async function looking(t) {
 async function drawing(t) {
   const shown = (src, why) => t.until(() => t.page.locator('.dig-hero img').evaluate((i, src) => new RegExp(src).test(i.src) && i.complete && i.naturalWidth > 0, src), why, 10);
   await t.check('자료의 그림: AI 가 적은 모양대로 그려서 종류 그림 대신 보여 줌', async () => {
-    const own = async () => (await t.get('/dig')).found.find(d => d.pic.own)?.title;
+    const own = async () => (await t.get('/dig')).found.find(d => d.pic?.own)?.title;
     await t.until(own, '그림이 그려지지 않아요', 400);   // 다른 일을 느리게 하지 않게 조금씩 그려서 느린 기계에서는 한 장에 4분도 걸린다
     await pick(t, await own());
     await shown('/dig/pic/[0-9a-f]{16}-solid-', '그린 그림이 보이지 않아요');
