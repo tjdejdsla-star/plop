@@ -611,6 +611,8 @@ function tell(t,when=TX.now){nTold++;
 /* the file is on its way: whatever was out goes home, and the drop thinks until the page says it is there (data-got, see index.html) */
 const resting=()=>"got" in root.dataset&&(q1<=0||water.now()==="spin");
 function clear(){
+  // Changing languages or starting a download cancels the intro timer. Keep the controls visible.
+  started=true;rise=null;flag("pre",false);
   epoch++;timers=[];waits=[];for(const t of tasks)if(t.r)strays.push(t.r);if(water.now()==="split")water.V.tempo=2.4;tasks=[];ask=null;shut(true);paintAsk();flag("busy",false);
   tks.forEach(e=>e.classList.remove("on","done"));rows.forEach(e=>e.classList.remove("on","done"));ideaEl.className="plh-idea";cmp.classList.remove("has","out");cmpT.style.transform="";
 }
@@ -620,7 +622,6 @@ function follow(){
 }
 function restart(){ // the language changed: begin again in it
   clear();news.forEach(e=>e.remove());news=[];words();warm();layout();tell(TX.old,TX.old.when);water.unhear();water.mood("idle");
-  if(!started){started=true;rise=null;flag("pre",false)}
   then(700,700,cycle);
 }
 
