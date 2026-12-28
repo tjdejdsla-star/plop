@@ -94,6 +94,7 @@ pub use choose::{based, front, second, BIG};
 pub use chosen::Chosen;
 pub use desk::{checking, owner};
 pub use folders::{folder_of, home_of};
+pub(crate) use followup::renames;
 pub use followup::{amend, carry_on, configure, follow, say, Once};
 
 use crate::app::A;

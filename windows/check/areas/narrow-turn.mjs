@@ -1,5 +1,6 @@
 // 좁은 창: 내 차례. 허용과 고르는 카드, 스레드 밖에서 온 확인에 답하고 AI 가 받은 답까지 본다.
 import { act, goTab, out, PANE, SMALL } from '../narrow.mjs';
+import { nap } from '../hand.mjs';
 import { answer, card, choose } from './asks.mjs';
 
 export const title = '좁은 창: 내 차례';
@@ -47,6 +48,8 @@ async function allowing(t) {
       const line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
       await inbox(t);
       await t.sees(CARD);
+      // 직전 카드의 거절 뒤 600ms 동안은 연달아 답하지 못하게 글쇠를 막는다.
+      if (how === 'Enter 글쇠') await nap(650);
       await press();
       await t.phase(line.id, 'new');
       const got = await said(t, line.id);

@@ -38,7 +38,8 @@ fn made() -> DocumentCore {
     }
     doc.insert_page_break_native(0, 3, 0).unwrap();
     doc.create_table_native(0, 2, 0, 3, 2).unwrap();
-    for (n, text) in ["날짜", "밥과 반찬", "12월 1일", "잡곡밥, 미역국, 불고기", "12월 2일", "비빔밥, 두부 된장국"].iter().enumerate() {
+    for (n, text) in ["날짜", "밥과 반찬", "12월 1일", "잡곡밥, 미역국, 불고기", "12월 2일", "비빔밥, 두부 된장국"].iter().enumerate()
+    {
         doc.insert_text_in_cell_native(0, 2, 0, n, 0, 0, text).unwrap();
     }
     doc
@@ -80,4 +81,55 @@ fn what_is_not_a_document_is_refused() {
     assert!(room.run("svg", "a.hwp", 40).is_err());
     assert!(room.run("svg", "없는 것.hwp", 40).is_err());
     assert!(run(&["svg".into()]).is_err());
+}
+
+#[test]
+fn only_requested_words_change_in_the_original_form() {
+    let room = Room::new("fill");
+    for (kind, bytes) in [("hwp", made().export_hwp_native().unwrap()), ("hwpx", made().export_hwpx_native().unwrap())] {
+        let name = format!("새 파일.{kind}");
+        let src = room.0.join(format!("원본.{kind}"));
+        let dst = room.0.join(&name);
+        std::fs::write(&src, &bytes).unwrap();
+        let fill = |s: &str| form::fill(src.to_str().unwrap(), dst.to_str().unwrap(), s.as_bytes());
+        for wrong in [r#"[["12월","1월"]]"#, r#"[["없는 문구","문구"]]"#, r#"[["비빔밥","국"],["비빔","밥"]]"#] {
+            assert!(fill(wrong).is_err() && !dst.exists());
+        }
+        let edits = r#"[["가정통신문 12월 급식 안내","겨울 급식 안내"],["미역국","감자국"],["비빔밥","밥 & 반찬"]]"#;
+        assert_eq!(fill(edits).unwrap(), 2);
+        let revised = std::fs::read(&dst).unwrap();
+        assert!(fill(edits).is_err());
+        assert_eq!(bytes, std::fs::read(&src).unwrap());
+        assert_eq!(revised, std::fs::read(&dst).unwrap());
+        let doc = DocumentCore::from_bytes(&revised).unwrap();
+        let text = doc.extract_page_text_native(0).unwrap();
+        assert!(text.contains("겨울 급식 안내") && text.contains("감자국") && text.contains("밥 & 반찬") && !text.contains("미역국"), "{kind}: {text}");
+        assert!(doc.extract_page_text_native(1).unwrap().contains("알레르기"));
+        assert_eq!(room.run("cover", &name, 1).unwrap(), 2);
+        let png = std::fs::read(room.0.join("first.png")).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(part(kind, &bytes, "DocInfo", "Contents/header.xml"), part(kind, &revised, "DocInfo", "Contents/header.xml"));
+        assert_eq!(part(kind, &revised, "PrvImage", "Preview/PrvImage.png"), png);
+    }
+}
+
+fn part(kind: &str, bytes: &[u8], hwp: &str, hwpx: &str) -> Vec<u8> {
+    use std::io::{Cursor, Read};
+    let mut out = vec![];
+    if kind == "hwp" {
+        cfb::CompoundFile::open(Cursor::new(bytes)).unwrap().open_stream(hwp).unwrap().read_to_end(&mut out).unwrap();
+    } else {
+        zip::ZipArchive::new(Cursor::new(bytes)).unwrap().by_name(hwpx).unwrap().read_to_end(&mut out).unwrap();
+    }
+    out
+}
+
+#[test]
+fn a_file_name_cannot_convert_a_document() {
+    let room = Room::new("wrong");
+    let (src, dst) = (room.0.join("첫 문서.hwpx"), room.0.join("결과.hwpx"));
+    std::fs::write(&src, made().export_hwp_native().unwrap()).unwrap();
+    let edits = r#"[["미역국","감자국"]]"#;
+    assert!(form::fill(src.to_str().unwrap(), dst.to_str().unwrap(), edits.as_bytes()).is_err());
+    assert!(!dst.exists());
 }

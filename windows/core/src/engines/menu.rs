@@ -18,9 +18,17 @@ const MOST_OWN: usize = 20;
 #[derive(Default)]
 struct Busy(AtomicBool);
 
-/// 글자를 숫자로 바꾸는 모델은 일에 쓰지 못한다.
-fn writes(id: &str) -> bool {
-    !id.to_lowercase().contains("embed")
+/// 모델 목록에 음성 합성·전사·검색 전용 모델이 섞인다. 크기(예: 360M)만으로 대화 모델을 빼지 않는다.
+pub(crate) fn writes(id: &str) -> bool {
+    let id = id.trim().to_ascii_lowercase();
+    let name = id.rsplit('/').next().unwrap_or_default();
+    !name.is_empty()
+        && !id.contains("embed")
+        && !name.starts_with("phonon-")
+        && !name.starts_with("phonon_")
+        && !name.contains("text-to-speech")
+        && !name.contains("speech-to-text")
+        && !name.split(['-', '_', '.', ':']).any(|part| matches!(part, "tts" | "whisper" | "rerank" | "reranker"))
 }
 
 fn fits(id: &str) -> bool {
@@ -64,6 +72,10 @@ fn listing(s: &Store) -> Value {
             l.extend(more);
         }
     }
+    // 다음 새로고침까지 남아 있는 옛 목록에도 같은 기준을 적용한다. 저장한 내용은 건드리지 않는다.
+    for list in models.values_mut().filter_map(Value::as_array_mut) {
+        list.retain(|m| writes(st(&m["id"])));
+    }
     json!({"models": models, "at": kept["at"]})
 }
 
@@ -103,6 +115,9 @@ fn custom(app: &A, rq: &Rq) -> Res {
         return bad(400, "모델 이름은 글자·숫자·.-_:/[] 로 80자까지예요.");
     }
     if on {
+        if !writes(id) {
+            return bad(400, "대화할 수 있는 모델을 골라 주세요.");
+        }
         if let Err(why) = try_model(app, &e, id) {
             return bad(400, why);
         }
@@ -145,6 +160,15 @@ mod tests {
         conf::save(json!({"engines": {"claude": off, "codex": off, "gemini": off, "local": off, "home": {"type": "openai", "base_url": base}}})).unwrap();
         assert!(local::Local::new("home", set::conf_of("home")).answers());
         p
+    }
+
+    #[test]
+    fn old_speech_choices_do_not_resurface() {
+        let p = with_server(vec![]);
+        let saved = json!({"at": 1, "engines": {"home": [{"id":"phonon-40m-multilingual"}, {"id":"google/gemma-4-26b-a4b"}]}});
+        p.store().set(LIST, saved.clone());
+        assert_eq!(listing(&p.store())["models"]["home"], json!([{"id":"google/gemma-4-26b-a4b"}]));
+        assert_eq!(p.store().get(LIST), saved);
     }
 
     #[test]

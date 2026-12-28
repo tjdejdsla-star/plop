@@ -140,7 +140,7 @@ pub(super) fn take(app: &A, line: &Line, bare: &str) -> Option<Value> {
 
 pub(super) fn ask(app: &A, line: &Line, question: &str, seats: Vec<Seat>, left_out: &[String]) -> Value {
     let (s, here, of) = (&app.store, &line.here, seats.len());
-    let mut lines = vec![s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, json!({}))];
+    let mut lines = vec![s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, line.extra())];
     let me = lines[0];
     if !left_out.is_empty() {
         lines.push(s.add_talk("hub", &left_out.join(" "), true, json!({"reply_to": me})));

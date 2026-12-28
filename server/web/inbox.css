@@ -1,5 +1,7 @@
 /* 내 차례 화면. 카드 모양은 turncard.css */
 .pg.inbox{container:inbox / inline-size}
+/* 여는 동안 단추에 초점이 가도 바깥 틀은 옆으로 밀리지 않는다. 스크롤은 안쪽 목록만 맡는다. */
+.app.nar .mn:has(>.pane:not([data-gone],.back) .pg.inbox){overflow:clip;min-width:0}
 .inbox>.bd{overflow-anchor:none}
 .inbox :is(.ib-head,.lpad){width:100%;max-width:640px;margin-inline:auto;padding-inline:clamp(16px,4.2cqw,24px)}
 .inbox .ib-head{display:flex;align-items:center;gap:10px;min-height:60px;padding-block:12px 8px}
@@ -8,3 +10,9 @@
 .ib-head small{margin-inline-start:3px;color:var(--ink3);font-size:.8em;font-weight:560;font-variant-numeric:tabular-nums}
 .app.nar .ib-head,.app.nodr .ib-head{padding-inline-start:64px}
 @media(max-height:460px){.inbox .ib-head{min-height:44px;padding-block:6px}}
+/* 알림 한 장. 바깥에서 온 글이라 줄바꿈까지 그대로 보인다 */
+.nt-text{margin-top:12px;color:var(--ink2);font-size:var(--t-body);line-height:24px;white-space:pre-wrap;overflow-wrap:anywhere}
+:host([data-aux]) .nt-text{color:var(--ink)}   /* 넓은 화면에 얹히면 본문 색의 이름이 한 칸 다르다 */
+.nt-text>*+*{margin-top:8px}
+.nt-text a,.nt-more a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.nt-more{margin-top:16px}

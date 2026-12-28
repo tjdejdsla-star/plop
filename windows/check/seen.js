@@ -2,6 +2,9 @@
 // 이름은 "자리 › 하는 일" 이다. 줄마다 다른 번호는 # 으로 바꿔, 같은 단추가 줄 수만큼 늘어나지 않게 한다.
 (() => {
   if (top !== self || window.plopSeen) return;
+  // 누름이 끝나지 않았을 때 화면이 멈춰 있었는지 알 수 있게 오래 붙잡은 일을 적어 둔다
+  const held = window.plopHeld = [];
+  new PerformanceObserver(l => held.push(...l.getEntries().map(e => [performance.timeOrigin + e.startTime, e.duration]))).observe({ type: 'longtask', buffered: true });
   const PRESS = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[contenteditable=""],[contenteditable=true],[onclick],[tabindex="0"]:not(.rt-rail,.tc-more),'
     + ['button', 'switch', 'tab', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'option', 'link', 'separator', 'slider', 'checkbox', 'radio'].map(r => `[role=${r}]`).join();
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
@@ -26,7 +29,9 @@
 
   const up = e => e.parentElement || (e.getRootNode().host ?? null);
   const plain = s => (s || '').replace(/\s+/g, ' ').trim().replace(/\d+/g, '#').slice(0, 28);
-  const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || e.innerText || e.textContent);
+  // 여러 줄 쓰는 칸의 글은 이름이 아니라 적어 둔 것이라, 붙은 제목으로 적는다
+  const titled = e => e.matches('textarea') ? e.labels?.[0]?.firstElementChild?.innerText || '쓰는 칸' : '';
+  const said = e => plain(e.getAttribute('aria-label') || e.title || e.placeholder || titled(e) || e.innerText || e.textContent);
   // 내 차례와 결과 카드는 어디에 놓여도 같은 카드다. 글이 일마다 다른 것(고르는 말, 스레드 이름, 파일)은 종류로 적는다
   const CARDS = { 'data-tc': '내 차례 카드', 'data-rc': '결과 카드' };
   const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기', 'button.rc-file': '결과 카드 › 파일 열기',
@@ -88,6 +93,8 @@
     if (kind !== 'keydown' || e.composedPath()[0].matches?.('input,textarea,select,[contenteditable],[role=separator],[role=slider]')) note(e);
   }, true);
   setInterval(look, 200);
+  // 메뉴는 떴다가 곧 눌려 사라진다. 누르기 바로 앞에도 보아 두어야 함께 있던 것을 돌 때마다 똑같이 적는다
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, look, true);
   addEventListener('pagehide', () => sessionStorage.setItem(KEPT, JSON.stringify({ seen, used })));
   window.plopSeen = { take: () => { look(); return { seen, used }; } };
 })();

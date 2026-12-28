@@ -1,7 +1,7 @@
 //! 일하는 AI 하나에 붙일 것 고르기: 꾸러미 폴더, MCP 서버, 그리고 AI 에게 알릴 말.
 //! 좁은 범위에서 고른 것이 넓은 범위를 이긴다: AI → 프로젝트 → 스레드 → 일.
 use super::pack::{self, Pack};
-use super::servers;
+use super::{look, servers};
 use crate::engines::Engine;
 use crate::permissions::levels::{self, Level};
 use crate::prelude::*;
@@ -53,7 +53,11 @@ pub fn for_job(app: &A, j: &Row, engine: &dyn Engine, cwd: &Path, chrome: bool) 
     scopes.extend(facts.thread.map(|t| format!("thread:{t}")));
     scopes.push(format!("job:{}", j.i("id")));
     let text = format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup"));
-    let (mut gear, note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
+    let (mut gear, mut note) = gather(&Job { text, scopes, reads_only: level == Level::Read, level: level.label(), engine }, cwd);
+    // plop 자신의 화면은 docs/디자인.md 를 그대로 따른다(own.md)
+    if crate::own::home(&app.store, j).is_none() {
+        note += &look::told(&format!("{}\n{}\n{}", j.s("title"), j.s("raw"), j.s("followup")));
+    }
     gear.servers = crate::project::servers(app, j, gear.servers);
     gear.servers.extend(crate::agents::server(app, j.i("id"), chrome).map(|s| (PLOP.to_string(), s)));
     (gear, note)
@@ -124,10 +128,14 @@ fn attach_servers(gear: &mut Gear, job: &Job, cwd: &Path, received: Vec<pack::Se
     gear.off = skip;
 }
 
+/// 설정의 이름에 그대로 적을 수 있는 이름인가.
+fn simple(n: &str) -> bool {
+    n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
 /// Codex 의 설정 꼴로: 붙일 것은 통째로, 뺄 것은 끄는 표시로.
 pub fn for_codex(g: &Gear) -> Vec<(String, Value)> {
-    let key = |n: &str| n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    let on = g.servers.iter().map(|(n, c)| (n.replace('.', "-"), c)).filter(|(n, _)| key(n)).map(|(n, c)| {
+    let on = g.servers.iter().map(|(n, c)| (n.replace('.', "-"), c)).filter(|(n, _)| simple(n)).map(|(n, c)| {
         let mut own = json!({});
         for (from, to) in [("command", "command"), ("args", "args"), ("env", "env"), ("url", "url"), ("headers", "http_headers")] {
             if !c[from].is_null() {
@@ -141,7 +149,7 @@ pub fn for_codex(g: &Gear) -> Vec<(String, Value)> {
     });
     // Codex 가 모르는 이름을 끄려 하면 설정이 깨졌다고 한다
     let known = servers::of_codex();
-    let off = g.off.iter().filter(|n| key(n) && known.contains(n)).map(|n| (format!("mcp_servers.{n}.enabled"), json!(false)));
+    let off = g.off.iter().filter(|n| simple(n) && known.contains(n)).map(|n| (format!("mcp_servers.{n}.enabled"), json!(false)));
     on.chain(off).collect()
 }
 

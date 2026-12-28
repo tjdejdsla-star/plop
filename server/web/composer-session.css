@@ -43,3 +43,6 @@
   #composer-dialog[open]{animation:composer-enter .18s cubic-bezier(.2,.8,.2,1)}
   @keyframes composer-enter{from{opacity:0;transform:translateY(6px) scale(.985)}}
 }
+
+.comp [data-idle-hint]::placeholder{color:var(--ink3);opacity:1}
+.comp:has([data-idle-hint]) .snd.follow-up{opacity:.68}

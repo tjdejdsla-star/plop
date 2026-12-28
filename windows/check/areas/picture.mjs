@@ -25,12 +25,34 @@ export async function run(t) {
   const line = await t.give('화면 고쳐 줘', { room: ROOM });
   if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
   await t.press('#tree ' + does('thread', { id: line.id }));
+  await selection(t);
   await whole(t);
   await pages(t);
   await compare(t);
 }
 
 const open = t => t.press('#messages .rc .rt-it');
+
+async function selection(t) {
+  await t.check('여러 쌍은 제목으로 고르고, 한 쌍만 열리고, 확대해도 선택한 쌍으로 시작함', async () => {
+    const gallery = '#messages .rc .rt-gallery';
+    const count = gallery + ' .rt-count', title = gallery + ' .rt-pairname';
+    await t.same(() => t.text(count), '1 / 2', '첫 비교가 달라요');
+    await t.same(() => t.count(gallery + ' .rt-it'), 2, '한 쌍만 보여야 해요');
+    const first = await t.text(title);
+    await t.press(gallery + ' [aria-label="다음 비교"]');
+    await t.same(() => t.text(count), '2 / 2', '다음 비교가 아니에요');
+    if (first === await t.text(title)) throw Error('제목이 바뀌지 않았어요');
+    await open(t);
+    await at('2 / 2')(t);
+    await t.keys('Escape');
+    await t.gone(VIEW);
+    await t.press(title);
+    await t.press(gallery + ' .rt-pairlist .rt-action');
+    await t.same(() => t.text(title), first, '고른 제목으로 돌아오지 않았어요');
+    await t.same(() => t.text(count), '1 / 2', '첫 비교로 돌아오지 않았어요');
+  });
+}
 
 async function whole(t) {
   await t.check('결과의 그림을 누르면: 옆 칸이 아니라 창을 가득 채우고, 닫기를 누르면 보던 자리로 돌아옴', async () => {

@@ -30,7 +30,7 @@ const resultCard=(()=>{
     for(const f of [...list(it.files),...shown]){
       if(had.has(f.url)||had.has(f.name)||f.kind==='doc'&&(page||files.length))continue;   // 결과 화면에는 글이 바로 아래 있다
       const m=shown.find(m=>m.name&&m.name===f.name)||{};
-      files.push({...m,name:f.name||f.caption||{page:'화면',image:'그림'}[f.kind]||'전체 글',url:f.url||m.url,kind:m.kind||f.kind,preview:f.preview||m.preview});
+      files.push({...m,name:f.name||f.caption||{page:'화면',image:'그림'}[f.kind]||'전체 글',url:f.url||m.url,kind:m.kind||f.kind,preview:!page&&it.blocks&&m.edition?null:f.preview||m.preview});
       took(f);
     }
     return {pics,plays,files};
@@ -40,32 +40,52 @@ const resultCard=(()=>{
     if(!page&&m.kind!=='image'&&(!m.url||new RegExp(`^/(jobs|done)/${it.job}/(file|doc)\\b`).test(m.url))&&view().own(it.job,it.line))return;
     if(!m.url)return openJobResult(it.job);
     const doc=m.kind==='doc', title=m.title||m.caption||m.name||it.t||'결과', src=safe(m.preview&&!SHOWN[m.kind]?m.preview.replace('preview=1','preview=html'):m.url);
-    viewOpen({...big(m,title),src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,set:pieces(it,page).pics.filter(p=>p.url&&p.kind!=='doc').map(p=>big(p))});
+    viewOpen({...big(m,title),src:doc?src+(src.includes('?')?'&':'?')+'html=1':src,job:it.job,set:pieces(it,page).pics.filter(p=>p.url&&p.kind!=='doc').map(p=>big(p))});
   }
   /* 크게 보기에 넘길 것 */
   const big=(m,title=m.title||m.caption||m.name||'결과')=>({kind:viewAs(m),title,name:m.save||m.name||title+'.html',src:safe(String(m.url)),thumb:safe(String(m.thumb||'')),word:m.word||''});
 
   /* ---- 그리기 ---- */
-  const player=m=>{ const name=esc(m.caption||m.title||m.name||'그림');return `<figure class="rc-play">${m.caption||m.name?`<figcaption>${name}</figcaption>`:''}${m.kind==='audio'?`<audio controls preload="metadata" src="${esc(m.src)}"></audio>`:
-    `<video controls playsinline preload="metadata" src="${esc(m.src)}"${m.thumb?` poster="${esc(safe(String(m.thumb)))}"`:''}></video>`}</figure>` };
+  const player=m=>{
+    if(m.kind==='video'){
+      const data=[{kind:'video',url:m.src,thumb:safe(String(m.thumb||'')),name:m.name,title:m.title,caption:m.caption}];
+      return `<div class="rc-movie with-answer" data-k="${esc(JSON.stringify(data))}"></div>`;
+    }
+    const name=esc(m.caption||m.title||m.name||'소리');
+    return `<figure class="rc-play">${m.caption||m.name?`<figcaption>${name}</figcaption>`:''}<audio controls preload="metadata" src="${esc(m.src)}"></audio></figure>`;
+  };
   /* plop 이 붙인 이름("플롭-917-결과카드점검.md")에서는 사람이 읽을 것만. 받은 파일의 이름은 그대로 */
   const called=n=>{ const own=/^플롭-\d+-(.+?)(\.\w+)?$/.exec(n||'');return own?own[1].replace(/[-_]+/g,' '):n };
   const file=(m,i,b,what='file')=>{
     const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(called(m.name))}</span>`;
     return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(m.name)} 내려받기">${row}${ic('up','rc-down')}</a>`:b(what+':'+i,row+ic('fwd'),'rc-file');
   };
+  // 한 작업의 시안만 모은다. 함께 만든 다른 그림, 음성, 첨부 파일은 원래 자리에 남긴다.
+  function comparing(it){
+    if(it.latest===false||!it.job||!it.blocks&&!it.show)return;
+    return turnCard.list().find(x=>x.card.ref==='job:'+it.job&&turnCard.comparing(x.card))?.card;
+  }
+  function isDraft(m,c){
+    const job=c.ref.slice(4);
+    if(!m?.url||/^(audio|video)$/.test(m.kind))return false;
+    if(c.picks.some(a=>a.pic.url===m.url))return true;
+    if(m.url===`/jobs/${job}/file`&&m.thumb===`/done/${job}/thumb`)return true;
+    return m.url.startsWith(`/done/${job}/show/`)&&c.picks.some(a=>a.label&&(m.name===a.label||m.name?.startsWith(a.label+' ')));
+  }
   function html(it,{page=false}={}){
     const k=keyOf(it,page), s=see(k), b=maker(k), off=s.busy?' disabled':'';
+    const c=!page&&comparing(it);
+    if(c&&!it.blocks)it={...it,show:list(it.show).filter(m=>!isDraft(m,c))};
     drawn.set(k,it);
     const more=extras(it).length?b('more',ic('more'),'rc-more','aria-label="더 보기" aria-haspopup="menu"'):'', way=past(it,s,b,more);
     return `<section class="tc flat rc" data-card="${k}" data-focus="rc:${k}">${way}${say(it.head||it.t||'',way?'':more)}
-      ${it.blocks&&!page?body(it):plain(it,{k,b,page})}${lines(it,b,off)}${it.fin?finish(it.fin,s,b,off):''}${nexts(it,b,off)}</section>`;
+      ${it.blocks&&!page?body(it,c):plain(it,{k,b,page})}${lines(it,b,off)}${it.fin?finish(it.fin,s,b,off):''}${nexts(it,b,off)}</section>`;
   }
   const bare=t=>t.replace(/([^.])\.$/,'$1');   // 제목처럼 서는 한 문장에는 마침표가 없다
   /* 가장 크게 읽히는 한 문장. 이어지는 말은 본문으로 */
   function say(text,more='',role=''){
     const [,first,rest='']=/^([^\n]{8,}?[^\d\s][.!?])\s+(\S[^]*)$/.exec(text)||[,text];
-    return `<div class="rc-head"><p class="rc-lead${first.length>64?' long':''}"${role}>${esc(bare(first))}</p>${more}</div>${rest?`<p class="rc-rest">${esc(rest)}</p>`:''}`;
+    return `<div class="rc-head"><p class="rc-lead${first.length>64?' long':''}"${role}>${turnCard.heading(bare(first))}</p>${more}</div>${rest?`<p class="rc-rest">${esc(rest)}</p>`:''}`;
   }
   /* 글(blocks)이 없는 옛 결과의 속: 이름 붙인 표, 결과물, 못 한 것 */
   function plain(it,{k,b,page}){
@@ -77,19 +97,25 @@ const resultCard=(()=>{
   }
   /* 결과의 속. 일한 AI 가 내용에 맞게 쓴 글과 그림(서버 saying.py 의 blocks)이라 정해진 틀이 없다. 글 꼴은 대화의 답과 같은 길(richtalk.js 의 richInto)로 입힌다.
      길면 앞부분만 보이고 이어서 편다 */
-  const LONG=1200, size=b=>(b.text||'').length+(b.graph?200:list(b.rows).flat().join('').length)+(b.t==='pics'?200:0);
+  const LONG=1200, size=b=>(b.text||'').length+(b.graph||b.glance?200:list(b.rows).flat().join('').length)+(b.t==='pics'?200:0);
   /* 글 속에 그린 그림은 빼고 소리와 파일만. 미리 볼 사진이 없어 그리지 못한 화면은 파일로 남는다 */
   function beside(it){
     const told=new Set(list(it.blocks).flatMap(x=>x.t==='pics'?list(x.items).map(p=>p.url):[])), drew=list(it.show).filter(m=>[m.url,m.before,m.after].some(u=>told.has(u))), {plays,files}=pieces({...it,show:list(it.show).filter(m=>!drew.includes(m))});
     return {plays,files:files.filter(f=>!drew.some(m=>m.url===f.url||m.name&&m.name===f.name))};
   }
-  function body(it){
-    const k=keyOf(it), s=see(k), b=maker(k), all=list(it.blocks), {plays,files}=beside(it);
+  function body(it,c=comparing(it)){
+    const k=keyOf(it), s=see(k), b=maker(k), {plays,files}=beside(it);
+    const all=c?list(it.blocks).flatMap(x=>{
+      if(x.t!=='pics')return [x];
+      const items=list(x.items).filter(m=>!isDraft(m,c));
+      return items.length?[{...x,items}]:[];
+    }):list(it.blocks);
     drawn.set(k,it);
     let sum=0, cut=all.findIndex(x=>(sum+=size(x))>LONG)+1;
     if(!cut||cut>=all.length-1||s.all)cut=all.length;
-    const shown=all.slice(0,cut);
-    return `${shown.length?`<div class="answer rc-body" data-focus="rb:${k}" data-rich="${esc(JSON.stringify(shown))}"${cut<all.length?` data-rest="${esc(JSON.stringify(all.slice(cut).filter(x=>/^(pics|cards)$/.test(x.t))))}"`:''}>${esc(shown.map(x=>x.text||'').filter(Boolean).join('\n\n'))}</div>`:''}${cut<all.length?b('all','이어서 보기'+ic('chev'),'rc-all'):''}
+    const details=c&&all.length?b('draft-details',(s.details?'설명 접기':'설명 보기')+ic('chev'),'rc-all',`aria-expanded="${!!s.details}"`):'';
+    const shown=details&&!s.details?[]:all.slice(0,cut);
+    return `${details}${shown.length?`<div class="answer rc-body" data-focus="rb:${k}" data-rich="${esc(JSON.stringify(shown))}"${cut<all.length?` data-rest="${esc(JSON.stringify(all.slice(cut).filter(x=>/^(pics|cards)$/.test(x.t))))}"`:''}>${esc(shown.map(x=>x.text||'').filter(Boolean).join('\n\n'))}</div>`:''}${shown.length&&cut<all.length?b('all','이어서 보기'+ic('chev'),'rc-all'):''}
       ${plays.map(player).join('')}${files.map((m,i)=>file(m,i,b,'beside')).join('')}`;
   }
   /* 프로젝트 대화에서 plop 이 말로 전하는 결과. 상자와 단추 없이 글로 적고, 다시 해야 하는 일만 단추 하나가 붙는다 */
@@ -101,16 +127,22 @@ const resultCard=(()=>{
   }
   /* 휴대폰 폭의 화면은 글을 통째로 다시 놓으므로, 놓은 뒤에 한 번 글 꼴을 입힌다(넓은 화면은 conversation.js 의 dressAnswers) */
   function dress(root){
+    for(const el of root.querySelectorAll('.rc-movie[data-k]'))if(!el.childElementCount){
+      const box=mediaListEl(JSON.parse(el.dataset.k),{compact:true});
+      if(box){el._rich=el.dataset.k;el.append(box)}
+    }
     for(const el of root.querySelectorAll('.rc-body[data-rich]'))if(!el._rich){ el._rich=1;const plain=el.textContent;try{ richInto(el,JSON.parse(el.dataset.rich)) }catch{ el.textContent=plain } }
   }
   /* 카드만 읽어도 결과를 알 수 있게: 이름과 내용의 표 */
   const facts=it=>list(it.points).length?`<dl class="rc-facts">${it.points.map(p=>`<dt>${esc(p.name)}</dt><dd>${esc(p.text)}</dd>`).join('')}</dl>`:'';
-  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 둘째가 왼쪽, 나머지는 작은 글. 위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
+  /* 다음 할 일은 카드 맨 아래에. 맨 앞의 것이 오른쪽 밝은 단추, 왼쪽은 안 하고 넘어가기(pass), 나머지는 작은 글. 넘어갈 것이 없으면(링크만 있을 때) 둘째가 왼쪽이다.
+     위 줄에 밝은 단추가 있으면 여기는 모두 옅다 */
   function nexts(it,b,off){
-    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next), [,no,...rest]=all;
+    const act=(n,i,cls)=>b('next:'+i,esc(n.label),cls,off), all=list(it.next);
     if(!all.length)return '';
-    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main));
-    return turnCard.pair(no?act(no,1,'tc-no'):'',act(all[0],0,led?'tc-no':'tc-main'),rest.map((n,i)=>act(n,i+2,'')));
+    const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main)), left=it.pass?1:2;
+    const no=it.pass?b('pass',esc(it.pass.label),'tc-no',off):all[1]?act(all[1],1,'tc-no'):'';
+    return turnCard.pair(no,act(all[0],0,led?'tc-no':'tc-main'),all.slice(left).map((n,i)=>act(n,i+left,'')));
   }
   const lines=(it,b,off,but=-1)=>list(it.lines).map((l,i)=>i===but?'':line(l,i,b,off)).join('');
   /* 한 줄에 딸린 단추 둘: 나아가는 것이 오른쪽 */
@@ -183,13 +215,19 @@ const resultCard=(()=>{
     drawn.set(k,it);
     const off=s.busy?' disabled':'', hold=list(it.lines).findIndex(l=>l.id==='hold'), held=it.lines?.[hold], all=list(plan?.steps), title=it.t||'';
     const rest=HP7.paused.has(+it.job), me=!rest&&!held&&(it.waits||it.s==='m'), go=rest||held?'off':me?'me':run?'run':'off', ai=AIN[aiK(live?.engine||it.ai)]||'';
-    const now=rest?'멈췄어요':run&&!it.waits&&live?.now!==title&&live?.now||it.now||'', cur=all.findIndex(n=>n.s==='c'), at=cur<0&&me?all.findIndex(n=>n.s!=='d'):cur;
+    // 진행으로 넘어갈 때만 펼친다. 같은 차례의 새 소식은 직접 접어 둔 상태를 바꾸지 않는다.
+    if(s.phase!==go){s.phase=go;s.open=go==='run';s.sel=null}
+    const now=rest?'멈췄어요':run&&!it.waits&&live?.now!==title&&live?.now||it.now||'', cur=all.findIndex(n=>n.s==='c'), at=cur<0&&(me||go==='run')?all.findIndex(n=>n.s!=='d'):cur;
     const steps=all.map((n,i)=>({name:n.t||'단계',desc:XV()?stepMetaText(n,live?.pick):'',w:1,now:i===at,cls:n.s==='d'?'':i===at?'now '+go:'no',end:n.s==='d'?TICK:i===at?{me:MARK.held,run:MARK.run}[go]||MARK.off:''}));
     const time=go==='run'?`<span data-rc-since="${+it.at||0}">${since(+it.at)}</span>`:'';
     const text=me?parts('내 차례'):(steps.length>1?parts(at<0?steps.length+'단계':`${steps.length}단계 중 ${at+1}단계`):time?'':parts('기다리는 중'))+time;
     const more=`<div class="rc-used"><small>${esc(ai)}</small>${list(it.acts).map((a,i)=>b('quiet:'+i,esc(a.label),'',off)).join('')}${b('job','자세히 보기'+ic('fwd'))}</div>`;
     const asked=me&&turnCard.asks(it.job), words=held?held.text:asked?'':now||all[at]?.t||(!run&&!rest&&!me?'차례가 되면 시작해요':title)||(run?'하는 중':'기다리는 중');
-    return `<section class="tc flat rc rc-step${asked?' rc-wait':''}" data-card="${k}" data-focus="rc:${k}">${way(s,b,{steps,lead:me?MARK.held:run&&!rest?MARK.run:MARK.off,text,rest:more})}${words?say(words,'',' role="status"'):''}
+    // 펼친 목록에 현재 단계가 보이면 같은 제목은 접었을 때만 쓴다. 실제 새 소식과 물음은 항상 보인다.
+    const current=go==='run'&&steps.length>1&&cur>=0&&all[cur].t;
+    const brief=current&&(words===current||words==='계획을 세우는 중'||words==='Making a plan');
+    const lead=brief?'<div class="rc-current">'+say(current,'',' role="status"')+'</div>':words?say(words,'',' role="status"'):'';
+    return `<section class="tc flat rc rc-step${asked?' rc-wait':''}" data-card="${k}" data-focus="rc:${k}">${way(s,b,{steps,lead:me?MARK.held:run&&!rest?MARK.run:MARK.off,text,rest:more})}${lead}
       ${held?(held.line?`<p class="rc-rest">${esc(held.line)}</p>`:'')+decide(held,hold,b,off):''}${lines(it,b,off,hold)}</section>`;
   }
 
@@ -216,7 +254,8 @@ const resultCard=(()=>{
     s.busy=true;view().log();
     try{
       const r=turnCard.refused(await post(call.path,call.body||{},30000));
-      if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
+      if(call.undo)view().tell(r.say,()=>send(k,call.undo));
+      else if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
       else if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
     }catch(e){ view().tell(e?.plop&&e.message||(e?.status===409?'이미 한 일이에요':'됐는지 확인하지 못했어요. 다시 눌러 주세요')) }
     s.busy=false;view().log();view().reload();
@@ -234,6 +273,7 @@ const resultCard=(()=>{
     if(what==='fold'){ s.open=!s.open;s.sel=null;light(el,s) }
     if(what==='pick'){ s.sel=s.sel===+i?null:+i;light(el,s) }
     if(what==='all'){ s.all=true;view().log() }
+    if(what==='draft-details'){ s.details=!s.details;view().log() }
     if(what==='fin'){ s.fin=!s.fin;view().log() }
     if(what==='row'){ s.rows={...s.rows,[i]:!s.rows?.[i]};view().log() }
     if(what==='proof'){ const one=r=>({kind:'image',title:r.text,name:r.text+'.png',src:safe(r.shot)});viewOpen({...one(it.fin.rows[i]),set:it.fin.rows.filter(r=>r.shot).map(one)}) }
@@ -247,12 +287,13 @@ const resultCard=(()=>{
     if(what==='pr'){ const l=it.lines[i];if(view().pr)view().pr(l.job);else window.open(safe(String(l.url||'')),'_blank','noopener') }
     if(what==='more')view().menu(el,extras(it).map(n=>[n.do==='share'?'링크로 보내기':n.label,()=>run(it,k,n,el)]));
     if(what==='next')run(it,k,it.next[i],el);
+    if(what==='pass')send(k,it.pass);
     if(what==='act')send(k,it.lines[i].acts[n].call);
   }
-  /* 대화의 맨 끝에 놓인 결과나 물음(ask). 물음 앞에 붙은 과정 줄부터 한 덩이로 본다 */
-  function last(log,ask=log.querySelector('.tc-here')){
+  /* 대화의 맨 끝에 놓인 물음(ask). 그 앞에 붙은 과정 줄부터 한 덩이로 본다 */
+  function asked(log,ask=log.querySelector('.tc-here')){
     const end=log.lastElementChild;
-    if(!ask)return end?.matches('.rc:not(.rc-step)')?{el:end,key:end.dataset.card}:null;
+    if(!ask)return null;
     const step=ask===end?end.previousElementSibling:end;
     return {el:step?.matches('.rc-step')?step:ask,key:[...ask.querySelectorAll('[data-ref]')].map(c=>c.dataset.ref).join()};
   }
@@ -260,6 +301,32 @@ const resultCard=(()=>{
   function landing(scroll,card){
     const end=Math.max(0,scroll.scrollHeight-scroll.clientHeight);
     return card?Math.min(end,scroll.scrollTop+card.getBoundingClientRect().top-scroll.getBoundingClientRect().top-16):end;
+  }
+  /* 아직 확인하지 않은 결과(서버가 fresh 로 알린다). 보고 있는 동안 저마다 한 번만 그 처음으로 데려간다.
+     read 받은 줄을 읽는다(opened 는 막 연 것), first 데려갈 맨 앞 결과, met 데려갔다, look 화면이 움직인 뒤 어디까지 보았는지 다시 셈한다,
+     waiting 아직 보지 못한 것이 있다, half 보기 시작해 끝까지는 보지 않은 것, resume 그것을 이어서 본다 */
+  function unread(){
+    const known=new Set();
+    let waits=[],tail='';
+    const find=(log,k)=>log.querySelector(`[data-card="${k}"]`);
+    const first=log=>{ for(const k of waits){ const el=find(log,k);if(el)return el } return null };
+    const met=()=>{ tail=waits.at(-1)||tail;waits=[] };
+    return {
+      first,met,
+      read(items,opened){
+        if(opened){ known.clear();waits=[];tail='' }
+        for(const it of items)if(it.kind==='result'){ const k=keyOf(it);if(it.fresh&&!known.has(k))waits.push(k);known.add(k) }
+      },
+      look(scroll,log){
+        const end=scroll.getBoundingClientRect().bottom, el=first(log);
+        if(!el||el.getBoundingClientRect().top<end-48)met();
+        const last=tail&&find(log,tail);
+        if(!last||last.getBoundingClientRect().bottom<=end+2)tail='';
+      },
+      get waiting(){ return waits.length>0 },
+      get half(){ return tail },
+      resume(k){ tail=k },
+    };
   }
   let ticking=0;
   const roots=new Set();
@@ -280,6 +347,6 @@ const resultCard=(()=>{
     },true);
   }
   /* 카드 모양을 바꾸는 이 화면의 것까지 담은 표. 같으면 다시 그리지 않는다 */
-  const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([it,at.get(keyOf(it,page))]):'';
-  return {html,body,report,dress,step,sign,listen,last,landing};
+  const sign=(it,page)=>it.kind==='result'||it.kind==='step'?JSON.stringify([{...it,fresh:0},at.get(keyOf(it,page))]):'';
+  return {html,body,report,called,dress,step,sign,listen,asked,landing,unread};
 })();

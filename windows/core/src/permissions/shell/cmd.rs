@@ -105,11 +105,19 @@ pub fn read(text: &str, depth: u8, out: &mut Scan) -> Read<()> {
                 out.write(w, depth);
                 i += 1;
             }
-            Tok::Op("<") => i += 1,
+            Tok::Op("<") => {
+                // 받아 읽는 파일도 이 명령이 여는 것이다
+                if let Some(Tok::Word(w)) = toks.get(i + 1) {
+                    out.words.push(w.clone());
+                    out.take(w, &words, depth);
+                }
+                i += 1;
+            }
             Tok::Op("(") if words.first().is_some_and(|w| w.trim_start_matches('@').eq_ignore_ascii_case("for")) => {
                 // for %i in (…) do …: 괄호 속은 값이다. /f 면 명령일 수도 있다
                 let end = toks[i..].iter().position(|t| *t == Tok::Op(")")).ok_or(No)? + i;
                 let inner: Vec<&str> = toks[i + 1..end].iter().filter_map(|t| if let Tok::Word(w) = t { Some(w.as_str()) } else { None }).collect();
+                out.words.extend(inner.iter().map(|w| w.to_string()));
                 if words.iter().any(|w| w.eq_ignore_ascii_case("/f")) {
                     let line = inner.join(" ");
                     if line.starts_with(['\'', '`']) {
@@ -185,7 +193,7 @@ fn line(words: Vec<String>, depth: u8, out: &mut Scan) -> Read<()> {
         }
         "start" => start(&args, depth, out),
         "echo" => {
-            out.progs.push(super::Prog { name: "echo".into(), args, head, deep: depth > 0 });
+            out.progs.push(super::Prog { name: "echo".into(), args, head, deep: depth > 0, handed: false });
             Ok(())
         }
         "date" | "time" if !args.iter().any(|a| a.eq_ignore_ascii_case("/t")) && !args.is_empty() => {
@@ -233,7 +241,7 @@ fn start(args: &[String], depth: u8, out: &mut Scan) -> Read<()> {
             break;
         }
     }
-    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start".into(), deep: depth > 0 });
+    out.progs.push(super::Prog { name: "start-process".into(), args: args.to_vec(), head: "start".into(), deep: depth > 0, handed: false });
     let rest = args.get(k..).unwrap_or(&[]);
     // 제목인지 프로그램인지 갈리므로 둘 다 본다
     for from in 0..rest.len().min(2) {

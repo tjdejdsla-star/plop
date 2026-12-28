@@ -128,7 +128,12 @@ impl Plop {
                 "why": args["why"], "hold": args["hold"] == true});
             self.call("/internal/choice", Some(&body), 40).map(|mut r| {
                 // 묻지 않고 바로 정해진 답(Super)에는 어떻게 할지가 함께 온다
-                if r["say"].is_null() {
+                if r["say"].is_null() && args["hold"] == true {
+                    r["say"] = json!(format!(
+                        "지금 사용자에게 물었어요. 답이 오기 전에는 이 단계는 실행하지 마세요. choice_answer(id={}) 로 답을 확인하세요.",
+                        r["id"]
+                    ));
+                } else if r["say"].is_null() {
                     r["say"] =
                         json!(format!("카드를 냈어요. 기다리지 말고 추천안대로 이어서 하세요. 끝맺기 전에 choice_answer(id={}) 로 답을 보세요.", r["id"]));
                 }
@@ -139,6 +144,7 @@ impl Plop {
         };
         got.unwrap_or_else(|f| match f {
             Fail::Refused(code, why) => json!({"error": why.unwrap_or_else(|| format!("plop 이 받지 않았어요 ({code})."))}),
+            Fail::Away(why) if args["hold"] == true => json!({"error": format!("plop 에 닿지 못했어요 ({why}). 허락할 때까지 이 단계는 실행하지 마세요.")}),
             Fail::Away(why) => json!({"error": format!("plop 에 닿지 못했어요 ({why}). 추천안대로 하고 요약에 적으세요.")}),
         })
     }

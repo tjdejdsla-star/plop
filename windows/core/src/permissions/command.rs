@@ -10,7 +10,7 @@ use super::script;
 use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
 use super::shell::{scan, scan_with, Prog, Scan, Shell, JOIN};
 use super::touch::{self, touches, Touch, Walk};
-use super::web::{app_sig, carries, hosts, local, opens_page, own_urls, shares, web_only, web_sends, REMOTE};
+use super::web::{app_sig, carries, hosts, local, opens_page, own_urls, shares, stays, web_only, web_sends, REMOTE};
 use super::words::*;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -72,9 +72,7 @@ fn blind(d: &Desk, text: &str) -> Found {
         Kind::Lifeline
     } else if RM_WORD.is_match(text) || DEL_CODE.is_match(text) {
         Kind::Delete
-    } else if text.split_whitespace().any(|w| if near { look::hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into()) } else { secret(w) })
-        || !near && secret(text)
-    {
+    } else if if near { look::names_secret(d, text) } else { secret(text) || text.split_whitespace().any(secret) } {
         Kind::Secret
     } else if d.g.blocked_in(text) {
         Kind::Servers
@@ -136,8 +134,13 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
         return Some(Found::bare(Kind::Delete));
     }
     if match near {
-        Some(_) => look::opens_secret(d, res, l.text, |p| words_of(p, res)),
-        None => path_words(res).iter().any(|w| secret(w)) || secret_spots(d, l) || l.touch.paths.iter().any(|p| secret(&p.show)),
+        Some(_) => look::opens_secret(d, res, l.text),
+        None => {
+            path_words(res).iter().any(|w| secret(w))
+                || secret_spots(d, l)
+                || l.touch.paths.iter().any(|p| secret(&p.show))
+                || look::opens_secret(d, res, l.text)
+        }
     } {
         return Some(Found::bare(Kind::Secret));
     }
@@ -222,35 +225,64 @@ pub fn drops(p: &Prog) -> bool {
     }
 }
 
+/// 바깥에 닿는 프로그램이 들어 있는 명령인가.
+pub fn goes_out(call: &super::Call) -> bool {
+    let read = super::classify::shell_of(call.tool, call.input).and_then(|sh| scan(sh, call.input["command"].as_str().unwrap_or("")));
+    read.is_some_and(|r| [progs::WEB, progs::SEND, progs::LOOKUPS].into_iter().any(|l| named(&r, l)))
+}
+
+/// 이름을 그대로 적은 파일을 보여 주기만 하는 명령인가. 읽는 것이라도 바깥에 닿거나 다른 것을 부르거나 파일에 적을 수 있으면 아니다.
+/// 무엇이 될지 셈해 봐야 아는 글자가 있으면 읽지 않고 거절한다.
+pub fn sits_still(call: &super::Call) -> bool {
+    const LOOKS: progs::Names = progs::Names(&[
+        "cat head tail ls dir type wc pwd cd echo printf grep egrep fgrep rg findstr uniq cut tr nl column stat basename dirname realpath where which",
+        "get-content get-childitem get-item get-location set-location test-path resolve-path split-path join-path select-string select-object",
+        "sort-object group-object measure-object format-table format-list format-wide out-string out-host out-null write-output write-host",
+    ]);
+    let Some(sh) = super::classify::shell_of(call.tool, call.input) else { return true };
+    let text = call.input["command"].as_str().unwrap_or("");
+    let plain = sh != Shell::Cmd && !text.contains(['$', '%', '+', '(', '{', '<', '>', ';', '&', '`']);
+    // 두 빗금은 다른 컴퓨터의 나눔 폴더일 수 있다
+    let near = !["//", "\\\\", "\\/", "/\\"].iter().any(|t| text.contains(t));
+    let bare = |p: &Prog| p.head.eq_ignore_ascii_case(&p.name) && has(LOOKS, &p.name) && progs::reads(p);
+    plain && near && scan(sh, text).is_some_and(|r| r.progs.iter().all(bare) && r.writes.is_empty() && r.code.is_empty() && !r.shifty)
+}
+
 /// 비밀 이름을 볼 낱말. 찾을 글(grep 의 첫 인자)과 그냥 찍는 글(echo)은 뺀다.
 fn path_words(res: &Scan) -> Vec<String> {
-    res.writes.iter().map(|w| w.path.clone()).chain(res.progs.iter().flat_map(|p| words_of(p, res))).collect()
+    let takes = res.takes.iter().map(|t| t.path.clone());
+    res.writes.iter().map(|w| w.path.clone()).chain(takes).chain(res.progs.iter().flat_map(|p| words_of(p, res))).collect()
 }
 
 /// 이 프로그램이 열어 볼 수 있는 낱말들.
-fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
+pub fn words_of(p: &Prog, res: &Scan) -> Vec<String> {
     if matches!(p.name.as_str(), "echo" | "printf" | "write-output" | "write-host") {
         return vec![];
     }
     let (mut rest, mut skip) = (vec![], false);
-    for a in &p.args {
+    for (k, a) in p.args.iter().enumerate() {
         if skip {
             skip = false;
-        } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern") {
+        } else if matches!(a.as_str(), "--exclude" | "--exclude-dir" | "--exclude-from" | "-Exclude" | "-exclude" | "-Pattern" | "-pattern")
+            || progs::passes_over(p, k)
+        {
             skip = true;
         } else if !a.starts_with("--exclude") {
             rest.push(a.clone());
         }
     }
     if has(progs::FINDERS, &p.name) {
-        let pattern = rest.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4));
-        if let Some(k) = pattern.filter(|_| !p.args.iter().any(|a| a.eq_ignore_ascii_case("-pattern"))) {
+        // rg --files 는 찾을 글 없이 이름만 찍는다. 그 이름을 다른 명령이 받아 열면 첫 값도 여는 길이다
+        let hands = p.args.iter().any(|a| a == "--files") && (any(res, |q| q.name == "xargs") || p.handed && look::taken(res));
+        if let Some(k) = progs::sought(p, &rest).filter(|_| !hands) {
             rest.remove(k);
         }
+        rest.retain(|a| !progs::left_out(p, a));
     }
     let mut out: Vec<String> = rest.iter().flat_map(|a| a.split(JOIN)).map(str::to_string).collect();
-    if p.name == "[read]" {
-        out.extend(res.words.iter().cloned());
+    if matches!(p.name.as_str(), "[read]" | "[file]") {
+        // 적는 쪽은 적을 글도 낱말로 온다. 길로 적은 것만 본다
+        out.extend(res.words.iter().filter(|w| p.name == "[read]" || w.contains(['/', '\\'])).cloned());
     }
     out
 }
@@ -371,8 +403,16 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
     if opens(d, l) || any(res, |p| puts_out(p, d.close.is_some())) {
         return Some(Found::bare(Kind::Send));
     }
-    let (hosts, sends) = (hosts(res), web_sends(res));
+    // 바깥 길(프록시)과 설정 파일의 자리를 환경 변수로 바꾸면 적힌 주소만으로는 알 수 없다
+    static DETOUR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:https?|all)_proxy\b").unwrap());
+    static SETUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:CURL_HOME|WGETRC|SYSTEM_WGETRC|XDG_CONFIG_HOME)\b").unwrap());
+    let setup = named(res, progs::WEB) && SETUP.is_match(l.text);
+    let sends = web_sends(res);
+    let hosts = hosts(res);
     let local = local(&hosts);
+    if setup || sends && (DETOUR.is_match(l.text) || super::web::indirect(res) || local && !stays(res, true)) {
+        return Some(Found::bare(Kind::Send));
+    }
     // gh api 는 바꾸는 방법이나 보낼 칸을 적지 않으면 읽기다
     let asks = |p: &Prog| p.args.first().is_some_and(|a| a == "api") && !p.args.iter().any(|a| GH_PUTS.is_match(a));
     const GH: &[&str] =
@@ -387,7 +427,7 @@ fn outward(d: &Desk, l: &Line) -> Option<Found> {
             matches!(p.name.as_str(), "npm" | "pnpm" | "yarn" | "cargo" | "docker" | "dotnet" | "nuget" | "gem")
                 && p.args.iter().any(|a| a == "publish" || a == "push")
         })
-        || sends && !local;
+        || sends && !local && !stays(res, false);
     if out {
         return Some(match super::memory::send_sigs(res, &hosts) {
             Some(s) => Found::tagged(Kind::Send, s),

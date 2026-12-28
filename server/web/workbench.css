@@ -21,9 +21,6 @@
 .app.nar .wb-open .wb-status{position:absolute;left:auto;right:6px;top:50%;translate:0 -50%;width:20px;height:20px}
 .app.nar .wb-open:has(.wb-status:is([data-phase=me],[data-phase=new],[data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused],[data-phase=run])){padding-right:34px}
 .app.nar .wb-go{display:none}
-.app.nar .pg.memo .rows .row>.mk{order:9}
-.app.nar .pg.memo .rows .row>.mk:has(>.m-dot:only-child){display:none}
-.app.nar .pg.memo .rows .row .tt{font-size:16px;font-weight:400;letter-spacing:-.01em}
 /* The same parts as the other lists: large title, strip of three, group titles, two-line rows, one mark at the end. */
 .work-desk{container:desk / inline-size;--pad:24px;--row:56px;--hit:38px}
 .app.nar .work-desk{--pad:20px;--row:60px;--hit:44px}

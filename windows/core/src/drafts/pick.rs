@@ -18,11 +18,39 @@ enum Choice<'a> {
 
 pub fn pick(app: &A, rq: &Rq) -> Res {
     let d = rq.body()?;
+    if let Some(off) = d.get("skip").and_then(Value::as_bool) {
+        return Ok(skip(app, rq.n(0), off, d.get("round"))?.into());
+    }
     let word = |k: &str| d.get(k).and_then(Value::as_str).unwrap_or("").trim().to_uppercase();
     let key = word("key");
     let note = d.get("note").and_then(Value::as_str).unwrap_or("");
     let choice = if d.get("again") == Some(&json!(true)) { Choice::Again } else { Choice::Take(&key) };
     Ok(take(app, rq.n(0), choice, note)?.into())
+}
+
+fn skip(app: &A, id: i64, off: bool, round: Option<&Value>) -> Result<Value, Bad> {
+    let turn = app.of::<Turn>();
+    let _one = turn.0.lock();
+    let s = &app.store;
+    let (Some(j), Some(rec)) = (s.job(id), Rec::of(s, id)) else { return bad(404, "고를 시안이 없어요.") };
+    if !rec.open(j.s("status")) {
+        return match &rec.picked {
+            Some(k) => bad(409, format!("이미 {k}안으로 이어서 하고 있어요.")),
+            None => bad(409, "이미 다시 만들고 있어요."),
+        };
+    }
+    if ["planning", "queued", "running"].contains(&j.s("status")) {
+        return bad(409, "이 일은 아직 하는 중이에요.");
+    }
+    if round.is_some_and(|v| v.as_i64() != Some(rec.round.max(1))) {
+        return bad(409, "시안이 바뀌었어요. 새 시안을 확인해 주세요.");
+    }
+    crate::turn::close::set(s, &format!("job:{id}"), off);
+    super::closed(s, id, off);
+    if off {
+        crate::turn::looked(s, Some(id));
+    }
+    Ok(json!({"ok": true, "skipped": off, "job": id}))
 }
 
 fn take(app: &A, id: i64, choice: Choice, note: &str) -> Result<Value, Bad> {

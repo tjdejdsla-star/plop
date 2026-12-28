@@ -2987,7 +2987,7 @@ class Worker:
                     shapes[n] = None   # 플롭 고치기는 미션으로 나누지 않는다 (한 AI 가 한 번에)
                 with oops.quiet():   # 1.16 시안 고르기: 몇 개를 만들지 (나누기 AI 의 drafts. 글에 개수나 "시안 없이"가 있으면 글이 이긴다, drafts.py)
                     import drafts as _drafts
-                    _drafts.set_want(self.store, jid, _drafts.want(f["raw"] + "\n" + f["title"], it.get("drafts") if isinstance(it.get("drafts"), int) else None,
+                    _drafts.set_want(self.store, jid, _drafts.want(f["raw"] or f["title"], it.get("drafts") if isinstance(it.get("drafts"), int) else None,
                                                          fix=self.is_fix(self.store.job(jid)), mission=bool(shapes[n])))
                 if _disp:   # 한 줄 나누기: 이 일을 프로젝트·줄에 넣는다
                     try:

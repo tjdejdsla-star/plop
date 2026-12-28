@@ -5,7 +5,7 @@ use crate::rich;
 use regex::Regex;
 use std::sync::LazyLock;
 
-static ATT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:사진: |음성: |문서: |영상[: ]).*)$").unwrap());
+static ATT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)(?:^|\r?\n\r?\n?)\[첨부\]\r?\n(- (?:표시 |사진: |음성: |문서: |영상[: ]).*)$").unwrap());
 static PIC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^- 사진: .*?[/\\]첨부[/\\](\d{4}-\d{2}-\d{2})[/\\](\d{6}-\d+(?:-\d+)?\.(?:jpg|png|webp|gif))\s*$").unwrap());
 static PIC_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2}/\d{6}-\d+(?:-\d+)?\.(?:jpg|png|webp|gif)$").unwrap());
@@ -28,7 +28,8 @@ pub fn split_talk_att(text: &str) -> (String, String) {
     let Some(m) = ATT.captures(text) else { return (text.to_string(), String::new()) };
     let body = text[..m.get(0).unwrap().start()].trim_end().to_string();
     let (mut pic, mut vid, mut snd, mut doc, mut etc) = (0, 0, 0, 0, 0);
-    for line in m[1].lines() {
+    let spots = m[1].lines().filter(|l| l.starts_with("- 표시 ")).count();
+    for line in m[1].lines().filter(|_| spots == 0) {
         match () {
             _ if line.starts_with("- 사진:") => pic += 1,
             _ if line.starts_with("- 영상") => vid += 1,
@@ -38,7 +39,7 @@ pub fn split_talk_att(text: &str) -> (String, String) {
             _ => {}
         }
     }
-    let mut parts = vec![];
+    let mut parts = if spots > 0 { vec![format!("{spots}곳 표시")] } else { vec![] };
     for (n, one, many) in [(pic, "사진", "장"), (vid, "영상", "개"), (snd, "음성", "개"), (doc, "파일", "개")] {
         match n {
             0 => {}
@@ -222,24 +223,47 @@ impl Store {
             }
         }
         if mine {
-            let mut pics: Vec<String> = r.json("pics").as_array().map(|a| a.iter().map(|v| st(v).to_string()).collect()).unwrap_or_default();
-            if !raw.is_empty() {
-                pics.extend(talk_pics(&format!("[첨부]\n{raw}")));
-                let videos = self.talk_videos(&raw);
-                if !videos.is_empty() {
-                    d["videos"] = json!(videos);
-                }
-            }
-            let mut seen = std::collections::HashSet::new();
-            pics.retain(|p| PIC_NAME.is_match(p) && seen.insert(p.clone()));
-            if !pics.is_empty() {
-                d["pics"] = json!(pics.iter().map(|p| format!("/att/{p}")).collect::<Vec<_>>());
-            }
+            let kept = r.json("pics").as_array().map(|a| a.iter().map(|v| st(v).to_string()).collect()).unwrap_or_default();
+            self.attached(&mut d, kept, &raw);
         }
         if let Some(th) = self.talk_thread(r.i("id"), Some(&extra)) {
             d["thread"] = th;
         }
         d
+    }
+
+    /// 말에 붙여 보낸 사진과 영상. raw 는 [첨부] 덩어리, kept 는 따로 적어 둔 사진 이름.
+    fn attached(&self, d: &mut Value, mut pics: Vec<String>, raw: &str) {
+        if !raw.is_empty() {
+            pics.extend(talk_pics(&format!("[첨부]\n{raw}")));
+            let videos = self.talk_videos(raw);
+            if !videos.is_empty() {
+                d["videos"] = json!(videos);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        pics.retain(|p| PIC_NAME.is_match(p) && seen.insert(p.clone()));
+        if !pics.is_empty() {
+            d["pics"] = json!(pics.iter().map(|p| format!("/att/{p}")).collect::<Vec<_>>());
+        }
+    }
+
+    /// 내 말풍선에 놓을 것(att, pics, videos)을 it 에 옮긴다. 프로젝트 대화와 스레드가 첫 화면의 대화와 같은 것을 보인다.
+    pub fn put_attached(&self, it: &mut Value, r: &Row) {
+        let mut d = self.talk_public(r);
+        for k in ["att", "pics", "videos"] {
+            if !d[k].is_null() {
+                it[k] = d[k].take();
+            }
+        }
+    }
+
+    /// 대화를 거치지 않은 말(entries)의 글에서.
+    pub fn put_attached_text(&self, it: &mut Value, text: &str) {
+        if let Some(raw) = att_block(text) {
+            it["att"] = json!(split_talk_att(text).1);
+            self.attached(it, vec![], raw);
+        }
     }
 
     /// 같은 말의 기록 번호로만 잇는다. 예전 장면을 틀 수 있는 영상으로 보이지 않는다.

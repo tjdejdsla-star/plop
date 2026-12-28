@@ -1,6 +1,7 @@
 //! 명령이 어느 파일을 만들고 옮기고 고치는지 찾는다. cd 를 따라가며 상대 길을 풀고, 알 수 없으면 unknown.
 use super::place::{sink, Ground, Spot};
 use super::runs::there;
+use super::shell::opts::{self, Act};
 use super::shell::progs::{self, params, plain};
 use super::shell::{Prog, Scan, JOIN};
 use regex::Regex;
@@ -111,6 +112,9 @@ fn cmdlet(p: &Prog, h: &mut Hits) {
 fn fetched(p: &Prog, h: &mut Hits) {
     static BIG_O: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^-[a-zA-Z]*O[a-zA-Z]*$").unwrap());
     let after = |k: usize| p.args.get(k + 1).cloned();
+    h.raw.extend(opts::writes(p));
+    // 받은 것을 어디에 적을지 글 속에 적는 것
+    h.unknown |= opts::given(&p.name, &p.args).0.iter().any(|o| o.act == Act::Look && o.name == "write-out" && o.value.contains("%output{"));
     match p.name.as_str() {
         "wget" => {
             let out =
@@ -194,7 +198,10 @@ fn one(p: &Prog) -> Hits {
         "stop-transcript" => {}
         n if progs::has(progs::FILERS, n) && n != "chmod" => cmdlet(p, &mut h),
         _ if progs::reads(p) => {}
-        _ => h.impure = true,
+        _ => {
+            h.raw.extend(opts::writes(p));
+            h.impure = true;
+        }
     }
     h
 }

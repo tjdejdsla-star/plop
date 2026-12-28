@@ -216,6 +216,8 @@ class Work:
 def main_words(prompt):
     """이 일의 말만 남긴다. 함께 붙어 오는 다른 일의 제목과 앞 대화에 끌리지 않게."""
     text = prompt.split("[지금 함께 진행 중인 다른 일]")[0]
+    # Mac에 붙어 있는 도구의 사용법에 ‘설치’가 있어도 설치 대본을 고르지 않는다.
+    text = re.sub(r"\n\[붙여 둔 도구\][^\n]*(?:\n- [^\n]+)*", "", text)
     return re.sub(r"\n*\[이 일을 맡기기 전에 나눈 대화[^\n]*\n(?:[^\n]+\n?)*", "\n", text)
 
 
@@ -271,7 +273,8 @@ def main():
     prompt = heard()
     # 켜 둔 자리로 오는 짧은 물음은 대화처럼 줄마다 말하지만, 답의 꼴(--json-schema)이 정해져 있다
     streams = after("--output-format") != "json"
-    short, chat = not streams or "--json-schema" in args, "--include-partial-messages" in args
+    short = not streams or "--json-schema" in args
+    chat = "--include-partial-messages" in args or after("--tools") == "Read,Glob,Grep"   # 파일만 보고 답하는 물음은 답을 한 번에 준다
     if os.environ.get("PLOP_ACTS"):
         how, account = "short" if short else "chat" if chat else "work", os.path.basename(os.environ.get("CLAUDE_CONFIG_DIR", ""))
         keep({"how": how, "args": args, "told": told(), "text": prompt, "account": account})

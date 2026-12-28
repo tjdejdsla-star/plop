@@ -2,7 +2,8 @@
 //! 폴더는 넉넉히 잡는다. 엉뚱한 파일을 보아도 막는 쪽으로만 틀린다.
 use super::super::chrome::name::rx;
 use super::super::place::Ground;
-use super::{runs, Line, Reader};
+use super::super::settled;
+use super::{runs, Hit, Line, Reader};
 use crate::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,13 @@ rx! {
 
 /// 한 명령에서 읽어 볼, 불러 쓰는 파일의 수
 const PARTS: usize = 240;
+pub(super) const LENT: &str = pc!("PC 화면: 불러 쓰는 파일에 화면을 누르는 코드가 있음");
+/// 불러 쓰는 파일 때문에 걸렸을 때. 누르려던 것이 아닐 때가 많아, 무엇 때문인지와 이제 할 것을 적는다.
+pub(super) const BY_LENT: &str = pc!(
+    "[실행하지 않음] 이 명령이 불러 쓰는 파일 FILE 에 PC 화면을 누르는 코드가 있다. 하루 안에 바뀐 파일이라, 결제나 제출을 누르게 되는지 plop 이 가려낼 수 없어 하지 않았다. \
+     이 명령이 하려던 일 자체를 막은 것은 아니다. 화면을 누르지 않는 일이면 그 파일을 불러 쓰지 않는 방법으로 해도 된다. 누르는 코드를 옮겨 적거나 숨기지는 않는다. \
+     그래도 못 하면 '못 한 것:' 에 무엇을 못 했는지와, 화면에서 결제나 제출을 누르지 못하게 하는 plop 의 장치가 함께 쓰는 파일 때문에 막았다는 것을 쉬운 말로 적는다."
+);
 /// 끝 이름을 빼고 적은 파이썬 모듈에 붙여 볼 것들
 const PY: [&str; 3] = [".py", "/__init__.py", "/__main__.py"];
 
@@ -50,7 +58,7 @@ impl Reader<'_> {
             let next = |k: usize, rest: &str| if rest.is_empty() { p.args.get(k + 1).cloned() } else { Some(rest.into()) };
             let module = p.args.iter().enumerate().find_map(|(k, a)| next(k, a.strip_prefix("-m")?));
             let ran = module.map_or(vec![], |m| self.beside(None, &format!("import {m}")));
-            ran.iter().for_each(|f| near.extend(self.part(f)));
+            ran.iter().for_each(|f| near.extend(self.part(f, true)));
         }
         scripts.iter().for_each(|(dir, code)| near.extend(self.beside(Some(dir), code)));
         // 오래된 것은 보지 않는다: 이 일이 적은 것이 아니라 프로젝트의 것이고, 불러 쓴다고 그 안의 누르기를 다 하지는 않는다
@@ -60,15 +68,20 @@ impl Reader<'_> {
         while let Some(path) = near.pop().filter(|_| read < PARTS && seen.len() < PARTS * 10) {
             if seen.insert(path.clone()) && runs::recent(&path, now()) {
                 read += 1;
-                near.extend(self.part(&path));
+                near.extend(self.part(&path, settled::fresh(&path, now())));
             }
         }
     }
 
     /// 코드 파일 하나의 속. 그것이 또 불러 쓰는 파일들을 준다.
-    fn part(&mut self, path: &Path) -> Vec<PathBuf> {
+    /// 저장소에 오래 있던 글(new 가 아님)이면 그 속의 누르기는 세지 않되, 그 뒤에 방금 적은 것이 있을 수 있어 따라는 간다.
+    pub(super) fn part(&mut self, path: &Path, new: bool) -> Vec<PathBuf> {
         let Some(body) = runs::body_of(path) else { return vec![] };
-        self.code(&body, false);
+        let was = self.hits.len();
+        if new {
+            self.code(&body, false);
+        }
+        self.hits[was..].iter_mut().filter(|h| **h == Hit::Unknown).for_each(|h| *h = Hit::Lent(path.to_path_buf()));
         self.beside(path.parent(), &body)
     }
 

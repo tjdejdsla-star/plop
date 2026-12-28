@@ -40,14 +40,16 @@ def conf():
 
 
 # ------------------------------------------------------------------ 1. 시안을 만들 일인가
-_NO = re.compile(r"시안\s*(은|는)?\s*(없이|빼고|말고|필요\s*없)|하나만\s*(만들|해|써|그려)|바로\s*(만들어|써|그려|해)\s*줘?\s*$|한\s*개만|한\s*가지만|그대로\s*(만들|해)")
-_COUNT = re.compile(r"(?:시안|안|버전|가지|종류|후보)\s*(?:을|를)?\s*([2-5]|두|세|네|다섯)\s*(?:개|가지|종류|안)?|([2-5]|두|세|네|다섯)\s*(?:개|가지|종류)\s*(?:의\s*)?(?:시안|안|버전|후보)")
-_ASK = re.compile(r"시안|여러\s*(안|개|가지|버전)|후보\s*(를|을)?\s*(몇|여러)|골라\s*볼|고를\s*수|비교해\s*볼")
-# 사람이 보고 취향으로 고를 만한 것을 새로 만드는 말
-_MAKE = re.compile(r"(디자인|로고|포스터|배너|썸네일|표지|아이콘|캐릭터|일러스트|그림|이미지|화면|홈\s*화면|페이지|랜딩|카드|명함|초대장|안내장|"
-                   r"현수막|슬로건|카피|문구|제목|이름|네이밍|이름표|캘리|레이아웃|색\s*조합|팔레트|테마|모양|스타일|목업|시안|소리|효과음|음악|징글)"
-                   r"[^.?!\n]{0,14}?(만들|그려|짜\s*줘|지어|뽑아|디자인|잡아|꾸며|바꿔\s*줘|새로|구상)")
-_NOT = re.compile(r"고쳐|수정|버그|오류|에러|안\s*돼|안\s*되|찾아|알아봐|조사|요약|정리|번역|계산|비교\s*표|설치|올려|보내|백업|삭제|지워|옮겨|켜|꺼|확인해|점검|분석")
+_NO = re.compile(r"(?i)시안\s*(?:은|는|을)?\s*(?:없이|빼고|말고|필요\s*없|생략)|하나만|(?:^|[\s,.(]|딱|오직)(?:한|1)\s*(?:개|가지|장|안|편|벌|쪽|페이지|화면|파일|곳)(?:만|에|으로|로|에서|짜리|\s*만들|\s*보여|\s*담|$)|(?:시안|페이지|파일|화면|결과물|html)\s*(?:을|를|은|는)?\s*(?:하나|(?:한|1)\s*(?:장|개|가지|벌|쪽))|(?:단일|하나의)\s*(?:파일|화면|시안|페이지|html)|(?:^|[\s,.(]|딱|오직)(?:한|1)\s*(?:장|개|페이지|벌|편|쪽)\s*(?:의\s*)?(?:짜리|시안|웹\s*페이지|html|그림|파일)|바로\s*(?:만들어|써|그려|해)\s*줘?\s*$|그대로\s*(?:만들|해)|\b(?:single|one)\s+(?:file|page|mockup|version|prototype|screen)\b")
+_OUTSIDE = re.compile(r"(?:시안|디자인|목업|버전)\s*(?:을|를)?\s*(?:[6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종|안)|(?:[6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종)\s*(?:의\s*)?시안")
+_COUNT = re.compile(r"(?:(?:시안|디자인|레이아웃|배치안|로고|버전|목업|컨셉|콘셉트)|(?:(?:디자인|화면|배치|로고)\s*후보))\s*(?:을|를|은|는)?\s*([2-5]|두|세|네|다섯)\s*(?:개|가지|종류|종|장|안)|(?:^|[^\d])([2-5]|두|세|네|다섯)\s*(?:개|가지|종류|종|장|안)\s*(?:의\s*)?(?:시안|디자인|레이아웃|배치안|로고|버전|목업|컨셉|콘셉트)|(?:^|[\s,])([2-5]|두|세|네|다섯)\s*안(?:\s|으로|을|만|$)")
+_ASK_NEW = re.compile(r"시안\s*(?:을|으로)?\s*(?:다시\s*)?(?:보여|만들|내\s*줘|부탁|준비|제안|그려)|(?:여러|다른|다양한)\s*(?:시안|디자인|레이아웃|목업|안(?:을|\s|$))|(?:시안|디자인|로고\s*후보|목업)\s*(?:을|를|은|는)?\s*(?:여러|몇|다양)")
+_VISUAL = re.compile(r"(?i)(?:화면|페이지|웹|앱|레이아웃|디자인|배치|플레이어|ui|ux|html)\s*(?:의\s*)?(?:디자인|시안|배치안|버전|레이아웃|목업)|(?:디자인|화면|배치|레이아웃|페이지)\s*(?:을|를|은|는)?\s*(?:여러|[2-5]|두|세|네|다섯)\s*(?:개|안|가지|장|종)|(?:서로\s*)?다른\s*(?:화면|배치|디자인|레이아웃)|(?:[2-5]|두|세|네|다섯)\s*(?:개|가지|장)\s*(?:의\s*)?(?:화면|디자인|배치|레이아웃|목업)")
+_CONTENT = re.compile(r"(?i)효과음|알림음|버튼\s*소리|소리|음색|사운드|음원|음향|오디오|들어\s*(?:보|볼|봐)|들려|미리\s*듣|기능\s*(?:비교|확인|테스트)|자료\s*(?:모음|목록)|후보\s*(?:목록|리스트)|(?:몇|여러|[0-9]+|두|세|네|다섯)\s*(?:개|가지|종류)\s*(?:의\s*)?(?:항목|버튼|효과|곡|제품|링크|사진|질문|예시|문구|제목|이름)|(?:이름|문구|제목|링크|사진|예시|질문|자료|맛집|상품|제품)\s*(?:후보|몇|여러|[0-9]+|두|세|네|다섯)|\b(?:sounds?|audio|sfx|listen|audition)\b")
+_TRY = re.compile(r"(?i)직접\s*(?:눌러|써|해|조작|입력)|버튼.{0,15}(?:눌리|눌러|누르)|눌러\s*(?:보|볼|봐|지)|작동하는|동작하는|인터랙티브|체험|시뮬레이터|프로토타입|(?:한데|함께)\s*모아|모아서\s*(?:비교|보여)|비교\s*표|[a-z]*interactive\b")
+_FIX = re.compile(r"고쳐|수정|버그|오류|에러|안\s*돼|안\s*되")
+_MAKE = re.compile(r"(?:디자인|로고|포스터|배너|썸네일|표지|아이콘|캐릭터|일러스트|명함|초대장|현수막|레이아웃|색\s*조합|팔레트|테마|목업)[^.?!\n]{0,14}?(?:만들|그려|짜\s*줘|지어|뽑아|디자인|잡아|꾸며|구상)")
+_NOT = re.compile(r"찾아|알아봐|조사|요약|정리|번역|계산|비교\s*표|설치|올려|보내|백업|삭제|지워|옮겨|켜|꺼|확인해|점검|분석")
 _KNUM = {"두": 2, "세": 3, "네": 4, "다섯": 5}
 
 
@@ -56,40 +58,38 @@ def count_in(text):
     m = _COUNT.search(text or "")
     if not m:
         return None
-    v = m.group(1) or m.group(2)
+    v = next(v for v in m.groups() if v)
     n = _KNUM.get(v) or (int(v) if v and v.isdigit() else None)
     return n if n and 2 <= n <= MAX_N else None
 
 
-def want(text, planner=None, fix=False, mission=False):
-    """이 일에 시안을 몇 개 만들지. 0 이면 시안 없이.
-    planner: 나누기 AI 가 적은 값(int 또는 None). 글에 개수나 '시안 없이'가 분명하면 글이 이긴다."""
+def direct(text):
+    """후보를 한곳에서 확인하는 일과 서로 다른 화면을 고르는 일을 구분한다."""
     t = text or ""
-    if mission:
-        return 0
-    if _NO.search(t):
+    return bool(_NO.search(t) or _OUTSIDE.search(t)
+                or (_CONTENT.search(t) and not _VISUAL.search(t))
+                or (_TRY.search(t) and not _VISUAL.search(t) and not count_in(t)))
+
+
+def want(text, planner=None, fix=False, mission=False):
+    """시안 고르기로 이어지는 서로 다른 안의 개수만 센다."""
+    t = text or ""
+    if mission or direct(t):
         return 0
     n = count_in(t)
-    if fix:
-        # '시안 고르기 오류'는 고치기다. 여러 안을 실제로 요청한 경우에만 시안 안내를 붙인다.
-        if re.search(r"시안\s*(?:을|으로)?\s*(?:보여|만들|내\s*줘|부탁)|여러\s*(?:안|후보).*고르", t) or (n and "시안" in t):
-            return n or conf()["n"]
-        return 0
+    if fix or _FIX.search(t):
+        if n and ("시안" in t or _VISUAL.search(t)):
+            return n
+        return conf()["n"] if _ASK_NEW.search(t) else 0
     if n:
         return n
-    if _ASK.search(t):
+    if _ASK_NEW.search(t):
         return conf()["n"]
-    if isinstance(planner, int) and not isinstance(planner, bool):
-        if planner <= 0:
-            return 0
-        if not conf()["auto"]:
-            return 0
-        return max(2, min(MAX_N, planner))
     if not conf()["auto"]:
         return 0
-    if _MAKE.search(t) and not _NOT.search(t):
-        return conf()["n"]
-    return 0
+    if isinstance(planner, int) and not isinstance(planner, bool):
+        return min(MAX_N, planner) if planner >= 2 else 0
+    return conf()["n"] if _MAKE.search(t) and not _NOT.search(t) else 0
 
 
 def set_want(store, jid, n):
@@ -110,10 +110,10 @@ def is_fix(j):
 GUIDE = """
 
 [시안 {n}개로 만들기]
-이 일은 {owner}이(가) 여러 안을 나란히 보고 마음에 드는 하나를 고르는 일이다. 하나만 만들지 말고, 서로 분명히 다른 시안 {n}개를 만든다.
-- 시안끼리는 방향이 달라야 한다(구성, 분위기, 말투, 크기감 가운데 둘 이상). 색이나 글씨만 바꾼 것은 다른 시안이 아니다.
+사용자의 최신 요청에서 고르는 대상과 수를 먼저 확인한다. 여러 완성 방향을 고르는 일에만 서로 다른 시안 {n}개를 만든다. 사용자가 정한 수와 형식을 우선한다. 내용의 후보를 듣거나 써 보는 일이면 요청에 맞는 결과를 만들고 아래 시안 파일 및 "시안:" 지시는 건너뛴다.
+- 각 시안은 사용자가 판단할 대상 자체가 달라야 한다. 요청하지 않은 비교 페이지의 꾸밈만 바꾸지 않는다.
 - 시안마다 따로 한 파일로 저장한다: `{drafts}/플롭-{id}-시안{k0}-짧은이름.html` 처럼 파일 이름에 시안 글자를 넣는다. 화면·포스터·카드처럼 보는 것은 .html(한 파일, 바깥 글꼴·스크립트 없이), 그림이면 .png·.svg, 글이면 .md.
-- html 시안은 {owner}이(가) 아이폰(너비 390)과 맥(너비 1280) 어디서 열어도 한눈에 보이게 만든다: `<meta name="viewport" content="width=device-width,initial-scale=1">` 를 넣고, 고정 너비 칸을 옆으로 늘어놓지 않는다(좁으면 아래로 내려가게 flex-wrap 이나 한 줄). 기기 화면을 흉내 낸 시안이면 기기 틀 하나가 화면 높이 안에 다 들어오게(max-height:100vh 에 맞춰 줄이기) 하고, 설명은 틀 아래로 둔다.
+- HTML 시안은 사용자 요청, 지정된 MCP·스킬의 콘셉트와 기존 양식을 따른다. 모양이 정해지지 않은 곳에만 plop의 여백과 조작 방식을 쓴다. 이름, 로고, 내용은 요청한 대상에 맞춘다. 너비 320, 390, 1280에서 첫 화면에 실제 크기의 글과 조작이 보이게 한다. 그림 안에 기기 틀이나 넓은 빈 테두리를 덧대지 않는다. 화면 크기에 맞춰 배치한다. 요구한 조작이 실제로 되는지 확인한다.
 - 파일 안에는 그 시안만 담는다. "마음에 드는 것을 골라 주세요" 같은 말과 고르는 단추는 넣지 않는다(플롭 화면이 고르는 단추를 붙인다). 시안 이름이나 설명을 쪽 안에 크게 적지 않는다.
 - 이번에는 설명 그림(-설명.svg)을 만들지 않는다.
 - "내가 할 일"에 시안 고르기를 적지 않는다(플롭이 알아서 붙인다).
@@ -153,9 +153,7 @@ def guide(store, j, work_dir):
     if not j or j.get("kind") in ("review", "quick", "mission", "project") or j.get("parent"):
         return ""
     jid = j["id"]
-    n = want_of(store, jid)
-    if n is None:
-        n = want("%s\n%s" % (j.get("raw") or "", j.get("title") or ""), fix=is_fix(j))
+    n = want(j.get("raw") or j.get("title"), planner=want_of(store, jid), fix=is_fix(j))
     if not n or record(store, jid):
         return ""
     keys = KEYS[:n]
@@ -216,7 +214,12 @@ def after_run(store, j, text, path, work_dir):
     jid = j["id"]
     items = parse(text, work_dir)
     rec = record(store, jid)
-    if len(items) < 2:
+    again = rec and rec.get("state") == "again"
+    single = direct(rec.get("again_note")) if again else direct(j.get("raw") or j.get("title"))
+    if single or len(items) < 2:
+        if again and single and path:
+            rec.update(state="done", final_at=time.time(), final=path)
+            _save(store, jid, rec)
         if rec and rec.get("state") == "picked" and not rec.get("final_at"):
             rec["final_at"] = time.time()   # 고른 안으로 마무리한 결과
             if path:
@@ -282,11 +285,13 @@ def _pick(store, jid, key=None, note=None, again=False, src="hub"):
     work_dir = None
     if again:
         used = {i["key"] for i in rec["items"]} | {i["key"] for h in rec.get("history") or [] for i in h.get("items") or []}
-        n = len(rec["items"])
+        n = count_in(note) or len(rec["items"])
         free = [k for k in KEYS if k not in used][:n]
-        if len(free) < 2:
+        if len(free) < n:
             free = list(KEYS[:n])
         follow = _fmt(AGAIN_FOLLOW, owner=_owner(), drafts=config.drafts(), id=jid, old=", ".join(i["key"] for i in rec["items"]), note=say_note, n=len(free), keys=", ".join(free))
+        if direct(note):
+            follow = "[시안 다시]\n이번 요청의 결과와 형식을 우선한다. 별도 시안 고르기 없이 마무리하고 이전 파일은 보존한다." + say_note
         rec.update(state="again", again_at=time.time(), again_note=note or None)
         _save(store, jid, rec)
         _close_mine(store, rec)

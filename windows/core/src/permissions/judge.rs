@@ -7,11 +7,10 @@ use super::levels::{self, Facts, Level, Policy};
 use super::look::Close;
 use super::outbox::Seen;
 use super::place::{Ground, Spot, Style};
-use super::{again, caged, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
-use crate::app::A;
+use super::{again, caged, doing, kept, look, memory, outbox, overview, plain, pressgate, review, strong, Call, Verdict};
 use crate::store::{NewAsk, Row};
 use crate::util::{cut, now, st, truthy};
-use crate::{conf, lastask};
+use crate::{app::A, conf, lastask};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -123,11 +122,20 @@ pub fn decide(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Decision {
 
 /// 무엇을 하려는 것인지만 본다. 카드도 기록도 남기지 않는다.
 pub fn kind_of(app: &A, call: &Call<'_>) -> Kind {
+    look_at(app, call, None)
+}
+
+/// 위와 같되, 이름만이 아니라 정말 있는 파일인지와 돌리는 글의 속까지 본다.
+pub fn kind_near(app: &A, call: &Call<'_>) -> Kind {
+    look_at(app, call, Some(Close { store: &app.store, job: call.job, deep: 0, args: &[] }))
+}
+
+fn look_at(app: &A, call: &Call<'_>, close: Option<Close<'_>>) -> Kind {
     let c = conf::get();
     let g = ground(app, &c);
     let policy = Policy::new(&c, Level::Read);
     let cwd = call.input["cwd"].as_str().and_then(|d| g.spot(Some(&g.work), d)).unwrap_or_else(|| g.work.clone());
-    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close: None }, call.tool, call.input).kind
+    classify(&Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close }, call.tool, call.input).kind
 }
 
 /// 이 설정과 이 PC 에서라면 어떻게 할지.
@@ -305,11 +313,12 @@ impl Case<'_> {
     fn for_the_end(&self, j: &Row) -> Decision {
         let (title, more) = self.words();
         let more = Value::Object(more);
-        let text = |v: &Value, or: &str| if truthy(v) { st(v).to_string() } else { or.to_string() };
         let d = lastask::Deed {
             title: &title,
+            ask: st(&more["plain"]["text"]),
+            why: st(&more["say"]),
             line: st(&more["plain"]["line"]),
-            detail: &text(&more["detail"], &self.face.what),
+            detail: if truthy(&more["detail"]) { st(&more["detail"]) } else { &self.face.what },
             out: self.kind == Kind::Outbox || more["plain"]["out"] == true,
             grave: self.kind == Kind::Delete,
             dim: self.dim,
@@ -439,7 +448,7 @@ impl Case<'_> {
         );
         // 마지막 카드에 적어 둔 것은 거기서 쉬운 말로 남겼다
         if let Some(j) = self.call.job.filter(|_| note != lastask::NOTE) {
-            self.app.store.note_quiet(j, &card::noted(note, &self.face.what));
+            self.app.store.note_quiet(j, &card::noted(note, &doing::of(&self.g, self.call.tool, self.call.input, &self.face.what)));
         }
         let strong = self.policy.level == Level::Super && status == "allowed";
         Decision { id, verdict: deny.map_or(Verdict::Allow, Verdict::Deny), strong }

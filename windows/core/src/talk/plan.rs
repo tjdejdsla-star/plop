@@ -8,7 +8,7 @@ use crate::store::NewJob;
 use crate::work::before;
 use crate::work::missions;
 use crate::work::trial;
-use crate::{own, rules, threads, work};
+use crate::{own, route, rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -24,7 +24,7 @@ pub(super) fn queue(app: &A, entry: i64, here: Value) {
         // 나누다 잘못되어도 올린 일은 줄에 선다
         let _end = LineUp { app: &a, entry, here: &here };
         // 시험에서는 진짜 AI 를 부르지 않는다
-        let list = if cfg!(test) { vec![] } else { engines::chain(&a, Role::Plan, None) };
+        let list = if cfg!(test) { vec![] } else { route::small(&a, Role::Plan) };
         run(&a, entry, list);
     });
 }
@@ -161,7 +161,7 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
 
 /// 받은 글을 대화가 읽는 동안, 나눌 AI 를 미리 켜 둔다. 넘길 일이 나오면 켜지기를 기다리지 않는다.
 pub(super) fn ready(app: &A) {
-    if let Some((e, model)) = engines::chain(app, Role::Plan, None).first() {
+    if let Some((e, model)) = route::small(app, Role::Plan).first() {
         e.ready(app, &order(model, ""));
     }
 }
@@ -208,7 +208,9 @@ impl Plan<'_> {
         let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
         named::mark(&mut items, said);
         let own = own::on(s);
-        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true && !own);
+        // 메모의 버튼으로 맡긴 것은 plop 이야기여도 해 볼 일이다. 의견으로 옮기면 눌러도 아무것도 오지 않는다
+        let pressed = said.contains("\n[참고 메모 ");
+        let (notes, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["feedback"] == true && !own && !pressed);
         // 첨부가 붙은 글이면 사람이 할 일도 첨부를 읽어야 하므로 일로 둔다
         let files = self.entry.s("text").contains(ATT_MARK);
         let (mine, items): (Vec<Value>, Vec<Value>) = items.into_iter().partition(|i| i["mine"] == true && !files);
@@ -321,7 +323,7 @@ impl Plan<'_> {
         });
         // 완주는 여러 안을 달라는 말이 없으면 하나를 끝까지 다듬는다
         let drafts = if s.job(id).is_some_and(|j| work::finish::on(&j)) { json!(0) } else { it["drafts"].clone() };
-        crate::drafts::plan(s, id, &format!("{}\n{}", st(&f["raw"]), st(&f["title"])), &drafts);
+        crate::drafts::plan(s, id, st(&f["raw"]), &drafts);
         let fix = own::on(s) && (it["feedback"] == true || s.job(id).is_some_and(|j| own::marked(&j)));
         s.update_job_quiet(id, f);
         if fix {

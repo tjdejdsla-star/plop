@@ -1,5 +1,6 @@
 //! 명령 한 줄에서 가장 무거운 것 하나를 골라 묻고, 함께 도는 무거운 것이 있으면 한마디 덧붙인다.
 use super::*;
+use crate::permissions::look;
 use crate::permissions::shell::{progs as names, scan, Prog, Scan, Shell};
 use regex::Regex;
 use std::sync::LazyLock;
@@ -54,6 +55,10 @@ fn by_kind(at: &Scene<'_>, rank: u8, out: bool, res: Option<&Scan>, cmd: &str) -
     let ai = said(at.say);
     let ask = |text: &str, tail: &str| Some(Plain::cmd(0, text, join(&[ai.clone(), tail.into()])));
     match at.kind {
+        Kind::Secret if !out && secret(res, cmd).is_empty() && res.is_some_and(look::keeps_diary) => {
+            Some(Plain::cmd(0, "plop 기록을 봐도 될까요?", "대화와 작업 기록이 AI에게 보여요. 바뀌는 것은 없어요."))
+        }
+        Kind::Secret if !out && secret(res, cmd).is_empty() && only_records(cmd) => Some(records(res, cmd, ai)),
         Kind::Secret if !out => {
             let line = join(&[dot(&secret(res, cmd)), "키나 비밀번호가 AI에게 보일 수 있어요.".into()]);
             Some(Plain::cmd(0, "비밀번호가 든 파일을 다뤄도 될까요?", line))
@@ -95,4 +100,28 @@ fn secret(res: Option<&Scan>, cmd: &str) -> String {
     let find = |w: &str| FILE.captures(w).map(|c| c[1].to_string());
     let read = res.and_then(|r| r.words.iter().chain(r.progs.iter().flat_map(|p| &p.args)).find_map(|w| find(w)));
     read.or_else(|| cmd.split([' ', '\'', '"', '=', ':', '\n']).find_map(find)).unwrap_or_default()
+}
+
+/// 기록 파일이 보일 때 카드 문구만 구분한다. 확인 등급과 허용 범위는 바꾸지 않는다.
+fn only_records(cmd: &str) -> bool {
+    use crate::permissions::words;
+    static DB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bplop\.db\b").unwrap());
+    if !DB.is_match(cmd) {
+        return false;
+    }
+    let rest = DB.replace_all(cmd, "");
+    !words::secret(&rest) && !words::vault(&rest) && !rest.split_whitespace().any(words::secret)
+}
+
+fn records(res: Option<&Scan>, cmd: &str, say: String) -> Plain {
+    let python = res.is_some_and(|r| r.writes.is_empty() && r.progs.len() == 1 && matches!(r.progs[0].name.as_str(), "python3" | "python" | "py"));
+    if python && cmd.contains("sqlite3.connect(") && cmd.contains("mode=ro") && (cmd.contains("uri=True") || cmd.contains("uri = True")) {
+        // 읽기 전용으로 연다는 표시만으로 코드 전체가 보기만 한다고 단정할 수 없다.
+        return Plain::cmd(0, "plop 기록을 봐도 될까요?", "대화와 작업 기록을 읽는 코드가 있어요. 다른 동작도 함께 실행될 수 있어요.");
+    }
+    let copy = res.is_some_and(|r| {
+        r.progs.iter().any(|p| matches!(p.name.as_str(), "cp" | "copy" | "copy-item") && p.args.iter().any(|a| a.to_lowercase().contains("plop.db")))
+    });
+    let text = if copy { "plop 기록 파일을 복사해도 될까요?" } else { "plop 기록 파일을 다뤄도 될까요?" };
+    Plain::cmd(0, text, join(&[say, "대화와 작업 기록이 들어 있을 수 있어요.".into()]))
 }

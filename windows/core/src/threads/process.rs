@@ -142,7 +142,16 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
         _ => file_word(st(&s["name"])),
     };
     let named = shown.iter().filter(|s| s["kind"] != "pair" && truthy(&s["name"]));
-    let mut out: Vec<Value> = named.map(|s| json!({"name": s["name"], "kind": word(s)})).collect();
+    let mut out: Vec<Value> = named
+        .map(|s| {
+            let mut f = json!({"name": s["name"], "kind": word(s)});
+            // 앱에서 본문 그림과 별도로 한글 원본을 받을 수 있어야 한다.
+            if s["kind"] == "file" && matches!(ext(st(&s["name"])).as_str(), "hwp" | "hwpx") {
+                f["url"] = s["url"].clone();
+            }
+            f
+        })
+        .collect();
     let name = &*nfc(base_name(path));
     if path.is_empty() || out.iter().any(|o| o["name"] == name) {
         return out;

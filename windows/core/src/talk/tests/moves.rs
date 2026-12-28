@@ -135,6 +135,66 @@ fn words_that_change_a_job_are_answered_once() {
     assert!(s.job(old).unwrap().s("body").contains("두 줄로 줄여 줘") && s.job(new).unwrap().s("status") == "canceled");
 }
 
+/// 스레드 화면에 온 차례: 내 말은 그 글, 진행 줄과 결과는 종류와 일 번호.
+fn order(thread: i64) -> Vec<String> {
+    let mut rq = Rq::new("GET", &format!("/threads/{thread}?steps=3&cards=3"), Default::default(), Default::default(), Peer::Phone("시험".into()));
+    rq.headers.insert("host", "127.0.0.1".parse().unwrap());
+    let Reply::Json(d) = http::handle(app(), rq) else { panic!("스레드를 읽지 못했다") };
+    let one = |it: &Value| match st(&it["kind"]) {
+        "talk" if it["who"] == "me" => Some(st(&it["text"]).to_string()),
+        k @ ("step" | "result") => Some(format!("{k} {} {}", it["job"], it["round"])),
+        _ => None,
+    };
+    d["items"].as_array().unwrap().iter().filter_map(one).collect()
+}
+
+#[test]
+fn a_job_shows_under_the_last_words_that_changed_it() {
+    let s = &app().store;
+    let thread = threads::open(s, None, "앱 설치");
+    let me = |text: &str| threads::attach(s, "talk", s.add_talk("me", text, true, json!({})), thread);
+    let job = |text: &str, status: &str| {
+        let id = s.add_job(crate::store::NewJob { raw: text.into(), title: text.into(), status: status.into(), ..Default::default() });
+        threads::attach(s, "job", id, thread);
+        id
+    };
+    let pass = || std::thread::sleep(Duration::from_millis(20));
+    let change = |old: i64, text: &str| {
+        pass();
+        me(text);
+        let new = job(text, "planning");
+        amend::apply(app(), &amend::Amend { old, new, text: text.into(), same: false, correct: false, redo: false });
+        pass();
+    };
+    let finish = |id: i64, sum: &str| {
+        s.x("INSERT INTO done(job_id,title,at,summary) VALUES(?,'설치',?,?)", (id, now(), sum));
+        s.update_job(id, json!({"status": "done", "finished": now(), "summary": sum}));
+        pass();
+    };
+    me("앱 설치하기");
+    let id = job("앱 설치하기", "queued");
+    let [step, first, second] =
+        ["step", "result", "result"].iter().zip([1, 1, 2]).map(|(k, r)| format!("{k} {id} {r}")).collect::<Vec<_>>().try_into().unwrap();
+    change(id, "글꼴도 깔아 줘");
+    assert_eq!(order(thread), ["앱 설치하기", "글꼴도 깔아 줘", &step]);
+    change(id, "영어 글꼴은 빼 줘");
+    assert_eq!(order(thread), ["앱 설치하기", "글꼴도 깔아 줘", "영어 글꼴은 빼 줘", &step], "여러 번 고치면 마지막 말 아래");
+    finish(id, "글꼴까지 깔았어요");
+    let done = ["앱 설치하기", "글꼴도 깔아 줘", "영어 글꼴은 빼 줘", &first];
+    assert_eq!(order(thread), done);
+    change(id, "바로 가기도 만들어 줘");
+    let again = |last: &str| [&done[..], &["바로 가기도 만들어 줘", last]].concat().iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(order(thread), again(&format!("step {id} 2")), "앞 결과는 제자리에 남고 새로 하는 것만 새 말 아래로");
+    finish(id, "바로 가기를 만들었어요");
+    assert_eq!(order(thread), again(&second));
+    // 표시 없이 글로만 남은 옛 스레드도 같다
+    s.x(
+        "UPDATE talk SET extra=NULL WHERE text LIKE '%앞 일을 고쳐서 진행해요.' AND id IN (SELECT ref FROM thread_items WHERE kind='talk' AND thread=?)",
+        [thread],
+    );
+    assert_eq!(order(thread), again(&second));
+}
+
 #[test]
 fn a_question_from_the_new_thread_screen_becomes_a_thread() {
     let s = &app().store;

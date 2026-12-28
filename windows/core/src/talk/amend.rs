@@ -36,7 +36,7 @@ pub(super) fn apply(app: &A, a: &Amend) {
                 app,
                 a.old,
                 &format!("「{}」는 이미 {how} 「{}」와 같은 일이라 따로 하지 않고 그 일에 합쳤어요.", new.s("title"), old.s("title")),
-                Value::Null,
+                threads::changed(a.old),
             );
         }
         _ if a.same && !a.redo && old.s("status") == "done" => {
@@ -65,14 +65,13 @@ pub(super) fn apply(app: &A, a: &Amend) {
                 app,
                 a.old,
                 &format!("「{}」는 앞서 맡긴 「{}」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요.", new.s("title"), old.s("title")),
-                Value::Null,
+                threads::changed(a.old),
             );
         }
     }
 }
 
-/// 그 스레드에서 이미 답한 말이면("두 줄로 줄일게요") 그 답이 앞 일을 가리키게 한다. 어떻게 처리했는지는 덧붙여 말하지 않고,
-/// 하던 일의 진행 줄이 그 답 아래로 온다(threads::rounds::place).
+/// 그 스레드에서 이미 답한 말이면("두 줄로 줄일게요") 그 답이 앞 일을 가리키게 한다. 어떻게 처리했는지는 덧붙여 말하지 않는다.
 fn answered(s: &Store, old: i64, new: i64) -> bool {
     let Some(thread) = threads::of(s, "job", old) else { return false };
     let near = s.q(
@@ -83,7 +82,8 @@ fn answered(s: &Store, old: i64, new: i64) -> bool {
     let mine = |r: &&Row| r.json("extra")["then"]["jobs"].as_array().into_iter().flatten().any(|j| *j == new || j["id"] == new);
     let Some(r) = near.iter().find(mine) else { return false };
     let mut extra = r.json("extra");
-    (extra["then"], extra["amends"]) = (json!({"jobs": []}), json!(old));
+    let changed = threads::changed(old);
+    (extra["then"], extra["amends"], extra["amended"]) = (json!({"jobs": []}), changed["amends"].clone(), changed["amended"].clone());
     s.x("UPDATE talk SET extra=? WHERE id=?", (extra.to_string(), r.i("id")));
     true
 }

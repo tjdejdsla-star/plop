@@ -137,12 +137,7 @@ fn judge(app: &A, j: &Row, light: bool) -> Option<Choice> {
 
 /// 화면에 보일 이름: AI 와 모델.
 pub fn name(c: &Choice) -> String {
-    let (who, model) = (c.pick.label.clone(), &c.pick.model);
-    if model.is_empty() {
-        who
-    } else {
-        format!("{who} {}", models::label(&c.pick.engine, model))
-    }
+    models::full(&c.pick.label, &c.pick.model)
 }
 
 /// 돌려 보는 AI 의 폴더. 시험과 빌드가 만드는 것이 여기 쌓이고, 끝나면 치운다.

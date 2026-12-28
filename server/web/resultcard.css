@@ -1,5 +1,6 @@
 /* 하는 일과 결과(resultcard.js). 상자 없는 한 벌(.flat)과 색, 단추는 내 차례 카드(turncard.css)의 것 */
 .rc>.rc-head:first-child{margin-top:8px}
+.rc-step>.rc-way.open+.rc-current{display:none}
 .tc .rc-more{flex:none;width:32px;min-height:32px;margin-right:-8px;padding:0;border-radius:50%;color:var(--tc-faint)}
 .rc-head .rc-more{margin-top:-2px}
 .tc .rc-sub{color:var(--tc-mute);font-size:13px;line-height:18px}
@@ -77,8 +78,8 @@
 .rc-again{margin-top:12px}.tc .rc-again button{min-height:32px;padding:0 16px;font-size:14px}
 
 /* 결론과 속 사이. 글끼리는 가깝게, 결과물 앞뒤는 넉넉히 */
-.tc.flat>.rc-head+.rc-body{margin-top:8px}.tc.flat>.rc-head+.rc-body>:first-child:not(.md-p){margin-top:12px}.tc.flat>.rc-head+.rc-body>.rt-ch:first-child{margin-top:20px}
-.rc-body>:is(.rt-pics,.rt-vs,.rt-st,.rt-ch,.rt-big,.md-tw){margin-block:20px}.rc-body>:last-child{margin-bottom:0}
+.tc.flat>.rc-head+.rc-body{margin-top:8px}.tc.flat>.rc-head+.rc-body>:first-child:not(.md-p){margin-top:12px}.tc.flat>.rc-head+.rc-body>:is(.rt-ch,.gl-box):first-child{margin-top:20px}
+.rc-body>:is(.rt-pics,.rt-vs,.rt-st,.rt-ch,.rt-big,.md-tw,.gl-box){margin-block:20px}.rc-body>:last-child{margin-bottom:0}
 .rc-body>.md-h+.rt-pics{margin-top:12px}.rc-body>.rt-pics:first-child{margin-top:16px!important}
 .rc-body .rt-st b{color:var(--ink)}
 /* 넓은 자리: 결과물은 단의 폭을 다 쓴다. 견주기는 항목 이름을 왼쪽 칸에 */
@@ -94,7 +95,7 @@
 }
 
 /* 휴대폰 폭의 프로젝트 대화(page.html 의 roomSay)와 스레드 */
-.wd-rm{display:block}.wd-rm,.th-log{container:pane/inline-size}
+.wd-rm{display:block}.wd-rm:not(.in-bubble),.th-log{container:pane/inline-size}
 /* 고르기: 이름과 설명과 그 그림이 늘 한 덩이. 고른 것은 검은 테두리 */
 @container pane (width < 440px){
   .rc-body .md-tbl:has(th:nth-child(4)){width:max-content;min-width:100%}.rc-body .md-tbl:has(th:nth-child(4)) :is(th,td):first-child{min-width:5.2em;position:sticky;left:0;z-index:1;background:var(--bg)}
@@ -177,3 +178,6 @@
  .rc-work li>:is(div,button){min-height:36px}
 }
 @media(prefers-reduced-motion:reduce){.rc .rc-ring,.rc-bar .run::after{animation:none}.rc-top svg,.rc-fin svg,.rc-fold,.rc-fold>div{transition:none}}
+/* 고르고 난 카드: 고른 보기 하나가 옅은 면에 */
+.tc-chose{display:flex;align-items:center;gap:12px;max-width:460px;box-sizing:border-box;margin-top:8px;padding:12px 16px;border-radius:14px;background:var(--tc-soft);color:var(--ink)}
+.tc-chose b{flex:1;min-width:0;font-size:15px;font-weight:500;line-height:24px}.tc .tc-chose svg{width:16px;height:16px;stroke-width:1.8px}

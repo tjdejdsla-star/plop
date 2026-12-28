@@ -27,7 +27,7 @@ async function pane(t) {
     await t.sees(PANE);
     await t.sees('#wdS h1:text-is("AI")');
   });
-  await t.check('설정의 왼쪽 줄 일곱: 누르면 그 장으로 바뀜', async () => {
+  await t.check('설정의 왼쪽 줄 여덟: 누르면 그 장으로 바뀜', async () => {
     for (const [key, name] of Object.entries(PAGES)) {
       await open(t, key);
       await t.same(() => t.page.locator('[data-act=gs][aria-current=page]').allInnerTexts().then(l => l.join().trim()), name, '고른 줄의 표시가 달라요');

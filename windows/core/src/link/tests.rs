@@ -241,7 +241,7 @@ fn post_box(answer: &'static str) -> (String, std::sync::mpsc::Receiver<Value>) 
     let url = format!("http://{}", l.local_addr().unwrap());
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        for s in l.incoming() {
+        for (attempt, s) in l.incoming().enumerate() {
             let (mut s, mut raw, mut buf) = (s.unwrap(), vec![], [0; 4096]);
             let body = loop {
                 let n = s.read(&mut buf).unwrap();
@@ -250,6 +250,11 @@ fn post_box(answer: &'static str) -> (String, std::sync::mpsc::Receiver<Value>) 
                 if let Some(v) = text.split_once("\r\n\r\n").and_then(|(_, b)| serde_json::from_str(b).ok()) {
                     break v;
                 }
+            };
+            let answer = match (answer, attempt) {
+                ("first-expired", 0) => r#"{"ok":false,"gone":true,"why":"Unregistered"}"#,
+                ("first-expired", _) => r#"{"ok":true}"#,
+                _ => answer,
             };
             write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).unwrap();
             tx.send(body).unwrap();
@@ -265,7 +270,7 @@ async fn a_note_is_sealed_for_the_phone_and_a_dead_number_is_dropped() {
     let id = st(&phone.hello["device"]).to_string();
     for (answer, sent, left) in [(r#"{"ok":true}"#, 1, 1), (r#"{"ok":false,"gone":true}"#, 0, 0)] {
         let (url, got) = post_box(answer);
-        let push = Push { id: "A".repeat(22), key: noise::b64(&[9; 32]), url: None };
+        let push = Push { id: "A".repeat(22), key: noise::b64(&[9; 32]), url: None, direct: None };
         d.link.kept().devices.lock().set_push(&id, Some(push));
         let (link, note) = (d.link.clone(), mail::Note { title: "끝났어요".into(), body: "보고서".into(), ..Default::default() });
         let n = tokio::task::spawn_blocking(move || mail::send_to(&link, &note, &url)).await.unwrap();
@@ -275,6 +280,63 @@ async fn a_note_is_sealed_for_the_phone_and_a_dead_number_is_dropped() {
         assert_eq!(opened, json!({"title": "끝났어요", "body": "보고서"}));
         assert_eq!((n, d.link.listening().len()), (sent, left));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fresh_registration_delivers_the_original_alert_once_under_seal() {
+    let d = desk();
+    let mut phone = d.paired(ME).await;
+    let id = st(&phone.hello["device"]).to_string();
+    let push = |wake| Push {
+        id: "A".repeat(22),
+        key: noise::b64(&[9; 32]),
+        url: None,
+        direct: Some(serde_json::from_value(json!({"token":"ab".repeat(32), "topic":"app.test", "sandbox":true, "wake":wake})).unwrap()),
+    };
+    d.link.kept().devices.lock().set_push(&id, Some(push(false)));
+    // 중계가 첫 보냄만 거절하는 경우를 흉내 낸다.
+    let (url, got) = post_box("first-expired");
+    let link = d.link.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let note = mail::Note { title: "시험".into(), body: "보호할 내용".into(), ..Default::default() };
+        mail::send_to(&link, &note, &url)
+    });
+    let reply = tokio::time::timeout(Duration::from_secs(8), phone.hear()).await.unwrap();
+    let Some(Said::Json(ask)) = reply else { panic!("다시 등록을 요청하지 않았다") };
+    assert_eq!(ask["failed_alert"], "A".repeat(22));
+    d.link.kept().devices.lock().set_push(&id, Some(push(true)));
+    assert_eq!(task.await.unwrap(), 1);
+    assert_eq!(got.recv().unwrap()["kind"], "alert");
+    let fresh = got.recv().unwrap();
+    assert_eq!(fresh["kind"], "silent");
+    assert!(!fresh.to_string().contains("보호할 내용"));
+    let opened: Value = serde_json::from_slice(&open_note(&[9; 32], st(&fresh["c"]))).unwrap();
+    assert_eq!(opened["body"], "보호할 내용");
+    assert!(opened["data"]["_phoneAlert"]["id"].is_string());
+    assert!(got.try_recv().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn push_requires_a_saved_ticket_and_a_late_error_cannot_remove_its_replacement() {
+    let d = desk();
+    let mut phone = d.paired(ME).await;
+    let id = st(&phone.hello["device"]).to_string();
+    let mut saved = vec![];
+    for (seq, letter, ok) in [(1, "A", true), (2, "", false), (3, "B", true)] {
+        let msg = json!({"t": "push", "seq": seq, "push_id": letter.repeat(22), "key": noise::b64(&[9; 32])});
+        phone.say(frames::json(&msg)).await;
+        let Some(Said::Json(reply)) = phone.hear().await else { panic!("등록 답이 없다") };
+        assert_eq!(Value::Object(reply), json!({"t": "push_ok", "ok": ok, "seq": seq}));
+        saved.push(d.link.listening()[0].1.clone());
+    }
+    assert_eq!(saved[0], saved[1]);
+    assert!(!d.link.lost_push(&id, &saved[0], true));
+    assert_eq!(d.link.listening()[0].1, saved[2]);
+    assert!(d.link.lost_push(&id, &saved[2], true));
+    let Some(Said::Json(ask)) = phone.hear().await else { panic!("재등록 요청이 없다") };
+    assert_eq!(ask["t"], "push_needed");
+    assert_eq!(ask["failed_alert"], saved[2].id);
+    assert!(d.link.listening().is_empty());
 }
 
 /// 같은 Wi-Fi 의 문까지 연 다른 plop 하나와 그 연결 글.

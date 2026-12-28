@@ -11,7 +11,7 @@ use crate::result::next::for_failed;
 use crate::result::{changes, files};
 use crate::site::landed;
 use crate::store::{Row, Store};
-use crate::turn::missed;
+use crate::turn::{close, missed};
 use crate::util::*;
 use crate::work::early::{CHECK, FIX};
 use crate::work::{self, hold};
@@ -203,6 +203,12 @@ impl Desk<'_> {
         self.store().one(&format!("SELECT job_id FROM {table} WHERE id=?"), [row]).is_some_and(|r| r.i("job_id") == id)
     }
 
+    /// 지금 떠 있는 내 차례 카드가 이 일의 마지막 확인인가.
+    fn last(&self, j: &Row) -> bool {
+        let id = self.need.strip_prefix("ask:").and_then(|n| n.parse().ok());
+        id.and_then(|id| self.store().ask(id)).is_some_and(|a| a.s("kind") == crate::lastask::KIND) && self.asks_of(j)
+    }
+
     /// 마지막 차례의 결과: 지금 상태에 맞는 줄과 단추까지.
     fn full(&self, j: &Row, card: &mut Map<String, Value>) {
         let next = card.shift_remove("next").unwrap_or(Value::Null);
@@ -237,6 +243,13 @@ impl Desk<'_> {
         if lines.iter().any(|l| l["acts"].as_array().into_iter().flatten().any(|a| a["id"] == "more")) {
             now.retain(|b| b["label"] != "마저 고치기"); // 원본 줄에 같은 단추가 있다
         }
+        if self.last(j) {
+            // 마지막 확인이 떠 있으면 무엇에 답할지 헷갈리지 않게 그 카드의 단추만 앞에 둔다
+            more.splice(0..0, now.drain(..));
+        }
+        if let Some(pass) = close::pass(self.store(), j.i("id"), &now) {
+            card.insert("pass".into(), pass);
+        }
         for (k, v) in [("lines", lines), ("next", now), ("more", more)] {
             if !v.is_empty() {
                 card.insert(k.into(), json!(v));
@@ -252,8 +265,10 @@ impl Desk<'_> {
 
     /// 차례마다의 결과(results::items) 하나를 카드로.
     pub fn result(&self, it: &Value) -> Value {
-        const KEEP: [&str; 17] =
-            ["kind", "job", "round", "at", "latest", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai", "model", "effort"];
+        const KEEP: [&str; 19] = [
+            "kind", "job", "round", "at", "born", "latest", "fresh", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai",
+            "model", "effort",
+        ];
         let mut out: Map<String, Value> = KEEP.iter().filter(|k| !it[**k].is_null()).map(|k| (k.to_string(), it[*k].clone())).collect();
         let latest = it["latest"] == true;
         let j = self.store().job(int(&it["job"])).unwrap_or_default();
@@ -267,6 +282,7 @@ impl Desk<'_> {
             out.get_mut("process").into_iter().for_each(process::tidy);
         } else {
             ["next", "process", "preview"].iter().for_each(|k| drop(out.shift_remove(*k)));
+            saying::past_comparisons(&mut out);
         }
         Value::Object(out)
     }
@@ -319,7 +335,7 @@ impl Desk<'_> {
         out.insert("job".into(), json!(j.i("id")));
         out.insert("round".into(), json!(int(&step["round"]).max(1)));
         out.insert("latest".into(), json!(true));
-        for k in ["at", "t", "ai", "model", "effort"] {
+        for k in ["at", "born", "t", "ai", "model", "effort"] {
             if truthy(&step[k]) {
                 out.insert(k.into(), step[k].clone());
             }
@@ -331,7 +347,7 @@ impl Desk<'_> {
     pub fn old(&self, j: &Row, step: &Value) -> Value {
         let head = if truthy(&step["sum"]) { st(&step["sum"]) } else { j.s("summary").split(" · ").next().unwrap_or("") };
         json!({
-            "kind": "result", "job": j.i("id"), "round": int(&step["round"]).max(1), "at": step["at"], "latest": false, "t": step["t"],
+            "kind": "result", "job": j.i("id"), "round": int(&step["round"]).max(1), "at": step["at"], "born": step["born"], "latest": false, "t": step["t"],
             "head": said(head), "foot": foot(j, step["took"].as_f64(), &Value::Null, st(&step["ai"])),
         })
     }

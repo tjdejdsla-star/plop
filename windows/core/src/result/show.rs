@@ -91,9 +91,11 @@ pub fn item(f: &Found, url: &str, caption: &str) -> Value {
         "text" => json!({"kind": "doc", "url": format!("{url}/doc")}),
         kind => viewable::tag(json!({"kind": kind, "url": url, "name": name})),
     };
+    super::interaction::mark(f, &mut v);
     if !caption.is_empty() {
         v["caption"] = json!(caption);
     }
+    super::hwp::mark(&mut v, &f.path);
     pics::measure(&mut v, &f.path);
     v
 }
@@ -118,7 +120,24 @@ fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[
         s.show.push(json!({"kind": "image", "url": d, "caption": "한눈에 보기"}));
     }
     s.show.truncate(MAX);
+    page_cover(&mut s.show);
     pics::name(&mut s.show); // name 은 남겨 둔다: 결과 카드가 파일 목록과 맞춰 볼 때 쓴다
+}
+
+/// 스크립트가 그리는 페이지의 축소판은 비어 있을 수 있다. 작업자가 붙인 실제 화면이
+/// 있으면 가로세로비가 미리보기 칸에 가장 가까운 것을 사용한다. 링크와 사진은 그대로 둔다.
+fn page_cover(items: &mut [Value]) {
+    let [page, shots @ ..] = items else { return };
+    if page["kind"] != "page" || page["interaction"] != "try" || !shots.iter().all(|p| p["kind"] == "pair" && !truthy(&p["before"]) && truthy(&p["after"])) {
+        return;
+    }
+    let distance = |p: &&Value| (p["ratios"]["after"].as_f64().unwrap_or_default() - 1.65).abs();
+    if let Some(cover) = shots.iter().min_by(|a, b| distance(a).total_cmp(&distance(b))) {
+        page["thumb"] = cover["after"].clone();
+        if let Some(name) = page["caption"].as_str().and_then(|s| s.strip_suffix(" 눌러 보기")).filter(|s| !s.is_empty()) {
+            page["caption"] = json!(name);
+        }
+    }
 }
 
 impl Shown {
@@ -147,6 +166,22 @@ mod tests {
     use super::super::files::tests::room;
     use super::*;
     use crate::conf;
+
+    #[test]
+    fn a_live_page_keeps_its_link_and_uses_a_real_capture_when_possible() {
+        let page = json!({"kind":"page","url":"/done/1/show/0","thumb":"/t","interaction":"try","caption":"예시 눌러 보기"});
+        let mut list =
+            vec![page.clone(), json!({"kind":"pair","after":"/phone","ratios":{"after":0.5}}), json!({"kind":"pair","after":"/desk","ratios":{"after":1.6}})];
+        page_cover(&mut list);
+        assert_eq!(list[0]["thumb"], "/desk");
+        assert_eq!(list[0]["url"], "/done/1/show/0");
+        assert_eq!(list[0]["caption"], "예시");
+        assert_eq!(list[1]["after"], "/phone");
+        list[0] = page;
+        list[1]["before"] = json!("/earlier");
+        page_cover(&mut list);
+        assert_eq!(list[0]["thumb"], "/t");
+    }
 
     #[test]
     fn a_page_comes_first_and_its_note_becomes_the_log() {

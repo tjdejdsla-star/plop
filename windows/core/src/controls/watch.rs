@@ -139,7 +139,7 @@ pub(super) fn round(app: &A) -> bool {
             kind: kind.into(),
             level: Some(level),
             nid: Some(format!("srv-{id}")),
-            open: Some("set".into()),
+            open: Some("set:mac".into()),
             text,
             ..NewMsg::default()
         });

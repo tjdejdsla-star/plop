@@ -23,8 +23,10 @@ pub mod daily;
 #[cfg(not(target_os = "macos"))]
 pub mod desk;
 pub mod diag;
+pub mod dig;
 pub mod direct;
 pub mod drafts;
+pub mod draw;
 pub mod engines;
 pub mod evolve;
 pub mod expert;

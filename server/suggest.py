@@ -64,6 +64,8 @@ def conf():
     with oops.quiet():
         if _STORE[0] is not None:
             c.update(_STORE[0].get(KEY + "_conf") or {})
+            if "on" not in c and not (_STORE[0].get("firstrun") or {}).get("done_at"):
+                c["on"] = False
     return c
 
 

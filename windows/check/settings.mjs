@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { does, WIN } from './hand.mjs';
 
-export const PAGES = { perm: '권한', eng: 'AI', use: '사용량', look: '화면 및 소리', noti: '알림', mac: 'PC', help: '도움말' };
+export const PAGES = { perm: '권한', eng: 'AI', use: '사용량', look: '화면 및 소리', noti: '알림', memo: '메모', mac: 'PC', help: '도움말' };
 export const PANE = '.settings-pane';
 
 /// 설정 안의 단추: s3('tropen'), s3('trpurge', { k: 'thread' })

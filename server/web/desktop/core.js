@@ -12,13 +12,14 @@ const q=(selector,el=ui)=>el?.querySelector(selector), qa=(selector,el=ui)=>[...
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('plop.desktop.1.'+key))??fallback}catch{return fallback}};
 function write(key,data){try{ localStorage.setItem('plop.desktop.1.'+key,JSON.stringify(data)); }catch{}}
 const baseWidth=()=>clamp(256,Math.round(innerWidth*.156),300);
+const ASIDE=.4;   // 프로젝트 대화 옆 스레드 창의 폭
 const X={
   index:null, on:false, aux:'', pick:null, keep:null, offline:false, syncing:false, again:false, project:'', thread:0,
   at:-1, trail:[], tabs:[], room:null, log:null, limit:80, loading:true, loadError:'', activity:read('activity',false),
-  hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), inspect:read('inspect',true),
+  hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), aside:read('aside',ASIDE), beside:0, besideLog:null, deep:false, ends:false, inspect:read('inspect',true),
   subtle:read('subtle',false), folded:new Set(read('folded',[])), wide:new Set(), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
-  device:read('device','phone'), meta:read('meta2',false), compare:false, pin:false, locate:false,
+  device:read('device','phone'), compare:false, pin:false, locate:false,
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set()
 };
@@ -75,7 +76,7 @@ function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','tool-list','messages']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','beside-body','tool-list','messages']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
 function morph(live,next){
  const pool=new Map();
@@ -86,9 +87,22 @@ function morph(live,next){
   if(!old){live.insertBefore(n,at);continue}
   if(old===at)at=at.nextSibling;else live.insertBefore(old,at);
   if(old.nodeType!==1){if(old.nodeValue!==n.nodeValue)old.nodeValue=n.nodeValue;continue}
+  // 같은 그림의 여백과 글자색도 같이 보존한다. 답장 칸을 열어도 img의 load는 다시 오지 않는다.
+  if(n.classList.contains('tc-opt')&&old.classList.contains('tc-opt')){
+    const from=old.querySelector('.tc-pic img'),to=n.querySelector('.tc-pic img');
+    if(from&&to&&from.isEqualNode(to)){
+      for(const k of ['md-light','has-strip','strip-light'])if(old.classList.contains(k))n.classList.add(k);
+      for(const k of ['--photo-edge','--photo-rim','--picture-strip']){
+        const value=old.style.getPropertyValue(k);
+        if(value)n.style.setProperty(k,value);
+      }
+    }
+  }
   for(const {name} of [...old.attributes])if(!n.hasAttribute(name)&&name!=='data-doing')old.removeAttribute(name);
-  for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value)old.setAttribute(name,value);
+  for(const {name,value} of n.attributes)if(old.getAttribute(name)!==value&&!(name==='class'&&old._said!=null))old.setAttribute(name,value);   // 글 꼴을 입힌 답의 class(md rt)는 다시 그려도 남긴다
   if(old._said!=null&&old._said===n.textContent)continue;   // 이미 글 꼴을 입힌 답은 다시 만들지 않는다
+  // 같은 시안에 맞춰 둔 그림은 유지한다. 같은 img를 쓸 때는 load가 다시 오지 않는다.
+  if(n.matches('.tc-pic')&&old.lastElementChild?.matches('canvas')&&n.firstElementChild?.matches('img[data-draft-thumb]')&&old.firstElementChild.isEqualNode(n.firstElementChild))continue;
   delete old._html;delete old._said;morph(old,n)
  }
  for(const rest of pool.values())for(const n of rest)n.remove()
@@ -117,8 +131,9 @@ function noteSpot(n){
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
- noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(()=>{n.hidden=true;undoing=null},ms)
+ noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(messageEnd,ms)
 }
+function messageEnd(){clearTimeout(toastTimer);if(ui)q('#toast').hidden=true;undoing=null}
 /* 창 공통의 알림(보관, 지우기, 권한 …)은 작업실이 덮고 있으면 보이지 않는다. 그때는 여기 알림으로 띄운다.
    "보기"가 달린 새 소식(끝났어요, 멈춘 일 …)은 덮인 화면의 자리를 여는 것이라 뺀다. 작업실은 그 소식을 제 목록에 보인다 */
 const windowNote=wToast,newsNote=toast,windowUp=noteUp,covered=()=>!!q('.frame',SR)?.inert;

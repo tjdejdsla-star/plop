@@ -11,19 +11,10 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   const errors=[];
   ctx.on('page',p=>{p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&/policy|unsafe/i.test(m.text())) errors.push(m.text());});});
   const page=await ctx.newPage();
-  let opened=false,changed=false;
+  let opened=false;
   await ctx.route('**/*',async route=>{
     const u=new URL(route.request().url());
-    if(u.origin===root){
-      if(u.pathname==='/internal/direct'&&route.request().method()==='POST'){
-        const d=route.request().postDataJSON();
-        if(d.action==='settings'){
-          assert.equal(d.pane,'automation');changed=true;
-          return route.fulfill({json:{ok:true}});
-        }
-      }
-      return route.continue();
-    }
+    if(u.origin===root)return route.continue();
     if(u.origin==='https://accounts.google.com'){
       assert.equal(u.searchParams.get('code_challenge_method'),'S256');
       assert.equal(u.searchParams.get('scope').includes('drive.file'),false);
@@ -41,9 +32,6 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   assert(await page.isEnabled('#direct-refresh'));
   assert(await page.isDisabled('#direct-connect'));
   if(process.env.PLOP_CAPTURE)await page.screenshot({path:path.join(process.env.PLOP_CAPTURE,'desktop.png'),fullPage:true});
-  await page.locator('[data-pane=automation]').click();
-  await page.waitForFunction(()=>!document.querySelector('#direct-refresh').disabled);
-  assert(changed);
   for (const width of [320,390,768,1000]){
     await page.setViewportSize({width,height:850});
     await page.emulateMedia({colorScheme:width<400?'dark':'light'});
@@ -67,41 +55,6 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await page.click('#direct-wait [data-gw=cancel]');
   await page.waitForSelector('#direct-form',{state:'hidden'});
   await page.waitForFunction(()=>document.querySelector('#direct-status').textContent.includes('취소'));
-  // Files and Folders: macOS itself asks the first time. After that the switches are in System Settings.
-  const folder=await ctx.newPage(),asked=[];
-  folder.setDefaultTimeout(6500);
-  let oks=[null,null,null];
-  await folder.route('**/internal/direct/state',async route=>{
-    const state=await (await route.fetch()).json();
-    state.mac.folders=['데스크탑','문서','다운로드'].map((name,i)=>({name,ok:oks[i]}));
-    state.mac.files=oks.includes(null)?null:oks.every(Boolean);
-    return route.fulfill({json:state});
-  });
-  await folder.route('**/internal/direct',route=>{
-    if(route.request().method()!=='POST')return route.continue();
-    asked.push(route.request().postDataJSON().pane);
-    if(oks.includes(null))oks=[true,true,true];
-    return route.fulfill({json:{ok:true}});
-  });
-  const row=async(tag,button,hint)=>{
-    await folder.waitForFunction(want=>{
-      const files=document.querySelector('[data-pane=files]');
-      return JSON.stringify(want)===JSON.stringify([document.querySelector('#direct-files').textContent,files.textContent,document.querySelector('#direct-folders').textContent]);
-    },[tag,button,hint]);
-    if(process.env.PLOP_CAPTURE)await folder.screenshot({path:path.join(process.env.PLOP_CAPTURE,'folders-'+asked.length+'-'+button+'.png')});
-  };
-  await folder.goto(root+'/internal/direct');
-  await row('허용 필요','허용하기','데스크탑 · 문서 · 다운로드');
-  await folder.click('[data-pane=files]');
-  await row('허용됨','설정 열기','데스크탑 · 문서 · 다운로드');
-  assert(await folder.locator('#direct-guide').isHidden());
-  oks=[true,false,true];
-  await folder.click('#direct-refresh');
-  await row('허용 필요','설정 열기','아직: 문서');
-  await folder.click('[data-pane=files]');
-  await folder.locator('#direct-guide').waitFor();
-  assert.deepEqual(asked,['files','files']);
-  await folder.close();
   // Keep the actual plop settings panel and navigation mounted. Use only synthetic state.
   const app=await ctx.newPage();
   app.setDefaultTimeout(6500);
@@ -145,6 +98,6 @@ if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(root))throw Error('Use an isolated local 
   await host.locator('[data-s3=directopen]').waitFor();
   console.log('Existing plop settings, native rows, 4 widths, back and Escape passed');
   assert.deepEqual(errors,[]);
-  console.log('Desktop, mobile, dark mode, CSP, permission link, fake client, scoped consent and cancel passed');
+  console.log('Desktop, mobile, dark mode, CSP, fake client, scoped consent and cancel passed');
  } finally {await b.close()}
 })().catch(error=>{console.error(error);process.exit(1)});

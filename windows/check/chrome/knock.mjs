@@ -42,6 +42,7 @@ got.link = await talk(ORIGIN);
 got.page = await talk('https://evil.example');
 const status = async (where, more) => (await fetch(base + where, more)).status;
 got.look = await status('/internal/direct/chrome');
+got.meet = await status('/chrome/meet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: 'A'.repeat(43) }) });
 const heads = { 'content-type': 'application/json', origin: base, 'x-plop-settings': 'direct' };
 for (const action of ['start', 'lay', 'off']) got[action] = await status('/internal/direct/chrome', { method: 'POST', headers: heads, body: JSON.stringify({ action }) });
 console.log(JSON.stringify(got));

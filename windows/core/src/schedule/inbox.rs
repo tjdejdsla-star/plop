@@ -82,7 +82,7 @@ fn heard(app: &A, text: &str) {
     if rest.is_empty() {
         return;
     }
-    let line = talk::Line { text: rest, src: "hub".into(), mode: "auto".into(), want: None, att: String::new(), here: json!({}) };
+    let line = talk::Line { text: rest, src: "hub".into(), mode: "auto".into(), here: json!({}), ..Default::default() };
     match talk::take(app, line) {
         Ok(_) => tell(s, "받았어요. 대화와 일 목록에서 이어 갈게요.", "", Some(5)),
         Err(_) => tell(s, "방금 보낸 말을 받지 못했어요. 한 번 더 보내 주세요.", "", Some(4)),

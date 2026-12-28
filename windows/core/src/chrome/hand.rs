@@ -46,11 +46,11 @@ impl Tray {
                 Ok(said) if !said.att.is_empty() && signals::web::wished(st(&v["say"])) => {
                     match signals::web::add(&app, st(&v["url"]), st(&v["title"]), st(&v["say"])) {
                         Ok(say) => tell(true, &i18n::note(&say)),
-                        Err(b) => tell(false, &b.msg),
+                        Err(b) => tell(false, &i18n::note(&b.msg)),
                     }
                 }
                 Ok(said) => channels::answer(&app, said, move |say| tell(true, say)),
-                Err(b) => tell(false, &b.msg),
+                Err(b) => tell(false, &i18n::note(&b.msg)),
             }
         });
     }

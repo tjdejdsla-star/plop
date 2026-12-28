@@ -80,7 +80,7 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Mac
 
-> [Mac용 plop 1.21.0](https://github.com/tjdejdsla-star/plop/releases/tag/v1.21.0) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
+> [Mac용 plop 1.22.2](https://github.com/tjdejdsla-star/plop/releases/tag/v1.22.2) 은 Apple 칩 Mac, macOS 13 이상에서 돼요.
 
 1. [Releases](../../../../releases) 에서 `plop-<판>.dmg` 를 받아요. Apple 의 서명과 공증을 받은 파일이에요.
 2. 열어서 **plop** 을 두 번 눌러요. 응용 프로그램 폴더에는 스스로 들어가요.
@@ -94,15 +94,15 @@ API 키는 서명된 도우미만 여는 macOS 키체인에 두고, 일마다 �
 
 ### Windows
 
-> [Windows용 plop 1.22.1](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.1) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
+> [Windows용 plop 1.22.2](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.2) 은 Windows 11 에서 돼요. 달라진 점과 아직 확인하지 못한 것은 그 페이지에 적어 두었어요.
 
-1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.1) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
+1. [그 페이지](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.2) 에서 `plop-<판>-setup.exe` 를 받아 열어요.
 2. 아직 서명이 없어 파란 창이 떠요. **추가 정보** 를 누른 다음 **실행** 을 눌러요.
 
 이 PC 에서 혼자 돌기도 하고, 내 Mac(1.21.0 이상)이나 다른 PC 에서 도는 plop 을 여기서 보며 쓸 수도 있어요.
 
-판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.22.1` 의
-[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.1/windows) 에 있어요.
+판 번호와 받는 페이지가 Mac 판과 따로예요. Releases 의 *Latest* 는 Mac 판이에요. 원본은 이름표 `windows-v1.22.2` 의
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.2/windows) 에 있어요.
 
 ## 소스에서 바로 켜기
 

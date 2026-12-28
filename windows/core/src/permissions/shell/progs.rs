@@ -1,7 +1,7 @@
 //! 프로그램 하나와 그 인자를 보고 가린다: 읽기만 하는가, 받은 글을 코드로 돌리는가, 하위 명령은 무엇인가.
 pub use super::names::*;
 pub use super::params::params;
-use super::Prog;
+use super::{opts, Prog};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -13,6 +13,40 @@ pub fn inline_flag(a: &str) -> bool {
 /// 빼기로 시작하지 않는 인자.
 pub fn plain(args: &[String]) -> Vec<&str> {
     args.iter().map(String::as_str).filter(|a| !a.starts_with('-')).collect()
+}
+
+/// 찾는 프로그램(FINDERS)이 받은 낱말 가운데 찾을 글의 자리. 찾을 글을 -e. 나 --regexp=. 처럼 붙여 주었으면 첫 값도 여는 길이라 없다. 헷갈리면 없다고 본다.
+pub fn sought(p: &Prog, words: &[String]) -> Option<usize> {
+    static GIVEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:-[A-Za-z0-9]*[efgG].|--[efrs][\w-]*=)").unwrap());
+    static OTHER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^--(?:exclude|encoding|engine|replace|sort|field)").unwrap());
+    if p.name == "select-string" {
+        let q = params(&p.args);
+        return q.pos.first().filter(|_| q.get(&["pattern"]).is_none()).and_then(|w| words.iter().position(|a| a == w));
+    }
+    // 그 프로그램에서는 다른 뜻으로 쓰는 앞머리
+    let own: &[&str] = match p.name.as_str() {
+        "rg" => &["-g", "-t", "-T"],
+        "sed" => &["-i"],
+        "jq" => &["-"],
+        _ => &[],
+    };
+    if p.args.iter().any(|a| GIVEN.is_match(a) && !OTHER.is_match(a) && !own.iter().any(|k| a.starts_with(k))) {
+        return None;
+    }
+    words.iter().position(|a| !a.starts_with('-') && !(a.starts_with('/') && a.len() < 4))
+}
+
+/// find 의 -not -name '.env' 처럼 k 번째 표시가 빼고 찾을 이름을 받는가. 묶거나 두 번 뒤집은 것은 헷갈리므로 아니라고 본다.
+pub fn passes_over(p: &Prog, k: usize) -> bool {
+    const BY: Names = Names(&["-name -iname -path -ipath -wholename -iwholename"]);
+    let not = |back: usize| k.checked_sub(back).is_some_and(|i| matches!(p.args[i].as_str(), "!" | "-not"));
+    p.name == "find" && has(BY, &p.args[k]) && not(1) && !not(2) && !p.args.iter().any(|a| a.contains('('))
+}
+
+/// rg 의 -g '!.aws/**' 처럼 빼고 찾으라는 이름인가. 그 이름은 여는 것이 아니다. 괄호나 변수가 섞이면 셸이 다른 길로 펼칠 수 있어 아니라고 본다.
+pub fn left_out(p: &Prog, word: &str) -> bool {
+    static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^!(?:\*\*/)?[\w.-]+(?:/\*{0,2})?$").unwrap());
+    p.name == "rg" && NAME.is_match(word)
 }
 
 /// git -C 폴더, -c 값 처럼 하위 명령 앞에 붙는 것을 뗀다.
@@ -66,21 +100,50 @@ pub fn git_twisted(p: &Prog) -> bool {
     let rest = plain(&args);
     let sets = rest.first() == Some(&"config") && !git_reads(&p.args);
     given
+        || opts::given("git", &p.args).0.iter().any(|o| o.act == opts::Act::Run && rest.first() != Some(&"rebase"))
         || p.args
             .iter()
             .any(|a| a.starts_with("--config-env") || a.starts_with("--exec-path=") || a.starts_with("--upload-pack") || a.starts_with("--receive-pack"))
         || sets && rest.iter().skip(1).any(|k| k.contains('.') && !calm_setting(k)) && rest.len() > 2
 }
 
-static SED: LazyLock<Regex> = LazyLock::new(|| {
-    let addr = r"(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?)";
-    Regex::new(&format!(r"^\s*(?:{addr}(?:\s*,\s*{addr})?\s*!?)?\s*(?:[pdq=]|s/(?:\\.|[^/\\\n])*/(?:\\.|[^/\\\n])*/[gpI0-9]*)\s*$")).unwrap()
-});
+/// sed 대본에서 명령이 닿을 줄: 3, 1,20, /가/,/나/!
+const LINES: &str = r"(?:(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?)(?:\s*,\s*(?:\d+|\$|/(?:\\.|[^/\\\n])*/I?))?\s*!?)?";
+static SED: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{LINES}\s*(?:[pdq=]|s/(?:\\.|[^/\\\n])*/(?:\\.|[^/\\\n])*/[gpI0-9]*)\s*$")).unwrap());
+/// 여러 명령을 묶는 여는 괄호들
+static SED_OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^(?:\s*{LINES}\s*\{{)+")).unwrap());
 
 /// awk 대본이 다른 명령을 돌리거나 파일로 쓰는가.
 static AWK_ACTS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?s)system\s*\(|getline|\bprintf?\b[^;}\n]*[>|]|\|\s*&|@load|@include|(^|\s)(-i|-f|-l|--file|--include|--load|-E|--exec)\b").unwrap()
 });
+/// awk 대본에서 따옴표 속과 찾을 글(/…/)을 비운 것. 그 안의 글자에 걸려 뒤의 | 와 > 를 놓치지 않게 한다.
+fn awk_bare(text: &str) -> String {
+    let (mut out, mut inside, mut last) = (String::new(), None, '(');
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match inside {
+            Some(_) if c == '\\' => {
+                chars.next();
+            }
+            Some(end) if c == end => inside = None,
+            Some(_) => {}
+            None if c == '"' || c == '/' && "(,{};!~&|=\n".contains(last) => {
+                out.push('"');
+                inside = Some(c);
+            }
+            None if c == '\\' => {
+                chars.next(); // 줄을 잇는 표시
+            }
+            None => out.push(c),
+        }
+        if !c.is_whitespace() || c == '\n' {
+            last = c;
+        }
+    }
+    out
+}
+
 /// sed 대본이 명령을 돌리거나(e) 다른 파일에 쓰는가(w).
 static SED_ACTS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[/|,#@!~%:_][gpiImM0-9]*[ew][gpiImM0-9]*(\s*($|[;}\n])|\s+\S)|(^|[;{\n]|[0-9$]\s*)\s*[ewW](\s|$)").unwrap());
@@ -141,7 +204,9 @@ fn sed_reads(args: &[String]) -> bool {
         }
         scripts.push(files.remove(0));
     }
-    scripts.iter().all(|s| !s.trim().is_empty() && s.split(';').filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(c)))
+    // 1,9{=;p;} 처럼 묶은 것은 속의 명령을 하나씩 본다
+    let bare = |c: &str| SED_OPEN.replace(c, "").trim_end_matches(|c: char| c == '}' || c.is_whitespace()).to_string();
+    scripts.iter().all(|s| !s.trim().is_empty() && s.split(';').map(bare).filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(&c)))
 }
 
 fn git_reads(args: &[String]) -> bool {
@@ -154,7 +219,9 @@ fn git_reads(args: &[String]) -> bool {
     let Some(first) = rest.first() else { return true };
     let two = |t: &str| rest.get(1) == Some(&t);
     // 읽기 명령이라도 결과를 파일로 쓰거나 다른 프로그램을 부르는 표시가 있으면 아니다
-    if args.iter().any(|a| a.starts_with("--output") || a == "--ext-diff" || a.starts_with("--open-files-in-pager") || a.starts_with("-O")) {
+    if args.iter().any(|a| a.starts_with("--output") || a == "--ext-diff" || a.starts_with("--open-files-in-pager") || a.starts_with("-O"))
+        || opts::acts("git", &args)
+    {
         return false;
     }
     match *first {
@@ -164,10 +231,11 @@ fn git_reads(args: &[String]) -> bool {
         "remote" => rest.len() == 1 || two("show") || two("get-url"),
         "branch" | "tag" => {
             rest.len() == 1
-                && !args.iter().any(|a| matches!(a.as_str(), "-d" | "-D" | "--delete" | "-m" | "-M" | "-f" | "--unset-upstream" | "--edit-description"))
+                && !args.iter().any(|a| matches!(a.as_str(), "-d" | "-D" | "--delete" | "-m" | "-M" | "-f"))
+                && !args.iter().any(|a| a.starts_with("--un") || a.starts_with("--ed"))
                 || args.iter().any(|a| a == "--list" || a == "-l" || a == "--contains")
         }
-        "reflog" => !two("expire") && !two("delete"),
+        "reflog" => !["expire", "delete", "drop", "write"].iter().any(|t| two(t)),
         f => has(GIT_READ, f),
     }
 }
@@ -202,6 +270,9 @@ pub fn reads(p: &Prog) -> bool {
     if !has(READERS, name) {
         return false;
     }
+    if opts::acts(name, args) {
+        return false;
+    }
     // 읽을 파일(- 는 표준 입력)과, 그 뒤에 적으면 거기에 쓰는 파일
     let files = || args.iter().filter(|a| *a == "-" || !a.starts_with('-')).count();
     match name {
@@ -212,14 +283,18 @@ pub fn reads(p: &Prog) -> bool {
         "sort" => {
             !args.iter().any(|a| a.starts_with("-o") || a.starts_with("--output") || a.to_lowercase().starts_with("/o") || a.starts_with("--compress-program"))
         }
-        "awk" | "gawk" => !AWK_ACTS.is_match(&args.join(" ")),
+        "awk" | "gawk" => !AWK_ACTS.is_match(&args.join(" ")) && !AWK_ACTS.is_match(&args.iter().map(|a| awk_bare(a)).collect::<Vec<_>>().join(" ")),
         "tree" => !any(&["-o"]),
         "top" => args.iter().any(|a| a == "-l" || a == "-b" || a == "-bn1"),
-        "plutil" => any(&["-p", "-lint"]),
-        "sips" => args.iter().any(|a| a == "-g") && !args.iter().any(|a| matches!(a.as_str(), "-s" | "-o" | "--out")),
+        "bat" => plain(args).first() != Some(&"cache"),
+        "less" | "more" => !args.iter().any(|a| a.starts_with("+s") || a.starts_with('+') && a.contains(['!', '|'])),
+        "plutil" => any(&["-p", "-lint"]) && !["-convert", "-replace", "-insert", "-remove", "-create"].iter().any(|t| starts(t)),
+        "sips" => {
+            args.iter().any(|a| a == "-g") && args.iter().all(|a| !a.starts_with('-') || matches!(a.as_str(), "-g" | "--getProperty" | "-1" | "--oneLine"))
+        }
         "uniq" => files() < 2,
         "xxd" => !starts("-r") && files() < 2,
-        "ipconfig" => !["/release", "/renew", "/flushdns", "/registerdns", "/setclassid"].iter().any(|t| starts(t)),
+        "ipconfig" => !starts("set") && !["/release", "/renew", "/flushdns", "/registerdns", "/setclassid"].iter().any(|t| starts(t)),
         "certutil" => starts("-hashfile") || starts("/hashfile") || starts("-dump") || starts("/dump"),
         "attrib" => !args.iter().any(|a| a.starts_with(['+', '-'])),
         "arp" => !any(&["-s", "-d", "/s", "/d"]),

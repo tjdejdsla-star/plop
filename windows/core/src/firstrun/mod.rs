@@ -18,7 +18,7 @@ fn status(app: &A) -> Value {
     }
     let mut out = json!({
         "done_at": rec["done_at"], "ai": engines::connections(app), "perm": permissions::level(), "notify": notify,
-        "awake": awake::status(app)["on"], "view": view, "storage": home(), "folders": folders::used(app),
+        "suggest": crate::suggest::enabled(&app.store), "awake": awake::status(app)["on"], "view": view, "storage": home(), "folders": folders::used(app),
     });
     if engines::none_ready(app) {
         out["no_ai"] = json!(true);
@@ -40,6 +40,7 @@ fn finish(app: &A, rq: &Rq) -> Res {
         Value::Bool(b) => Ok(Some(*b)),
         _ => bad(400, format!("{k} 는 true 또는 false 여야 해요.")),
     };
+    let suggest = flag("suggest")?;
     let (stay, notify, dirs) = (flag("awake")?, flag("notify")?, folders::chosen(&workfolders::Ground::now(), &d["folders"])?);
     let mut patch = Map::new();
     if !d["perm"].is_null() {
@@ -51,6 +52,10 @@ fn finish(app: &A, rq: &Rq) -> Res {
         _ => return bad(400, "view 는 simple 또는 detail 이에요."),
     }
     conf::save(Value::Object(patch)).and_then(|_| if stay.is_some() { awake::set(stay, None) } else { Ok(()) }).map_err(|e| Bad::new(500, e))?;
+    // 예전 앱에서 이 항목을 보내지 않았다면 안내 중의 선택을 유지한다.
+    if suggest.is_some() || (!finished(&app.store) && !crate::suggest::enabled(&app.store)) {
+        crate::suggest::turn(&app.store, suggest.unwrap_or(false));
+    }
     let mut rec = record(app);
     rec["done_at"] = json!(now() as i64);
     rec["closed"] = json!(false);
@@ -79,6 +84,10 @@ fn record(app: &A) -> Value {
 
 /// 처음 안내를 다시 보인다. 고른 설정은 그대로 두고, 이미 쓰던 자료라도 다시 켤 때 끝낸 것으로 치지 않는다.
 fn again(app: &A) -> Res {
+    // 설정을 저장하기 전부터 먼저 찾아오기를 쓰던 사용자는 다시 안내를 열어도 그대로 둔다.
+    if finished(&app.store) && crate::suggest::enabled(&app.store) {
+        crate::suggest::turn(&app.store, true);
+    }
     let mut rec = record(app);
     rec.as_object_mut().map(|r| r.shift_remove("done_at"));
     (rec["closed"], rec["reset"]) = (json!(false), json!(true));
@@ -111,9 +120,13 @@ fn todo(s: &Store, rec: &Value, phone: bool) -> Vec<Value> {
     list.iter().map(|(id, done)| json!({"id": id, "done": done})).collect()
 }
 
+pub(crate) fn finished(s: &Store) -> bool {
+    truthy(&s.get(KEY)["done_at"])
+}
+
 /// 처음 안내를 아직 마치지 않았나.
 pub fn waiting(app: &A) -> bool {
-    !truthy(&app.store.get(KEY)["done_at"])
+    !finished(&app.store)
 }
 
 fn state(app: &A, out: &mut Map<String, Value>) {
@@ -186,9 +199,27 @@ mod tests {
         let app = &plop.app;
         app.store.set(KEY, json!({"done_at": 5, "closed": true, "notify_asked": true}));
         app.store.add_job(NewJob { title: "표 만들기".into(), ..Default::default() });
+        assert!(crate::suggest::enabled(&app.store));
         assert!(!waiting(app) && again(app).is_ok() && waiting(app));
+        assert!(crate::suggest::enabled(&app.store));
         start(app);
         assert!(waiting(app), "쓰던 자료가 있어도 다시 보기로 한 것은 남는다");
         assert_eq!(record(app)["notify_asked"], true);
     }
+}
+
+#[test]
+fn first_run_waits_for_memo_choice_and_honors_saved_preferences() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    assert!(!crate::suggest::enabled(s));
+    assert_eq!(p.call("POST", "/firstrun", json!({"suggest": "no"})), Err(400));
+    assert!(!finished(s));
+    s.set(KEY, json!({"done_at": 1}));
+    assert!(crate::suggest::enabled(s));
+    crate::suggest::turn(s, false);
+    assert!(!crate::suggest::enabled(s));
+    s.set(KEY, json!({"reset": true}));
+    crate::suggest::turn(s, true);
+    assert!(crate::suggest::enabled(s));
 }

@@ -61,9 +61,9 @@ const noticePrefs = {
       const r = await post1('/push/test',{});
       if(r?.ok !== true || !Number.isSafeInteger(r.sent) || r.sent < 0) throw Error('미확인');
       this.receipt = r.sent ? '시험 알림 '+r.sent+'건을 발송했어요.' :
-        '발송된 알림이 없어요. 기기 연결과 알림 권한을 확인해 주세요.';
-    }catch(_){
-      this.receipt = '시험 알림 발송을 확인하지 못했어요.';
+        r.why ? '보내지 못했어요. '+r.why : '발송된 알림이 없어요. 기기 연결과 알림 권한을 확인해 주세요.';
+    }catch(e){
+      this.receipt = e?.plop ? '보내지 못했어요. '+e.message : '시험 알림 발송을 확인하지 못했어요.';
     }finally{
       // A queued double tap may arrive just after the response repaints the control.
       this.testAfter = performance.now() + 750;

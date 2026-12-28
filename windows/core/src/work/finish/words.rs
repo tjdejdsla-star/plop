@@ -1,6 +1,7 @@
 //! 완주하는 AI 들에게 건네는 말(prompts/finish.md)과, 그 답에서 읽는 것.
 use super::book::Book;
 use crate::prompts;
+use crate::result::plain::inline;
 use crate::threads::text::rx;
 use crate::util::*;
 use regex::Captures;
@@ -36,9 +37,9 @@ pub fn crits(b: &Book, only: Option<&[String]>, how: bool) -> String {
     picked.map(line).collect::<Vec<_>>().join("\n")
 }
 
-/// 답의 첫 문장. 먼저 보여 주는 요약으로 쓴다.
+/// 답의 첫 문장. 먼저 보여 주는 요약으로 쓴다. 꾸밈은 자르기 전에 걷는다: 링크가 가운데서 잘리면 주소 조각이 글로 보인다.
 pub fn first(text: &str) -> String {
-    let line = text.lines().map(|l| l.trim_matches([' ', '#', '*', '-', '>', '`'])).find(|l| !l.is_empty()).unwrap_or("");
+    let line = text.lines().map(|l| inline(l.trim_matches([' ', '#', '*', '-', '>', '`']), true)).find(|l| !l.is_empty()).unwrap_or_default();
     let ends = |(i, c): (usize, char)| (".!?。".contains(c) && line[i + c.len_utf8()..].starts_with(char::is_whitespace)).then_some(i + c.len_utf8());
     head(&line[..line.char_indices().find_map(ends).unwrap_or(line.len())], 160)
 }
@@ -87,9 +88,14 @@ mod tests {
 
     #[test]
     fn the_first_sentence_is_the_summary() {
-        assert_eq!(first("\n## **장바구니를 고쳤어요.** 이제 0.5초예요."), "장바구니를 고쳤어요.** 이제 0.5초예요.");
+        assert_eq!(first("\n## **장바구니를 고쳤어요.** 이제 0.5초예요."), "장바구니를 고쳤어요.");
         assert_eq!(first("- 값은 1.5배예요. 둘째 문장"), "값은 1.5배예요.");
         assert_eq!(first("  \n\n"), "");
+        let far = "/Users/a/".to_string() + &"먼곳/".repeat(60);
+        assert_eq!(
+            first(&format!("![표지]({far}a.png)\n[더하기.py]({far}더하기.py)로 더한 **107**을 [합계.txt]({far}합계.txt)에 적었어요.")),
+            "더하기.py로 더한 107을 합계.txt에 적었어요."
+        );
     }
 
     #[test]

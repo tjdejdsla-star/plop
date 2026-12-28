@@ -37,6 +37,16 @@ async function results(t, line) {
     await t.check(`결과로 나온 ${kind}: 그 자리에서 두 쪽이 모두 보임`, async () => {
       await open(t, line(name));
       await pages(t, '#output iframe', 2);
+      const cover = '#messages .rc-body img[src*="preview=first"]';
+      await t.until(() => t.page.locator(cover).first().evaluate(img => img.complete && img.naturalHeight > 500).catch(() => false), '대화에 첫 쪽이 보이지 않아요', 25);
+      await t.press(cover);
+      await pages(t, '.vw iframe', 2);
+      const saved = await t.download(() => t.press('.vw button:text-is("저장")'));
+      if (!readFileSync(saved).equals(sample(kind))) throw Error('미리보기에서 저장한 문서가 달라요');
+      await t.keys('Escape');
+      await t.gone('.vw iframe');
+      const file = await t.download(() => t.press('#messages a.rc-file[download]'));
+      if (!readFileSync(file).equals(sample(kind))) throw Error('결과 문서와 받은 파일이 달라요');
     });
   }
   await t.check('열 수 없는 문서: 그렇다고 말하고, plop 은 멀쩡함', async () => {
@@ -52,7 +62,7 @@ async function talked(t) {
     await t.press('#rail ' + does('home'));
     await t.write('#entry', '급식 안내 문서 보여 줘');
     await t.keys('Enter');
-    await t.sees('#home-say .md-pdf-open', 30);
+    await t.sees('#home-say .md-hangul .md-first', 30);
     const got = await t.download(() => t.press('#home-say .md-download'));
     if (!readFileSync(got).equals(sample('hwp'))) throw Error('받은 문서가 처음 것과 달라요');
     await t.press('#home-say .md-pdf-open');

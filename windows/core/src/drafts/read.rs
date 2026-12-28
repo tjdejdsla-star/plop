@@ -38,8 +38,16 @@ pub fn finishing(app: &A, j: &Row, fin: &mut Finish) {
     let (s, id) = (&app.store, j.i("id"));
     let found = items(fin.text.as_deref().unwrap_or(""));
     let old = Rec::of(s, id);
-    if found.len() < 2 {
-        return settle(s, id, old, fin);
+    // 직접 쓰는 결과를 원했는데 이전 안내를 따라 시안 줄이 섞여도 선택을 강제하지 않는다.
+    let direct = match &old {
+        Some(r) if r.state == "again" => {
+            let note = r.note.as_deref().unwrap_or("");
+            super::want::direct(note)
+        }
+        _ => super::want::direct(if crate::work::renames(j) { j.s("followup") } else { super::want::request(j) }),
+    };
+    if direct || found.len() < 2 {
+        return settle(s, id, old, fin, direct);
     }
     let old = old.unwrap_or_default();
     close(s, &old);
@@ -66,11 +74,17 @@ pub fn finishing(app: &A, j: &Row, fin: &mut Finish) {
 }
 
 /// 시안이 새로 나오지 않은 끝: 고른 안의 마무리이거나, 다시 만들지 못했거나, 시안 없는 일.
-fn settle(s: &Store, id: i64, old: Option<Rec>, fin: &Finish) {
+fn settle(s: &Store, id: i64, old: Option<Rec>, fin: &Finish, direct: bool) {
     match old {
         Some(mut rec) if rec.state == "picked" && rec.final_at.is_none() => {
             rec.final_at = Some(now());
             rec.last = fin.path.clone();
+            rec.save(s, id);
+        }
+        Some(mut rec) if rec.state == "again" && direct && fin.path.is_some() => {
+            rec.final_at = Some(now());
+            rec.last = fin.path.clone();
+            rec.state = "done".into();
             rec.save(s, id);
         }
         Some(rec) if rec.state == "again" => {

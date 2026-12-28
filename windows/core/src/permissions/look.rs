@@ -3,11 +3,12 @@
 use super::classify::{path_of, shell_of, WRITES};
 use super::code;
 use super::command::Desk;
-use super::place::{Ground, Spot};
+use super::flow::{self, Gets};
+use super::place::{Ground, Spot, Style};
 use super::shell::progs::{self, git_args, has, plain, Names};
-use super::shell::{scan, Prog, Scan, Shell};
+use super::shell::{scan, Prog, Scan, Shell, Take};
 use super::touch::{touches, Walk};
-use super::words::{secret, vault, KEYBOX, SECRET_FILE, VEIL};
+use super::words::{filled, secret, vault, KEYBOX, SECRET_FILE, VEIL};
 use crate::store::Store;
 use crate::util::parse;
 use regex::Regex;
@@ -227,7 +228,8 @@ const GIT_SEES: &[&str] = &["status", "ls-files", "check-ignore", "branch", "rem
 /// 이름만으로 열쇠를 꺼내 주는 바깥 서비스의 프로그램들. 파일이 없어도 비밀로 본다
 const CLOUD: Names = Names(&["gcloud aws az gh vault op kubectl heroku vercel wrangler doctl fly flyctl supabase firebase docker stripe pass bw"]);
 /// 찾은 이름을 넘겨받아 열어 보는 글
-static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|\bread\b|\bfor\b"));
+static FEEDS: LazyLock<Regex> = LazyLock::new(|| re(r"\bxargs\b|-exec(?:dir)?\b|\bread\b"));
+static LOOPS: LazyLock<Regex> = LazyLock::new(|| re(r"\bfor\b"));
 /// 비밀 낱말이 보이지만 비밀이 아닌 것: 코드 속 환경값, 보기 파일, 표시, 누구나 보는 인증서
 static FINE: LazyLock<Regex> = LazyLock::new(|| {
     re(
@@ -261,16 +263,43 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     !(soft(word) && shown().all(soft)) || if bare { spots.is_some_and(|v| g.disk && v.iter().any(|s| !gone(&s.show))) } else { there }
 }
 
-/// 이 줄이 비밀 파일을 여는가. words 는 프로그램 하나가 다루는 낱말들을 준다.
-pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> Vec<String>) -> bool {
-    let feeds = FEEDS.is_match(text);
+/// 읽어 내지 못한 글에 비밀 파일의 이름이 적혀 있는가. 빈칸으로 떼고, 따옴표와 괄호에서도 떼어 본다.
+pub fn names_secret(d: &Desk, text: &str) -> bool {
+    let quote = |c: Option<char>| c.is_some_and(|c| "\"'`".contains(c));
+    let hit = |w: &str| !w.is_empty() && hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into());
+    let there = |w: &str| d.g.spot(Some(d.cwd), w).is_some_and(|s| !gone(&s.show));
+    let cuts = text.char_indices().filter(|(_, c)| c.is_whitespace() || "\"'`()<>;|&,=".contains(*c)).map(|(i, c)| (i, i + c.len_utf8()));
+    let mut from = 0;
+    let mut pieces = cuts.chain([(text.len(), text.len())]).map(|(end, next)| (std::mem::replace(&mut from, next), end));
+    // 코드의 m.key 는 파일이 아니다. 자리가 적혔거나 통째로 따옴표에 든 것, 정말 있는 것만 이름으로 센다
+    let named = |a: usize, b: usize| {
+        let w = &text[a..b];
+        w.starts_with('.') || w.contains(['/', '\\', '~', '$']) || quote(text[..a].chars().last()) && quote(text[b..].chars().next()) || there(w)
+    };
+    text.split_whitespace().any(hit) || pieces.any(|(a, b)| hit(&text[a..b]) && named(a, b))
+}
+
+/// $( ) 에서 찍은 이름을 받아 여는 것이 있는가. 이름만 보거나 찍는 것은 열지 않고, 변수에 담은 이름은 그 변수를 받은 것이 연다.
+pub fn taken(res: &Scan) -> bool {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?(\w+)"));
+    let got = |w: &String| w.contains("$()") || NAMED.captures_iter(w).any(|c| res.tainted.contains(&c[1]));
+    let opens = |p: &Prog| !has(SEES, &p.name) && !has(progs::QUIET, &p.name) && p.args.iter().any(got);
+    res.progs.iter().any(opens) || res.takes.iter().any(|t| got(&t.path)) || res.input && res.words.iter().any(got)
+}
+
+/// 이 줄이 비밀 파일을 여는가.
+pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
+    let words = |p: &Prog| super::command::words_of(p, res);
+    let (feeds, loops, taken) = (FEEDS.is_match(text), LOOPS.is_match(text), taken(res));
+    let kept = res.shifty || res.fed || res.input || res.writes.iter().any(|w| !super::place::sink(&w.path));
     let mut walk = Walk::new(d.g, res, d.cwd);
     // 브라우저와 메신저의 자료 폴더 속인가. 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
-    let inside = |walk: &Walk, w: &str, deep: bool| {
+    let within = |walk: &Walk, w: &str, deep: bool| {
         // D="…/Application Support/Google"; cp a "$D/Chrome/x": 빈칸이 든 값은 셸 읽기가 풀지 않아 여기서 이어 본다
         let held = || VAR.captures(w).is_some_and(|c| res.said.iter().any(|v| vault(&format!("{v}{}", &c[1]))));
         vault(w) || held() || w.len() < 1000 && !w.contains('\n') && walk.spots(w, deep).is_some_and(|v| v.iter().any(|s| vault(&s.show)))
     };
+    let inside = |walk: &Walk, w: &str, deep: bool| within(walk, w, deep) || w.contains(['$', '%']) && filled(text, w).iter().any(|f| within(walk, f, deep));
     let check = |walk: &Walk, w: &str, deep: bool| {
         let w = FINE.replace_all(w, " ");
         let w = w.trim();
@@ -283,20 +312,79 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str, words: impl Fn(&Prog) -> V
             && w.split(|c: char| c.is_whitespace() || "()[]{};,='\"`|&<>".contains(c))
                 .any(|t| !t.is_empty() && SECRET_FILE.is_match(t) && hides(d.g, t, walk.spots(t, deep).as_deref()))
     };
-    for p in &res.progs {
+    // 변수에 든 것까지 풀어 본다
+    let shows = |walk: &Walk, w: &str, last: &str, deep: bool| flow::meant(res, w, last).iter().any(|w| inside(walk, w, deep) || check(walk, w, deep));
+    // < 로 넣어 준 파일도 연 것이다. 세기만 하는 것은 그 속을 보이지 않는다
+    let taken_in = |walk: &Walk, k: usize, last: &str| {
+        let counts = |t: &Take| !res.shifty && flow::counts(&t.to, res.progs.get(k));
+        res.takes.iter().any(|t| t.at.min(res.progs.len()) == k && !counts(t) && shows(walk, &t.path, last, t.deep))
+    };
+    // 이 글을 받은 것들이 그 속의 비밀 파일을 여는가
+    let passed = |walk: &Walk, to: &[&Prog], said: &str, last: &str, deep: bool| {
+        let said = said.replace("\\0", " ").replace("\\n", "\n");
+        let names = || said.lines().any(|l| shows(walk, l.trim(), last, deep));
+        flow::gets(to, &said).iter().any(|g| match g {
+            Gets::Names => names(),
+            // 명령으로 돌리는 글은 명령으로 읽는다. 읽지 못하면 이름만 본다
+            Gets::Runs if said.len() < text.len() => scan(Shell::Bash, &said).map_or_else(names, |r| opens_secret(d, &r, &said)),
+            Gets::Runs => names(),
+            Gets::Reads => flow::opened(&said).any(|f| check(walk, f, deep)),
+        })
+    };
+    let mut last = String::new();
+    // 보기만 하는 것과 찾는 것, 남기는 글이 받은 낱말. 나머지는 < 로 받거나 for 로 돌거나 변수에 담은 길일 수 있다
+    let (mut told, mut acts) = (vec![], false);
+    for (k, p) in res.progs.iter().enumerate() {
+        if taken_in(&walk, k, &last) {
+            return true;
+        }
         walk.go(p);
-        let only = has(SEES, &p.name) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
-        if has(progs::QUIET, &p.name) || only && !feeds {
+        let before = std::mem::replace(&mut last, p.args.last().unwrap_or(&p.head).clone());
+        // cmd 와 PowerShell 의 type 은 파일을 여는 말이다. bash 의 type 은 이름만 본다
+        let sees = has(SEES, &p.name) && !(p.name == "type" && d.g.style == Style::Windows);
+        let only = sees && !flow::lists(p) || p.name == "git" && git_args(&p.args).first().is_some_and(|a| GIT_SEES.contains(&a.as_str()));
+        let only = only && !(p.name == "git" && flow::lists(p));
+        // 화면에만 보인 이름은 for 가 있어도 넘겨받는 것이 없다
+        let feeds = feeds || loops && (p.handed || p.deep || kept || !flow::flows(res, k).is_empty());
+        let quiet = has(progs::QUIET, &p.name) || only && !feeds && !(p.handed && taken);
+        let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
+        if quiet || notes || has(progs::FINDERS, &p.name) {
+            told.extend(&p.args);
+        } else {
+            acts = true;
+        }
+        if quiet {
+            // 찍은 이름을 받아 여는 것이 뒤에 있으면 그 이름은 여는 길이다
+            let to = flow::flows(res, k);
+            if p.args.iter().any(|w| p.handed && taken && shows(&walk, w, &before, p.deep) || passed(&walk, &to, w, &before, p.deep)) {
+                return true;
+            }
+            continue;
+        }
+        if names_only(p) && keeps_diary(res) {
+            told.extend(&p.args);
             continue;
         }
         // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
-        let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
-        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep)) {
+        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep))
+            || !notes && words(p).iter().any(|w| w.contains(['$', '{']) && shows(&walk, w, &before, p.deep))
+            || flow::scripted(p).iter().any(|w| check(&walk, w, p.deep))
+        {
             return true;
         }
     }
-    let codes = res.docs.iter().filter(|d| res.progs.get(d.0).is_some_and(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
-    codes.chain(&res.code).any(|t| vault(t)) || res.writes.iter().any(|w| inside(&walk, &w.path, w.deep) || check(&walk, &w.path, w.deep))
+    if taken_in(&walk, res.progs.len(), &last) {
+        return true;
+    }
+    // 이어 적은 글은 그것을 받는 프로그램과, 그 프로그램이 내놓은 것을 받는 것들이 쓴다
+    let fed = |at: usize| flow::owners(res, at).chain(flow::flows(res, at)).collect::<Vec<_>>();
+    if res.docs.iter().any(|(at, t)| passed(&walk, &fed(*at), t, &last, false)) {
+        return true;
+    }
+    let codes = res.docs.iter().filter(|(at, _)| fed(*at).iter().any(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
+    codes.chain(&res.code).any(|t| vault(t) || flow::opened(t).any(|f| check(&walk, f, false)))
+        || acts && res.words.iter().any(|w| !told.contains(&w) && inside(&walk, w, false))
+        || res.writes.iter().any(|w| inside(&walk, &w.path, w.deep) || check(&walk, &w.path, w.deep))
 }
 
 /// sqlite3 가 보기만 하는가.
@@ -311,6 +399,49 @@ fn only_asks(p: &Prog) -> bool {
     });
     let said = plain(&p.args);
     said.len() > 1 && said[1..].iter().all(|q| SEE.is_match(q) && !CHANGE.is_match(q))
+}
+
+/// 보이는 모양만 바꾸는 sqlite3 의 말
+const FLAGS: Names = Names(&["-readonly -header -noheader -column -line -list -csv -json -table -box -markdown"]);
+
+/// plop 의 기록 파일을 보기만 하는 sqlite3 인가.
+fn diary(p: &Prog) -> bool {
+    let said = plain(&p.args);
+    let named = said.first().is_some_and(|f| DIARY.is_match(f)) && !said[1..].iter().any(|q| secret(q) || OPENS.is_match(q));
+    // -cmd, -init 처럼 다른 물음을 함께 읽히는 것이 있으면 무엇을 하는지 다 보지 못한 것이다
+    let known = p.args.iter().filter(|a| a.starts_with('-')).all(|a| has(FLAGS, a)) && p.args.iter().any(|a| a == "-readonly");
+    ["sqlite3", "/usr/bin/sqlite3"].contains(&p.head.as_str()) && named && known && only_asks(p)
+}
+/// 물음 속에서 다른 파일을 여는 말
+static OPENS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(?:readfile|fsdir|edit|load_extension)\s*\("));
+static DIARY: LazyLock<Regex> = LazyLock::new(|| re(r"^[^$`:]*/plop\.db$"));
+
+/// 이 줄이 통째로 plop 의 기록을 보기만 하는가: 환경을 바꾸지 않고, 적거나 넘기지 않고, 함께 도는 것도 이름이나 받은 글만 보인다.
+/// sqlite3 하나만 보면 보기여도, 그 줄이 sqlite3 를 다른 것으로 바꿔 두었거나 나온 글을 돌리면 다른 일이 된다.
+pub fn keeps_diary(res: &Scan) -> bool {
+    const NAMES: Names = Names(&["cd pwd echo true ls stat du df"]);
+    const TAKES: Names = Names(&["head tail wc"]);
+    let takes = |p: &Prog| has(TAKES, &p.name) && p.args.iter().all(|a| a.starts_with('-') && !a.contains('=') || a.bytes().all(|c| c.is_ascii_digit()));
+    let bare = !(res.shifty || res.fed || res.input || res.pours) && res.code.is_empty() && res.known.is_empty() && res.tainted.is_empty();
+    // ./head 처럼 자리를 적은 것은 이름만 같은 다른 프로그램일 수 있다
+    let real = |p: &Prog| ["", "/bin/", "/usr/bin/"].iter().any(|d| p.head.strip_prefix(d) == Some(&*p.name));
+    let calm = |p: &Prog| !p.deep && (diary(p) || real(p) && (!p.args.iter().any(|a| secret(a)) && has(NAMES, &p.name) || takes(p)));
+    bare && res.writes.iter().all(|w| w.path == "/dev/null") && res.progs.iter().any(diary) && res.progs.iter().all(calm)
+}
+
+/// plop 의 기록에 어떤 표와 칸이 있는지만 보는가. 이름뿐이라 적힌 글은 한 줄도 나오지 않는다.
+/// 정해진 꼴 그대로일 때만 그렇다고 본다: 함수, 괄호, 묶음 물음, 다른 표가 하나라도 있으면 아니다.
+fn names_only(p: &Prog) -> bool {
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| {
+        re(concat!(
+            r"(?i)^\s*(?:\.(?:tables|schema|indexes)(?:[ \t]+\w+)?",
+            r"|select\s+(?:count\(\*\)|\*|(?:name|sql|type|tbl_name)(?:\s*,\s*(?:name|sql|type|tbl_name))*)\s+from\s+sqlite_(?:master|schema)",
+            r"(?:\s+where\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*'(?:\s+and\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*')*)?(?:\s+order\s+by\s+(?:name|type|tbl_name))?",
+            r"|pragma\s+table_info\(\s*'?\w+'?\s*\))\s*;?\s*$"
+        ))
+    });
+    let said = plain(&p.args);
+    diary(p) && said.len() > 1 && said[1..].iter().all(|q| NAMES.is_match(q))
 }
 
 /// 이 프로그램이 읽어 가기만 하는 인자들을 뺀 나머지: 베끼는 것은 마지막 자리만 바꾼다.

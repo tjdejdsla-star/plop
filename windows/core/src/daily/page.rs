@@ -1,7 +1,7 @@
 //! 하루 정리 한 장(server/daily.py page). 스크립트는 없고, 들어가는 값은 모두 글자로만 보이게 바꿔 넣는다.
 use super::digest::{Digest, Left};
 use crate::prelude::*;
-use crate::result::page::escape;
+use crate::result::page::{escape, sheet};
 use crate::schedule::when::say;
 
 const CSS: &str = include_str!("page.css");
@@ -9,14 +9,14 @@ const FONT: &str = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/
 /// 바깥에서 받는 것은 글꼴뿐이고, 어디로도 보내지 못한다
 pub const CSP: &str = "default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src data: https://cdn.jsdelivr.net; \
      img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
-const GAP: &str = r#"<div style="height:6px"></div>"#;
 
 fn section(title: &str, body: &str) -> String {
-    format!("<section><h2>{title}</h2>{body}</section>")
+    format!(r#"<section class="card"><h2>{title}</h2>{body}</section>"#)
 }
 
-fn number(label: &str, n: i64) -> String {
-    format!(r#"<div class="num"><span class="k">{label}</span><b{}>{n}</b></div>"#, if n == 0 { r#" class="zero""# } else { "" })
+fn number(label: &str, n: i64, waiting: bool) -> String {
+    let focus = if waiting && n > 0 { " waiting" } else { "" };
+    format!(r#"<div class="num sq{focus}"><span class="k">{label}</span><b{}>{n}</b></div>"#, if n == 0 { r#" class="zero""# } else { "" })
 }
 
 fn wide(name: &str, text: &str) -> String {
@@ -51,18 +51,19 @@ fn waiting(d: &Digest) -> String {
     if w.open > 0 {
         out += &wide("하는 중", &format!("아직 하는 중이거나 차례를 기다리는 일 {}개", w.open));
     }
-    out + GAP
+    out
 }
 
 pub fn page(d: &Digest) -> String {
     let now = now();
     let mut out = format!(
-        r#"<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>하루 정리 {}</title><link rel="stylesheet" href="{FONT}"><style>{CSS}</style></head><body><main><span class="k">하루 정리</span><h1>{}</h1><div class="nums">{}{}{}</div>"#,
+        r#"<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>하루 정리 {}</title><link rel="stylesheet" href="{FONT}"><style>{}{CSS}</style></head><body><main><span class="k">하루 정리</span><h1>{}</h1><div class="nums">{}{}{}</div>"#,
         d.day(),
+        sheet(),
         d.title,
-        number("끝난 일", d.done.len() as i64),
-        number("기다리는 것", d.wait.count()),
-        number("내일까지 예약", d.ahead.len() as i64)
+        number("끝난 일", d.done.len() as i64, false),
+        number("기다리는 것", d.wait.count(), true),
+        number("내일까지 예약", d.ahead.len() as i64, false)
     );
     out += &section("끝난 일", &done(d));
     if !d.news.is_empty() {
@@ -85,7 +86,7 @@ pub fn page(d: &Digest) -> String {
                 escape(&a.when)
             )
         };
-        out += &section("내일까지 예약", &(d.ahead.iter().map(row).collect::<String>() + GAP));
+        out += &section("내일까지 예약", &d.ahead.iter().map(row).collect::<String>());
     }
     out + &format!("<footer>plop 이 {}에 모은 정리</footer></main></body></html>", d.made)
 }

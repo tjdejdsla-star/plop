@@ -25,6 +25,7 @@ pub fn one(f: &Found, url: &str, name: &str) -> Value {
         _ => "page",
     };
     let mut pic = json!({"kind": kind, "url": url, "name": name});
+    crate::result::interaction::mark(f, &mut pic);
     if kind != "image" {
         pic["ratio"] = json!(PAGE);
         if thumbs::can(f) {

@@ -99,7 +99,7 @@ pub(super) fn label(app: &A, line: &Line, out: &mut Value, auto: bool, by: &str,
     }
     // 때가 되어 저절로 시작한 일은 내가 방금 한 말이 아니니 대화에 적지 않는다
     if !jobs.is_empty() && line.src != "schedule" {
-        let me = reply.is_none().then(|| s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, json!({})));
+        let me = reply.is_none().then(|| s.add_talk("me", &format!("{}{}", line.text.trim(), line.att), true, line.extra()));
         let trace = trace(s, &jobs, me);
         // 끝난 일에 이어 시킨 말은 바로 그 일의 스레드에서 보인다. 새 일의 말은 스레드가 정해질 때 붙는다
         let on = jobs.iter().find(|p| p["followup"] == true).and_then(|p| threads::of(s, "job", int(&p["id"])));

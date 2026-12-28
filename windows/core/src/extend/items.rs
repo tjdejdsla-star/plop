@@ -1,5 +1,5 @@
 //! 붙은 것 모두의 한 목록과 켜고 끄기, 지우기. 번호는 "갈래:이름" 이다(addon:u1, bundle:docs, skill:tidy, mcp:notes, lang:en, ai:claude).
-use super::{card, connect, newer, pack, servers, shelf, Live};
+use super::{card, connect, look, newer, pack, servers, shelf, Live};
 use crate::os;
 use crate::prelude::*;
 use crate::{addons, engines, i18n};
@@ -109,15 +109,24 @@ fn pack_items(app: &A) -> Vec<Item> {
         ..Item::default()
     };
     let packs = pack::packs();
-    let mut out: Vec<Item> = packs
-        .iter()
-        .map(|p| {
-            let whole = pack::untouched(p);
-            let mut i = one(&p.name, &p.note, if p.note["kind"] == "skills" { "skills" } else { "plugin" }, if whole { "ready" } else { "broken" });
-            i.last_fail = (!whole).then(|| "받은 뒤에 내용이 바뀌어 붙이지 않아요. 지우고 다시 받아 주세요.".into());
-            i
-        })
-        .collect();
+    let mut out = vec![Item {
+        kind: "skills".into(),
+        id: format!("bundle:{}", look::ID),
+        name: look::NAME.into(),
+        about: look::ABOUT.into(),
+        from: "plop",
+        on: look::on(),
+        state: "ready",
+        needs: "read".into(),
+        toggle: true,
+        ..Item::default()
+    }];
+    out.extend(packs.iter().map(|p| {
+        let whole = pack::untouched(p);
+        let mut i = one(&p.name, &p.note, if p.note["kind"] == "skills" { "skills" } else { "plugin" }, if whole { "ready" } else { "broken" });
+        i.last_fail = (!whole).then(|| "받은 뒤에 내용이 바뀌어 붙이지 않아요. 지우고 다시 받아 주세요.".into());
+        i
+    }));
     out.extend(pack::servers().iter().map(|s| one(&s.name, &s.note, "mcp", servers::state_of(app, &s.name).unwrap_or("ready"))));
     let new = shelf::BOOKS.iter().filter(|b| !packs.iter().any(|p| p.name == b.name));
     out.extend(new.map(|b| Item {

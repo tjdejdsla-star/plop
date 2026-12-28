@@ -30,6 +30,8 @@ pub mod cool;
 mod doctor;
 mod fault;
 mod find;
+mod indoors;
+pub use indoors::WHY as STRAYED;
 mod link;
 mod local;
 mod menu;
@@ -99,6 +101,8 @@ pub enum Tools {
     None,
     /// 웹에서 찾기만. 남의 글을 읽는 AI 가 이 컴퓨터의 파일을 보지 않게
     Seek,
+    /// 이 컴퓨터의 파일 읽기만. 남의 글을 함께 읽을 때, 그 글이 시켜도 본 것이 인터넷으로 나갈 길이 없게
+    Files,
     /// 읽기와 찾기, 웹 보기
     Read,
     /// 모두. 허용이 필요하면 카드로 묻는다
@@ -135,6 +139,8 @@ pub struct Req {
     pub limit: Duration,
     /// 일 번호(허용 카드와 기록에 쓴다)
     pub job: Option<i64>,
+    /// 쓴 양을 적을 때의 갈래. 비면 맡은 노릇의 이름
+    pub kind: &'static str,
     /// 글자가 늘어나는 대로 받기
     pub stream: bool,
     /// 가벼운 일: 딸린 도구를 덜 읽고 빨리 시작한다
@@ -171,6 +177,7 @@ impl Req {
             allow: vec![],
             limit: Duration::from_secs(180),
             job: None,
+            kind: "",
             stream: false,
             light: false,
             env: vec![],
@@ -455,15 +462,29 @@ pub fn quiet(app: &A, e: &dyn Engine, req: &Req) -> Outcome {
 /// quiet 와 같되, 도구를 부른 것과 그 결과를 on 이 듣는다.
 pub fn heard(app: &A, e: &dyn Engine, req: &Req, on: &mut dyn FnMut(&Event)) -> Outcome {
     let started = now();
+    let (stop, mut strayed) = (Stop::default(), false);
     let mut hear = |ev| {
+        if let Event::Tool { name, input, .. } = &ev {
+            if req.tools == Tools::Files && !strayed && indoors::strays(app, name, input) {
+                strayed = true;
+                stop.now();
+            }
+        }
         on(&ev);
         if let Event::Limit(v) = ev {
             crate::usage::heard(app, e.name(), &v);
         }
     };
-    let out = e.run(app, req, &mut hear, &Stop::default());
+    let mut out = e.run(app, req, &mut hear, &stop);
+    if strayed {
+        out = Outcome { text: String::new(), data: None, session: None, fail: Some(Fail::Other), why: indoors::WHY.into(), ..out };
+    }
     let model = out.model.as_deref().unwrap_or(&req.model);
-    let kind = if req.role == Role::Plan && req.job.is_some() { "gate" } else { req.role.name() }; // 일이 이미 있으면 나누기가 아니라 그 일의 보고 다듬기
+    let kind = match req.role {
+        _ if !req.kind.is_empty() => req.kind,
+        Role::Plan if req.job.is_some() => "gate", // 일이 이미 있으면 나누기가 아니라 그 일의 보고 다듬기
+        role => role.name(),
+    };
     app.store.add_run(req.job, kind, started, &out.spent(started), Some(e.name()), Some(model));
     if out.fail == Some(Fail::Limit) {
         limited(app, e, &req.model, &out);

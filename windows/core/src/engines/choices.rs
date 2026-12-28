@@ -97,12 +97,12 @@ fn codex(models: &[String]) -> Vec<Value> {
         .collect()
 }
 
-/// 내 PC 의 모델. 글을 쓰지 않는 것(문장을 숫자로 바꾸는 것)은 뺀다.
+/// 내 PC 와 호환 API에서 대화할 수 있는 모델.
 fn local(models: &[String], here: bool) -> Vec<Value> {
     let note = if here { pc!("이 PC 안에서, 사용량 없이") } else { "" };
     models
         .iter()
-        .filter(|m| !m.to_lowercase().contains("embed"))
+        .filter(|m| menu::writes(m))
         .map(|m| {
             let name = m.rsplit('/').next().unwrap_or(m);
             choice(m, name, name, note, vec![])
@@ -157,7 +157,7 @@ pub fn decorate(app: &A, e: &E, row: &mut Value) {
     let tired = resting_models(app, e.name());
     let mut models = e.models();
     models.extend(menu::own(app, e.name()).into_iter().filter(|m| !models.contains(m)).collect::<Vec<_>>());
-    models.retain(|m| !tired.iter().any(|(t, _)| m.contains(t.as_str())));
+    models.retain(|m| (e.kind() != "openai" || menu::writes(m)) && !tired.iter().any(|(t, _)| m.contains(t.as_str())));
     row["choices"] = json!(match e.kind() {
         "claude_code" => claude(&models),
         "agy" => gemini(&models),
@@ -177,6 +177,21 @@ pub fn decorate(app: &A, e: &E, row: &mut Value) {
 mod tests {
     use super::*;
     use crate::util::*;
+
+    #[test]
+    fn gemma_is_the_only_chat_model_in_a_mixed_library() {
+        let ids = ["phonon-40m-multilingual", "text-embedding-embeddinggemma-300m-qat", "text-embedding-nomic-embed-text-v1.5", "google/gemma-4-26b-a4b"];
+        let choices = local(&ids.map(String::from), true);
+        assert_eq!(choices.len(), 1);
+        assert_eq!(choices[0]["id"], ids[3]);
+        assert!(ladder(&choices).is_empty());
+        for id in ["gradium/Phonon-31m-en", "test/Qwen3-TTS-12Hz", "whisper-large-v3", "bge-reranker-v2"] {
+            assert!(!menu::writes(id), "{id}");
+        }
+        for id in ["smollm2-360m-instruct", "qwen2-audio-7b-instruct", "chat-ttsish", "gpt-4o-audio-preview"] {
+            assert!(menu::writes(id), "{id}");
+        }
+    }
 
     #[test]
     fn gemini_names_are_gathered_by_family() {

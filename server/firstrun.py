@@ -222,11 +222,11 @@ def _no_ai(ai):
 
 
 def get(store):
-    import workfolders
+    import suggest, workfolders
     rec = _rec(store)
     ai = _ai()
     out = {"done_at": rec.get("done_at"), "ai": ai, "storage": workfolders.public_home(), "folders": folders(), "perm": _perm(),
-           "notify": {"asked": bool(rec.get("notify_asked"))}, "awake": _awake_on(), "view": _view()}
+           "notify": {"asked": bool(rec.get("notify_asked"))}, "awake": _awake_on(), "suggest": suggest.settings()["on"], "view": _view()}
     if rec.get("notify_asked") and rec.get("notify_allowed") is not None:
         out["notify"]["allowed"] = bool(rec["notify_allowed"])
     if _no_ai(ai):
@@ -281,9 +281,14 @@ def finish(store, d):
         patch["view"] = d["view"]
     if d.get("notify") is not None and not isinstance(d["notify"], bool):
         raise ValueError("notify 는 true 또는 false 여야 해요.")
+    import suggest
+    if d.get("suggest") is not None and not isinstance(d["suggest"], bool):
+        raise ValueError("suggest 는 true 또는 false 여야 해요.")
     if patch:
         config.save(patch)
     rec = _rec(store)
+    if d.get("suggest") is not None or (not rec.get("done_at") and not suggest.settings()["on"]):
+        suggest._set(store, on=bool(d.get("suggest")))
     rec.update(done_at=int(time.time()), closed=False, folders=paths)
     if d.get("notify") is not None:
         rec.update(notify_asked=True, notify_allowed=bool(d["notify"]))
@@ -296,7 +301,10 @@ def finish(store, d):
 
 
 def reset(store):
+    import suggest
     rec = _rec(store)
+    if rec.get("done_at") and suggest.settings()["on"]:
+        suggest._set(store, on=True)
     rec.pop("done_at", None)
     rec.update(closed=False, reset=True)
     _save(store, rec)
@@ -365,6 +373,7 @@ def state_part(store, out):
 # plop 앱이 처음 깔 때 여는 화면과 같은 파일이다. 여기서는 브라우저로 열었을 때와 "처음 안내 다시 보기"에 쓴다.
 SCREEN = {"": ("welcome/index.html", "text/html"), "welcome.css": ("welcome/welcome.css", "text/css"),
           "welcome.js": ("welcome/welcome.js", "text/javascript"), "qr.js": ("welcome/qr.js", "text/javascript"),
+          "scene.js": ("welcome/scene.js", "text/javascript"), "scene.css": ("welcome/scene.css", "text/css"),
           "live.js": ("desktop/live.js", "text/javascript")}
 SCREEN_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
               "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

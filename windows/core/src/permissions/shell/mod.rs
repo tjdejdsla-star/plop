@@ -6,6 +6,7 @@ mod cmd;
 mod dotnet;
 mod lex;
 mod names;
+pub mod opts;
 mod params;
 mod power;
 pub mod progs;
@@ -31,12 +32,14 @@ pub struct Prog {
     pub head: String,
     /// 껍질 속 껍질이나 $( ) 안에서 도는가(그 안의 cd 는 바깥에 남지 않는다)
     pub deep: bool,
+    /// $( ) 안에서 도는가: 찍은 것을 바깥 명령이 받는다
+    pub handed: bool,
 }
 
 impl Prog {
     /// 진짜 프로그램이 아니라 .NET 부르기처럼 하는 일만 아는 것.
     fn act(name: &str, depth: u8) -> Prog {
-        Prog { name: name.into(), args: vec![], head: name.into(), deep: depth > 0 }
+        Prog { name: name.into(), args: vec![], head: name.into(), deep: depth > 0, handed: false }
     }
 }
 
@@ -48,10 +51,22 @@ pub struct Write {
     pub deep: bool,
 }
 
+/// < 로 받아 읽는 자리 하나. to 는 적힌 그대로의 받는 프로그램(묶음이나 반복문이 받으면 빈 글).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Take {
+    pub path: String,
+    pub at: usize,
+    pub deep: bool,
+    pub to: String,
+}
+
 #[derive(Default, Debug, Clone)]
 pub struct Scan {
     pub progs: Vec<Prog>,
+    /// 같은 인자에 들어갈 수 있는 여러 값. 보내는 곳을 볼 때 서로 다른 인자로 세지 않는다.
+    pub requests: BTreeMap<usize, Vec<Vec<String>>>,
     pub writes: Vec<Write>,
+    pub takes: Vec<Take>,
     pub words: Vec<String>,
     /// 명령 안에 적은 글을 프로그램에 흘려 넣는가(heredoc)
     pub fed: bool,
@@ -67,6 +82,8 @@ pub struct Scan {
     pub piles: BTreeSet<usize>,
     /// 표준 입력으로 파일이나 다른 글을 받는다(<, <<<)
     pub input: bool,
+    /// 그 글들과, 다른 변수가 든 글이 담긴 변수의 이름과 값
+    held: Vec<(String, String)>,
     /// 값이 적힌 그대로인 변수
     pub known: BTreeSet<String>,
     /// 그 값들(여러 번 넣었거나 for 로 도는 것은 여럿). 빈칸이 든 값은 어떻게 나뉠지 몰라 앱의 자리 말고는 담지 않는다
@@ -111,8 +128,41 @@ impl Scan {
         (out, used)
     }
 
+    /// 그대로 풀지 않는 값을 적어 둔다.
+    fn hold(&mut self, name: &str, vals: &[String]) {
+        for v in vals {
+            let wide = v.contains(char::is_whitespace);
+            self.said.extend(wide.then(|| v.clone()));
+            self.held.extend((wide || !literal(v)).then(|| (name.into(), v.clone())));
+        }
+    }
+
+    /// 이 이름에 이런 글이 들 수 있다고만 적어 둔다.
+    fn hint(&mut self, name: &str, val: &str) {
+        self.held.push((name.into(), val.into()));
+    }
+
+    /// 적어 둔 값까지 풀어 본 글들. 어떻게 나뉠지는 몰라서, 무엇을 가리키는지 볼 때만 쓴다.
+    pub fn spelled(&self, word: &str) -> Vec<String> {
+        let (mut out, mut k) = (vec![word.to_string()], 0);
+        while k < out.len() && out.len() < MANY {
+            let now = out[k].clone();
+            for c in VAR.captures_iter(&now) {
+                let name = c.get(1).or(c.get(2)).map_or("", |n| n.as_str());
+                for (_, v) in self.held.iter().filter(|(n, _)| n == name) {
+                    let next = now.replace(&c[0], v);
+                    if next.len() < 1000 && !out.contains(&next) {
+                        out.push(next);
+                    }
+                }
+            }
+            k += 1;
+        }
+        out.iter().flat_map(|w| self.fill(w).0).collect()
+    }
+
     fn set(&mut self, name: &str, vals: &[String]) {
-        self.said.extend(vals.iter().filter(|v| v.contains(char::is_whitespace)).cloned());
+        self.hold(name, vals);
         if vals.iter().any(|v| v.contains(char::is_whitespace) && !mac_app(v)) || vals.len() > MANY {
             self.vals.entry(name.into()).or_default().resize(MANY + 1, String::new());
         // 다시는 풀지 않는다
@@ -134,6 +184,12 @@ impl Scan {
         let (mut out, mut at) = (vec![], vec![]);
         for p in progs {
             at.push(out.len());
+            if matches!(p.name.as_str(), "curl" | "wget") && p.args.iter().any(|a| a.contains('$')) {
+                let args: Vec<_> = p.args.iter().map(|a| self.fill(a).0).collect();
+                if args.iter().any(|v| v.len() != 1) {
+                    self.requests.insert(out.len(), args);
+                }
+            }
             let runs = [progs::SHELLS, progs::CODERS, progs::HOSTS].iter().any(|l| l.has(&p.name));
             if !runs {
                 out.push(Prog { args: each(self, &p.args), ..p });
@@ -145,9 +201,11 @@ impl Scan {
             out.extend((0..times).map(|n| Prog { args: vals.iter().filter_map(|v| v.get(n % v.len().max(1)).cloned()).collect(), ..p.clone() }));
         }
         self.writes.iter_mut().for_each(|w| w.at = at.get(w.at).copied().unwrap_or(out.len()));
+        self.takes.iter_mut().for_each(|t| t.at = at.get(t.at).copied().unwrap_or(out.len()));
         self.docs.iter_mut().for_each(|d| d.0 = at.get(d.0).copied().unwrap_or(out.len()));
         self.progs = out;
         self.writes = self.writes.iter().flat_map(|w| self.fill(&w.path).0.into_iter().map(|path| Write { path, ..w.clone() })).collect();
+        self.takes = self.takes.iter().flat_map(|t| self.fill(&t.path).0.into_iter().map(|path| Take { path, ..t.clone() })).collect();
         Ok(())
     }
 
@@ -161,6 +219,11 @@ impl Scan {
     /// 이 낱말이 가리킬 수 있는 글들.
     pub fn means(&self, word: &str) -> Vec<String> {
         self.fill(word).0
+    }
+
+    fn take(&mut self, path: &str, words: &[String], depth: u8) {
+        let to = words.first().cloned().unwrap_or_default();
+        self.takes.push(Take { path: path.to_string(), at: self.progs.len(), deep: depth > 0, to });
     }
 
     fn write(&mut self, path: &str, depth: u8) {
@@ -290,6 +353,8 @@ fn shifts(name: &str) -> bool {
             | "PYTHONPATH"
             | "PYTHONSTARTUP"
             | "PAGER"
+            | "BAT_PAGER"
+            | "MANPAGER"
             | "EDITOR"
             | "VISUAL"
             | "LESSOPEN"
@@ -319,11 +384,12 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
         return Err(No);
     }
     let at = out.progs.len();
-    out.progs.push(Prog { name: name.clone(), args: args.to_vec(), head: head.clone(), deep: depth > 0 });
+    out.progs.push(Prog { name: name.clone(), args: args.to_vec(), head: head.clone(), deep: depth > 0, handed: false });
     if inner(out, &name, args, depth)? {
         out.progs.remove(at); // 속의 명령이 모두 목록에 있으므로 껍질은 하는 일이 없다
         out.writes.iter_mut().filter(|w| w.at > at).for_each(|w| w.at -= 1);
         out.docs.iter_mut().filter(|d| d.0 > at).for_each(|d| d.0 -= 1);
+        out.takes.iter_mut().filter(|t| t.at > at).for_each(|t| t.at -= 1);
         let less = |k: usize| if k > at { k - 1 } else { k };
         out.pipes = std::mem::take(&mut out.pipes).into_iter().map(|(k, all)| (less(k), all)).collect();
         out.piles = std::mem::take(&mut out.piles).into_iter().map(less).collect();
@@ -334,10 +400,19 @@ fn add(out: &mut Scan, words: &[String], depth: u8) -> Read<()> {
 /// 다른 명령을 감싸 돌리는 프로그램의 안쪽을 읽는다. 껍질이 돌리는 글을 다 읽었으면 true.
 fn inner(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bool> {
     let after = |k: usize| args.get(k + 1).ok_or(No);
+    for run in opts::runs(name, args) {
+        match &run[..] {
+            [text] => read(Shell::Bash, text, depth + 1, out)?,
+            words => add(out, words, depth + 1)?,
+        }
+    }
     match name {
         _ if progs::SHELLS.has(name) => {
             if let Some(k) = wrap::told(args) {
-                return read(Shell::Bash, args.get(k).ok_or(No)?, depth + 1, out).map(|_| true);
+                read(Shell::Bash, args.get(k).ok_or(No)?, depth + 1, out)?;
+                // 뒤에 붙은 것은 그 글이 $0, $1 로 받아 쓴다
+                args[k + 1..].iter().for_each(|w| out.take(w, &args[..0], depth));
+                return Ok(true);
             }
         }
         "powershell" | "pwsh" | "powershell_ise" => return power_args(out, name, args, depth),
@@ -425,7 +500,7 @@ fn power_args(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bo
         }
         if is("file", 1) {
             let file = args.get(k + 1).ok_or(No)?;
-            out.progs.push(Prog { name: "powershell".into(), args: vec![file.clone()], head: file.clone(), deep: true });
+            out.progs.push(Prog { name: "powershell".into(), args: vec![file.clone()], head: file.clone(), deep: true, handed: false });
             return Ok(true);
         }
         let takes = is("executionpolicy", 2)
@@ -453,7 +528,7 @@ fn power_args(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<bo
     }
     // pwsh 는 이름 없는 첫 값을 파일로, powershell 은 명령으로 읽는다
     if name == "pwsh" && first.to_ascii_lowercase().ends_with(".ps1") {
-        out.progs.push(Prog { name: "powershell".into(), args: vec![first.clone()], head: first.clone(), deep: true });
+        out.progs.push(Prog { name: "powershell".into(), args: vec![first.clone()], head: first.clone(), deep: true, handed: false });
         return Ok(true);
     }
     read(Shell::Power, &rest.join(" "), depth + 1, out).map(|_| true)

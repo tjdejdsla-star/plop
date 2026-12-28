@@ -24,6 +24,8 @@ export async function run(t) {
 const rail1 = name => `#rail ${does(name)}`;
 const has = (t, name) => async () => (await t.attr(SHELL, 'class')).split(' ').includes(name);
 const chosen = (t, name) => () => t.attr(rail1(name), 'aria-current');
+/// 열린 화면의 이름. 메모는 제목 자리에 칸 셋이 있어 그 줄의 이름을 읽는다.
+const named = async t => await t.attr('#tool-head h1, .dig-tabs', 'aria-label') || t.text('#tool-head h1');
 
 /// 왼쪽 메뉴: 누른 화면이 열리고, 그 자리에 있다고 보인다.
 async function rail(t) {
@@ -31,7 +33,7 @@ async function rail(t) {
     await t.check(`왼쪽 메뉴 › ${word}: 그 화면이 열리고 그 줄이 골라진 것으로 보임`, async () => {
       await t.press(rail1(name));
       await t.same(chosen(t, name), 'page', '메뉴가 골라지지 않아요');
-      await t.same(() => t.text('#tool-head h1'), word, '다른 화면이 열렸어요');
+      await t.same(() => named(t), word, '다른 화면이 열렸어요');
       if (await t.attr(rail1('home'), 'aria-current')) throw Error('홈도 함께 골라져 있어요');
     });
   }
@@ -70,12 +72,12 @@ async function trail(t) {
     await t.press(rail1('history'));
     await t.same(off('forward'), true, '앞이 없는데 켜져 있어요');
     await t.press(does('back'));
-    await t.same(() => t.text('#tool-head h1'), '메모', '뒤로 가지 않아요');
+    await t.same(() => named(t), '메모', '뒤로 가지 않아요');
     await t.press(does('back'));
     await t.same(has(t, 'is-home'), true, '홈까지 돌아오지 않아요');
     await t.press(does('forward'));
     await t.press(does('forward'));
-    await t.same(() => t.text('#tool-head h1'), '기록', '앞으로 가지 않아요');
+    await t.same(() => named(t), '기록', '앞으로 가지 않아요');
     await t.same(off('forward'), true, '끝까지 왔는데 켜져 있어요');
     await t.press(rail1('home'));
   });

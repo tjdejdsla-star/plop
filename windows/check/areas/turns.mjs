@@ -33,9 +33,13 @@ async function openJob(t, id) {
 }
 
 async function running(t) {
-  await t.check('하는 중인 일의 과정 한 줄: 지금 몇 단계인지 보이고, 누르면 단계가 다 나오며 지금 하는 단계가 표시됨', async () => {
+  await t.check('하는 중이면 단계가 바로 펼쳐지고, 접었다 다시 펴도 지금 단계가 보임', async () => {
     await openTalk(t, NAME);
     await t.sees(FOLD + ' >> text=3단계 중 2단계');
+    await t.same(() => t.attr(FOLD, 'aria-expanded'), 'true', '하는 중인데 과정이 접혀 있어요');
+    for (const name of PLAN) await t.sees(`${STEP} li >> text=${name}`);
+    await t.press(FOLD);
+    await t.same(() => t.attr(FOLD, 'aria-expanded'), 'false', '직접 접을 수 없어요');
     await t.press(FOLD);
     for (const name of PLAN) await t.sees(`${STEP} li >> text=${name}`);
     await t.same(() => t.text(STEP + ' li[aria-current=step] b'), '표 만들기', '지금 하는 단계가 달라요');
@@ -60,6 +64,7 @@ async function finished(t) {
   await t.check('결과 카드의 과정: 거친 단계가 펼쳐지고, 다시 누르면 접힘', async () => {
     await openTalk(t, NAME);
     const fold = '.wd-th .rc [data-rc=fold]';
+    await t.same(() => t.attr(fold, 'aria-expanded'), 'false', '결과가 왔는데 과정이 펼쳐져 있어요');
     await t.press(fold);
     for (const name of ['자료 읽기', '표 만들기']) await t.sees(`.wd-th .rc-fold li >> text=${name}`);
     await t.press(fold);

@@ -105,7 +105,7 @@ phone and the other apps are windows into it. More in
 
 ### Mac
 
-> [plop 1.21.0 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.21.0) requires an Apple silicon Mac running macOS 13 or later.
+> [plop 1.22.2 for Mac](https://github.com/tjdejdsla-star/plop/releases/tag/v1.22.2) requires an Apple silicon Mac running macOS 13 or later.
 
 1. Download `plop-<version>.dmg` from [Releases](../../releases). It is signed and
    notarized by Apple.
@@ -120,15 +120,15 @@ To remove plop, choose **Remove plop** in Settings > Help. It asks whether to ke
 
 ### Windows
 
-> [plop 1.22.1 for Windows](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.1) requires Windows 11. That page lists what is new and what has not been tested yet.
+> [plop 1.22.2 for Windows](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.2) requires Windows 11. That page lists what is new and what has not been tested yet.
 
-1. Download `plop-<version>-setup.exe` from [that page](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.1) and open it.
+1. Download `plop-<version>-setup.exe` from [that page](https://github.com/tjdejdsla-star/plop/releases/tag/windows-v1.22.2) and open it.
 2. It isn't code-signed yet, so Windows shows a blue warning. Choose **More info**, then **Run anyway**.
 
 It works by itself, or shows the plop running on your Mac (1.21.0 or later) or on another PC.
 
 It has its own version number and its own release page, so *Latest* on Releases is the Mac version. The source is in
-[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.1/windows) at the tag `windows-v1.22.1`.
+[`windows/`](https://github.com/tjdejdsla-star/plop/tree/windows-v1.22.2/windows) at the tag `windows-v1.22.2`.
 
 ## Run from source
 

@@ -91,7 +91,7 @@ fn meet(app: &A, link: &Arc<Link>, via: &'static str, first: &[u8]) -> Result<Me
     match link.admit(app, &hello.phone, &said, via) {
         Ok(d) => {
             let say = json!({"v": 1, "ok": true, "device": d.id, "mac": super::home::pc_name(), "ver": crate::app::VERSION, "via": via,
-                "lan": link.hints(), "push": d.push.is_some(), "relay": super::relay::address()});
+                "lan": link.hints(), "push": d.push.is_some(), "relay": super::relay::address(), "apns_topic": crate::push::direct::topic(), "apns_wake": true});
             Ok(Met::In(Box::new((hello.answer(say.to_string().as_bytes())?, d))))
         }
         Err(why) => Ok(Met::Refused(hello.answer(json!({"v": 1, "ok": false, "why": why}).to_string().as_bytes())?.msg, why)),
@@ -197,8 +197,8 @@ impl Talk {
                 }
             }
             Some("ping") => self.reply(json!({"t": "pong", "at": now() as i64})),
-            Some("push") => self.listen(Push::read(&m), false).await,
-            Some("push_off") => self.listen(None, true).await,
+            Some("push") => self.listen(Push::read(&m), false, m.get("seq").and_then(Value::as_u64)).await,
+            Some("push_off") => self.listen(None, true, None).await,
             Some("bye") => {
                 *self.line.why.lock() = "bye";
                 return false;
@@ -215,12 +215,14 @@ impl Talk {
     }
 
     /// 알림 받을 자리. 꼴이 틀린 것은 버리고 앞의 것을 그대로 둔다. 켰다 껐다 하면 마지막 말이 남게 차례로 적는다.
-    async fn listen(&self, push: Option<Push>, off: bool) {
-        if off || push.is_some() {
+    async fn listen(&self, push: Option<Push>, off: bool, seq: Option<u64>) {
+        let ok = if off || push.is_some() {
             let (link, id) = (self.link.clone(), self.line.device.clone());
-            let _ = tokio::task::spawn_blocking(move || link.set_push(&id, push)).await;
-        }
-        self.reply(json!({"t": "push_ok"}));
+            tokio::task::spawn_blocking(move || link.set_push(&id, push)).await.unwrap_or(false)
+        } else {
+            false
+        };
+        self.reply(json!({"t": "push_ok", "ok": ok, "seq": seq}));
     }
 
     fn asked(&mut self, m: Map<String, Value>) {

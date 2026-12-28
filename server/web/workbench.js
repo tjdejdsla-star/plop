@@ -219,11 +219,12 @@ function wbAction(a,id,v,keys=false){
     post('/threads/'+id+'/pin',{on:!t.pinned}).then(()=>{SW.cardsAt=0; cardsLoad(true)},()=>wToast('고정 변경 실패')).finally(()=>{ WB.pins.delete(id); wbLoad() });
   }
 }
-// Right click, or a long press where the browser sends no contextmenu event (iOS Safari).
 function wbHold(e){
   const b=e.target.closest?.('.wb-open');
-  if(!b) return;
-  const menu=at=>wbMenu('wbActions',+b.dataset.id,wbItem(b.dataset.id),at);
+  if(b) holdMenu(e,at=>wbMenu('wbActions',+b.dataset.id,wbItem(b.dataset.id),at));
+}
+// Right click, or a long press where the browser sends no contextmenu event (iOS Safari).
+function holdMenu(e,menu){
   if(e.type==='contextmenu'){e.preventDefault();if(!$('#ctx'))menu({x:e.clientX,y:e.clientY});return}
   if(e.pointerType!=='touch') return;
   const at={x:e.clientX,y:e.clientY}, off=new AbortController(), end=()=>{clearTimeout(clock);off.abort()};

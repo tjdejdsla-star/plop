@@ -58,6 +58,35 @@ fn reading_passes_and_leaves_a_line() {
     assert_eq!((a.s("status"), a.s("note"), a.s("tool_name")), ("allowed", "자동 허용", "PowerShell"));
 }
 
+/// 진행 화면은 이 기록에서 지금 하는 일을 읽는다.
+#[test]
+fn a_running_job_says_what_it_does_and_not_where() {
+    let b = bench(json!({}));
+    let at = |name: &str| json!({"file_path": format!("D:\\Work\\작업실\\projects\\out\\pages\\{name}"), "content": "x"});
+    let mut seen = vec![];
+    for (tool, input, now) in [
+        ("Write", at("02.html"), "웹 페이지 만드는 중"),
+        ("Edit", at("02.html"), "웹 페이지 고치는 중"),
+        ("Edit", at("pages.py"), "코드 고치는 중"),
+        ("Write", at("플롭-7-장보기.md"), "‘장보기’ 쓰는 중"),
+        ("Write", at("data.json"), "파일 만드는 중"),
+        ("Read", at("표지.png"), "사진 보는 중"),
+        ("Grep", json!({"pattern": "x"}), "파일을 찾는 중"),
+        ("WebSearch", json!({"query": "한글 글꼴"}), "‘한글 글꼴’ 찾아보는 중"),
+        ("PowerShell", json!({"command": "Get-ChildItem"}), "컴퓨터에서 확인하는 중"),
+        ("PowerShell", json!({"command": "Get-ChildItem", "description": "글꼴이 있는지 보려고"}), "글꼴이 있는지 보는 중"),
+    ] {
+        assert_eq!(b.by(b.job, tool, input), Verdict::Allow, "{tool} {now}");
+        let j = b.app.store.job(b.job).unwrap();
+        assert_eq!(crate::threads::job_now(&j).as_deref(), Some(now));
+        let name = crate::threads::text::process(&j, 1).remove(0);
+        assert!(name.ends_with('기'), "{name}");
+        seen.extend([now.to_string(), name]);
+    }
+    seen.retain(|t| !t.contains("글꼴이") && !t.contains('‘'));
+    assert_eq!(crate::testing::without_english(&seen), [""; 0]);
+}
+
 #[test]
 fn deleting_is_refused_with_another_way() {
     let b = bench(json!({}));

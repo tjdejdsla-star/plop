@@ -181,7 +181,3 @@ fn context_line(it: &Value, exclude: &[i64]) -> Option<String> {
 
 /// 걸음과 카드가 같은 이름을 쓰게 다시 내보낸다.
 pub use who::meta;
-/// 진행 기록의 마지막 과정.
-pub fn last_process(j: &Row) -> Option<String> {
-    text::process(j, 1).pop()
-}

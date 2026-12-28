@@ -220,7 +220,7 @@ fn guide(off: &Shut, desktop: bool, presses: bool, login: bool) -> String {
     if !names.is_empty() {
         out += &format!(
             "\n- 지금 이 Mac 에서 꺼져 있는 권한: {}. 이것이 필요한 동작은 안 되니 돌아가려 애쓰지 말고, 꼭 필요했으면 결과에 \
-             \"내가 할 일: Mac 권한 켜기 | Mac 에서 plop 설정 → Mac → Mac 제어와 Google 에서 꺼진 권한을 켜 주세요 | 오늘\" 한 줄을 적는다.",
+             \"내가 할 일: Mac 권한 켜기 | plop 설정 → Mac 에서 꺼진 권한을 켜 주세요(전체 디스크 접근은 더 보기 안) | 오늘\" 한 줄을 적는다.",
             names.join(", ")
         );
     }

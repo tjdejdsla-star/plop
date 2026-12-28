@@ -58,6 +58,8 @@ const BY_SELF: &str =
 enum Hit {
     /// 무엇을 누르는지 알 수 없다
     Unknown,
+    /// 돌리는 코드가 불러 쓰는 이 파일에 누르는 코드가 있다. 이 명령이 정말 누르는지는 모른다
+    Lent(PathBuf),
     /// plop 과 Claude 의 창
     Own,
     /// 사용자가 직접 누를 단추. line 은 카드에 적을 한 줄
@@ -89,6 +91,9 @@ pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
     }
     if hits.contains(&Hit::Unknown) {
         return no(HOW, BY_NAME, String::new());
+    }
+    if let Some(Hit::Lent(file)) = hits.iter().find(|h| matches!(h, Hit::Lent(_))) {
+        return no(brings::LENT, &brings::BY_LENT.replace("FILE", &file.to_string_lossy()), String::new());
     }
     let mut lines: Vec<&str> = vec![];
     let mut first = None;

@@ -1,0 +1,17 @@
+/* 찾는 동안의 그림(dig-hunt.js). 넓은 화면과 좁은 화면이 함께 쓴다 */
+.hunt{display:block;position:relative;aspect-ratio:1;pointer-events:none;contain:layout}
+.hunt img{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0}
+.hunt-lens{position:absolute;inset:0;will-change:transform}
+.hunt-eye{position:absolute;overflow:hidden;border-radius:50%;background:var(--hunt)}
+.hunt-in{position:absolute;will-change:transform}
+.hunt-got{opacity:0}
+/* 목록 아래 한 줄에서는 작은 돋보기가 둥글게 훑는다 */
+.hunt-mini{display:grid;flex:none;animation:hunt-mini 1.9s linear infinite}
+@keyframes hunt-mini{0%,to{transform:translate(1.5px,0)}12.5%{transform:translate(1.1px,1.1px)}25%{transform:translate(0,1.5px)}37.5%{transform:translate(-1.1px,1.1px)}50%{transform:translate(-1.5px,0)}62.5%{transform:translate(-1.1px,-1.1px)}75%{transform:translate(0,-1.5px)}87.5%{transform:translate(1.1px,-1.1px)}}
+@media(prefers-reduced-motion:reduce){.hunt-mini{animation:none}}
+
+.dig-scene,.dig-part{display:block;pointer-events:none}
+.dig-scene{position:relative;width:100%;aspect-ratio:1;overflow:clip;isolation:isolate}
+.dig-part{position:absolute;inset:0;background-image:var(--dig-image,none);background-repeat:no-repeat;background-size:200% 200%}
+/* 돋보기가 오른쪽 끝의 잎에 멈춰도 손잡이와 그림자가 화면 안에 남는다. */
+.hunt-slot>.hunt{scale:.73;translate:.4% -2.3%}

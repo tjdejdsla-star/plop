@@ -267,7 +267,7 @@ impl Said<'_> {
     /// 말을 대화 기록에 적고, 답할 자리를 만들어 대화 AI 의 차례에 세운다.
     fn to_talk(&self, text: &str, forced: bool, open: bool) -> Value {
         let s = &self.app.store;
-        let me = s.add_talk("me", &format!("{text}{}", self.line.att), true, json!({}));
+        let me = s.add_talk("me", &format!("{text}{}", self.line.att), true, self.line.extra());
         let reply = s.add_talk("hub", "", false, json!({"reply_to": me}));
         if let Some(t) = self.line.here["thread"].as_i64() {
             crate::threads::attach(s, "talk", me, t);

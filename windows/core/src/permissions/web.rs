@@ -1,4 +1,5 @@
 //! 명령이 어느 주소를 읽고 어디로 보내는지.
+use super::shell::opts::{self, Act};
 use super::shell::progs::{self, has, params, sub};
 use super::shell::{Prog, Scan};
 use regex::Regex;
@@ -35,19 +36,167 @@ pub fn own_urls(text: &str) -> bool {
 
 /// 인터넷에 읽기만이 아니라 보내는가.
 pub fn web_sends(res: &Scan) -> bool {
+    res.progs.iter().enumerate().any(|(k, p)| has(progs::WEB, &p.name) && sends(res, k, p))
+}
+
+fn sends(res: &Scan, k: usize, p: &Prog) -> bool {
+    declared(p) || form(p, fed(res, k)) || opts::given(&p.name, &p.args).0.iter().any(gives)
+}
+
+fn fed(res: &Scan, k: usize) -> bool {
+    res.pipes.contains_key(&k) || res.takes.iter().any(|t| t.at == k) || res.docs.iter().any(|d| d.0 == k)
+}
+
+fn declared(p: &Prog) -> bool {
     static FORM: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^(-d.*|--data\S*|-F.*|--form\S*|-T.*|--upload-file.*|--json.*|--post-data.*|--post-file.*|--body-\S*)$").unwrap());
     static VERB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(-X|--request=|--method=)?(POST|PUT|PATCH|DELETE)$").unwrap());
-    res.progs.iter().any(|p: &Prog| {
-        if !has(progs::WEB, &p.name) {
+    let a = params(&p.args);
+    let ps = a.get(&["method", "custommethod"]).is_some_and(|m| !matches!(m.to_lowercase().as_str(), "get" | "head" | "options"))
+        || a.named.iter().any(|(n, _)| ["body", "infile", "form"].iter().any(|f| n.len() >= 2 && f.starts_with(n.as_str())))
+        || a.get(&["transfertype"]).is_some_and(|t| t.to_lowercase().starts_with("upload"));
+    let native = p.name.starts_with("invoke-") || p.name == "start-bitstransfer";
+    ps || p.args.iter().any(|x| VERB.is_match(x)) || !native && p.args.iter().any(|x| FORM.is_match(x))
+}
+
+/// 이 옵션이 무엇을 실어 보내는가. 파일에 적힌 설정이나 주소를 따르는 것은 무엇을 보낼지 몰라 보내는 것으로 친다.
+fn gives(o: &opts::Opt) -> bool {
+    let v = o.value.as_str();
+    match (o.act, o.name) {
+        (Act::Send | Act::Auth, _) => true,
+        (Act::Look, "request" | "method") => !matches!(v.to_lowercase().as_str(), "" | "get" | "head" | "options"),
+        (Act::Look, "header" | "proxy-header" | "url") => v.starts_with('@'),
+        (Act::Look, "url-query") => v.contains('@'),
+        (Act::Look, "cookie") => !v.is_empty() && !v.contains('='),
+        (Act::Look, "execute") => v.contains('=') && !v.trim_start().starts_with("robots"),
+        _ => false,
+    }
+}
+
+/// http(httpie)는 주소 뒤에 칸=값, 칸@파일 을 적거나 글을 이어 받으면 보낸다. lynx 는 옵션으로 보낸다.
+fn form(p: &Prog, fed: bool) -> bool {
+    static FIELD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w.\[\]-]+(?::?=[^=]|:?=$|:?=?@)").unwrap());
+    match p.name.as_str() {
+        "http" | "https" => {
+            fed || p.args.iter().any(|a| a.starts_with('@') || a.starts_with("--raw") || a.starts_with("--session") || !a.starts_with('-') && FIELD.is_match(a))
+        }
+        "lynx" => p.args.iter().any(|a| a.starts_with("-post") || a.starts_with("-cmd_script")),
+        _ => false,
+    }
+}
+
+/// 반복문에서 값이 달라져도 보내는 곳이 모두 이 컴퓨터인가. 조합이 많거나 불확실하면 묻는다.
+fn every_request(words: &[Vec<String>], check: impl Fn(&[String]) -> bool) -> bool {
+    let mut size = 1;
+    for values in words {
+        size *= values.len();
+        if size == 0 || size > 48 {
             return false;
         }
-        let a = params(&p.args);
-        let ps = a.get(&["method", "custommethod"]).is_some_and(|m| !matches!(m.to_lowercase().as_str(), "get" | "head" | "options"))
-            || a.named.iter().any(|(n, _)| ["body", "infile", "form"].iter().any(|f| n.len() >= 2 && f.starts_with(n.as_str())))
-            || a.get(&["transfertype"]).is_some_and(|t| t.to_lowercase().starts_with("upload"));
-        let native = p.name.starts_with("invoke-") || p.name == "start-bitstransfer";
-        ps || p.args.iter().any(|x| VERB.is_match(x)) || !native && p.args.iter().any(|x| FORM.is_match(x))
+    }
+    (0..size).all(|mut n| {
+        let args = words
+            .iter()
+            .map(|v| {
+                let arg = v[n % v.len()].clone();
+                n /= v.len();
+                arg
+            })
+            .collect::<Vec<_>>();
+        check(&args)
+    })
+}
+
+fn near(a: &str) -> bool {
+    static HERE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(r"(?i)^(?:https?://)?(?:127\.0\.0\.1|0\.0\.0\.0|localhost|\[::1\])", r"(?::(?:\d+(?:\$\w+)?|\$\w+|\$\{\w+\}))?(?:/|\?|$)")).unwrap()
+    });
+    HERE.is_match(a)
+}
+
+/// 적힌 목적지로 곧장 가는지 알 수 없으면 그 주소에 대한 이전 허락을 쓰지 않는다.
+fn detour(name: &str, options: &[opts::Opt]) -> bool {
+    let mut follows = name == "wget";
+    for o in options {
+        match (o.act, o.name) {
+            (Act::Follow | Act::Auth | Act::Via, _) | (Act::Send, "config" | "input-file" | "netrc-file") => return true,
+            (Act::Look, "execute") if gives(o) => return true,
+            (Act::Look, "url") if o.value.starts_with('@') => return true,
+            (Act::Look, "max-redirect") => follows = o.value != "0",
+            _ => {}
+        }
+    }
+    follows
+}
+
+pub fn indirect(res: &Scan) -> bool {
+    res.progs.iter().enumerate().any(|(k, p)| {
+        if !has(progs::WEB, &p.name) || !sends(res, k, p) {
+            return false;
+        }
+        match p.name.as_str() {
+            "curl" | "wget" => detour(&p.name, &opts::given(&p.name, &p.args).0),
+            "http" | "https" => p.args.iter().any(|a| {
+                a.starts_with("--proxy")
+                    || a.starts_with("--follow")
+                    || a.starts_with("--session")
+                    || a.starts_with('-') && !a.starts_with("--") && a.contains('F')
+            }),
+            "invoke-webrequest" | "invoke-restmethod" => params(&p.args).get(&["proxy", "websession"]).is_some(),
+            _ => false,
+        }
+    })
+}
+
+fn direct(res: &Scan, name: &str, args: &[String]) -> bool {
+    let (options, rest) = opts::given(name, args);
+    if detour(name, &options) {
+        return false;
+    }
+    let mut target = false;
+    for o in options {
+        match (o.act, o.name) {
+            (Act::Look, "url") if !near(&o.value) => return false,
+            (Act::Look, "url") => target = true,
+            _ => {}
+        }
+    }
+    for word in rest {
+        if near(&word) {
+            target = true;
+        } else if !header_only(res, &word) {
+            return false;
+        }
+    }
+    target
+}
+
+/// 한 변수에 담아 둔 정적인 머리말 한 쌍은 주소가 아니다.
+fn header_only(res: &Scan, word: &str) -> bool {
+    static HEADER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:-H|--header)\s+[\w-]+:[\w./+;-]+$").unwrap());
+    let Some(name) = word.strip_prefix('$') else { return false };
+    if !res.known.contains(name) {
+        return false;
+    }
+    let said = res.spelled(word);
+    said.len() > 1 && said[1..].iter().all(|s| HEADER.is_match(s))
+}
+
+/// 섞어 적은 여러 요청에서 파일과 목적지는 그 요청 안에서 짝짓는다.
+pub fn stays(res: &Scan, all_local: bool) -> bool {
+    res.progs.iter().enumerate().filter(|(_, p)| has(progs::WEB, &p.name)).all(|(k, p)| {
+        let explicit = declared(p) || form(p, fed(res, k));
+        if !explicit && !opts::given(&p.name, &p.args).0.iter().any(gives) {
+            return true;
+        }
+        if explicit && !all_local {
+            return false;
+        }
+        if !matches!(p.name.as_str(), "curl" | "wget") {
+            return all_local && p.args.iter().any(|a| near(a));
+        }
+        let here = |args: &[String]| direct(res, &p.name, args);
+        res.requests.get(&k).map_or_else(|| here(&p.args), |words| every_request(words, here))
     })
 }
 

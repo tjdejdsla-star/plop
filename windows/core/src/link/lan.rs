@@ -85,7 +85,7 @@ fn bound() -> Option<Ipv4Addr> {
 fn bind() -> std::io::Result<std::net::TcpListener> {
     let link = &conf::get()["link"];
     let set = link["lan_port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p > 0);
-    // 앞선 판과 나란히 깔린 앱은 다른 문을 쓴다(apple/Mac/core.plist)
+    // 앞선 판과 나란히 깔린 앱은 다른 문을 쓴다
     let given = || std::env::var("PLOP_LAN_PORT").ok().and_then(|p| p.parse().ok());
     let port = set.or_else(given).unwrap_or(PORT);
     let ip = bound().unwrap_or(Ipv4Addr::UNSPECIFIED);

@@ -35,6 +35,9 @@ pub struct Push {
     pub key: String,
     #[serde(default)]
     pub url: Option<String>,
+    /// 직접 보낼 수 있는 개인용 본체만 받는다. 다른 알림 열쇠처럼 열쇠고리에만 둔다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct: Option<crate::push::direct::Address>,
 }
 
 impl Push {
@@ -44,7 +47,8 @@ impl Push {
         let (id, key) = (word("push_id"), word("key"));
         let fits = id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
         noise::raw32(&key).filter(|_| fits)?;
-        Some(Push { id, key, url: Some(head(&word("url"), 200)).filter(|u| !u.is_empty()) })
+        let direct = m.get("direct").and_then(crate::push::direct::Address::read);
+        Some(Push { id, key, url: Some(head(&word("url"), 200)).filter(|u| !u.is_empty()), direct })
     }
 }
 
@@ -104,16 +108,17 @@ impl Devices {
     }
 
     /// 알림 받을 자리를 바꾼다. None 이면 더는 보내지 않는다.
-    pub fn set_push(&mut self, id: &str, push: Option<Push>) {
+    pub fn set_push(&mut self, id: &str, push: Option<Push>) -> bool {
         let name = self.note_key(id);
-        let Some(d) = self.list.iter_mut().find(|d| d.id == id) else { return };
+        let Some(d) = self.list.iter_mut().find(|d| d.id == id) else { return false };
         if d.push == push {
-            return;
+            return true;
         }
         match &push {
             Some(p) => {
                 if let Err(e) = crate::os::secret_set(&name, json!(p).to_string().as_bytes()) {
                     note!("알림 열쇠를 적어 두지 못했어요: {e}");
+                    return false;
                 }
             }
             None => {
@@ -121,6 +126,7 @@ impl Devices {
             }
         }
         d.push = push;
+        true
     }
 
     /// 알림을 받을 폰.

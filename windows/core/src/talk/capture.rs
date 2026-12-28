@@ -1,5 +1,5 @@
 //! POST /capture: 화면과 단축어가 보낸 한 줄을 읽어 가르는 곳(sort)에 넘기고, 고른 것(자리, 권한)을 단다(server/server.py _capture).
-use super::{attach, once, preset, Line};
+use super::{attach, once, preset, spots, Line};
 use crate::http::Peer;
 use crate::prelude::*;
 use crate::work::Chosen;
@@ -60,6 +60,8 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
     let folder = if job { Value::Null } else { workfolders::prepare(app, d)? };
     let to = if job { d["to"].as_str().filter(|t| !t.is_empty()).map(String::from) } else { agent(&app.store, d, &mut text) };
     let (att, files) = attach::save(&d["files"])?;
+    let spots::Kept { att: spotted, marks } = spots::save(&d["marks"])?;
+    let att = spots::join(spotted, att);
     if let Some(to) = to {
         return match app.store.msg_reply(&to, &format!("{text}{att}"), None, Value::Null) {
             Some(id) => Ok(json!({"parts": [], "msg": {"id": id, "agent": to}})),
@@ -85,7 +87,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         ],
     );
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
-    let line = Line { text, src: src.into(), mode: mode.into(), want: chosen.want(), att, here: here.clone() };
+    let line = Line { text, src: src.into(), mode: mode.into(), want: chosen.want(), att, marks, here: here.clone() };
     let mut out = super::take(app, line)?;
     let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));
     let shaped = here["shape"].is_object().then(|| out["parts"].as_array().into_iter().flatten().map(|p| p["id"].clone()).collect::<Vec<_>>());

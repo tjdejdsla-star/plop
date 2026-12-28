@@ -11,7 +11,7 @@ CREATE INDEX IF NOT EXISTS memos_norm ON memos(norm_url);
 CREATE INDEX IF NOT EXISTS memos_upd ON memos(archived, pinned, updated);
 CREATE TABLE IF NOT EXISTS trash_memos(id INTEGER PRIMARY KEY, row TEXT, title TEXT, kind TEXT, deleted_at REAL);";
 /// 나중에 더한 칸.
-const COLS: [(&str, &str); 22] = [
+const COLS: [(&str, &str); 26] = [
     ("state", "TEXT"),
     ("origin", "TEXT"),
     ("body", "TEXT DEFAULT ''"),
@@ -35,8 +35,14 @@ const COLS: [(&str, &str); 22] = [
     // 링크를 읽어 둔 때. 비었으면 아직 열어 보지 않았다(윈도우 판)
     ("read_at", "REAL"),
     ("lack", "TEXT"),
+    // 접힌 것을 다시 꺼낸 때. 이때부터 다시 일주일을 센다
+    ("front_at", "REAL"),
+    // 묻거나 시킨 말에 답해야 하는 때(answer.rs). 못 했으면 다시 해 볼 때와 못 한 횟수
+    ("ask_at", "REAL"),
+    ("ask_try", "REAL"),
+    ("ask_n", "INTEGER DEFAULT 0"),
 ];
-const LOG_MOST: usize = 24;
+const LOG_MOST: usize = 60;
 /// 예전에는 덧붙인 말을 기록의 이 머리로만 알아보았다
 pub const NOTE_HEAD: &str = "덧붙이셨어요: ";
 
@@ -119,9 +125,13 @@ pub fn log_mine(s: &Store, id: i64, say: &str) {
     push(s, id, json!({"at": now(), "text": format!("{NOTE_HEAD}{}", head(&one_line(say), 120)), "who": "me", "say": head(&one_line(say), 600)}));
 }
 
-/// 덧붙인 말에 plop 이 한 답.
-pub fn log_reply(s: &Store, id: i64, text: &str) {
-    push(s, id, json!({"at": now(), "text": head(&one_line(text), 200), "who": "plop"}));
+/// 덧붙인 말에 plop 이 한 답. to 는 그 말을 한 때, from 은 답의 바탕이 된 곳.
+pub fn log_reply(s: &Store, id: i64, to: f64, text: &str, from: &[(String, String)]) {
+    let mut line = json!({"at": now(), "text": clip(&one_line(text), 200), "who": "plop", "say": text, "to": to});
+    if !from.is_empty() {
+        line["from"] = json!(from.iter().map(|(name, url)| json!({"name": name, "url": url})).collect::<Vec<_>>());
+    }
+    push(s, id, line);
 }
 
 fn push(s: &Store, id: i64, line: Value) {
@@ -137,6 +147,8 @@ fn push(s: &Store, id: i64, line: Value) {
 pub struct Talk {
     pub me: String,
     pub re: Option<String>,
+    /// 답의 바탕이 된 곳 [{"name", "url"}]
+    pub from: Value,
     pub at: f64,
 }
 
@@ -146,19 +158,23 @@ pub fn talk(m: &Row) -> Vec<Talk> {
         let (text, who) = (st(&x["text"]), st(&x["who"]));
         if who == "me" || (who.is_empty() && text.starts_with(NOTE_HEAD)) {
             let me = Some(st(&x["say"])).filter(|t| !t.is_empty()).unwrap_or(text.strip_prefix(NOTE_HEAD).unwrap_or(text));
-            out.push(Talk { me: me.into(), re: None, at: num(&x["at"]) });
+            out.push(Talk { me: me.into(), re: None, from: Value::Null, at: num(&x["at"]) });
         } else if who == "plop" {
-            if let Some(last) = out.last_mut().filter(|t| t.re.is_none()) {
-                last.re = Some(text.into());
+            // 답하는 사이에 다른 말을 더 했으면, 답은 그것이 답한 말 아래에 놓는다
+            let to = x["to"].as_f64();
+            let mine = out.iter_mut().rev().find(|t| to.is_none_or(|to| (t.at - to).abs() < 0.001));
+            if let Some(t) = mine.filter(|t| t.re.is_none()) {
+                t.re = Some(Some(st(&x["say"])).filter(|t| !t.is_empty()).unwrap_or(text).into());
+                t.from = x["from"].clone();
             }
         }
     }
     out
 }
 
-/// 아직 답하지 않은 덧붙인 말들.
-pub fn unanswered(m: &Row) -> Vec<String> {
-    let mut left: Vec<String> = talk(m).into_iter().rev().take_while(|t| t.re.is_none()).map(|t| t.me).collect();
+/// 마지막 답 뒤에 덧붙인, 아직 답하지 않은 말들.
+pub fn unanswered(m: &Row) -> Vec<Talk> {
+    let mut left: Vec<Talk> = talk(m).into_iter().rev().take_while(|t| t.re.is_none()).collect();
     left.reverse();
     left
 }

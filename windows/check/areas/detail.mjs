@@ -33,6 +33,8 @@ export async function run(t) {
   t.acts([{ when: /더 천천히/, do: [{ end: '요약: 하루 두 곳으로 줄였어요.\n파일: 없음' }] }]);
   await t.post('/projects', { name: ROOM });
   const { steps: [{ job }] } = await t.give('제주 2박 3일 일정 짜 줘', { room: ROOM });
+  await t.page.evaluate(() => localStorage.setItem('plopView', 'expert'));   // 글 결과의 세부 내용은 자세히 보기에만 있고, 첫 인사가 언제 끝났느냐에 따라 간단히로 시작한다
+  await t.reload();
   await telling(t);
   await again(t, job);
 }

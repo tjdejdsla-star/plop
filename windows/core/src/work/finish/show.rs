@@ -3,6 +3,7 @@ use super::book::{self, Book, Line};
 use super::run::Run;
 use super::table::{Claim, Do};
 use crate::prelude::*;
+use crate::result::words::{fit, techy, Level};
 use crate::route::FINISH;
 use crate::store::{plan_of, user_turn};
 use crate::work::hold::{self, Hold, Why};
@@ -154,7 +155,22 @@ fn row(b: &Book, r: &Line<'_>, busy: Option<Do>) -> Value {
     };
     let text = if r.key == "0" { "하신 말씀 그대로".into() } else { head(&one_line(r.text), 300) };
     let shot = if pic(&got.shot).is_some() { format!("/jobs/{}/finish/shot/{}", b.jid, r.no) } else { String::new() };
-    json!({"n": r.no, "text": text, "mark": mark, "note": note, "how": got.how, "by": got.who, "shot": shot})
+    json!({"n": r.no, "text": text, "mark": mark, "note": note, "how": read(&got.how, Level::now()), "by": got.who, "shot": shot})
+}
+
+/// 해 본 것을 사람이 읽을 글로. 끝의 괄호에는 다음 AI 가 따라 할 명령과 위치가 들어(prompts/finish.md 의 look) 쉬운 말로 볼 때는 뺀다.
+fn read(how: &str, level: Level) -> String {
+    let all = one_line(how);
+    let mut deep = 0;
+    let open = all.trim_end_matches(['.', ' ']).char_indices().rev().find(|(_, c)| {
+        deep += i32::from(*c == ')') - i32::from(*c == '(');
+        deep <= 0
+    });
+    let told = match open {
+        Some((at, '(')) if at > 0 && level == Level::Easy && techy(&all[at..], "") => all[..at].trim_end(),
+        _ => &all,
+    };
+    fit(&level.line(told), 400)
 }
 
 fn acts(b: &Book, j: &Row, state: &str) -> Vec<Value> {
@@ -212,6 +228,17 @@ pub fn shot(app: &A, jid: i64, n: usize) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_tried_reads_without_marks_or_places() {
+        let how = "빈칸으로 눌러 보니 `안내 글`이 나와요 (node t.mjs, [1-빈칸.png](file:///var/folders/x/T/1-빈칸.png), `add(\"가\", 0)`).";
+        assert_eq!(read(how, Level::Easy), "빈칸으로 눌러 보니 안내 글이 나와요");
+        assert_eq!(read(how, Level::Mid), "빈칸으로 눌러 보니 안내 글이 나와요 (node t.mjs, 1-빈칸.png, add(\"가\", 0)).");
+        for fine in ["볼 수 없어요 (로그인이 필요해요)", "3만 원부터 무료예요 (29,999 → 32,999)", "(직접 보고 좋다고 하셨어요)", ""]
+        {
+            assert_eq!(read(fine, Level::Easy), fine);
+        }
+    }
 
     #[test]
     fn everything_shown_reads_in_english() {

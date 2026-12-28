@@ -17,6 +17,8 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod looks;
+
 const LAST: &str = "마지막 확인";
 const LIVE: &str = "요약: 폭을 넓혔어요\n올리기: 새 판을 운영 서버에 | git push 로 올려요";
 
@@ -118,6 +120,10 @@ fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) 
         return done("요약: 폭을 넓혔어요\n올리기: 새 판을 저장소에 | git 으로");
     } else if p.contains("보내기만") {
         push("x");
+    } else if p.contains("기록 보기") {
+        run(&looks::peek(shop));
+        let spare = if p.contains("없이도") { "\n필요 없음: a1" } else { "" };
+        return done(&format!("요약: 표를 만들었어요\n다음: 표 넓히기 | 칸을 셋 더 넣어 줘{spare}"));
     }
     done("요약: 했어요")
 }
@@ -482,6 +488,7 @@ fn stopping_in_the_middle_puts_the_rest_back_on_a_card() {
 fn it_can_go_into_the_original_and_nowhere_else() {
     let s = shop("super");
     let (id, t) = s.finished("두 곳에 보내기");
+    s.card(id); // 카드가 온 뒤에 단추를 본다
     let only = s.need(t)["acts"][2]["call"].clone();
     let mut body = only["body"].clone();
     body["skip"] = json!([]); // 새 화면은 허락 단추마다 skip 을 함께 보낸다

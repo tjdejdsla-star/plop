@@ -208,7 +208,6 @@ summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:po
 .card>.cover{display:block;width:100%;height:auto;padding:0;border-radius:0}.card>.cover img{display:block;width:100%;max-height:220px;object-fit:cover}.card>.cover+.line{border-top:1px solid var(--line)}
 .shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.shots button{height:auto;padding:0;border-radius:14px;overflow:hidden}.shots img{display:block;width:112px;height:112px;object-fit:cover}.shots+.card{margin-top:10px}
 #memo-title{display:block;width:100%;padding:14px 16px 0;border:0;background:none;font-size:15px;font-weight:640;color:var(--ink);outline:0}
-.chatty{display:flex;flex-direction:column;gap:8px}.chatty p{max-width:78%;padding:9px 14px;border-radius:20px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.chatty .mine{align-self:flex-end;background:var(--bubble)}.chatty .back{align-self:flex-start;box-shadow:inset 0 0 0 1px var(--line)}.chatty .wait{display:flex;align-items:center;gap:6px;color:var(--mute)}
 .after{margin-top:14px}.after .option{min-height:38px;font-size:13px;color:var(--mute)}.after .option b{font-weight:500}.after .option:hover{color:var(--ink)}
 .kinds{margin:0 0 8px}
 #toast{display:flex;align-items:center;gap:4px;padding:8px 16px}#toast[hidden]{display:none}#toast .text{min-height:24px;height:24px;margin:-2px -8px -2px 4px;padding:0 9px;border-radius:14px;background:#8885;color:inherit;font-size:13px;pointer-events:auto}

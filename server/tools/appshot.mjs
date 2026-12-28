@@ -52,6 +52,8 @@ const HELP = `plop 화면 찍기 — 사진(전·후)과 짧은 영상을 한 �
 const say = (code, msg) => { (code ? console.error : console.log)(msg); process.exit(code); };
 const args = process.argv.slice(2);
 if (!args.length || args.includes('-h') || args.includes('--help')) say(0, HELP);
+if (process.env.CODEX_SANDBOX)   // 브라우저도 가상 아이폰도 켜지지 않는다. 까닭을 찾아 헤매지 않게 다시 부르는 법을 말한다
+  say(3, 'Codex 의 샌드박스 안에서는 화면을 볼 수 없어요. 같은 명령을 sandbox_permissions "require_escalated" 로 다시 부르세요. 화면을 또 볼 때도 처음부터 그렇게 부르면 돼요.');
 const LOOK = args[0] === '보기';   // cli-1217 찍어 두지 않고 웹을 열어 글로만 (chrome-devtools MCP 대신 쓰는 짧은 명령)
 const opt = {};
 if (LOOK && args.includes('--perf')) { opt.perf = '1'; args.splice(args.indexOf('--perf'), 1); }   // 값 없이 쓰는 칸

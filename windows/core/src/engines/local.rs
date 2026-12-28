@@ -107,6 +107,21 @@ impl Local {
         self.ask_models().is_some()
     }
 
+    fn chat_models(data: &Value) -> Vec<String> {
+        data["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let id = row["id"].as_str()?;
+                let kind = st(&row["type"]).to_ascii_lowercase();
+                let other = matches!(kind.as_str(), "embedding" | "embeddings" | "tts" | "stt" | "asr" | "text-to-speech" | "speech-to-text" | "reranker");
+                (!other && menu::writes(id)).then(|| id.to_owned())
+            })
+            .take(50)
+            .collect()
+    }
+
     /// 지금 닿는지 묻고 기다린다.
     fn ask_models(&self) -> Option<Vec<String>> {
         const LIMIT: Duration = Duration::from_millis(2500);
@@ -115,7 +130,7 @@ impl Local {
             ask = ask.header("Authorization", format!("Bearer {k}"));
         }
         let got: Option<Value> = ask.call().ok().filter(|r| r.status().is_success()).and_then(|mut r| r.body_mut().read_json().ok());
-        let models = got.map(|d| d["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(String::from)).take(50).collect());
+        let models = got.as_ref().map(Self::chat_models);
         let mut seen = SEEN.lock();
         seen.retain(|(b, ..)| *b != self.base);
         seen.push((self.base.clone(), Instant::now(), models.clone()));
@@ -155,8 +170,13 @@ impl Local {
 
     fn body(&self, req: &Req, messages: &[Value], tools: &Value) -> Value {
         let mut b = json!({"messages": messages, "stream": true, "stream_options": {"include_usage": true}});
-        if let Some(m) = [req.model.as_str(), st(&self.conf["model"])].into_iter().find(|m| !m.is_empty()) {
+        if let Some(m) = [req.model.as_str(), st(&self.conf["model"])].into_iter().find(|m| !m.is_empty() && menu::writes(m)) {
             b["model"] = json!(m);
+        } else if self.here() {
+            // 고를 줄이 없을 때에도 모델 서버가 첫 항목(음성 등)을 고르지 않게 한다.
+            if let [only] = self.models().as_slice() {
+                b["model"] = json!(only);
+            }
         }
         for k in ["temperature", "max_tokens", "top_p"] {
             if !self.conf[k].is_null() {
@@ -351,7 +371,7 @@ impl Engine for Local {
         Some(self.base.clone())
     }
     fn models(&self) -> Vec<String> {
-        set::models_of(&self.conf).or_else(|| self.look()).unwrap_or_default()
+        set::models_of(&self.conf).or_else(|| self.look()).unwrap_or_default().into_iter().filter(|m| menu::writes(m)).collect()
     }
 
     fn run(&self, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &Stop) -> Outcome {
@@ -377,5 +397,23 @@ impl Engine for Local {
             Err((f, w)) => (String::new(), Some(f), w),
         };
         shaped(req, Outcome { text, fail, why, session: Some(id), model, usage, ..Default::default() })
+    }
+}
+
+#[cfg(test)]
+mod chat_model_tests {
+    use super::*;
+
+    #[test]
+    fn chat_selection_uses_the_only_writable_model_and_preserves_explicit_choices() {
+        let catalog = json!({"data":[{"id":"some-voice","type":"tts"}, {"id":"gradium/phonon-40m-multilingual"},
+            {"id":"search-vector","type":"embeddings"}, {"id":"google/gemma-4-26b-a4b","type":"llm"}]});
+        let available = Local::chat_models(&catalog);
+        assert_eq!(available, ["google/gemma-4-26b-a4b"]);
+        let ai = Local::new("local", json!({"base_url": LM_STUDIO, "models":["phonon-40m-multilingual",available[0]]}));
+        let mut req = Req::new(Role::Talk, "hello");
+        assert_eq!(ai.body(&req, &[], &Value::Null)["model"], available[0]);
+        req.model = "my-other-chat".into();
+        assert_eq!(ai.body(&req, &[], &Value::Null)["model"], "my-other-chat");
     }
 }

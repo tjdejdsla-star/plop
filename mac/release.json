@@ -1,16 +1,16 @@
 {
  "repo": "tjdejdsla-star/plop",
- "version": "1.21.0",
+ "version": "1.22.2",
  "news": {
   "ko": [
-   "본체를 처음부터 새로 써서 훨씬 가볍고 빨라졌어요",
-   "맡긴 말이 물방울로 이어지는 새 화면이에요",
-   "설정과 기록은 그대로 옮겨 와요"
+   "내 차례에서 시안을 나란히 보고 고르거나 넘어가요",
+   "작업 중에는 과정이, 끝나면 결과가 보여요",
+   "프로젝트 대화 옆에서 스레드별 진행과 결과를 봐요"
   ],
   "en": [
-   "Rebuilt from the ground up: far lighter and faster",
-   "A new look where every request flows like water",
-   "Your settings and history come along"
+   "Compare drafts side by side, pick one or skip",
+   "Follow progress as it happens and see the result when it’s ready",
+   "Follow each thread beside the project conversation"
   ]
  }
 }

@@ -24,7 +24,9 @@ pub struct NewMsg {
     pub level: Option<i64>,
     /// 같은 알림을 바꿔 쓸 이름
     pub nid: Option<String>,
-    /// 알림을 누르면 갈 곳
+    /// 알림을 누르면 갈 자리. 없으면 이 글 한 장이 열린다.
+    /// `thread:3`, `job:7`, `memo`(찾아온 것), `memo:m5`(그 메모), `set:mac`(설정의 그 장) 처럼 적고,
+    /// `/` 로 시작하면 글 한 장에서 더 볼 수 있는 plop 의 화면이다.
     pub open: Option<String>,
 }
 
@@ -61,7 +63,7 @@ impl Store {
         let quiet = m.quiet && !waiting;
         let json_or_null = |v: &Value| truthy(v).then(|| v.to_string());
         let id = self.ins(
-            "INSERT INTO msgs(agent,dir,kind,text,options,reply_to,status,at,expires,card,quiet,level,nid) VALUES(?,'in',?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO msgs(agent,dir,kind,text,options,reply_to,status,at,expires,card,quiet,level,nid,open) VALUES(?,'in',?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 &m.agent,
                 kind,
@@ -75,6 +77,7 @@ impl Store {
                 quiet as i64,
                 m.level,
                 &m.nid,
+                &m.open,
             ),
         );
         if let (Some(nid), Some(_), "alert") = (&m.nid, m.ttl, kind) {
@@ -87,8 +90,7 @@ impl Store {
         self.emit("msg", public.clone());
         self.changed();
         if !quiet {
-            let open = m.open.clone().unwrap_or_else(|| if kind == "alert" && !waiting { "talk".into() } else { format!("agent:{}", m.agent) });
-            let extra = json!({"id": id, "agent": m.agent, "kind": kind, "waiting": waiting, "level": public["level"], "nid": public["nid"], "rewrite": m.nid.is_some(), "open": open});
+            let extra = json!({"id": id, "agent": m.agent, "kind": kind, "waiting": waiting, "level": public["level"], "nid": public["nid"], "rewrite": m.nid.is_some(), "open": public["to"]});
             self.notify("msg", &self.agent_label(&m.agent), &text, extra);
         }
         id
@@ -246,6 +248,11 @@ impl Store {
         if incoming {
             d["level"] = json!(msg_level(r.s("kind"), d["waiting"] == true, r.b("quiet"), r.oi("level")));
             d["nid"] = json!(r.os("nid").map(String::from).unwrap_or_else(|| format!("msg-{}", r.i("id"))));
+            let (page, to) = r.os("open").map_or((None, None), |o| if o.starts_with('/') { (Some(o), None) } else { (None, Some(o)) });
+            d["to"] = json!(to.map(String::from).unwrap_or_else(|| format!("msg:{}", r.i("id"))));
+            if let Some(page) = page {
+                d["page"] = json!(page);
+            }
         }
         d
     }
@@ -317,6 +324,20 @@ impl Store {
 mod tests {
     use super::*;
     use crate::store::tools::memory_store;
+
+    #[test]
+    fn a_letter_knows_where_its_notice_opens() {
+        let s = memory_store();
+        let shown = |open: Option<&str>| {
+            let id = s.msg_send(NewMsg { agent: "plop".into(), text: "글".into(), open: open.map(String::from), ..Default::default() });
+            let m = s.msg_list(1, None).remove(0);
+            (m["to"] == format!("msg:{id}"), m["to"].clone(), m["page"].clone())
+        };
+        assert!(shown(None).0, "정한 자리가 없으면 그 글");
+        assert_eq!(shown(Some("memo:m5")), (false, json!("memo:m5"), Value::Null));
+        let (own, _, page) = shown(Some("/evolve/page#e3"));
+        assert_eq!((own, page), (true, json!("/evolve/page#e3")), "화면 주소는 그 글에서 더 볼 것이다");
+    }
 
     #[test]
     fn a_question_takes_one_answer() {

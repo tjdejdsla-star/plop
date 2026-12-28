@@ -45,6 +45,23 @@ impl Note {
         }
     }
 
+    /// Apple이 일반 알림만 거절한 뒤 폰이 새 등록에서 요청한 경우. 내용과 단추는 기존처럼 모두 잠근다.
+    fn waking(&self) -> Self {
+        let mut copy = self.clone();
+        copy.data.insert(
+            "_phoneAlert".into(),
+            json!({
+                "id": token(16), "at": now(), "thread": self.thread, "level": self.level, "badge": self.badge
+            }),
+        );
+        copy.silent = true;
+        copy.collapse = None;
+        copy.thread = None;
+        copy.badge = None;
+        copy.level = None;
+        copy
+    }
+
     fn letter(&self, push_id: &str, sealed: String) -> Value {
         let kind = if self.silent { "silent" } else { "alert" };
         let mut m = json!({"push_id": push_id, "c": sealed, "kind": kind, "level": self.level.unwrap_or("active")});
@@ -68,29 +85,68 @@ pub fn send(link: &Link, note: &Note) -> usize {
     send_to(link, note, &to)
 }
 
+/// 일반 알림만 명시적으로 거절된 경우에는 앱이 새로 등록하고 복구를 요청한 뒤에만 다시 보낸다.
+/// 키나 기기가 바뀌었거나 예전 앱이면 그 알림을 넘기지 않는다.
+fn registered_again(link: &Link, id: &str, key: &str) -> Option<super::Push> {
+    for _ in 0..50 {
+        if let Some(p) = link.device(id)?.push {
+            return (p.key == key && p.direct.as_ref().is_some_and(|a| a.wake())).then_some(p);
+        }
+        if !link.lines.lock().iter().any(|l| l.device == id) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
+fn deliver(link: &Link, note: &Note, push: &super::Push, to: &str) -> Option<Value> {
+    // 복구 때는 폰이 무음 수신을 확인한 중계로 보낸다. 표시할 글은 여전히 폰에서만 풀린다.
+    let recovery = push.direct.as_ref().is_some_and(|a| a.wake());
+    let local = (!note.silent && recovery).then(|| note.waking());
+    let note = local.as_ref().unwrap_or(note);
+    let sealed = noise::seal_note(&noise::raw32(&push.key)?, &note.plain()).ok()?;
+    if push.url.as_ref().is_some_and(|u| !outside(u)) {
+        return None;
+    }
+    if !recovery {
+        if let Some(got) = push.direct.as_ref().and_then(|address| address.send(note, &sealed)) {
+            return Some(got);
+        }
+    }
+    let to = push.url.as_deref().unwrap_or(to);
+    Some(post(link, &format!("{}/v1/push/send", to.trim_end_matches('/')), &note.letter(&push.id, sealed)))
+}
+
 /// 폰이 따로 정한 곳이 없으면 to 로 보낸다.
 pub(super) fn send_to(link: &Link, note: &Note, to: &str) -> usize {
-    let plain = note.plain();
     let (mut sent, mut why) = (0, None);
-    for (id, push) in link.listening() {
+    for (id, mut push) in link.listening() {
         if note.only.as_ref().is_some_and(|o| !o.contains(&id)) {
             continue;
         }
-        let Some(Ok(sealed)) = noise::raw32(&push.key).map(|k| noise::seal_note(&k, &plain)) else { continue };
-        // 이름이 그사이 집 안 주소로 바뀌었을 수 있어 보낼 때 다시 본다
-        if push.url.as_ref().is_some_and(|u| !outside(u)) {
-            continue;
-        }
-        let to = push.url.as_deref().unwrap_or(to);
-        let got = post(link, &format!("{}/v1/push/send", to.trim_end_matches('/')), &note.letter(&push.id, sealed));
-        if got["ok"] == true {
-            sent += 1;
-        } else if got["gone"] == true {
-            link.set_push(&id, None);
-            link.log.note(&format!("알림 번호가 만료돼 지움({id})"), "");
-            why = Some("기기 번호가 지났어요");
-        } else if !got.is_null() {
-            why = Some("중계가 받지 않아요"); // 닿지 않은 것은 중계 줄이 따로 알린다
+        while let Some(got) = deliver(link, note, &push, to) {
+            if got["ok"] == true {
+                sent += 1;
+            } else if got["gone"] == true {
+                let alert = !note.silent && got["why"] == "Unregistered" && push.direct.as_ref().is_some_and(|a| !a.wake());
+                if !link.lost_push(&id, &push, alert) {
+                    break;
+                }
+                let cause = match st(&got["why"]) {
+                    why @ ("BadDeviceToken" | "DeviceTokenNotForTopic" | "Unregistered") => why,
+                    _ => "gone",
+                };
+                link.log.note(&format!("알림 번호가 만료돼 다시 등록을 요청했어요 ({cause})"), "");
+                if let Some(new) = alert.then(|| registered_again(link, &id, &push.key)).flatten() {
+                    push = new;
+                    continue; // 새 등록은 반드시 wake이므로 두 번째 거절에는 반복하지 않는다.
+                }
+                why = Some("기기 번호가 지났어요");
+            } else if !got.is_null() {
+                why = Some("중계가 받지 않아요");
+            }
+            break;
         }
     }
     if sent > 0 || why.is_some() {
@@ -140,6 +196,30 @@ mod tests {
         assert_eq!(v["title"], "제목");
         assert_eq!(st(&v["body"]).chars().count(), 450);
         assert_eq!(v.get("data"), None);
+    }
+
+    #[test]
+    fn a_recovered_alert_preserves_the_question_inside_the_seal() {
+        let mut n = Note {
+            title: "내 차례예요".into(),
+            thread: Some("thread-9".into()),
+            badge: Some(2),
+            collapse: Some("ask-5".into()),
+            level: Some("time-sensitive"),
+            ..Note::default()
+        };
+        n.data.insert("category2".into(), json!("HUB_ASK_TWO"));
+        n.data.insert("askID".into(), json!(5));
+        let m = n.waking();
+        let v: Value = serde_json::from_slice(&m.plain()).unwrap();
+        let d = &v["data"];
+        assert_eq!(d["askID"], 5);
+        assert_eq!(d["category2"], "HUB_ASK_TWO");
+        assert_eq!(d["_phoneAlert"]["thread"], "thread-9");
+        assert_eq!(d["_phoneAlert"]["badge"], 2);
+        assert_eq!(d["_phoneAlert"]["level"], "time-sensitive");
+        assert_eq!(m.letter("phone", "sealed".into()), json!({"push_id":"phone","c":"sealed","kind":"silent","level":"active"}));
+        assert!(n.data.get("_phoneAlert").is_none() && !n.silent);
     }
 
     #[test]

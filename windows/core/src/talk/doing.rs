@@ -41,6 +41,8 @@ rx! {
     NOISE = r#"\b(?:site|inurl|intitle|filetype|after|before):\S*|["“”‘’]|\bOR\b|20\d\d년\s*\d{1,2}월(?:\s*\d{1,2}일)?|20\d\d(?:-\d{1,2}-|\.\d{1,2}\.|/\d{1,2}/)\d{1,2}"#;
     HOST = r"(?i)^(?:https?://)?(?:[^@/\s]+@)?(?:www\.)?([^/:\s?#]+\.[^/:\s?#]+)";
     NAMED = r"[가-힣]{2}";
+    // plop 이 결과 파일 앞에 붙이는 일 번호
+    OURS = r"^플롭-\d+-";
 }
 
 /// 한 줄에 들어갈 만큼. 되도록 낱말이 끝나는 데서 자른다.
@@ -60,21 +62,34 @@ fn short(text: &str) -> String {
     text
 }
 
-fn file(path: &str) -> Line {
+/// 파일을 사람이 부르는 말로: (어떤 것, 부를 이름). 주소와 확장자는 넣지 않는다.
+pub fn thing(path: &str) -> (&'static str, String) {
     let p = Path::new(path);
     let part = |s: Option<&std::ffi::OsStr>| s.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, ext) = (part(p.file_stem()), part(p.extension()).to_lowercase());
     let paper =
         ["pdf", "hwp", "hwpx", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "pages", "numbers", "key", "txt", "md", "html"].contains(&ext.as_str());
     match ext.as_str() {
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "tif" | "tiff" | "svg" => ("photo", "사진 보는 중".into()),
-        "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => ("video", "영상 보는 중".into()),
-        _ if stem.ends_with("-영상기록") => ("video", "영상 보는 중".into()),
-        "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => ("sound", "소리 듣는 중".into()),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "tif" | "tiff" | "svg" => ("photo", "사진".into()),
+        "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => ("video", "영상".into()),
+        _ if stem.ends_with("-영상기록") => ("video", "영상".into()),
+        "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => ("sound", "소리".into()),
         // 첨부는 받은 때로, plop 과 AI 가 쓰는 파일은 저희끼리 아는 이름으로 되어 있다. 사람이 붙인 이름만 보인다
-        _ if paper && NAMED.is_match(&stem) => ("file", format!("‘{}’ 읽는 중", short(&stem))),
-        _ if paper => ("file", "문서 읽는 중".into()),
-        _ => ("file", "파일 읽는 중".into()),
+        _ if paper && NAMED.is_match(&stem) => ("file", format!("‘{}’", short(&OURS.replace(&stem, "")))),
+        "html" | "htm" => ("file", "웹 페이지".into()),
+        _ if paper => ("file", "문서".into()),
+        "rs" | "py" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "css" | "swift" | "kt" | "java" | "go" | "c" | "cpp" | "sh" | "ps1" => {
+            ("file", "코드".into())
+        }
+        _ => ("file", "파일".into()),
+    }
+}
+
+fn file(path: &str) -> Line {
+    match thing(path) {
+        (what @ "sound", name) => (what, format!("{name} 듣는 중")),
+        (what @ "file", name) => (what, format!("{name} 읽는 중")),
+        (what, name) => (what, format!("{name} 보는 중")),
     }
 }
 
@@ -247,7 +262,10 @@ mod tests {
         assert_eq!(of_tool("WebFetch", &json!({"url": "https://www.a.go.kr/a?b=1"})).unwrap(), ("page", "a.go.kr 읽는 중".into()));
         assert_eq!(read("/x/첨부/2026-01-02/101010-1.jpg"), "사진 보는 중");
         assert_eq!(of_tool("view_file", &json!({"AbsolutePath": "/x/첨부/101010-1-영상기록.md"})).unwrap().1, "영상 보는 중");
-        assert_eq!(["/x/여름 캠프 계획.pdf", "/x/첨부/101010-1.pdf", "/x/a3f9.json"].map(read), ["‘여름 캠프 계획’ 읽는 중", "문서 읽는 중", "파일 읽는 중"]);
+        assert_eq!(
+            ["/x/여름 캠프 계획.pdf", "/x/첨부/101010-1.pdf", "/x/a3f9.json", "/x/02.html", "/x/a.rs", "/x/플롭-7-장보기.md"].map(read),
+            ["‘여름 캠프 계획’ 읽는 중", "문서 읽는 중", "파일 읽는 중", "웹 페이지 읽는 중", "코드 읽는 중", "‘장보기’ 읽는 중"]
+        );
         assert_eq!(of_tool("Grep", &json!({"pattern": "x"})).unwrap().1, "파일 찾는 중");
         assert_eq!(of_tool("mcp__claude_ai_Google_Calendar__list_events", &json!({})).unwrap().1, "캘린더 보는 중");
         assert_eq!(of_tool("TodoWrite", &json!({})), None);

@@ -49,6 +49,8 @@ pub const PIECE: Piece = Piece { name: "link", routes: routes::routes, start, st
 pub const WAY: &str = "x-plop-via";
 /// 폰의 설정 화면이 기기 목록이 있는지 이 이름으로 안다.
 pub const DEVICES: Piece = Piece { name: "link_devices", ..Piece::NONE };
+/// 기기가 이어졌다는 알림을 누르면 여는 자리.
+const SEE_DEVICES: &str = "set:devices";
 
 #[derive(Default)]
 struct Slot(OnceLock<Option<Arc<Link>>>);
@@ -296,7 +298,7 @@ impl Link {
         self.log.note("새 기기를 연결했어요", &d.name);
         if is_mine {
             // 컴퓨터 앞에서 QR 을 찍은 것이 아니라서, 이 컴퓨터에도 알린다
-            app.store.notify("msg", "새 기기가 연결됐어요", &d.name, json!({"nid": "link-new", "level": 3}));
+            app.store.notify("msg", "새 기기가 연결됐어요", &d.name, json!({"nid": "link-new", "level": 3, "open": SEE_DEVICES}));
         } else {
             self.tell_others(app, &d);
         }
@@ -314,6 +316,7 @@ impl Link {
             body: format!("{}\n{}", new.name, i18n::note(pc!("모르는 기기면 설정 > PC > 기기에서 끊어 주세요."))),
             collapse: Some("link-new".into()),
             only: Some(others),
+            data: Map::from_iter([("open".into(), json!(SEE_DEVICES))]),
             ..mail::Note::default()
         };
         let link = self.clone();
@@ -347,13 +350,36 @@ impl Link {
         gone.is_some()
     }
 
-    fn set_push(&self, id: &str, push: Option<Push>) {
+    fn set_push(&self, id: &str, push: Option<Push>) -> bool {
         // 폰이 이 PC 안쪽이나 집 안 주소로 보내게 하지 못한다
         let push = push.map(|p| Push { url: p.url.filter(|u| mail::outside(u)), ..p });
-        if push.is_some() {
+        let on = push.is_some();
+        let saved = self.kept().devices.lock().set_push(id, push);
+        if saved && on {
             *self.unsent.lock() = None;
         }
-        self.kept().devices.lock().set_push(id, push);
+        saved
+    }
+
+    /// 예전 번호로 보낸 알림의 늦은 답이 그새 등록한 새 번호를 지우지 않게 한다.
+    fn lost_push(&self, id: &str, old: &Push, alert: bool) -> bool {
+        {
+            let mut devices = self.kept().devices.lock();
+            if !devices.get(id).is_some_and(|d| d.push.as_ref() == Some(old)) || !devices.set_push(id, None) {
+                return false;
+            }
+        }
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            for line in self.lines.lock().iter().filter(|l| l.device == id) {
+                let line = line.clone();
+                let mut request = json!({"t": "push_needed"});
+                if alert {
+                    request["failed_alert"] = json!(old.id);
+                }
+                rt.spawn(async move { line.say(request).await });
+            }
+        }
+        true
     }
 
     /// 짝지은 폰 하나. 끊은 폰이면 None.
@@ -386,6 +412,11 @@ impl Link {
     /// 연결 기록에 한 줄 남긴다.
     pub fn wrote(&self, text: &str, name: &str) {
         self.log.note(text, name);
+    }
+
+    /// 지난번 알림이 한 대에도 가지 않은 까닭.
+    pub fn unsent(&self) -> Option<&'static str> {
+        *self.unsent.lock()
     }
 
     /// 알림을 받겠다고 한 폰의 번호.

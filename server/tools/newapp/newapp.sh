@@ -102,6 +102,8 @@ PY
 }
 
 cmd="${1:-}"; shift || true
+# Swift 도 브라우저도 git 저장소 만들기도 막힌다. 까닭을 찾아 헤매지 않게 다시 부르는 법을 말한다
+[ -n "$cmd" ] && [ -n "${CODEX_SANDBOX:-}" ] && die "Codex 의 샌드박스 안에서는 할 수 없어요. 같은 명령을 sandbox_permissions \"require_escalated\" 로 다시 부르세요. 이 도구를 또 부를 때도 처음부터 그렇게 부르면 돼요"
 case "$cmd" in
 create)
   slug="${1:-}"; name="${2:-}"; shift 2 2>/dev/null || true

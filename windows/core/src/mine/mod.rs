@@ -31,6 +31,7 @@ fn check(app: &A, rq: &Rq) -> Res {
         return bad(400, "done 은 true 또는 false 여야 해요.");
     };
     app.store.set_mine(id, done);
+    sync_draft(&app.store, id, done);
     if done {
         looked(app, id);
         liked(app, id);
@@ -43,8 +44,19 @@ fn let_go(app: &A, rq: &Rq) -> Res {
     let id = found(&app.store, rq.s(0))?;
     app.store.x("UPDATE mine SET status='dropped', done_at=? WHERE id=?", (now(), id));
     app.store.changed();
+    sync_draft(&app.store, id, true);
     looked(app, id);
     ok()
+}
+
+/// 시안 고르기 확인 줄을 닫거나 되살리면 스레드의 내 차례 카드도 같이 맞춘다.
+fn sync_draft(s: &Store, id: i64, closed: bool) {
+    let Some(r) = s.one("SELECT title, job_id FROM mine WHERE id=?", [id]) else { return };
+    if r.s("title") == crate::drafts::PICK_TITLE {
+        if let Some(job) = r.oi("job_id") {
+            turn::close::set(s, &format!("job:{job}"), closed);
+        }
+    }
 }
 
 fn looked(app: &A, id: i64) {

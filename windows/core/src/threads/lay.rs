@@ -50,12 +50,42 @@ fn is(it: &Value, kinds: &[&str]) -> bool {
 }
 
 /// steps=3&cards=2 의 줄들을 내 말, 하는 중, 결과로 다시 놓는다.
-pub fn lay(desk: &Desk<'_>, thread: i64, history: &History, items: Vec<Value>) -> Vec<Value> {
+pub fn lay(desk: &Desk<'_>, thread: i64, history: &History, mut items: Vec<Value>) -> Vec<Value> {
+    memo_reply_first(desk, thread, &mut items);
     let mut l = Lay::new(desk, history, &items);
     for it in items {
         l.add(it);
     }
     back(thread, quit(desk, thread, below(last_only(l.out), &l.picked)))
+}
+
+/// 꺼낸 메모의 내 부탁은 job에서 그린다. 저장 순서와 무관하게 그 바로 뒤, 과정·결과 앞에 답을 둔다.
+/// 옛 메모에는 reply가 없으므로 같은 스레드에서 같은 메모에 연결된 첫 일만 짝짓는다.
+fn memo_reply_first(desk: &Desk<'_>, thread: i64, items: &mut [Value]) {
+    let s = &desk.app.store;
+    let accepted = |it: &&Value| is(it, &["talk"]) && !is_me(it) && it["text"] == crate::memo::acts::ACCEPTED;
+    let links = items
+        .iter()
+        .filter(accepted)
+        .filter_map(|it| {
+            let reply = it["id"].as_i64()?;
+            let memo = s.talk_extra(reply)["memo"]["id"].as_i64()?;
+            let applied = s.one("SELECT applied FROM memos WHERE id=? AND out_thread=?", (memo, thread))?.json("applied");
+            if !applied["reply"].is_null() && applied["reply"] != reply {
+                return None;
+            }
+            Some((reply, applied["jobs"][0].as_i64()?))
+        })
+        .collect::<Vec<_>>();
+    for (reply, job) in links {
+        let Some(r) = items.iter().position(|it| is(it, &["talk"]) && it["id"] == reply) else { continue };
+        let Some(j) = items.iter().position(|it| is(it, &["job"]) && it["id"] == job) else { continue };
+        if r < j {
+            items[r..=j].rotate_left(1);
+        } else if r > j + 1 {
+            items[j + 1..=r].rotate_right(1);
+        }
+    }
 }
 
 /// 그만둔 일만 남은 스레드가 내 말에서 끊겨 보이지 않게: 그만뒀다는 한 줄과 '다시 하기'. 다른 일에 합쳐진 것(error 에 적힘)은 뺀다.

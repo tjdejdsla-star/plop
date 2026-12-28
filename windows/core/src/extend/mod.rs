@@ -9,6 +9,7 @@
 //!   staged   받아 둔 것 하나: 살펴보기 → 붙이기나 버리기
 //!   pack     붙인 꾸러미와 내 스킬
 //!   gear     일하는 AI 하나에 붙일 것 고르기
+//!   look     딸린 스킬 "기본 디자인": 화면을 만드는 일의 바탕
 //!   newer    git 에서 받은 것의 새 판
 //!   shelf    받아 쓰기 좋은 꾸러미의 목록
 //!   share    파일로 보내기, 저장 없이 한 번 해 보기
@@ -21,6 +22,7 @@ mod connect;
 mod gear;
 mod heard;
 mod items;
+mod look;
 mod newer;
 mod pack;
 mod pages;

@@ -138,6 +138,131 @@ fn only_a_job_that_makes_something_is_told_to_draft() {
 }
 
 #[test]
+fn one_deliverable_never_forces_a_choice_even_with_stray_markers() {
+    let work = room();
+    let app = work.app();
+    let raw = "눌러 보는 손그림 페이지 한 장으로 만들어 줘";
+    let id = app.store.add_job(NewJob { title: "시안 여러 개".into(), raw: raw.into(), status: "running".into(), ..Default::default() });
+    plan(&app.store, id, raw, &json!(3));
+    let j = app.store.job(id).unwrap();
+    assert!(guide(&app.store, &j, false).is_empty());
+    let (a, b) = (write(&work, "첫째.html"), write(&work, "둘째.html"));
+    end(&app, id, &format!("시안: A | 예상 | {a}\n시안: B | 의도 | {b}\n요약: 다 만들었어요.\n파일: {b}"));
+    assert!(Rec::of(&app.store, id).is_none());
+    assert!(!seen(&app)["mine"].as_array().is_some_and(|v| v.iter().any(|m| m["job"] == id)));
+}
+
+#[test]
+fn a_remake_can_change_quantity_or_finish_without_another_request() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let rec = Rec::of(&app.store, id).unwrap();
+    assert!(words::again(id, &rec, "이번에는 시안 네 개").contains("새 시안 4개"));
+    call(&app, id, json!({"again":true,"note":"소리만 비교하는 HTML 한 장으로 만들어 줘"})).unwrap();
+    assert!(!app.store.job(id).unwrap().s("followup").contains("시안마다 따로"));
+    let path = write(&work, "대조.html");
+    app.store.update_job(id, json!({"status":"running"}));
+    let j = app.store.job(id).unwrap();
+    let mut fin = Finish { text: Some("완료".into()), path: Some(path), ..Default::default() };
+    read::finishing(&app, &j, &mut fin);
+    let rec = Rec::of(&app.store, id).unwrap();
+    assert!(!rec.open("done"));
+    assert_eq!(rec.items.len(), 2);
+}
+
+#[test]
+fn closing_a_draft_turn_card_drops_its_mine_line_and_undo_brings_it_back() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let t = crate::threads::open(&app.store, Some("플롭"), "포스터 만들기");
+    crate::threads::attach(&app.store, "job", id, t);
+
+    let post = |path: &str, body: Value| {
+        crate::http::handle(&app, Rq::new("POST", path, Default::default(), body.to_string().into(), crate::http::Peer::Phone("t".into())))
+    };
+    let close_path = format!("/threads/{t}/need/close");
+    assert!(matches!(post(&close_path, json!({"ref": format!("job:{id}")})), Reply::Json(v) if v["ok"] == true));
+    let out = seen(&app);
+    assert!(out["mine"].as_array().unwrap().is_empty(), "내 차례에서 뺀 시안 고르기 줄은 mine 목록에 남지 않는다");
+    assert_eq!(out["done"][0]["drafts"]["state"], "closed");
+    assert_eq!(out["done"][0]["drafts"]["live"], false);
+
+    assert!(matches!(post(&close_path, json!({"ref": format!("job:{id}"), "undo": true})), Reply::Json(v) if v["ok"] == true));
+    let out = seen(&app);
+    assert_eq!(out["mine"].as_array().unwrap().len(), 1);
+    assert_eq!(out["mine"][0]["done"], false);
+    assert_eq!(out["done"][0]["drafts"]["state"], "open");
+}
+
+#[test]
+fn tidy_clears_dismissed_and_orphaned_draft_lines_without_touching_others() {
+    let work = room();
+    let app = work.app();
+    let stale_id = job(&app, &work);
+    let keep_id = job(&app, &work);
+    let t_stale = crate::threads::open(&app.store, Some("플롭"), "옛 시안");
+    crate::threads::attach(&app.store, "job", stale_id, t_stale);
+    let t_keep = crate::threads::open(&app.store, Some("플롭"), "남길 시안");
+    crate::threads::attach(&app.store, "job", keep_id, t_keep);
+    // 옛 판이 need_closed 에만 적고 mine 을 열어 둔 상태를 재현한다
+    crate::turn::close::set(&app.store, &format!("job:{stale_id}"), true);
+    let orphan_mine = app.store.add_mine(PICK_TITLE, Some("지워진 일"), Some(99999), None);
+    let plain_mine = app.store.add_mine("직접 확인할 것", Some("다른 일"), None, None);
+    let other_mine = app.store.add_mine("폰에서 보기", Some("지워진 일"), Some(99999), None);
+
+    tidy(&app.store);
+
+    let open: Vec<i64> = app.store.q("SELECT id FROM mine WHERE status='open' ORDER BY id", []).iter().map(|r| r.i("id")).collect();
+    let keep_mine = Rec::of(&app.store, keep_id).unwrap().mine.unwrap();
+    assert_eq!(open, vec![keep_mine, plain_mine, other_mine]);
+    assert_eq!(app.store.one("SELECT status FROM mine WHERE id=?", [orphan_mine]).unwrap().s("status"), "dropped");
+    assert!(crate::threads::card::row(&app.store, t_stale).is_some(), "스레드 자체는 건드리지 않는다");
+    assert!(crate::threads::card::row(&app.store, t_keep).is_some());
+}
+
+#[test]
+fn dropping_a_draft_mine_line_also_closes_its_thread_card() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let t = crate::threads::open(&app.store, Some("플롭"), "포스터 만들기");
+    crate::threads::attach(&app.store, "job", id, t);
+    let mid = Rec::of(&app.store, id).unwrap().mine.unwrap();
+
+    let drop_res =
+        crate::http::handle(&app, Rq::new("POST", &format!("/mine/m{mid}/drop"), Default::default(), "{}".into(), crate::http::Peer::Phone("t".into())));
+    assert!(matches!(drop_res, Reply::Json(v) if v["ok"] == true));
+    let out = seen(&app);
+    assert!(out["mine"].as_array().unwrap().is_empty());
+    assert_eq!(out["done"][0]["drafts"]["state"], "closed");
+}
+
+#[test]
+fn skipping_a_draft_via_pick_closes_and_restores_both_card_and_mine() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let t = crate::threads::open(&app.store, Some("플롭"), "포스터 만들기");
+    crate::threads::attach(&app.store, "job", id, t);
+
+    assert!(call(&app, id, json!({"skip":true, "round":99})).is_err());
+    let res = call(&app, id, json!({"skip": true, "round":1})).unwrap();
+    assert_eq!(res["skipped"], true);
+    let out = seen(&app);
+    assert!(out["mine"].as_array().unwrap().is_empty());
+    assert_eq!(out["done"][0]["drafts"]["state"], "closed");
+    assert_eq!(out["done"][0]["drafts"]["live"], false);
+
+    let undo = call(&app, id, json!({"skip": false})).unwrap();
+    assert_eq!(undo["skipped"], false);
+    let out = seen(&app);
+    assert_eq!(out["mine"].as_array().unwrap().len(), 1);
+    assert_eq!(out["done"][0]["drafts"]["state"], "open");
+}
+
+#[test]
 fn what_people_see_has_english() {
     let texts = [
         "시안 3개를 나란히 보고 마음에 드는 하나를 눌러 주세요. 고르면 그 안으로 이어서 마무리해요.",

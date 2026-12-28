@@ -96,6 +96,8 @@ pub fn hear_ctrl_c() {}
 
 pub fn note_version(_version: &str) {}
 
+pub fn behind() {}
+
 pub mod secret {
     use std::fs::{create_dir_all, set_permissions, Permissions};
     use std::os::unix::fs::PermissionsExt;

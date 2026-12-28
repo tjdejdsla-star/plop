@@ -1,5 +1,5 @@
 //! 다른 명령을 앞에서 감싸 돌리는 프로그램(env, sudo, timeout …)의 안쪽 찾기.
-use super::{add, base, literal, progs, read, No, Prog, Read, Scan, Shell};
+use super::{add, base, literal, opts, progs, read, No, Prog, Read, Scan, Shell};
 
 /// xargs, env, timeout, sudo … 뒤에 오는 진짜 명령.
 pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<()> {
@@ -28,6 +28,9 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
         }
         let name_of = a.split_once('=').map(|(n, _)| n).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
         let assign = name_of.is_some();
+        if let Some(text) = name_of.filter(|n| opts::runs_kept(n)).and_then(|n| opts::kept(&a[n.len() + 1..])) {
+            read(Shell::Bash, text, depth + 1, out)?;
+        }
         out.shifty |= name_of.is_some_and(super::shifts) && !value(a); // env HOME=/x sh -c '… ~/a'
                                                                        // env -C 폴더 명령: 그 폴더로 옮겨 가서 돈다
         let into = match a {
@@ -35,7 +38,7 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
             _ => a.strip_prefix("--chdir=").or_else(|| a.strip_prefix("-C")),
         };
         if let Some(to) = into.filter(|_| name == "env") {
-            out.progs.push(Prog { name: "cd".into(), args: vec![to.into()], head: "cd".into(), deep: true });
+            out.progs.push(Prog { name: "cd".into(), args: vec![to.into()], head: "cd".into(), deep: true, handed: false });
         }
         if value(a) {
             k += 2;
@@ -56,7 +59,7 @@ pub fn wrapped(out: &mut Scan, name: &str, args: &[String], depth: u8) -> Read<(
     for (i, a) in rest.iter().enumerate().skip(1) {
         let b = base(a);
         if progs::DELETE.has(&b) && literal(a) {
-            out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true });
+            out.progs.push(Prog { name: b, args: rest[i + 1..].to_vec(), head: a.clone(), deep: true, handed: false });
         }
     }
     if rest.is_empty() {

@@ -103,12 +103,31 @@ fn size_kind_and_time_have_an_end() {
 fn the_same_link_is_kept_once() {
     let s = store();
     let first = keep(&s, "https://a.example/p?utm_source=x");
-    assert_eq!((first.say, first.again), ("담아 뒀어요.", false));
+    assert_eq!((first.say, first.again), ("저장했어요.", false));
     let again = keep(&s, "http://www.a.example/p/ 주말에 볼 것");
-    assert_eq!((again.ids.clone(), again.say), (first.ids.clone(), "전에 담아 둔 거예요. 다시 볼게요."));
+    assert_eq!((again.ids.clone(), again.say), (first.ids.clone(), "전에 저장한 거예요. 다시 볼게요."));
     let m = memo(&s, first.ids[0]);
     assert_eq!((m.s("body"), m.i("redo")), ("주말에 볼 것", 1));
     assert_eq!(keep(&s, "https://a.example/1 https://a.example/2").ids.len(), 2, "링크마다 하나");
+}
+
+#[test]
+fn a_title_someone_wrote_stays_when_the_memo_is_read_again() {
+    let (app, link) = (crate::engines::test_app(), "https://a.example/title");
+    let (s, said) = (&app.store, r#"{"title": "봄에 걷는 길", "line": "주말에 좋아요"}"#);
+    table::tables(s);
+    let read = || thought::read(&crate::engines::Outcome { text: said.into(), ..Default::default() }).unwrap();
+    let shown = |id| (memo(s, id).s("title").to_string(), memo(s, id).json("think")["title"].clone());
+    let id = keep(s, link).ids[0];
+    table::set(s, id, json!({"title": "Spring walks", "state": "kept"}));
+    think::write(s, &memo(s, id), read(), now());
+    assert_eq!(shown(id), ("Spring walks".into(), json!("봄에 걷는 길")), "쉬운 제목은 plop 이 붙인다");
+    let before = memo(s, id);
+    acts::edit(app, id, &json!({"title": "토요일에 걷기"})).unwrap();
+    for seen in [before, memo(s, id)] {
+        think::write(s, &seen, read(), now());
+        assert_eq!(shown(id), ("토요일에 걷기".into(), json!("토요일에 걷기")), "읽는 사이에 고쳤어도, 그 뒤에 다시 읽어도");
+    }
 }
 
 #[test]
@@ -126,12 +145,12 @@ fn what_is_shared_with_a_reason_is_a_memo_and_not_work() {
     let out = share("https://share.example/a", "표지  글꼴로 써 보고 싶어");
     let id = int(&out["memo_id"]);
     let m = memo(s, id);
-    assert_eq!((out["memo"].clone(), out["parts"].clone(), out["say"].clone()), (json!("keep"), json!([]), json!("담아 뒀어요.")));
+    assert_eq!((out["memo"].clone(), out["parts"].clone(), out["say"].clone()), (json!("keep"), json!([]), json!("저장했어요.")));
     assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어", "표지 글꼴로 써 보고 싶어"));
     assert_eq!(s.one("SELECT text FROM talk WHERE id=?", [int(&out["talk"]["id"])]).unwrap().s("text"), "https://share.example/a\n표지 글꼴로 써 보고 싶어");
     let out = share("https://share.example/a", "색도 볼 것");
     let m = memo(s, id);
-    assert_eq!((out["memo_ids"].clone(), out["say"].clone()), (json!([id]), json!("전에 담아 둔 거예요. 다시 볼게요.")));
+    assert_eq!((out["memo_ids"].clone(), out["say"].clone()), (json!([id]), json!("전에 저장한 거예요. 다시 볼게요.")));
     assert_eq!((m.s("body"), m.s("reason")), ("표지 글꼴로 써 보고 싶어 색도 볼 것", "색도 볼 것"));
 }
 
@@ -141,6 +160,36 @@ fn app() -> &'static A {
     table::tables(&app.store);
     crate::schedule::row::table(&app.store);
     app
+}
+
+#[test]
+fn work_started_by_a_signal_leaves_no_memo() {
+    let app = app();
+    let end = "고쳤어요.\n[링크메모] 메모 | 실패한 확인 | 살펴보려고 | 없음 | 없음 | 확인";
+    let told = |src: &str| {
+        let text = &format!("실패했어요 https://a.example/run/{src}");
+        let entry = app.store.add_entry(text, src, None);
+        let id = app.store.add_job(crate::store::NewJob { entry: Some(entry), raw: text.into(), ..Default::default() });
+        say::from_result(app, &app.store.job(id).unwrap(), end)
+    };
+    let memos = |src: &str| app.store.n("SELECT COUNT(*) FROM memos WHERE url LIKE ?", [format!("%/run/{src}")]);
+    assert_eq!((told("signal").as_deref(), memos("signal")), (Some("고쳤어요."), 0), "표시는 떼고 담지는 않는다");
+    assert_eq!((told("hub").as_deref(), memos("hub")), (Some("고쳤어요."), 1));
+}
+
+#[test]
+fn a_saved_find_without_a_plan_only_sends_a_read_only_example() {
+    let (app, s) = (app(), &app().store);
+    let url = "https://saved.example/idea";
+    let it = json!({"url": url, "source":"예시", "title":"색 고르기", "sum": "두 색으로 만드는 자료", "key": link_of(url).unwrap().key});
+    let id = adopt(s, &it).unwrap();
+    let m = memo(s, id);
+    let d = json!({"to":"task"});
+    let done = acts::hand(app, &m, &d).unwrap();
+    let job = int(&done["jobs"][0]);
+    assert_eq!(s.get(&format!("reqperm:job:{job}")), "read");
+    assert!(s.job(job).unwrap().s("raw").starts_with(acts::EXAMPLE));
+    assert_eq!(acts::hand(app, &m, &d).unwrap_err().code, 400);
 }
 
 #[test]
@@ -156,6 +205,25 @@ fn a_memo_is_handed_over_only_once_and_can_be_taken_back() {
     let back = acts::unapply(app, id).unwrap();
     assert_eq!(back["item"]["state"], "kept");
     assert!(back["item"]["applied"].is_null());
+}
+
+#[test]
+fn what_was_read_and_promised_goes_with_the_work() {
+    let (app, s) = (app(), &app().store);
+    let think = json!({"gist": "두 색으로 표지를 만드는 법이에요.", "points": [{"t": "지금은", "d": "색이 여섯이에요"}], "step": "표지를 두 색으로 바꿔 보기", "gets": "두 색 표지를 만들어 와요"});
+    let raw = |url: &str, line: &str| {
+        let id = kept(s, url);
+        table::set(s, id, json!({"think": think.to_string()}));
+        let done = acts::hand(app, &memo(s, id), &json!({"line": line})).unwrap();
+        s.job(int(&done["jobs"][0])).unwrap().s("raw").to_string()
+    };
+    let own = raw("https://promised.example/a", "");
+    for word in ["핵심 내용: 두 색으로 표지를", "알아 둔 것: 지금은: 색이 여섯이에요", "보고 싶은 것: 두 색 표지를"] {
+        assert!(own.contains(word), "{own}");
+    }
+    assert!(!own.contains("이 프로젝트의 폴더"), "폴더를 모르면 적지 않는다: {own}");
+    let other = raw("https://promised.example/b", "글꼴만 바꿔 보기");
+    assert!(other.contains("핵심 내용") && !other.contains("보고 싶은 것"), "다른 일을 시켰으면 권한 일의 결과를 바라지 않는다: {other}");
 }
 
 #[test]
@@ -290,4 +358,53 @@ fn a_question_written_on_the_share_sheet_wants_an_answer() {
     for why in ["나중에 읽기", "디자인 참고", "선물 후보", ""] {
         assert!(!asks(why), "{why}");
     }
+}
+
+/// 아이폰·Mac·웹이 공통으로 받는 대화 차례를 검사한다.
+fn memo_thread(app: &A, thread: i64) -> Vec<Value> {
+    use crate::http::{self, Peer, Reply, Rq};
+    let mut rq = Rq::new("GET", &format!("/threads/{thread}?steps=3&cards=3"), Default::default(), Default::default(), Peer::Phone("시험".into()));
+    rq.headers.insert("host", "127.0.0.1".parse().unwrap());
+    let Reply::Json(d) = http::handle(app, rq) else { panic!("메모 스레드를 읽지 못했다") };
+    d["items"].as_array().unwrap().clone()
+}
+
+#[test]
+fn a_surfaced_memo_replies_once_before_work_and_keeps_the_reply() {
+    let app = app();
+    let s = &app.store;
+    let id = ripe(s, "한 줄 먼저");
+    let thread = ask::surface(app, &memo(s, id), "먼저 확인");
+    let m = memo(s, id);
+    let ask = json!({"line":"색 견본 만들기"});
+    let sent = acts::hand(app, &m, &ask).unwrap();
+    let job = int(&sent["jobs"][0]);
+    let reply = int(&memo(s, id).json("applied")["reply"]);
+    let at = s.one("SELECT at FROM talk WHERE id=?", [reply]).unwrap().f("at");
+    assert!(at <= s.job(job).unwrap().f("created"));
+    assert_eq!(acts::hand(app, &m, &ask).unwrap_err().code, 400);
+    let check = |kind: &str| {
+        let items = memo_thread(app, thread);
+        let i = items.iter().position(|v| v["who"] == "me").unwrap();
+        assert_eq!(items.iter().filter(|v| v["text"] == acts::ACCEPTED).count(), 1);
+        assert_eq!(items[i + 1]["id"], reply, "{items:#?}");
+        assert_eq!(items.get(i + 2).map(|v| st(&v["kind"])), Some(kind), "{} → {kind}: {items:#?}", s.job(job).unwrap().s("status"));
+        assert_eq!(items[i + 2]["job"], job);
+    };
+    check("step");
+    // 이전 판은 작업 뒤에 답을 붙였다. 옛 기록의 연결 정보만으로도 같은 순서로 보인다.
+    let late = now() + 0.1;
+    s.x("UPDATE talk SET at=? WHERE id=?", (late, reply));
+    s.x("UPDATE thread_items SET at=? WHERE kind='talk' AND ref=?", (late, reply));
+    table::set(s, id, json!({"applied": json!({"jobs":[job]}).to_string()}));
+    check("step");
+    s.x("INSERT INTO done(job_id,title,at,summary) VALUES(?,'색 견본',?,'색 견본을 그렸어요.')", (job, late + 1.0));
+    s.x("UPDATE jobs SET status='done',summary='색 견본을 그렸어요.',finished=? WHERE id=?", (late + 1.0, job));
+    check("result");
+    assert_eq!(s.one("SELECT at FROM talk WHERE id=?", [reply]).unwrap().f("at"), late);
+    // 글이 같아도 이 메모의 대답이 아닌 다른 말은 옮기지 않는다.
+    let other = s.add_talk("hub", acts::ACCEPTED, true, json!({}));
+    s.x("UPDATE talk SET at=? WHERE id=?", (late + 2.0, other));
+    threads::attach(s, "talk", other, thread);
+    assert_eq!(memo_thread(app, thread).last().unwrap()["id"], other);
 }

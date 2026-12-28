@@ -24,6 +24,17 @@ fn drawer() -> Option<PathBuf> {
     crate::toolkit::beside("plop-hwp", "PLOP_HWP")
 }
 
+/// 본체와 함께 둔 편집기의 실제 자리를 알려 준다.
+pub fn guide() -> String {
+    let Some(at) = drawer() else {
+        return "한글 편집 도구가 없으면 원본을 직접 다룰 수 있는 다른 로컬 도구를 쓴다. 불가능하면 완료로 보고하지 않는다.".into();
+    };
+    format!(
+        r#"한글 도구는 "{}"이다. `도구 text "원본"`으로 본문을 보고 `도구 fill "원본" "새 파일"`의 표준 입력에 UTF-8 JSON 배열 [["원문","새 문구"],…]을 준다. 표 안도 가능하다. 한 문단에서 딱 한 번 나오는 문구로 지정하고, 여러 곳에 있으면 앞뒤 말을 더 넣는다. 첫 쪽은 각 파일별 빈 임시 폴더를 만들고 `도구 cover "파일" "폴더" 1`로 first.png를, 여러 쪽은 `도구 pdf "파일" "폴더" 쪽수`로 preview.pdf를 그려 본다."#,
+        at.display()
+    )
+}
+
 fn can(name: &str) -> bool {
     ["hwp", "hwpx"].contains(&ext(name).as_str()) && drawer().is_some()
 }
@@ -37,10 +48,55 @@ pub fn tag(mut item: Value) -> Value {
     item
 }
 
+/// 채팅에는 첫 쪽만, 누르면 전체 문서를 보여 준다. 파일 줄은 원본을 여는 데 남겨 둔다.
+pub fn mark(item: &mut Value, path: &Path) {
+    // 한글 파일을 담는 두 형식 모두 맨 앞에 고유한 표시가 있다. 잘못 붙인 확장자만 보고 그림을 요청하지 않는다.
+    if item["kind"] == "file" && truthy(&item["preview"]) && signature(path) {
+        if let Some(key) = version(path) {
+            item["edition"] = json!(key);
+        }
+    }
+}
+
+fn signature(path: &Path) -> bool {
+    use std::io::Read;
+    let mut start = [0; 8];
+    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok()
+        && (start.starts_with(b"PK\x03\x04") || &start == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+}
+
+pub fn inline(item: &Value) -> Option<Value> {
+    let url = item["url"].as_str()?;
+    let key = item["edition"].as_str()?;
+    let name = item["name"].as_str()?;
+    if item["kind"] != "file" || !truthy(&item["preview"]) || !["hwp", "hwpx"].contains(&ext(name).as_str()) {
+        return None;
+    }
+    let sep = if url.contains('?') { '&' } else { '?' };
+    let at = |how: &str| format!("{url}{sep}preview={how}&v={key}");
+    let title = name.rsplit_once('.').map_or(name, |x| x.0);
+    Some(json!({"kind": "page", "url": at("html"), "thumb": at("first"), "name": title, "save": name, "ratio": 210.0 / 297.0}))
+}
+
 /// 주소에 preview 가 붙은 한글 문서면 미리 보기로 답한다: html 이면 그림을 붙인 한 장, 그 밖에는 PDF(아이폰 앱).
 pub fn asked(rq: &Rq, src: &Path) -> Option<Res> {
     let how = rq.q("preview").filter(|v| !["0", "false"].contains(v))?;
-    can(&files::name(src)).then(|| if how == "html" { sheet(src) } else { pdf(src) })
+    if rq.q_on("download") || rq.q_on("raw") {
+        return None;
+    }
+    can(&files::name(src)).then(|| match how {
+        "html" => sheet(src),
+        "first" => first(src),
+        _ => pdf(src),
+    })
+}
+
+fn first(src: &Path) -> Res {
+    let Some(at) = drawn(src, "cover") else {
+        // 그림을 받지 못한 화면은 파일 이름으로 되돌아간다. 누르면 전체 보기에서 이유를 알려 준다.
+        return Ok(Reply::Text(i18n::t(SORRY)));
+    };
+    files::send(&files::Found { path: at.join("first.png"), kind: "image", ctype: "image/png" }, false)
 }
 
 fn pdf(src: &Path) -> Res {
@@ -79,21 +135,26 @@ fn joined(name: &str, pages: &[PathBuf], all: usize) -> String {
     )
 }
 
+fn version(src: &Path) -> Option<String> {
+    let meta = std::fs::metadata(src).ok().filter(|m| m.is_file() && (1..=MOST_BYTES).contains(&m.len()))?;
+    let key = sha256_hex(format!("{}|{:?}|{}|{DRAWN_BY}", src.display(), meta.modified().ok()?, meta.len()).as_bytes());
+    Some(key[..20].to_owned())
+}
+
 /// 그려 둔 폴더. 없으면 그린다. 문서를 고치면 고친 때가 달라져 새로 그린다.
 fn drawn(src: &Path, how: &str) -> Option<PathBuf> {
     static ONE: parking_lot::Mutex<()> = parking_lot::Mutex::new(()); // 여럿을 한꺼번에 그리면 PC 가 무거워진다
-    let meta = std::fs::metadata(src).ok().filter(|m| m.is_file() && (1..=MOST_BYTES).contains(&m.len()))?;
-    let key = sha256_hex(format!("{}|{:?}|{}|{DRAWN_BY}", src.display(), meta.modified().ok()?, meta.len()).as_bytes());
-    let at = conf::data().join(KEPT).join(format!("{}-{how}", &key[..20]));
+    let key = version(src)?;
+    let at = conf::data().join(KEPT).join(format!("{key}-{how}"));
     let _turn = ONE.lock();
-    if at.is_dir() {
+    if at.is_dir() && (how != "cover" || at.join("first.png").is_file()) {
         return Some(at);
     }
     // 다 그린 다음에 제 이름을 준다. 그리다 만 폴더가 다 된 것으로 보이지 않게
     let part = at.with_extension("part");
     let _ = std::fs::remove_dir_all(&part);
     std::fs::create_dir_all(&part).ok()?;
-    let ok = draw(src, how, &part) && move_to(&part, &at).is_ok();
+    let ok = draw(src, how, &part) && version(src).as_ref() == Some(&key) && move_to(&part, &at).is_ok();
     let _ = std::fs::remove_dir_all(&part);
     ok.then_some(at)
 }
@@ -101,7 +162,7 @@ fn drawn(src: &Path, how: &str) -> Option<PathBuf> {
 fn draw(src: &Path, how: &str, to: &Path) -> bool {
     let Some(exe) = drawer() else { return false };
     let mut cmd = Command::new(exe);
-    cmd.arg(how).args([src, to]).arg(MOST_PAGES.to_string());
+    cmd.arg(how).args([src, to]).arg(if how == "cover" { 1 } else { MOST_PAGES }.to_string());
     match os::proc::output(&mut cmd, None, LIMIT) {
         Ok(o) if o.ok() => {
             let all = o.out.lines().filter_map(|l| l.strip_prefix("pages ")).next_back().unwrap_or("");

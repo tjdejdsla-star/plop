@@ -32,7 +32,7 @@ pub struct Reader {
 /// 도구 하나: 이름과 입력. 말이나 생각이면 None. 이름은 Mac 판과 같다(진행 표시가 이 이름을 읽는다).
 fn tool(item: &Value) -> Option<(String, Value)> {
     Some(match st(&item["type"]) {
-        "commandExecution" => ("command_execution".into(), json!({"command": item["command"]})),
+        "commandExecution" => ("command_execution".into(), json!({"command": item["command"], "cwd": item["cwd"]})),
         "fileChange" => ("file_change".into(), json!({"changes": item["changes"], "path": item["changes"][0]["path"]})),
         "mcpToolCall" => (st(&item["tool"]).into(), json!({"tool": item["tool"], "server": item["server"], "arguments": item["arguments"]})),
         "webSearch" => ("web_search".into(), json!({"query": item["query"]})),

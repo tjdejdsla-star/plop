@@ -9,6 +9,8 @@ export const title = '터미널';
 const SHELL = '.terminal pre.shell', TABS = '.term-tabs ', FOOT = '#inspect-footer ', STATUS = '#term-status';
 /// 명령 하나가 낸 긴 글. 한 줄로 줄여 보이다가 누르면 처음부터 끝까지 나온다
 const LONG = Array.from({ length: 600 }, (_, i) => `줄 ${i + 1}`).join('\n');
+/// 칸보다 긴데 낸 글은 없는 명령
+const WIDE = 'node -e "' + '1;'.repeat(150) + '"';
 const WORK = '.terminal .cmds', RAW = TABS + 'button >> text=나온 그대로';
 const SERVER = `require('http').createServer((q, r) => r.end('OPEN')).listen(+process.argv[2], '127.0.0.1', function () { console.log('켜짐 http://localhost:' + this.address().port); });`;
 const SLEEP = WIN ? 'ping -t 127.0.0.1' : 'sleep 300';
@@ -38,7 +40,7 @@ export async function run(t) {
   const [DEV, AI, OTHER, LAST] = [1, 2, 3, 4].map(n => t.plop.port + n);
   const folder = place(ground(t, '가게 서버'), { 'server.js': SERVER, 'package.json': JSON.stringify({ name: 'shop', scripts: { dev: `node server.js ${DEV}` } }) });
   t.acts([
-    { when: '서버 폴더 살펴보기', plan: { title: '서버 폴더 살펴보기' }, do: [{ say: '폴더를 살펴볼게요.' }, { use: 'Bash', with: { command: 'node --version' }, out: LONG }, { end: '요약: 살펴봤어요.\n파일: 없음' }] },
+    { when: '서버 폴더 살펴보기', plan: { title: '서버 폴더 살펴보기' }, do: [{ say: '폴더를 살펴볼게요.' }, { use: 'Bash', with: { command: 'node --version' }, out: LONG }, { use: 'Bash', with: { command: WIDE }, out: '' }, { end: '요약: 살펴봤어요.\n파일: 없음' }] },
     { when: '미리 보기 서버 켜기', plan: { title: '미리 보기 서버 켜기' }, do: [{ run: ['node', join(folder, 'server.js'), String(AI)] }, { say: '서버를 켰어요.' }, { wait: 40 }, { end: '요약: 켰어요.\n파일: 없음' }] },
   ]);
   await view(t, 'expert');
@@ -64,6 +66,14 @@ async function first(t, line) {
     await t.until(async () => { const all = await t.text(WORK + ' pre'); return all.startsWith('줄 1\n') && all.endsWith('줄 600'); }, '낸 글이 다 나오지 않아요');
     await t.press(WORK + ' button');
     await t.gone(WORK + ' pre');
+  });
+  await t.check('작업 출력: 잘린 긴 명령은 낸 글이 없어도 누르면 다 보이고, 다시 누르면 접힘', async () => {
+    const code = t.page.locator(WORK + ' code').nth(1), tall = () => code.evaluate(n => n.clientHeight);
+    const short = await tall();
+    await t.press(t.page.locator(WORK + ' button').nth(1));
+    await t.until(async () => await tall() > short * 2 && code.evaluate(n => n.scrollWidth <= n.clientWidth), '긴 명령이 다 보이지 않아요');
+    await t.press(t.page.locator(WORK + ' button').nth(1));
+    await t.same(tall, short, '접히지 않아요');
   });
   await t.check('나온 그대로: 작업이 낸 글이 그대로 보이고 끝난 일이라고 알림. 작업 출력으로 돌아옴', async () => {
     await t.press(RAW);

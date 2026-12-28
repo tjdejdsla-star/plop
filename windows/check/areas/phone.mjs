@@ -122,7 +122,9 @@ async function forget(t, far) {
 async function stranger(t, far) {
   await t.check('이 화면에서 부르지 않은 기기가 들어오면: 알리고, 내 기기가 아니면 끊기를 누르면 바로 끊김', async () => {
     const { pairing } = await t.post('/internal/link/pair', {});
-    const got = await far.say({ do: 'pair', name: '모르는 폰', qr: pairing.qr });
+    // 바쁜 기계에서는 PC 가 중계에 이어지기 전에 폰이 먼저 닿을 수 있다. 그때만 다시 들어온다
+    let got;
+    await t.until(async () => (got = await far.say({ do: 'pair', name: '모르는 폰', qr: pairing.qr })).ok || !/offline/.test(got.why), 'PC 가 중계에 이어지지 않아요', 15);
     if (!got.ok) throw Error(`폰이 들어오지 못했어요: ${got.why}`);
     await page(t);   // 기기 화면을 열 때 목록을 다시 읽는다
     await t.press('#toast button:text-is("내 기기가 아니면 끊기")', { timeout: 20000 });

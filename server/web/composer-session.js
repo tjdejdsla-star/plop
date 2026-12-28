@@ -44,10 +44,8 @@ function composerDestination(key){
     return ['새 메모',()=>{ go('memo'); S.quick='memo'; renderMain(); }];
   }
   if(key.startsWith('note:')){
-    const id=+key.slice(5),m=memoBy(id);
-    return [m?.title||'메모에 덧붙이기',m&&(()=>{
-      go('memo'); S.sel.memo='memo:'+id; S.narBase=true; renderMain();
-    })];
+    const m=digOf('m'+key.slice(5));
+    return [m?.title||'메모에 덧붙이기',m&&(()=>dgGo(m.key))];
   }
   if(key.startsWith('th:')){
     const id=+key.slice(3),t=wbItem(id),[p,thread]=findT(id);

@@ -188,6 +188,21 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_that_cannot_work_in_the_sandbox_of_codex_says_how_to_call_it_again() {
+        crate::temp::data("toolkit");
+        assert!(lay(&root()));
+        for (program, tool, args) in
+            [("node", "appshot.mjs", ["보기", "a.html"]), ("bash", "simshot.sh", ["shot", "x"]), ("bash", "newapp/newapp.sh", ["shot", "."])]
+        {
+            let Some(program) = proc::find(program, &[]) else { continue };
+            let mut call = Command::new(program);
+            call.arg(root().join(HEAD).join(tool)).args(args).envs([("CODEX_SANDBOX", "seatbelt"), ("BUNDLE_PREFIX", "app.test")]);
+            let said = proc::output(&mut call, None, SHUT_LIMIT).unwrap();
+            assert!(!said.ok() && (said.out + &said.err).contains("require_escalated"), "{tool}");
+        }
+    }
+
+    #[test]
     fn node_must_carry_its_own_web_socket() {
         assert!(is_new("v24.1.0\n") && is_new("v22.0.0") && !is_new("v20.11.1") && !is_new(""));
     }

@@ -96,7 +96,7 @@ impl Memory {
             .filter(|(_, n)| *n > 0)
             .map(|(k, n)| format!("{k} {n}개"))
             .collect();
-        let extra = json!({"level": 4, "nid": "night", "open": "talk"});
+        let extra = json!({"level": 4, "nid": "night", "open": "projects"});
         (!parts.is_empty()).then(|| Event { kind: "night".into(), title: "밤사이 소식".into(), text: format!("밤사이 {}", parts.join(" · ")), extra })
     }
 
@@ -207,7 +207,7 @@ pub fn hidden(kind: &str, title: String) -> (String, String) {
 fn buttons(ev: &Event) -> Option<&'static str> {
     match ev.kind.as_str() {
         // 마지막 확인은 적힌 것을 다 보고 답한다
-        "ask" => (!truthy(&ev.extra["mac"]) && ev.extra["kind"] != crate::lastask::KIND).then_some("HUB_ASK"),
+        "ask" => (!truthy(&ev.extra["mac"]) && ev.extra["kind"] != crate::lastask::KIND && ev.extra["kind"] != crate::choice::KIND).then_some("HUB_ASK"),
         "failed" => Some("HUB_FAILED"),
         "done" => Some("HUB_DONE"),
         "msg" if truthy(&ev.extra["waiting"]) => Some("HUB_MSG_TEXT_ONLY"),
@@ -249,6 +249,16 @@ fn tag(key: &str, nid: &str) -> String {
     }
 }
 
+/// `to` 를 모르는 앞 판의 앱에 줄 자리. 그 앱은 모르는 자리를 받으면 첫 화면만 열므로, 글이면 보낸 이(번호는 msgID 로 간다)를 적는다.
+fn older(to: &str, agent: &str) -> String {
+    let known = ["ask", "thread", "job", "done", "set", "keys", "projects", "talk"].contains(&to.split(':').next().unwrap_or(""));
+    match agent {
+        _ if known || to.is_empty() => to.into(),
+        "" => "talk".into(),
+        _ => format!("agent:{agent}"),
+    }
+}
+
 fn write(ev: &Event, a: &Around, key: &str, batch: Option<(String, String)>) -> Note {
     let (level, many) = (ev.level(), batch.is_some());
     let (title, body) = batch.unwrap_or_else(|| words(ev));
@@ -256,13 +266,15 @@ fn write(ev: &Event, a: &Around, key: &str, batch: Option<(String, String)>) -> 
     let (project, thread) = &a.place;
     let nid = if many { "done-batch" } else { st(&ev.extra["nid"]) };
     // 묶은 것은 마지막 일의 스레드를 연다. 앱의 왼쪽 목록에 다른 스레드의 점이 함께 보인다
-    let open = if many { thread.map_or("talk".into(), |t| format!("thread:{t}")) } else { st(&ev.extra["open"]).to_string() };
-    let mut data = json!({"level": level, "nid": nid, "open": open});
+    let to = if many { thread.map_or("projects".into(), |t| format!("thread:{t}")) } else { st(&ev.extra["open"]).to_string() };
+    let old = older(&to, st(&ev.extra["agent"]));
+    let mut data = json!({"level": level, "nid": nid, "open": old});
     let mut put = |k: &str, v: Value| {
         if !v.is_null() {
             data[k] = v;
         }
     };
+    put("to", json!((old != to).then_some(to)));
     put("project", json!(project.as_ref().map(|p| head(p, 60))));
     if !many {
         put("threadID", json!(thread));
@@ -386,8 +398,21 @@ mod tests {
         let e = m.night().unwrap();
         assert_eq!(e.text, "밤사이 끝난 일 2개 · 멈춘 일 1개");
         let l = plan(&mut m, &e, &out(0.0, None)).unwrap();
-        assert_eq!((l.note.title.as_str(), l.note.collapse.as_deref(), &l.note.data["open"]), ("밤사이 소식", Some("night"), &json!("talk")));
+        assert_eq!((l.note.title.as_str(), l.note.collapse.as_deref(), &l.note.data["open"]), ("밤사이 소식", Some("night"), &json!("projects")));
         assert_eq!(m.night(), None);
+    }
+
+    #[test]
+    fn an_older_app_still_gets_a_place_it_knows() {
+        let open = |to: &str| {
+            let e = ev("msg", "plop", "글", json!({"id": 9, "level": 2, "agent": "plop", "open": to}));
+            let d = plan(&mut Memory::default(), &e, &out(0.0, None)).unwrap().note.data;
+            (d["open"].clone(), d.get("to").cloned())
+        };
+        assert_eq!(open("thread:3"), (json!("thread:3"), None));
+        assert_eq!(open("set:ai"), (json!("set:ai"), None));
+        assert_eq!(open("memo:m5"), (json!("agent:plop"), Some(json!("memo:m5"))));
+        assert_eq!(open("msg:9"), (json!("agent:plop"), Some(json!("msg:9"))));
     }
 
     #[test]

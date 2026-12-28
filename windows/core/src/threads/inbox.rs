@@ -332,7 +332,14 @@ fn thread_lines(s: &Store, talk: &[Value]) -> std::collections::HashMap<i64, Val
     rows.iter()
         .map(|t| {
             let p = phase(s, &page, t);
-            let mut line = json!({"id": t.i("id"), "project": t.os("project"), "title": t.s("title"), "phase": p.name, "now": p.now});
+            // 멈춰 둔 일과 대기 중인 일을 대화 기록에서도 목록과 같은 상태로 보인다.
+            let mut line = json!({"id": t.i("id"), "project": t.os("project"), "title": t.s("title"), "phase": p.shown(), "now": p.now});
+            if let Some(last) = page.jobs(t.i("id")).last() {
+                let status = last.s("status");
+                if matches!(status, "failed" | "canceled") && p.name == "done" || status == "queued" && p.shown() == "run" {
+                    line["status"] = json!(status);
+                }
+            }
             if !p.result.is_empty() {
                 line["result"] = json!(p.result);
             }

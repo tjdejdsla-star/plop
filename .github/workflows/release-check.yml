@@ -2,6 +2,7 @@ name: Release check
 
 # The signed and notarized disk image, taken from a draft release, on clean Macs before anyone else gets it:
 # first install, then the published version updating itself to it, once by hand and once overnight.
+# 1.18.0, the last version before the Rust core, keeps its data elsewhere, so it is always tried as well.
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-26, macos-15, xcode-27]   # xcode-27 runs macOS 27
-        part: [install, update]
+        part: [install, update, update-1.18.0]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     permissions:
@@ -49,10 +50,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Install, update, undo, break, remove
         if: matrix.part == 'install'
-        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM" $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
+        run: bash .github/scripts/mac-install.sh "$RUNNER_TEMP"/dmg/plop-*.dmg v1.18.0 $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
       - name: Let the published version update itself
-        if: matrix.part == 'update'
-        run: bash .github/scripts/mac-update.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "$FROM" $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
+        if: matrix.part != 'install'
+        run: bash .github/scripts/mac-update.sh "$RUNNER_TEMP"/dmg/plop-*.dmg "${{ matrix.part == 'update' && '$FROM' || 'v1.18.0' }}" $(ls "$RUNNER_TEMP"/next/plop-*.dmg 2>/dev/null || true)
       - name: Keep the logs and screenshots
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

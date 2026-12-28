@@ -7,26 +7,41 @@ use std::collections::HashMap;
 
 pub fn state(app: &A, out: &mut Map<String, Value>) {
     let recs = records(app, out);
-    if recs.is_empty() {
-        return;
-    }
-    let status = |id: i64| app.store.job(id).unwrap_or_default().s("status").to_string();
-    for d in list(out, "done") {
-        let Some((id, rec)) = d["id"].as_i64().and_then(|id| Some((id, recs.get(&id)?))) else { continue };
-        let path = st(&d["path"]).to_string();
-        if rec.items.iter().any(|i| i.path == path) {
-            // 같은 일의 끝난 줄은 판마다 하나라서, 어느 판인지는 결과 파일로 가른다
-            if let Some(v) = view(id, rec, &status(id)) {
-                d["drafts"] = v;
+    let closed = crate::turn::close::Closed::read(&app.store);
+    // 상태 갱신마다 큰 결과 본문을 다시 읽지 않는다.
+    let job_info =
+        |id: i64| app.store.one("SELECT status,finished FROM jobs WHERE id=?", [id]).map(|j| (j.s("status").to_string(), j.f("finished"))).unwrap_or_default();
+    if !recs.is_empty() {
+        for d in list(out, "done") {
+            let Some((id, rec)) = d["id"].as_i64().and_then(|id| Some((id, recs.get(&id)?))) else { continue };
+            let path = st(&d["path"]).to_string();
+            if rec.items.iter().any(|i| i.path == path) {
+                let (status, fin) = job_info(id);
+                let dismissed = closed.has(&format!("job:{id}"), fin.max(rec.at));
+                // 같은 일의 끝난 줄은 판마다 하나라서, 어느 판인지는 결과 파일로 가른다
+                if let Some(v) = view(id, rec, &status, dismissed) {
+                    d["drafts"] = v;
+                }
+            } else if let Some(it) = rec.picked.as_ref().filter(|_| rec.last.as_ref() == Some(&path)).and_then(|k| rec.item(k)) {
+                d["from_drafts"] = json!({"key": it.key, "name": it.name, "n": rec.items.len()});
             }
-        } else if let Some(it) = rec.picked.as_ref().filter(|_| rec.last.as_ref() == Some(&path)).and_then(|k| rec.item(k)) {
-            d["from_drafts"] = json!({"key": it.key, "name": it.name, "n": rec.items.len()});
         }
     }
-    for m in list(out, "mine") {
-        let rec = m["job"].as_i64().and_then(|id| recs.get(&id));
-        if m["title"] == PICK_TITLE && rec.and_then(|r| r.mine).is_some_and(|id| m["id"] == format!("m{id}")) {
-            m["drafts"] = json!(true);
+    if let Some(mine) = out.get_mut("mine").and_then(Value::as_array_mut) {
+        mine.retain(|m| {
+            if m["title"] != PICK_TITLE || m["done"] == true {
+                return true;
+            }
+            let Some(id) = m["job"].as_i64() else { return true };
+            let Some(rec) = recs.get(&id) else { return false };
+            let (status, fin) = job_info(id);
+            rec.mine.is_none_or(|n| m["id"] == format!("m{n}")) && rec.open(&status) && !closed.has(&format!("job:{id}"), fin.max(rec.at))
+        });
+        for m in mine {
+            let rec = m["job"].as_i64().and_then(|id| recs.get(&id));
+            if m["title"] == PICK_TITLE && rec.and_then(|r| r.mine).is_some_and(|id| m["id"] == format!("m{id}")) {
+                m["drafts"] = json!(true);
+            }
         }
     }
 }
@@ -40,14 +55,17 @@ fn records(app: &A, out: &mut Map<String, Value>) -> HashMap<i64, Rec> {
     let mut ids: Vec<i64> = list(out, "done").filter_map(|d| d["id"].as_i64()).collect();
     ids.extend(list(out, "mine").filter_map(|m| m["job"].as_i64()));
     let keys: Vec<String> = ids.iter().map(|id| format!("'{}'", super::key(*id))).collect();
+    if keys.is_empty() {
+        return HashMap::new();
+    }
     let rows = app.store.q(&format!("SELECT k,v FROM kv WHERE k IN ({})", keys.join(",")), []);
     let id = |k: &str| k.rsplit(':').next()?.parse().ok();
     rows.iter().filter_map(|r| Some((id(r.s("k"))?, Rec::from(r.json("v"))?))).collect()
 }
 
 /// 시안 묶음. 파일이 사라진 시안은 뺀다. 고를 것이 둘이 안 남았으면 None.
-fn view(id: i64, rec: &Rec, status: &str) -> Option<Value> {
-    let open = rec.open(status);
+fn view(id: i64, rec: &Rec, status: &str, dismissed: bool) -> Option<Value> {
+    let open = !dismissed && rec.open(status);
     let items: Vec<Value> = rec
         .items
         .iter()
@@ -55,6 +73,7 @@ fn view(id: i64, rec: &Rec, status: &str) -> Option<Value> {
             let f = files::look(&i.path)?;
             let url = format!("/jobs/{id}/draft/{}", i.key);
             let mut d = json!({"key": i.key, "name": i.name, "file": {"url": url, "kind": f.kind, "name": files::name(&f.path)}});
+            crate::result::interaction::mark(&f, &mut d["file"]);
             if thumbs::can(&f) {
                 d["thumb"] = json!(format!("{url}/thumb"));
             }
@@ -67,7 +86,14 @@ fn view(id: i64, rec: &Rec, status: &str) -> Option<Value> {
     if items.len() < 2 && open {
         return None;
     }
-    let mut out = json!({"job": id, "round": rec.round.max(1), "state": if open { "open" } else { &rec.state }, "items": items});
+    let state = if open {
+        "open"
+    } else if dismissed && rec.state == "open" {
+        "closed"
+    } else {
+        &rec.state
+    };
+    let mut out = json!({"job": id, "round": rec.round.max(1), "state": state, "items": items});
     if !open {
         out["live"] = json!(false); // 이미 골랐거나 다시 만드는 중이라 보기만 한다
         if let Some(k) = &rec.picked {

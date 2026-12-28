@@ -215,6 +215,7 @@ POST /capture            {text, from, mode?, engine?, to?}
                            글이 "@이름 할 말" 로 시작해도 그 에이전트에게 갑니다. 이때 응답은 {parts:[], msg:{id, agent}}
 POST /msg                {agent, text, reply_to?}   → {id}        에이전트에게 말하기
 POST /msg/:id/reply      {option: 0} 또는 {text}    → {id}        물음에 답하기 (이미 답했거나 만료되면 409)
+GET  /msg/:id            → state.msgs[] 의 한 줄과 같은 꼴. 목록에서 빠진 글을 알림에서 열 때
 POST /msg/:id/read       {}                         → {ok}        해당 알림만 읽음 처리
 POST /msg/read           {agent?}                   → {ok}        읽음 처리
 GET  /msgs?agent=..&n=100                           → {msgs, agents}   한 에이전트와 주고받은 말 더 보기
@@ -843,11 +844,15 @@ state.ram   (램이 넉넉하면 이 항목 자체가 없다. GET /health 에도
 
 - `state.msgs[]` 에 `level`(1~5)과 `nid`(알림 이름. 같으면 앞 알림을 바꿔 씀, 없으면 `msg-번호`)가 붙는다.
   서버 감시 `srv-<id>`(꺼짐 3 → 다시 켜짐 5, 소리 없이 바꿔 씀), 내 할 일 기한 `mine-<번호>`(2), 예약 알림(2).
+- `state.msgs[].to` 는 그 알림을 누르면 열 자리다: `ask:번호`, `thread:번호`, `job:번호`, `done:번호`, `memo`(찾아온 것), `memo:열쇠`(`/dig` 의 id. `m5` 메모, `s12` 찾아온 것),
+  `set:이름`(notify, ai, mac, devices …), `keys`, `projects`, `made`, `talk`, `inbox`, `msg:번호`(따로 갈 자리가 없어 그 글을 한 장으로 보임).
+  `page` 가 있으면 그 한 장에서 더 볼 plop 의 주소다. 웹은 `#open=<자리>` 로 연다. 모르는 자리는 첫 화면으로.
+- 푸시의 `open` 은 앞 판 앱도 아는 자리, `to` 는 그와 다를 때만 붙는 진짜 자리다. 앱은 `to` 를 먼저 본다.
 - `state.done[]` 의 `id`·`fresh` 로 앱이 알림 이름 `done-<id>` 를 만들고, 다른 기기에서 열어 보면(fresh 없어짐) 알림을 거둔다.
 - `state.notice = {quiet, span, push: {on, say, devices, can_test}}`: 지금 조용한 시간인가, 조용한 시간("23:00-07:00" | ""), 아이폰 푸시 상태.
 - `POST /notify/settings {quiet}`: `""`, `"22:00-07:00"`, `"23:00-07:00"`(기본), `"00:00-08:00"` 가운데 하나. 설정의 `notify.quiet` 에 적힌다.
 - `POST /push/register {token, env}`: 아이폰 앱이 Apple 푸시 기기 번호를 알린다. env = `sandbox`(Xcode 판) | `production`(TestFlight·App Store). data 폴더의 push-devices 파일(최근 5대).
-- `POST /push/test`: 시험 푸시 한 장. 열쇠가 없으면 409.
+- `POST /push/test`: 시험 푸시 한 장 → `{sent, why}`. 한 대에도 가지 않았으면 `why` 가 까닭과 다음에 할 일이다. 받을 폰이 없으면 409.
 - 아이폰 푸시 켜기: developer.apple.com Keys 에서 만든 Apple 푸시 열쇠 파일(AuthKey_열쇠번호)을 data 의 비밀 폴더에 둔다. 팀 번호는 설정 `apns.team_id` 또는 plop-ios/Config/Local.xcconfig.
 - 푸시 규칙: 1·2 언제나, 3·4 는 Mac 을 2분 넘게 안 만졌을 때만(조용한 시간엔 모았다가 끝날 때 "밤사이 …" 한 장), 5 는 보내지 않음(바꿔 쓰기만 소리 없이). 끝남 2분 안 3개째부터 "끝난 일 N개" 한 장.
   확인 카드는 닫히기 5분 전 한 번 더("5분 뒤 닫혀요"). 답하거나 열어 보면 조용한 푸시 `{"clear": [nid…]}` 로 다른 기기 알림을 지운다.
@@ -990,9 +995,11 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - `GET /threads`, `GET /threads/:id`, `/projects/cards` 의 줄에 `phase`(me|run|new|done), `need`, `steps`, `sub`, `title_by`(auto|user).
   - `need = {"kind": "ask|pick|ship|stuck", "text", "note"?, "acts": [{"id","label","call"?: {"path","body"}, "open"?: "compose"}], "ref", "step", "open"?: "drafts"}`. 끝난 일을 봐 달라는 것(check)은 답이 없어도 되므로 need 가 아니다: phase 는 new 이고, 결과 카드의 `lines` 에 id `look` 한 줄로 온다(목록정돈-1225).
     단추는 `call` 이 있으면 그 path 로 POST(body 그대로), `open: "compose"` 면 줄 작성칸으로, pick 은 시안 고르기 창(`open: "drafts"`, ref "job:N").
+  - 결과 카드(cards=3)의 `pass = {"label", "path", "body", "undo": {"path","body"}}`: 권하는 일(`next` 의 follow·reply·rerun·retry)을 안 하고 넘어가기. path 로 POST(body 그대로)하면 그 단추들이 `next` 에서 빠진다. 권하는 일이 없으면 `pass` 도 없다. 더 새 결과가 나오면 다시 온다.
   - `steps = [{"t", "s": "d|r|w|m", "job"?}]` d 끝남 · r 하는 중 · w 기다림 · m 내 차례. 12개까지(앞은 "N걸음 끝남").
   - `sub`: 줄 행 밑글 한 줄(me: need.text · run: 지금 단계 · new: 결과 한 줄 · done: 빈 글).
-- `POST /threads/:id/seen` 줄을 열면 부른다. seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
+- `POST /threads/:id/seen` 줄을 열어 대화를 받은 뒤에 부른다(먼저 부르면 아래의 `fresh` 가 지워진 채 온다). seen_at = 지금, 끝낸 일 '확인'(done.fresh)도 내림. 옛 `/jobs/:id/seen` 도 그 줄의 마지막 일이면 줄을 본 것으로.
+- `GET /threads/:id` 의 결과 줄(`items[]` 의 `kind: "result"`)에 `fresh: true` 가 붙으면 아직 보지 않은 결과다. 화면은 그 가운데 맨 앞 것의 처음부터 보인다. 본 것과 이레가 지난 것에는 없다.
 - `POST /threads/:id/rename` 은 title_by=user(그 뒤 자동으로 바꾸지 않음).
 - `GET /inbox` → `{"count": 내 차례 줄 수, "me": [줄], "new": [줄], "news": [{"kind": "msg|due", ...}]}`. 줄은 /threads 와 같은 모양.
 - `GET /workbench`는 `{"version": 1, "items": [...]}` 형태로 숨김·보관을 제외한 대화를 한 번씩 돌려준다. 각 항목에 `id, title, project, pinned, phase, sub, updated, engine, model, draft, rev`가 있다. 고정 우선, 상태 순서(me, run, new, done, later), 최근순이다. 엔진·모델이 확인되지 않으면 빈 문자열로 돌려준다. `updated`는 대화, 실행, 초안 중 마지막 활동의 Unix 시각이다. 조회만으로 읽음 상태는 바뀌지 않는다.
@@ -1042,7 +1049,7 @@ cost 는 API 값으로 친 것(구독 한도에서 나감). runs 의 cost 와 �
 - 옛 칸(file·thumb·explain·shots·path·summary)은 그대로 둔다(옛 앱). 새 화면은 파일 이름·위치 줄, "문서 열기" 단추를 그리지 않는다.
 
 다듬은 글
-- `GET /done/:id/doc` → `{"title", "blocks": [...]}` 결과 글(작업 기록 또는 글 결과물). `?html=1` 이면 무채색 한 장짜리 페이지(밝음·어두움).
+- `GET /done/:id/doc` → `{"title", "blocks": [...]}` 결과 글(작업 기록 또는 글 결과물). `?html=1` 이면 plop HTML 문서 양식(무채색에 노란 강조, 밝음·어두움, 인쇄)으로 보여 줍니다.
   blocks: `{"t": "h", "level": 1~3, "text"}` · `{"t": "p", "text"}` · `{"t": "li", "text", "depth": 0|1, "n"?}` · `{"t": "quote", "text"}` · `{"t": "code", "text"}` · `{"t": "table", "rows": [[칸]], "head": bool}` · `{"t": "img", "url", "alt"}`. 글자에는 기호가 없다.
 - `GET /done/:id/show/:n` 보여 줄 것 n 번째 파일(html 은 결과 파일과 같은 보안 머리글), `/show/:n/thumb` 미리 보기 그림, `/show/:n/doc` 글이면 다듬은 덩이, `/done/:id/doc/img/:k`·`/show/:n/img/:k` 글 안의 그림.
 
@@ -1438,7 +1445,7 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
 | `[보여주기] 찾기: 낱말` | 이 Mac 에서 찾아 답 아래에(`extra.find`). 폴더 이름, 띄어쓰기가 다른 이름도 찾는다 |
 | `[보여주기] 웹 사진: 대상 \| 장수` | 공개 사진. 사용자가 쓴 낱말만 밖으로 나간다 |
 | `[보여주기] 그리기: 제목 \| 그릴 모습` | 그 자리에서 한 장을 그려 답 아래에(`talk[].media`, 이름은 `caption`). 끝에 `\| 앞 그림` 을 더하면 이 대화에서 방금 그린 그림을 고친다. 로그인한 Gemini 가 있을 때만 쓰고 15초에서 40초 걸린다. 그동안 `event: doing` 의 `say` 는 "그림 그리는 중"(끄기 `talk_draw: false`) |
-| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
+| ```` ```곳 ```` ```` ```카드 ```` ```` ```일정 ```` ```` ```비교 ```` ```` ```숫자 ```` ```` ```차트 ```` ```` ```한눈에 ```` 블록 | 답을 그 모양으로(`talk[].blocks`, 아래) |
 
 **답의 모양**: `talk[].blocks` 의 덩이에 칸이 더해진다. 모르는 화면은 전처럼 `text` 나 `rows` 를 그리면 된다. 사진의 주소는 모두 서버 안의 길이다.
 
@@ -1453,8 +1460,22 @@ plop 은 AI 로그인을 직접 받지 않아요. 각 회사 앱·공식 도구�
   - `scatter`: `pts: [[x, y, 이름, tone]], show: [이름을 보일 차례], xticks, ticks, xname, yname, say`
   - `grid`: `cols: [이름], rows: [{name, cells: [[진하기|null, 글]]}], words?, say`
   - `share`: `parts: [{name, f, text, tone}]`      `multi`: `charts: [line …]`
+- `{t: "table", rows, head, glance}`: 한눈에 도식. `{t: "flow", steps, text}` 에도 같은 `glance` 가 붙는다. 생김새는 `docs/디자인.md` 의 "한눈에 도식" 하나뿐이고, 화면은 `glance` 의 내용만 받아 그 모양으로 그린다(웹은 `web/glance.js`). 모르는 `kind` 면 `rows` 를 표로 그린다.
+  - 공통: `{kind, title?, note?, foot?}`. `note` 는 제목 아래, `foot` 은 맨 아래 한마디. 어느 칸에나 `key: true` 가 하나까지 붙는다(짚을 것).
+  - `change`: `rows: [{of, ofSub?, was, wasSub?, now, nowSub?}]`      `compare`: `cols: [이름, 이름], rows: [{name, a, aSub?, b, bSub?}]`
+  - `gain`: `max, names: [전, 후], rows: [{name, sub?, was, now, wasText, nowText}]` (자리는 값 나누기 `max`)
+  - `can`: `yes: [글], no: [글]`      `share`: `rows: [{name, sub?, value, text}]`      `number`: `max, value?(총점), rows: [{name, sub?, value, text}]`
+  - `split`: `parts: [{name?, value?, steps: [{name, sub?, to?: [{name, sub?, value?}]}]}]`      `steps`: `steps: [{name, sub?}]`      `cycle`: `steps, back(다시 하는 조건)`
+  - `progress`: `steps: [{name, sub?, state: done|now|left}]`      `decide`: `from?: {name, sub?}, rows: [{when, then}]`
+  - `time`: `spans: [{at, name, sub?, len?}], end?` (`len` 이 있으면 그 길이대로)      `story`: `rows: [{at, name, sub?}]`
+  - `hub`: `from: [{name, sub?}], mid: [{name, sub?}], to: [{name, sub?}]` (`mid` 가 여럿이면 차례로 지난다)      `talk`: `who: [이름], says: [{a, b, name}]` (`a` 가 `b` 에게, 같으면 혼자 하는 일)
+  - `tree`: `from: {name, sub?}, to: [{name, sub?, value?, items?: [글]}]`
 - `{t: "p", text, stat: [{value, name, say}]}`: 큰 숫자.
 - `{t: "p"|"li", text, video: {url, id, title, by?, thumb?, solo?}}`: 유튜브. `solo` 면 글은 그리지 않는다. `{t: "p"|"li", text, link: {url, title, site}}`: 줄 전체가 링크 하나.
+- `{t: "li", text, done: true|false}`: 할 일 목록의 칸. `done` 이 없으면 그냥 목록이다.
+- 프로젝트 대화(`GET /project/P/room` 의 `items[]`)도 같은 칸을 쓴다. `k: "reply"` 는 `text`(기호 없는 글), `rich`, `blocks`, `media`, `failed`. `k: "me"` 는 붙여 보낸 것이 있으면 `att`(짧은 말), `pics`(길), `videos`(`{url, frames}`)이고, 스레드(`GET /threads/N` 의 `who: "me"`)와 첫 화면의 내 말도 같다. 어디서나 말풍선 하나의 속은 같은 것으로 그린다.
+- `GET /project/P/room?names=1` 이면 답의 `blocks` 에 적힌 이 프로젝트의 스레드 이름이 `[이름](plop:thread/번호)` 로 온다(`p`, `li`, `h`, `quote`, `callout` 의 글과 표의 칸). 화면은 이름표로 그리고, 누르면 그 스레드를 연다. 꾸밈이 없던 답도 이름이 있으면 `blocks` 가 온다. 부르지 않으면 이름은 글 그대로다.
+- 보기에서 고른 물음에는 `chose` 가 있다. 프로젝트 대화의 `k: "ask"` 는 `chose: true` 이고 고른 이름은 `pick`, 스레드의 `kind: "answer"` 는 `chose: "고른 이름"`. 화면은 물음과 고른 것 한 줄만 카드로 남긴다. 글로 한 답은 `chose` 가 거짓이거나 없고, 내 말풍선으로 그린다.
 - 카드에 쓰인 사진은 `talk[].media` 에도 있고 `in: "cards"` 가 붙는다. 카드를 그리는 화면은 그것을 답 아래에 되풀이하지 않는다.
 - 사진은 답이 끝날 때 한 번 찾는다(늦어도 7초). 찾은 사진은 그림을 볼 수 있는 가벼운 AI 가 한 장에 모아 직접 보고 맞는 것만 고른다(5~10초, `event: doing` 의 "사진 고르는 중"). 맞는 것이 없거나 볼 수 있는 AI 가 없으면 사진 없이 오고, 사진을 달라는 말이었으면 답의 글에 그렇게 적힌다. 인터넷에는 사용자가 말했거나 방금 인터넷에서 찾은 이름만 보내고, 일정의 장소는 인터넷에서 찾은 것만 보낸다.
 

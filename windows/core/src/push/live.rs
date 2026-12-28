@@ -25,7 +25,7 @@ const CLOSE: i64 = 20;
 /// 진행 표시는 길어야 이만큼 살아 있다(초)
 const KEEP: f64 = 12.0 * 3600.0;
 /// Apple 은 표를 20분에서 1시간 사이에 새로 만들라고 한다(초)
-const PASS: f64 = 40.0 * 60.0;
+pub(super) const PASS: f64 = 40.0 * 60.0;
 
 #[derive(Default)]
 struct Live {
@@ -45,11 +45,11 @@ struct Seen {
 }
 
 // ---------------------------------------------------------------- Apple
-struct Apple {
+pub(super) struct Apple {
     key: PathBuf,
-    kid: String,
+    pub(super) kid: String,
     team: String,
-    topic: String,
+    pub(super) topic: String,
 }
 
 fn kid(p: &Path) -> Option<String> {
@@ -58,7 +58,7 @@ fn kid(p: &Path) -> Option<String> {
 }
 
 impl Apple {
-    fn here() -> Option<Apple> {
+    pub(super) fn here() -> Option<Apple> {
         let set = conf::get()["apns"].clone();
         let (team, topic) = (st(&set["team_id"]).to_string(), st(&set["topic"]).to_string());
         let files = std::fs::read_dir(conf::data().join("secrets")).ok()?.flatten().map(|e| e.path());
@@ -67,7 +67,7 @@ impl Apple {
     }
 
     /// 이 열쇠를 쥐었다는 표(JWT).
-    fn pass(&self, at: f64) -> Option<String> {
+    pub(super) fn pass(&self, at: f64) -> Option<String> {
         let part = |v: Value| URL_SAFE_NO_PAD.encode(v.to_string());
         let said = format!("{}.{}", part(json!({"alg": "ES256", "kid": self.kid})), part(json!({"iss": self.team, "iat": at as i64})));
         let pem = std::fs::read_to_string(&self.key).ok()?;

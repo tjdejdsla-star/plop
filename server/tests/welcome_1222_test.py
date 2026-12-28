@@ -75,9 +75,9 @@ try:
     check("화면이 열린다", c == 200 and h["Content-Type"].startswith("text/html") and "welcome.js" in page, (c, page[:200]))
     csp = h["Content-Security-Policy"] or ""
     check("바깥 것을 부르지도, 남의 화면에 담기지도 않는다", "default-src 'none'" in csp and "frame-ancestors 'none'" in csp and "http" not in csp, csp)
-    kinds = {"welcome.css": "text/css", "welcome.js": "text/javascript", "qr.js": "text/javascript", "live.js": "text/javascript"}
+    kinds = {"welcome.css": "text/css", "welcome.js": "text/javascript", "qr.js": "text/javascript", "scene.js": "text/javascript", "scene.css": "text/css", "live.js": "text/javascript"}
     got = {n: call("/welcome/" + n) for n in kinds}
-    check("딸린 파일 넷", all(got[n][0] == 200 and got[n][1]["Content-Type"].startswith(k) for n, k in kinds.items()), {n: g[0] for n, g in got.items()})
+    check("딸린 파일 여섯", all(got[n][0] == 200 and got[n][1]["Content-Type"].startswith(k) for n, k in kinds.items()), {n: g[0] for n, g in got.items()})
     check("다른 이름은 없다", call("/welcome/server.py")[0] == 404 and call("/welcome/..")[0] == 404)
 
     print("2. AI 가 없다는 말은 한 번 찾아본 뒤에만")

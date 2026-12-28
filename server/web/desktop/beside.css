@@ -1,0 +1,35 @@
+/* 프로젝트 대화 옆의 스레드 창(beside.js) */
+#beside{display:none;flex-direction:column;flex:1;min-height:0}
+#inspect.guiding>:not(#beside){display:none}
+#inspect.guiding>#beside{display:flex}
+#beside-head{padding:0 8px 0 20px}
+#beside-head>b{font-size:15px;color:var(--ink)}
+#beside.one #beside-head{padding-left:8px}
+#beside-head svg{width:16px;height:16px}
+#beside-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 8px 24px}
+#beside section+section{margin-top:24px}
+.side-name{display:flex;justify-content:flex-start;align-items:center;gap:4px;min-height:24px;margin:0 0 4px;padding:0 12px;color:var(--faint);font-size:12px;font-weight:400;letter-spacing:-.01em}
+.side-name svg{width:14px;height:14px;rotate:-90deg}
+.side-name[aria-expanded=true] svg{rotate:none}
+.side-row{display:flex;justify-content:flex-start;width:100%;min-height:56px;padding:8px 12px;gap:12px;font-weight:400}
+.side-row.is-done{min-height:56px}
+.side-row b{font-size:14px;line-height:20px;font-weight:500;color:var(--text)}
+.side-row.is-me b{font-weight:640;color:var(--ink)}
+.side-row.is-done b{color:var(--mute)}
+.side-row .grow>span{font-size:13px;line-height:18px;color:var(--faint)}
+.side-row.is-me .grow>span{color:var(--text)}
+.side-row:hover .grow>span{color:var(--mute)}
+.side-row time{flex:none;font-size:12px}
+.side-row .last{flex:none;width:16px;display:grid;place-items:center}
+.side-row .last .state{width:16px}
+#beside.one #beside-body{padding:24px 20px;user-select:text;-webkit-user-select:text}
+#beside.one .tc.flat :is(.rc-lead,.tc-q h4):not(.long){font-size:18px;line-height:26px}
+#beside-dock{display:flex;align-items:flex-end;gap:8px;margin:0 12px 12px;padding:8px 8px 8px 16px;border:1px solid var(--edge);border-radius:20px;background:var(--field)}
+#beside-entry{min-height:32px;max-height:160px;padding:4px 0;line-height:24px;font-size:15px;field-sizing:content}
+#beside-dock .send{flex:none;width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--paper)}
+/* 미리보기가 지금 무엇인지: 앞에 종류, 뒤에 이름 */
+#inspect-bar .what{flex:none;color:var(--faint);font-size:13px}
+#inspect-bar .what+.truncate,#inspect-bar .named{color:var(--text);font-size:13px;font-weight:500}
+#inspect-bar>.what,#inspect-bar .named{padding:0 8px}
+#inspect-bar .nth{flex:none;width:28px;min-height:28px;padding:0;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+#inspect-bar .nth.chosen{color:var(--ink);font-weight:640}

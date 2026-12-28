@@ -1,6 +1,7 @@
 //! 결과를 말로 전하는 글과 그림(카드의 blocks, server/saying.py). 화면은 받은 차례대로 그리기만 한다.
 //! 일한 AI 가 내용에 맞게 쓴 글(prompts/work.md 의 [답 쓰기])을 그대로 쓰고, 그림을 놓는 모양은 여기서 수와 비율로 고른다.
-//! 덩이는 대화의 답과 같은 꼴이고 하나가 더 있다: {t: "pics", look: one|pair|row|wall|list, items: [{kind, url, thumb, ratio, name, say, word}]}
+//! 덩이는 대화의 답과 같은 꼴이고 하나가 더 있다: {t: "pics", look: one|pair|row|wall|list|screens|gallery, items: [{kind, url, thumb, ratio, name, say, word, pane}]}
+mod gallery;
 use super::finish::bare;
 use super::text::rx;
 use crate::prelude::*;
@@ -51,6 +52,9 @@ fn pic(s: &Value, name: &str, say: &str) -> Value {
     let ratio = if s["ratio"].is_null() && s["kind"] == "page" { json!(crate::choice::pics::PAGE) } else { s["ratio"].clone() };
     let word = if ["전", "후"].contains(&name) { name } else { "" };
     let mut out = json!({"kind": s["kind"], "url": s["url"], "thumb": s["thumb"], "ratio": ratio, "name": name, "say": say, "word": word});
+    if let Some(action) = s.get("interaction") {
+        out["interaction"] = action.clone();
+    }
     out.as_object_mut().into_iter().for_each(|o| o.retain(|_, v| truthy(v)));
     out
 }
@@ -84,6 +88,30 @@ fn lay(items: Vec<Value>) -> Vec<Value> {
 
 /// 전후 화면이 여러 벌이면 무엇의 전후인지 벌마다 이름을 적는다.
 fn pairs(sets: &[&Value]) -> Vec<Value> {
+    // 두 장의 출처를 아는 여기서만 묶는다. 제목마다 별개이므로 같은 '전' 사진을 써도 한 쌍씩 보존한다.
+    if sets.len() > 1 && sets.iter().all(|p| p["before"] != p["after"]) {
+        let mut seen = std::collections::HashSet::new();
+        let distinct = sets.iter().all(|p| seen.insert((st(&p["before"]), st(&p["after"]))));
+        if distinct {
+            let mut items = vec![];
+            for (index, set) in sets.iter().enumerate() {
+                let title = st(&set["name"]).trim();
+                let name = if title.is_empty() {
+                    format!("비교 {}", index + 1)
+                } else if sets.iter().filter(|v| st(&v["name"]).trim() == title).count() > 1 {
+                    format!("{title} · {}", index + 1)
+                } else {
+                    title.to_owned()
+                };
+                for mut item in pair(set) {
+                    item["pane"] = json!("compare");
+                    item["name"] = json!(name);
+                    items.push(item);
+                }
+            }
+            return vec![json!({"t":"pics","look":"gallery","items":items})];
+        }
+    }
     let name = |s: &Value| (sets.len() > 1 && truthy(&s["name"])).then(|| json!({"t": "h", "level": 3, "text": s["name"]}));
     sets.iter().flat_map(|s| name(s).into_iter().chain([pics(pair(s))])).collect()
 }
@@ -162,6 +190,16 @@ fn lead(list: &[Value]) -> Option<(String, Vec<Value>)> {
     Some((head.replace("**", "").replace('`', ""), rest.into_iter().chain(list[1..].iter().cloned()).collect()))
 }
 
+/// 옛 차례는 그때 남긴 자료만 사용한다. 현재 작업의 본문이나 경로를 섞지 않는다.
+pub(super) fn past_comparisons(card: &mut Map<String, Value>) {
+    let Some(show) = card.get("show").and_then(Value::as_array) else { return };
+    let count = show.iter().filter(|s| s["kind"] == "pair" && truthy(&s["before"]) && truthy(&s["after"])).count();
+    if count > 1 || (count == 1 && show.iter().any(seen)) {
+        let saved = show.clone();
+        tell(&Row::default(), card, &saved, &Value::Null);
+    }
+}
+
 /// 결과 카드에 결론(head)과 그 아래 놓을 글과 그림(blocks)을 넣는다. card 에는 head, points, missed, show 가 있다.
 pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value) {
     let text = body(j.s("result_text"));
@@ -195,13 +233,34 @@ pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value)
         items = all.split_off(usize::from(own.is_some()));
         first = all;
     }
-    items.extend(lone.into_iter().flat_map(pair));
+    // 실제 페이지 한 장과 함께 온 화면 캡처는 원본 옆에서 펼친다. 전후 쌍은 그대로 남긴다.
+    let screens =
+        !lone.is_empty() && lone.iter().all(|p| !truthy(&p["before"]) && truthy(&p["after"])) && show.iter().filter(|s| s["kind"] == "page").count() == 1;
+    let shots: Vec<_> = lone.into_iter().flat_map(pair).collect();
+    if !screens {
+        items.extend(shots.iter().cloned());
+    }
     if let Some(own) = own {
         said.insert(0, pics(first));
         drop_file(card, j.s("path"), own);
     }
+    // 한글 문서도 긴 답의 접힌 부분보다 먼저. 원본과 미리보기의 주소는 서로 다르다.
+    let mut covers = vec![];
+    for item in show {
+        if let Some(page) = crate::result::hwp::inline(item) {
+            if !covers.iter().any(|c: &Value| c["thumb"] == page["thumb"]) {
+                covers.push(page);
+            }
+        }
+    }
+    said.splice(0..0, covers.into_iter().map(|p| pics(vec![p])));
     said.extend(lay(items));
+    if screens {
+        let after = said.iter().position(|b| b["t"] == "pics" && b["items"].as_array().is_some_and(|a| a.iter().any(|i| i["kind"] == "page")));
+        said.insert(after.map_or(said.len(), |n| n + 1), json!({"t":"pics", "look":"screens", "items":shots}));
+    }
     said.extend(pairs(&sets));
+    gallery::collect(&mut said, j.s("raw"), own);
     let missed = card.get("missed").map(st).unwrap_or("");
     if !missed.is_empty() && !bare(&text).contains(&bare(missed)) {
         said.push(json!({"t": "p", "text": missed}));
@@ -228,6 +287,120 @@ mod tests {
         let id = j.ins("INSERT INTO jobs(title,status,result_text) VALUES('일','done',?)", [text]);
         tell(&j.job(id).unwrap(), &mut card, &show, &Value::Null);
         card
+    }
+
+    fn screen(name: &str, n: usize) -> Value {
+        json!({"kind":"pair","name":name,"before":format!("/s/{n}b"),"after":format!("/s/{n}a"),"ratios":{"before":0.46,"after":0.47}})
+    }
+
+    #[test]
+    fn keep_each_screen_together_and_preserve_older_results() {
+        let sample = json!({"head":"요약","show":[screen("밝은 서랍",0),screen("작업실 상태",1),screen("프로젝트 상태",2),screen("다크모드 서랍",3)],
+                            "points":[{"name":"목록","text":"항목별로 위치가 달라요."}],"missed":"도움말은 그대로예요."});
+        let latest = told("", sample.clone());
+        let mut prior = sample.as_object().unwrap().clone();
+        past_comparisons(&mut prior);
+        assert_eq!(prior, latest);
+        assert_eq!(prior["show"], sample["show"]);
+        let blocks = prior["blocks"].as_array().unwrap();
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0]["look"], "gallery");
+        assert_eq!(blocks[1]["text"], sample["points"][0]["text"]);
+        assert_eq!(blocks[2]["text"], sample["missed"]);
+        let photos = blocks[0]["items"].as_array().unwrap();
+        assert_eq!(photos.len(), 8);
+        for (i, p) in photos.chunks_exact(2).enumerate() {
+            assert!(p.iter().all(|x| x["pane"] == "compare" && x["name"] == sample["show"][i]["name"]));
+            assert_eq!((&p[0]["url"], &p[1]["url"]), (&sample["show"][i]["before"], &sample["show"][i]["after"]));
+            assert_eq!((st(&p[0]["word"]), st(&p[1]["word"])), ("전", "후"));
+            assert_eq!(p[0]["ratio"], 0.46);
+        }
+    }
+
+    #[test]
+    fn an_older_comparison_precedes_a_long_table_without_reordering_the_text() {
+        let mut card = json!({
+            "points":[{"name":"첫째","text":"표의 앞"},{"name":"둘째","text":"표의 뒤"}],
+            "show":[screen("열기",1),screen("닫기",2)],"missed":"다음 확인"
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        past_comparisons(&mut card);
+        let blocks = card["blocks"].as_array().unwrap();
+        assert_eq!(blocks[0]["look"], "gallery");
+        assert_eq!(blocks[1]["rows"], json!([["첫째", "표의 앞"], ["둘째", "표의 뒤"]]));
+        assert_eq!(blocks[2]["text"], "다음 확인");
+    }
+
+    #[test]
+    fn repeated_before_picture_and_same_labels_still_select_the_correct_pair() {
+        let mut second = screen("홈", 1);
+        second["before"] = json!("/s/0b");
+        let a = told("", json!({"show":[screen("홈",0),second,screen("",2)]}));
+        let x = &a["blocks"][0]["items"];
+        assert_eq!(x.as_array().unwrap().len(), 6);
+        assert_eq!(x[0]["name"], "홈 · 1");
+        assert_eq!(x[2]["name"], "홈 · 2");
+        assert_eq!(x[4]["name"], "비교 3");
+        assert_eq!(x[0]["url"], x[2]["url"]);
+        assert_ne!(x[1]["url"], x[3]["url"]);
+    }
+
+    #[test]
+    fn keep_video_singles_and_trial_separate_from_multiple_comparisons() {
+        let item = json!({"show":[{"kind":"page","title":"열기","url":"/p","thumb":"/p/t","interaction":"try"},
+                {"kind":"video","url":"/video","thumb":"/video/t","title":"미리보기"},
+                {"kind":"image","url":"/joined","title":"별도 전후 사진"},
+                screen("첫째",0),screen("둘째",1)]});
+        let card = told("", item);
+        let x = card["blocks"][0]["items"].as_array().unwrap();
+        assert_eq!(x.iter().map(|s| st(&s["pane"])).collect::<Vec<_>>(), ["try", "compare", "compare", "compare", "compare", "photos", "more-video"]);
+        assert!(x[1..5].iter().all(|v| v["kind"] == "image"));
+        let one = told("", json!({"show":[screen("처음",0),screen("다음",1),{"kind":"pair","after":"/one","name":"나중"}]}));
+        let g = &one["blocks"][0]["items"];
+        assert_eq!(g[4]["pane"], "photos");
+        assert_eq!(g[4]["url"], "/one");
+        assert!(!truthy(&g[4]["word"]));
+    }
+
+    #[test]
+    fn never_rebuild_a_plain_history_entry_from_a_later_round() {
+        let mut prior = json!({"head":"예전 보고","show":[screen("예전 사진",0)]}).as_object().unwrap().clone();
+        let saved = prior.clone();
+        past_comparisons(&mut prior);
+        assert_eq!(prior, saved);
+    }
+
+    #[test]
+    fn attached_captures_follow_the_page_but_a_comparison_stays_open() {
+        let page = json!({"kind":"page","url":"/p","interaction":"try","thumb":"/w"});
+        let pair = json!({"kind":"pair","after":"/img","name":"휴대폰"});
+        let out = told("", json!({"show":[page,pair]}));
+        let b = &out["blocks"];
+        assert_eq!(b[0]["items"][0]["interaction"], "try");
+        assert_eq!(b[1]["look"], "screens");
+        assert_eq!(b[1]["items"][0]["url"], "/img");
+        let full = json!({"kind":"pair","before":"/old","after":"/now","name":"변경"});
+        let out = told("", json!({"show":[page,full]}));
+        assert!(!out["blocks"].as_array().unwrap().iter().any(|x| x["look"] == "screens"));
+        assert!(out["blocks"].to_string().contains("/old"));
+        assert!(out["blocks"].to_string().contains("/now"));
+    }
+
+    #[test]
+    fn a_hangul_cover_comes_first_and_the_document_stays_downloadable() {
+        for (name, url) in [("문서.HWP", "/jobs/34/file"), ("계획.hwpx", "/done/34/show/1")] {
+            let item = json!({"kind":"file", "name":name, "url":url, "preview":format!("{url}?preview=1"), "edition":"v2"});
+            let files = super::super::process::files(34, "", std::slice::from_ref(&item));
+            let card = told("[보고]\n바꿨어요.\n\n- 날짜를 확인해 주세요.", json!({"show":[item,item],"files":files}));
+            let pic = &card["blocks"][0]["items"][0];
+            assert_eq!(pic["kind"], "page");
+            assert_eq!(pic["thumb"], format!("{url}?preview=first&v=v2"));
+            assert_eq!(pic["url"], format!("{url}?preview=html&v=v2"));
+            assert_eq!(card["blocks"][1]["t"], "li");
+            assert_eq!(card["files"][0]["url"], url);
+        }
     }
 
     #[test]

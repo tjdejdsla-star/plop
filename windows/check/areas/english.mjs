@@ -1,9 +1,9 @@
-// 영어로 쓰는 사람의 화면: 홈, 화면마다, 설정 일곱 쪽. 사람이 쓴 글 말고는 한국어가 남아 있지 않아야 하고, 단추의 글이 잘리지 않아야 한다.
+// 영어로 쓰는 사람의 화면: 홈, 화면마다, 설정 여덟 쪽. 사람이 쓴 글 말고는 한국어가 남아 있지 않아야 하고, 단추의 글이 잘리지 않아야 한다.
 import { does, nap } from '../hand.mjs';
 import { open } from '../settings.mjs';
 
 export const title = '영어 화면';
-const PAGES = ['eng', 'perm', 'noti', 'look', 'use', 'mac', 'help'];
+const PAGES = ['eng', 'perm', 'noti', 'look', 'use', 'memo', 'mac', 'help'];
 
 export async function run(t) {
   await t.start();

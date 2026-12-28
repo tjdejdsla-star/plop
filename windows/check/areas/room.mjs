@@ -1,11 +1,11 @@
 // 프로젝트 대화: 빈 프로젝트에서 스레드 나눠 시작하기, 끝난 것 전해 듣기, 결과 모아 묻기, 최근 활동 칸, 대화 속의 내 차례, 이전 내용 보기.
 import { does } from '../hand.mjs';
 import { view } from '../panel.mjs';
-import { HERE, answer } from './asks.mjs';
+import { HERE, answer, choose } from './asks.mjs';
 
 export const title = '작업실: 프로젝트 대화';
 
-const ROOM = '가게', LAYER = '#layer';
+const ROOM = '가게', LAYER = '#layer', BESIDE = '#beside-head b';
 const layer = (name, more) => `${LAYER} ${does(name, more)}`;
 const entry = t => t.find('#entry').first().inputValue();
 const home = async t => {
@@ -17,6 +17,8 @@ export async function run(t) {
   await t.start();
   t.acts([
     { when: /결과를 모아/, talk: '둘 다 끝났고 남은 쟁점은 없어요.' },
+    { when: /어디까지/, talk: '하나씩 하고 있어요.\n\n- 간판: 다 고쳤어요.\n- 장부: 합계를 맞췄어요.' },
+    { when: /문패/, plan: { title: '문패 고르기' }, do: [{ choose: { q: '어떤 문패로 할까요?', options: [{ label: '나무' }, { label: '놋쇠' }], rec: 0 } }, { end: '요약: 고르신 문패로 했어요.\n파일: 없음' }] },
     { when: /표 도구/, plan: { title: '표 만드는 도구 깔기' }, do: [{ ask: 'winget install --id Test.Table', why: '표를 만들려고' }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] },
     ...['그림', '소리'].map(k => ({ when: `${k} 도구`, plan: { title: `${k} 도구 깔기` }, do: [{ ask: `winget install --id Test.${k === '그림' ? 'Draw' : 'Sound'}`, why: `${k}을 다루려고` }, { end: '요약: 도구를 깔았어요.\n파일: 없음' }] })),
     { when: /더 크게/, do: [{ end: '요약: 간판 글을 두 배로 키웠어요.\n파일: 없음' }] },
@@ -29,6 +31,7 @@ export async function run(t) {
   await view(t, 'expert');   // 활동 칸은 간단히 보기에서는 숨는다
   await starting(t);
   await telling(t);
+  await naming(t);
   await gathering(t);
   await activity(t);
   await turn(t);
@@ -64,13 +67,40 @@ async function starting(t) {
   });
 }
 
+async function naming(t) {
+  await t.check('답에 적힌 스레드 이름: 이름표가 되고, 누르면 옆에 열림', async () => {
+    await home(t);
+    await t.post('/capture', { text: '어디까지 했어?', from: 'windows', room: ROOM });
+    const tag = '#messages .answer .rt-th:has-text("장부")';
+    await t.sees(tag, 20);
+    await t.press(tag);
+    await t.same(() => t.text(BESIDE), '장부', '옆에 열리지 않아요');
+    await t.press(does('beside-back'));
+  });
+  await t.check('보기에서 고른 뒤: 물음과 고른 것만 카드로 남고, 스레드에서도 같음', async () => {
+    const { id } = await t.give('문패 골라 줘', { want: 'me', room: ROOM });
+    await choose(t, '#messages .tc-told', '놋쇠');
+    await t.phase(id, 'new');
+    const card = '#messages .tc-did:has-text("어떤 문패로 할까요?") .tc-chose >> text=놋쇠';
+    await t.sees(card);
+    await t.press('#tree ' + does('thread', { id }));
+    await t.sees(card);
+    await home(t);
+  });
+}
+
 /// 끝난 스레드를 plop 이 프로젝트 대화에서 전하는 자리.
 const heard = name => `#messages .heard article:has-text("${name}")`;
 async function telling(t) {
-  await t.check('끝난 스레드: 프로젝트 대화에서 이름과 결과를 전하고, 이름을 누르면 그 스레드로 감', async () => {
+  await t.check('끝난 스레드: 프로젝트 대화에서 이름과 결과를 전하고, 이름을 누르면 옆에 열리고, 크게 보기로 그 스레드로 감', async () => {
     await home(t);
     for (const [name, end] of [['간판', '간판 글을 세 줄로 줄였어요'], ['장부', '이번 달 합계가 맞아요']]) await t.sees(`${heard(name)} >> text=${end}`);
     await t.press(`${heard('장부')} .heard-from ${does('thread')}`);
+    await t.same(() => t.text(BESIDE), '장부', '옆에 열리지 않아요');
+    await t.press(does('beside-back'));
+    await t.same(() => t.text(BESIDE), '스레드', '목록으로 돌아오지 않아요');
+    await t.press('#beside-body ' + does('beside') + ' >> text=장부');
+    await t.press(does('beside-big'));
     await t.same(() => t.text('#messages h1'), '장부', '그 스레드로 가지 않아요');
   });
   await t.check('전한 결과에 답장: 쓰는 칸에 어디에 보내는지 보이고, 그만두면 걷힘. 보내면 그 스레드가 이어서 하고 대화는 그대로임', async () => {
@@ -115,11 +145,11 @@ async function activity(t) {
     await home(t);
     if (!await t.count('#activity')) await t.press('.panels ' + does('activity'));
   };
-  await t.check('최근 활동의 줄: 누르면 그 결과가 검토 창에 뜸', async () => {
+  await t.check('최근 활동의 줄: 누르면 그 스레드가 옆에 열림', async () => {
     await ready();
     const row = '#activity ' + does('look'), name = await t.attr(row, 'aria-label');
     await t.press(row);
-    await t.same(() => t.text('#inspect-bar ' + does('pick-job')), name, '다른 결과가 떴어요');
+    await t.same(() => t.text(BESIDE), name, '다른 스레드가 열렸어요');
   });
   await t.check('최근 활동 이름: 누르면 기록 화면으로 감', async () => {
     await ready();
@@ -135,13 +165,13 @@ async function activity(t) {
 }
 
 async function turn(t) {
-  await t.check('대화 속의 내 차례: 이름을 누르면 그 스레드로 가고, 거기서 허용하면 이어서 끝남', async () => {
+  await t.check('대화 속의 내 차례: 이름을 누르면 옆에 열리고, 크게 보기로 가서 허용하면 이어서 끝남', async () => {
     const asked = await t.give('표 도구 깔아 줘', { room: ROOM, want: 'me' });
     await home(t);
     await t.sees(HERE);
     await t.press(`${heard('표 만드는 도구 깔기')} .heard-from ${does('look')}`);
-    await t.sees('#inspect');
-    await t.press(`${heard('표 만드는 도구 깔기')} .heard-from ${does('thread')}`);
+    await t.same(() => t.text(BESIDE), '표 만드는 도구 깔기', '옆에 열리지 않아요');
+    await t.press(does('beside-big'));
     await t.same(() => t.text('#messages h1'), '표 만드는 도구 깔기', '그 스레드로 가지 않아요');
     await t.press(`${HERE} ${answer('허용')}`);
     await t.phase(asked.id, 'new');

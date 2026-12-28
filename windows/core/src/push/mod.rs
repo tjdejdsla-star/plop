@@ -1,7 +1,8 @@
 //! 폰으로 보내는 알림(server/channels/apns.py). 저장소가 알릴 일이 생겼다고 하면 보낼지 정하고(plan), 잠가서 중계로 보낸다(link/mail).
 //!
-//! 이 PC 에는 Apple 열쇠가 없어 곧바로 보내지 않는다. 폰이 중계에 제 번호를 맡기고 그 자리를 잠긴 길로 알려 주면 그리로 보낸다.
+//! Apple 발송 설정이 있는 개인용 본체는 직접 보내고, 그 밖에는 폰이 중계에서 받아 온 번호로 보낸다.
 mod again;
+pub(crate) mod direct;
 mod gate;
 mod journal;
 mod live;
@@ -69,10 +70,13 @@ fn badge(app: &A) -> Option<i64> {
 fn send(app: &A, ev: &Event) -> usize {
     let Some(link) = link::of(app) else { return 0 };
     let phones: Vec<String> = link.listening().into_iter().map(|(id, _)| id).collect();
+    let kept = app.of::<Push>();
     if phones.is_empty() {
+        if ev.kind == "ask" {
+            kept.log.add(ev, None, notice::place(&app.store, &ev.kind, &ev.extra).1, 0, "알림을 받을 기기가 없어요");
+        }
         return 0;
     }
-    let kept = app.of::<Push>();
     let (at, away) = (now(), away());
     let place = notice::place(&app.store, &ev.kind, &ev.extra);
     let prefs = notice::prefs();
@@ -198,8 +202,17 @@ fn r_test(app: &A, rq: &Rq) -> Res {
     if status(app)["can_test"] != true {
         return bad(409, "아이폰 앱을 한 번 열면 켜져요.");
     }
-    let ev = Event { kind: "test".into(), title: String::new(), text: String::new(), extra: json!({"level": 2, "open": "set", "nid": "test"}) };
-    Ok(json!({"ok": true, "sent": send(app, &ev)}).into())
+    let ev = Event { kind: "test".into(), title: String::new(), text: String::new(), extra: json!({"level": 2, "open": "set:notify", "nid": "test"}) };
+    let sent = send(app, &ev);
+    Ok(json!({"ok": true, "sent": sent, "why": if sent > 0 { None } else { Some(why(link::of(app).and_then(|l| l.unsent()))) }}).into())
+}
+
+/// 한 대에도 가지 않은 까닭과 다음에 할 일.
+fn why(unsent: Option<&str>) -> String {
+    match unsent {
+        Some(w) => format!("{w}. 아이폰에서 plop 을 한 번 연 뒤 다시 보내 주세요"),
+        None => "알림을 전하는 곳에 닿지 않아요. 잠시 뒤 다시 보내 주세요".into(),
+    }
 }
 
 fn r_live(app: &A, rq: &Rq) -> Res {

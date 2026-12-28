@@ -11,6 +11,8 @@ const NAME = '가족 여행', LOOSE = '그 밖의 일';
 const part = n => `${PANE} .pjs[data-pjn="${n}"]`;
 const row = words => `${PANE} .pjl:has-text("${words}")`;
 const ROOM = `${PANE} .rm-pg`;
+const SAID = '.wd-rm';   // plop 의 말과 붙여 보낸 것은 문서 쪽에 놓고 대화에 꽂는다
+const PIC = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const PLACES = ['제주', '부산', '강릉', '여수', '속초', '경주'];
 
 export async function run(t) {
@@ -23,6 +25,7 @@ async function all(t, far) {
   t.acts([
     { when: /\[이 방\]|몇 곳/, talk: '여섯 곳을 살펴보고 있어요.' },
     ...PLACES.map(p => ({ when: p, plan: { title: `${p} 숙소 찾기` }, do: [{ write: `${p}.md`, text: `# ${p} 숙소\n\n- 바다 앞 집\n` }, { end: `요약: ${p} 숙소를 찾았어요.\n파일: {file}` }] })),
+    { when: /견줘/, talk: '**제주**가 나아요. 「제주 숙소 찾기」에 적어 뒀어요.\n\n| 곳 | 값 |\n|---|---|\n| 제주 | 9만 원 |\n| 부산 | 12만 원 |\n\n- [x] 제주 확인\n- [ ] 부산 확인\n\n```한눈에 진행\n숙소\n제주 | 마침\n부산 | 지금\n```' },
     { when: /우유/, plan: { title: '우유 값 알아보기' }, do: [{ end: '요약: 한 병에 3,000원이에요.\n파일: 없음' }] },
   ]);
   await t.post('/projects', { name: NAME });
@@ -31,6 +34,7 @@ async function all(t, far) {
   await folding(t);
   await opening(t, far);
   await room(t);
+  await shapes(t);
   await asking(t);
   await menu(t);
 }
@@ -91,8 +95,9 @@ async function opening(t, far) {
   });
   await t.check('프로젝트의 결과 그림: 누르면 그 결과가 든 스레드가 열림', async () => {
     await spread(t);
-    await t.press(`${part(NAME)} .pjr ${act('done')}`);
-    await t.sees(/여수 숙소를 찾았어요/, 12);
+    const first = `${part(NAME)} .pjr ${act('done')}`, [town] = (await t.attr(first, 'aria-label')).split(' ');   // 느린 기계에서는 맨 앞의 일이 다를 수 있다
+    await t.press(first);
+    await t.sees(RegExp(`${town} 숙소를 찾았어요`), 12);
     await t.press(`${PANE} ${act('back')}`);
     await t.sees(part(NAME));
   });
@@ -107,7 +112,7 @@ async function room(t) {
     await t.sees(ROOM);
     await t.write(`${ROOM} [data-in^="room:"]`, '지금 몇 곳 보고 있어?');
     await t.press(`${ROOM} .snd`);
-    await t.sees(`${ROOM} >> text=여섯 곳을 살펴보고 있어요.`, 20);
+    await t.sees(`${SAID} .answer >> text=여섯 곳을 살펴보고 있어요.`, 20);
   });
   await t.check('대화방의 스레드 목록: 누르면 이 방에서 맡긴 일이 펼쳐지고, Esc 로 닫힘', async () => {
     if (!(await t.count(ROOM))) { await spread(t); await t.press(`${part(NAME)} .pl${act('pjroom')}`); }
@@ -175,6 +180,24 @@ async function room(t) {
     await t.sees('.wd-rm >> text=한 병에 3,000원이에요', 20);   // 대화방은 여섯 초에 한 번 새로 읽는다
     await t.same(() => t.count(shield + ':focus'), 1, '초점을 잃었어요');
     await t.sees(shield);
+  });
+}
+
+async function shapes(t) {
+  await t.check('프로젝트 대화의 답: 표와 할 일 칸, 도식이 첫 화면의 답처럼 그려지고, 기호는 보이지 않음. 붙여 보낸 사진은 내 말풍선에 보임', async () => {
+    await t.post('/capture', { text: '이 사진 보고 견줘 볼까?', from: 'windows', room: NAME, files: [{ name: '집.png', mime: 'image/png', data: PIC }] });
+    await t.sees(`${SAID} .md-tbl td >> text=9만 원`, 20);
+    await t.same(() => t.count(`${SAID} .md-li .did`), 1, '할 일 칸이 보이지 않아요');
+    await t.sees(`${SAID} .gl-box >> text=부산`);
+    await t.sees(`${SAID} .tk-pics img`);
+    const words = await t.text(`${SAID}:has(.md-tbl)`);
+    if (/[|`*]|\[x\]|한눈에/.test(words)) throw Error('기호가 보여요: ' + words);
+  });
+  await t.check('답에 적힌 스레드 이름: 이름표를 누르면 그 스레드가 열리고, 뒤로 가면 대화로 돌아옴', async () => {
+    await t.press(`${SAID} .rt-th`);
+    await t.sees('.wd-th >> text=제주 숙소를 찾았어요');
+    await t.press(PANE + ' ' + act('back'));
+    await t.sees(ROOM);
   });
 }
 

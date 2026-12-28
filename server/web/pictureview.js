@@ -7,6 +7,9 @@ const PV_MODES=[['wipe','겹쳐 보기'],['side','나란히'],['before','전'],[
 function pvOne(x){
   if(x.photo) return {kind:'image',title:x.name,name:x.name+'.jpg',src:mediaSrc(x.photo),about:x};
   const name=x.word||x.name||'그림';
+  if(x.kind==='page'&&/\.hwpx?$/i.test(x.save||'')&&/[?&]preview=html(&|$)/.test(x.url)){
+    return {kind:'html',title:name,name:x.save,src:mediaSrc(x.url),thumb:mediaSrc(x.thumb),ratio:x.ratio,document:pvDocument(x.url,x.save)};
+  }
   return {kind:{page:'html',video:'video'}[x.kind]||'image',title:x.name||name,name:(x.name||name)+(x.kind==='page'?'.html':''),src:mediaSrc(x.url),thumb:x.thumb?mediaSrc(x.thumb):'',word:x.word||'',ratio:x.ratio||0};
 }
 function pvSet(blocks){ return (blocks||[]).flatMap(b=>b.t==='pics'?(b.items||[]).filter(x=>x.url):(b.t==='cards'?b.items||[]:b.versus||[]).filter(x=>x.photo)).map(pvOne) }
@@ -27,7 +30,11 @@ function pvLeaves(set){
 function pvBegin(o){
   PV.list=null;PV.modes.clear();PV.busy=false;
   if(!o.set||o.set.length<2) return o;
-  const list=pvLeaves(o.set.filter(x=>VK[x.kind]&&vwSafe(x))), at=list.findIndex(x=>x.src===o.src||x.before&&x.before.src===o.src);
+  const list=pvLeaves(o.set.filter(x=>VK[x.kind]&&vwSafe(x)));
+  // 같은 원본을 공유한 비교를 열어도 지금 본 화면에 맞춘다.
+  const matches=x=>x&&x.src===o.src&&x.word===o.word&&x.title===o.title;
+  let at=list.findIndex(x=>x.kind==='pair'?matches(x.before)||matches(x.after):matches(x));
+  if(at<0)at=list.findIndex(x=>x.src===o.src||x.before&&x.before.src===o.src);
   if(at<0) return o;
   if(list.length>1) PV.list=list;
   PV.at=at;
@@ -36,11 +43,20 @@ function pvBegin(o){
 const pvFull=o=>['image','pair','video'].includes(o.kind)||!!PV.list;   // 그림은 옆 칸이 아니라 창 가득
 const pvMode=o=>PV.modes.get(o)||(o.before.ratio&&o.after.ratio&&Math.abs(o.before.ratio/o.after.ratio-1)>=.08?'side':'wipe');
 /* 저장할 때 쓸 하나: 전후에서는 지금 보는 쪽 */
-const pvNow=o=>o&&o.kind==='pair'?(pvMode(o)==='before'?o.before:o.after):o;
+// 한글 미리보기에서 저장할 때에도 작성한 문서를 받는다.
+function pvDocument(url,name){
+  const src=mediaSrc(url.replace(/([?&])preview=(1|html)(?=&|$)/,'$1download=1'));
+  return vwPath(src)?{kind:'file',name,src}:null;
+}
+const pvNow=o=>o&&o.kind==='pair'?(pvMode(o)==='before'?o.before:o.after):o?.document||o;
 
 /* 위 줄의 몇 번째, 전후 보는 법, 양옆 화살표 */
 function pvDress(o){
-  vwEl.querySelectorAll('.pv-seg,.pv-go').forEach(n=>n.remove());
+  vwEl.querySelectorAll('.pv-seg,.pv-go,.pv-draft-pick').forEach(n=>n.remove());
+  if(typeof o.pickDraft==='function'){
+    const b=h('button','pv-draft-pick',`${o.draftIndex+1}번 고르기`);
+    b.type='button';b.onclick=()=>{viewClose();o.pickDraft()};vwEl.append(b);
+  }
   vwEl.querySelector('.vw-ct').textContent=PV.list?`${PV.at+1} / ${PV.list.length}`:'';
   vwEl.classList.toggle('dark',['image','pair','video'].includes(o.kind));
   if(o.kind==='pair'){

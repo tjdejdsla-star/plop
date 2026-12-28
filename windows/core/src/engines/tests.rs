@@ -190,18 +190,19 @@ fn a_quiet_run_still_writes_down_the_limit_notice() {
 }
 
 #[test]
-fn polishing_a_report_counts_toward_its_job() {
+fn a_quiet_run_is_written_once_under_what_it_was_for() {
     let (a, e) = (app(), Claude::new("claude-gate", json!({"bin": fake("fake_claude.py"), "warm": false})));
     let polish = Req { job: Some(7), schema: Some(json!({"type": "object"})), ..ask(Role::Plan, Tools::None, "다듬어 줘 <<<보고>>>") };
     assert!(quiet(a, &e, &polish).ok());
-    assert!(quiet(a, &e, &Req { job: None, ..polish }).ok());
+    assert!(quiet(a, &e, &Req { job: None, ..polish.clone() }).ok());
+    assert!(quiet(a, &e, &Req { job: None, kind: "memo", ..polish }).ok());
     let told: Vec<_> = a
         .store
         .q("SELECT job_id, kind FROM runs WHERE engine='claude-gate' ORDER BY id", [])
         .iter()
         .map(|r| (r.i("job_id"), r.s("kind").to_string()))
         .collect();
-    assert_eq!(told, [(7, "gate".to_string()), (0, "plan".to_string())]);
+    assert_eq!(told, [(7, "gate".to_string()), (0, "plan".to_string()), (0, "memo".to_string())]);
 }
 
 #[test]
@@ -258,6 +259,14 @@ fn codex_may_not_run_a_command_while_it_only_talks() {
     let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "명령을 해 봐"), &Stop::default());
     assert!(out.text.starts_with("명령: decline · ") && out.text.contains("읽고 찾기만"), "{}", out.text);
     assert!(seen.iter().any(|e| matches!(e, Event::ToolEnd { ok: false, .. })));
+}
+
+#[test]
+fn an_answer_from_outside_the_files_is_not_used() {
+    let turn = |tools, prompt: &str| heard(app(), &codex(), &ask(Role::Talk, tools, prompt), &mut |_| {});
+    let out = turn(Tools::Files, "슬쩍 봐 줘");
+    assert_eq!((out.text.as_str(), out.fail, out.why.as_str()), ("", Some(Fail::Other), indoors::WHY));
+    assert!(turn(Tools::Files, "안녕하세요").ok() && turn(Tools::Read, "슬쩍 봐 줘").ok());
 }
 
 #[test]

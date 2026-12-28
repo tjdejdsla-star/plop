@@ -7,7 +7,7 @@ use crate::util::{cut, one_line};
 use serde_json::{json, Value};
 
 /// 말풍선 하나에 그릴 덩이의 수.
-const MOST: usize = 80;
+const MOST: usize = 400;
 
 rx!(
     RICH,
@@ -99,7 +99,8 @@ fn rich_line(line: &str, places: bool) -> String {
         };
     }
     if let Ok(Some(c)) = BULLET.captures(line) {
-        return format!("{}- {}", grp(&c, 1), say(grp(&c, 2)));
+        let mark = c.get(2).map_or(String::new(), |m| format!("[{}] ", m.as_str()));
+        return format!("{}- {mark}{}", grp(&c, 1), say(grp(&c, 3)));
     }
     if let Ok(Some(c)) = NUMBERED.captures(line) {
         return format!("{}{}. {}", grp(&c, 1), grp(&c, 2), say(grp(&c, 3)));

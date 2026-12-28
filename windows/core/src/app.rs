@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 판 번호. 앱 안에 담길 때는 그 앱의 번호를 받는다(apple/tools/embed-core.sh).
+/// 판 번호. 앱 안에 담길 때는 그 앱의 번호를 받는다.
 pub const VERSION: &str = match option_env!("PLOP_VERSION") {
     Some(v) => v,
     None => env!("CARGO_PKG_VERSION"),
@@ -53,8 +53,12 @@ fn build() -> String {
 impl App {
     /// 저장소를 열고 조각을 붙인다. 주소는 아직 열지 않는다.
     pub fn new(rt: tokio::runtime::Handle) -> Result<A, String> {
+        Self::open(rt, "plop.db")
+    }
+
+    fn open(rt: tokio::runtime::Handle, file: &str) -> Result<A, String> {
         let restored = crate::backup::swap(&conf::data());
-        let opened = Store::open_or_mend(&conf::data().join("plop.db"), Arc::new(Bus::default()));
+        let opened = Store::open_or_mend(&conf::data().join(file), Arc::new(Bus::default()));
         let (store, mended) = opened.map_err(|e| format!("자료 파일을 열지 못했어요: {e}"))?;
         crate::threads::tables(&store);
         let app = App::with(rt, store);
@@ -155,6 +159,20 @@ impl App {
 
 /// 켠다: 자료 자물쇠, 포트, 조각. 돌려준 뒤에는 계속 돈다.
 pub async fn start(want: u16) -> Result<A, Trouble> {
+    serve(want, App::new).await
+}
+
+/// 연습 서버는 실제 기록과 처음부터 다른 파일을 쓴다. 예전 연습 폴더를 이어 쓸 때만 원래 이름을 유지한다.
+#[cfg(feature = "practice")]
+pub async fn start_demo(want: u16, keep: bool) -> Result<A, Trouble> {
+    let data = conf::data();
+    if keep && !data.join("practice.sqlite3").exists() && data.join("plop.db").is_file() {
+        return start(want).await;
+    }
+    serve(want, |rt| App::open(rt, "practice.sqlite3")).await
+}
+
+async fn serve(want: u16, open: fn(tokio::runtime::Handle) -> Result<A, String>) -> Result<A, Trouble> {
     let data = conf::data();
     std::fs::create_dir_all(&data).map_err(|e| Trouble::Other(format!("자료 폴더를 만들지 못했어요: {e}")))?;
     crate::os::only_mine(&data);
@@ -163,7 +181,7 @@ pub async fn start(want: u16) -> Result<A, Trouble> {
         return Err(Trouble::AlreadyOn(port));
     }
     crate::os::settle(&data);
-    let app = App::new(tokio::runtime::Handle::current()).map_err(Trouble::Other)?;
+    let app = open(tokio::runtime::Handle::current()).map_err(Trouble::Other)?;
     let listener = listen(want).await.map_err(|e| Trouble::Other(format!("주소를 열지 못했어요: {e}")))?;
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(want);
     app.opened_at(port);

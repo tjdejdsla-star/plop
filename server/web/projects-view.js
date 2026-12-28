@@ -11,7 +11,7 @@ function pjLoose(){
   const refs=new Set(pendingRows().map(t=>t.need?.ref));
   return [
     ...looseAsks().map(a=>({act:'ask1',id:a.id,t:a.title||'확인',s:a.say&&a.say!==a.title?a.say:'내 차례'})),
-    ...(D.mine||[]).filter(m=>!m.done&&!refs.has('mine:'+m.id)).map(m=>({act:'pjmine',id:m.id,t:m.title,s:[dueWords(m.due),m.from?m.from+'에서':''].filter(Boolean).join(' · ')||'내 차례'})),
+    ...(D.mine||[]).filter(m=>!m.done&&!refs.has('mine:'+m.id)&&!((m.drafts||m._drafts)&&m.job!=null&&refs.has('job:'+m.job))).map(m=>({act:'pjmine',id:m.id,t:m.title,s:[dueWords(m.due),m.from?m.from+'에서':''].filter(Boolean).join(' · ')||'내 차례'})),
     ...inboxMessages().map(({m})=>({act:'pjmsg',id:m.id,t:inboxCopy(m).title,s:inboxFrom(m)}))
   ];
 }

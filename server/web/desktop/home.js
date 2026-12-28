@@ -24,7 +24,13 @@ const freshRows=()=>ids().filter(t=>t.phase==='new');
 /* 내 차례 카드와 맨 위 한 줄. 홈의 오른쪽, 내 차례 목록이 같은 것을 쓴다 */
 function turnBody(){
  const xs=turnCard.list(),left=turnLeft();
- return turnCard.cards(xs,{keys:true})+(left?textBtn('reload','다른 요청 '+left+'개 불러오기'):'')
+ const first=xs.find(turnCard.waits);
+ return xs.map(x=>{
+  if(!x.id||!turnCard.comparing(x.card))return turnCard.cards([x],{keys:x===first});
+  if(!turnCard.waits(x))return '';
+  const t=item(x.id);
+  return t?threadItem({...t,need:{text:`시안 ${x.card.picks.length}개 중 고르기`}}):turnCard.cards([x])
+ }).join('')+(left?textBtn('reload','다른 요청 '+left+'개 불러오기'):'')
 }
 /* 하는 중인 일과 기다리는 일. 없으면 물방울과 작성칸만 남는다. 여섯을 넘으면 방금 맡긴 것, 하는 중인 것 차례로 남긴다 */
 function flowRows(){
@@ -66,17 +72,17 @@ function makeRoom(){
 /* 말풍선. id 는 plop 의 답일 때 그 번호, tap 은 물방울을 눌러 꺼낼 때 */
 function sayAtHome(text,ms=5200,id=0,tap=false,media=[],blocks=null){
  const el=q('#home-say'),shown=!el.hidden,n=++sayTurn;clearTimeout(sayTimer);saying=!!text;sayId=id;
- if(!text){if(shown){sea.swallow();el.hidden=true}return}
+ if(!text){if(shown){sea.swallow();el.hidden=true;renderControls()}return}
  const show=()=>{
   if(n!==sayTurn)return false;
-  fillSay(text,media,blocks);el.hidden=false;if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
+  fillSay(text,media,blocks);el.hidden=false;renderControls();if(id)noteAnswers();if(ms)sayTimer=setTimeout(()=>sayAtHome(''),ms);
   return true
  };
  if(shown)show();else{fillSay(text,media,blocks);sea.breathe(show,tap)}
 }
 function fillSay(text,media=[],blocks=null){
  const el=q('#home-say'),now=text+JSON.stringify([media,blocks]);if(now===sayText&&el.childNodes.length)return;
- sayText=now;el.classList.toggle('rt',!!blocks);el.classList.toggle('wide',!!blocks);try{blocks?dressRich(el,blocks):mdInto(el,text)}catch{el.textContent=text}
+ sayText=now;el.classList.toggle('rt',!!blocks);el.classList.toggle('wide',!!blocks);try{blocks?dressRich(el,blocks):wordsInto(el,text)}catch{el.textContent=text}
  putMedia(el,richRest(media,blocks))
 }
 const mediaOf=a=>normMedia(a.media,a.extra);

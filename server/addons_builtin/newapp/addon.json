@@ -3,7 +3,7 @@
   "kind": "tool",
   "about": "새 아이폰·Mac·웹 앱을 이 Mac 에서 틀부터 아이콘, 화면 확인, 설치, 비공개 저장소까지 만들어요.",
   "use": {
-    "when": "새 앱(아이폰·Mac·메뉴 막대·웹)을 만들어 달라는 일. 코드 전에 doc 의 '만드는 순서' 를 먼저 읽고 그대로 한다: create → 코드 → icon → shot(모아보기를 열어 보고 고치기) → build → install → repo. 아이폰이 이 Mac 에서 안 보이면 빌드까지 해 두고 못 한 것에 적는다",
+    "when": "새 앱(아이폰·Mac·메뉴 막대·웹)을 만들어 달라는 일. 파일 하나로 달라는 화면에는 쓰지 않는다. 코드 전에 doc 의 '만드는 순서' 를 먼저 읽고 그대로 한다: create → 코드 → icon → shot(모아보기를 열어 보고 고치기) → build → install → repo. 아이폰이 이 Mac 에서 안 보이면 빌드까지 해 두고 못 한 것에 적는다",
     "cmd": "bash {plop}/tools/newapp/newapp.sh",
     "doc": "{plop}/tools/newapp/README.md"
   },

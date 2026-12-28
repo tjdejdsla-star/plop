@@ -1,19 +1,26 @@
-//! 찾아 온 것(server/suggest.py): 원하실 만한 새 자료를 하루 한 번 인터넷에서 찾아 메모 화면의 '찾아 온 것'에 둔다. 담으면 메모가 된다.
+//! 찾아온 것(server/suggest.py): 원하실 만한 새 자료를 하루 한 번 인터넷에서 찾아 메모 화면의 '찾아온 것'에 둔다. 담으면 메모가 된다.
 //!
-//!   shelf  찾아 온 것을 두는 자리와 손짓(담기, 관심 없음, 맡기기)
+//!   shelf  찾아온 것을 두는 자리와 손짓(담기, 관심 없음, 맡기기)
 //!   find   아는 것을 모아 AI 에게 찾게 하고(know), 답을 걸러 둔다
+//!   fit    찾아온 것을 읽고 지금 하는 일의 모습에 대어 보아 카드를 채운다
+//!   ahead  그것을 화면을 열기 앞에 조용히 해 둔다
 //!   more   하나를 골라 더 알아본다
 //!
 //! 스스로 "이렇게 적용해 볼까요?" 하고 묻는 카드는 내지 않는다. 먼저 묻는 길은 메모 하나뿐이다.
+mod ahead;
 mod find;
+mod fit;
 mod know;
 mod more;
-mod shelf;
+pub mod shelf;
 #[cfg(test)]
 mod tests;
 use crate::prelude::*;
+pub use know::folder;
+pub use more::dig;
 use parking_lot::Mutex;
 use shelf::Shelf;
+use std::sync::LazyLock;
 
 const CONF: &str = "suggest_conf";
 const NEXT: &str = "suggest_next";
@@ -22,6 +29,8 @@ const DAY: f64 = 86400.0;
 /// 컴퓨터가 꺼져 있어 이보다 오래 놓쳤으면 그날은 건너뛴다
 const LATE: f64 = 3.0 * 3600.0;
 const GONE: &str = "그 제안은 없어요.";
+/// `to` 를 모르는 앞 판의 폰 앱은 카드의 주소에 suggest 가 있어야 메모의 찾아온 것을 연다.
+static OPEN: LazyLock<Value> = LazyLock::new(|| json!({"label": "보기", "path": "/suggest"}));
 
 // ---------------------------------------------------------------- 설정
 pub(crate) struct Conf {
@@ -48,12 +57,24 @@ fn conf(s: &Store) -> Conf {
     let (file, mine) = (conf::get()["suggest"].clone(), s.get(CONF));
     let v = |k: &str| if mine[k].is_null() { &file[k] } else { &mine[k] };
     Conf {
-        on: *v("on") != false && *v("off") != true,
+        on: v("on").as_bool().unwrap_or_else(|| crate::firstrun::finished(s)) && *v("off") != true,
         at: Some(st(v("at"))).filter(|a| clock(a).is_some()).unwrap_or("07:30").into(),
         n: v("n").as_i64().unwrap_or(5).clamp(1, 8) as usize,
         tell: *v("tell") != false,
         timeout: v("timeout").as_u64().unwrap_or(420).clamp(30, 900),
     }
+}
+
+pub(crate) fn enabled(s: &Store) -> bool {
+    conf(s).on
+}
+
+/// 먼저 찾아오기를 켜고 끈다.
+pub fn turn(s: &Store, on: bool) {
+    let mut c = s.get(CONF).as_object().cloned().unwrap_or_default();
+    c.insert("on".into(), json!(on));
+    s.set(CONF, Value::Object(c));
+    plan(s);
 }
 
 /// 다음에 찾을 때를 적는다.
@@ -68,29 +89,35 @@ fn plan(s: &Store) {
 #[derive(Default)]
 struct Now {
     finding: Mutex<bool>,
+    /// 자료를 내 일에 대어 보는 동안 쥐고 있다. 틀려서 끝나도 저절로 놓인다
+    fitting: Mutex<()>,
 }
 
-fn busy(app: &A) -> bool {
+pub fn busy(app: &A) -> bool {
     *app.of::<Now>().finding.lock()
 }
 
 /// 뒤에서 찾기 시작한다. 이미 찾는 중이었으면 false.
-fn begin(app: &A) -> bool {
+pub fn begin(app: &A) -> bool {
     let now = app.of::<Now>();
     if std::mem::replace(&mut *now.finding.lock(), true) {
         return false;
     }
     let app = app.clone();
     App::thread("자료 찾기", move || {
-        crate::pieces::safely("suggest", "자료 찾기", || find::run(&app));
+        let mut found = vec![];
+        crate::pieces::safely("suggest", "자료 찾기", || found = find::run(&app));
         *now.finding.lock() = false;
         app.store.changed();
+        // 화면에는 바로 올리고, 알림은 내 일에 대어 본 뒤에 구체적인 말로 보낸다
+        crate::pieces::safely("suggest", "자료 대어 보기", || ahead::work(&app));
+        find::tell(&app.store, &found);
     });
     true
 }
 
 // ---------------------------------------------------------------- 주소
-fn info(app: &A) -> Value {
+pub fn info(app: &A) -> Value {
     let (s, c) = (&app.store, conf(&app.store));
     let mut out = json!({"on": c.on, "at": c.at, "n_pick": c.n, "busy": busy(app), "next": if c.on { s.get(NEXT) } else { Value::Null }});
     let last = s.get(LAST);
@@ -115,7 +142,7 @@ fn run(app: &A, _: &Rq) -> Res {
     let new = begin(app);
     app.store.changed();
     let say = if new { "원하실 만한 자료를 찾기 시작했어요." } else { "지금 찾고 있어요." };
-    Ok(json!({"ok": true, "say": format!("{say} 다 되면 메모의 '찾아 온 것'에 올려 둘게요."), "busy": true, "already": !new}).into())
+    Ok(json!({"ok": true, "say": format!("{say} 다 되면 메모의 '찾아온 것'에 올려 둘게요."), "busy": true, "already": !new}).into())
 }
 
 fn act(app: &A, rq: &Rq) -> Res {
@@ -174,6 +201,9 @@ fn start(app: &A) {
 
 fn tick(app: &A) {
     let s = &app.store;
+    if conf(s).on {
+        ahead::poke(app);
+    }
     let next = num(&s.get(NEXT));
     if next > now() {
         return;

@@ -1,8 +1,9 @@
 function toggle(k,v=!X[k]){
  if(k==='inspect'&&v){X.peek=here();X.quiet=false}   // 볼 것이 없어 접어 둔 것도 부르면 연다
- X[k]=v;write(k==='meta'?'meta2':k,v);if(k!=='subtle')X.subtle=false;
+ X[k]=v;write(k,v);if(k!=='subtle')X.subtle=false;
  if(k==='hidden'&&!v&&innerWidth<1120){X.inspect=false;write('inspect',false)}
- layout();if(!seesPanel())cancelTerm();else if(!X.panel||X.tab==='terminal')loadPanel();else renderInspector()
+ layout();if(!seesPanel())cancelTerm();else if(!guiding()&&(!X.panel||X.tab==='terminal'))loadPanel();else renderInspector();
+ if(k==='inspect'&&inWork())renderConversation(false,true)   // 옆에 보이는 시안은 대화에서 그림을 되풀이하지 않는다
 }
 function toggleSidebar(){toggle('hidden',!q('#shell').classList.contains('no-tree'))}
 async function action(b,e){
@@ -62,7 +63,7 @@ async function action(b,e){
   case 'set-folder':draft().folder=d.i==='-1'?null:X.near?.rows[+d.i]||null;renderControls();q('#entry').focus();break;
   case 'project':if(d.p)visit(d.p);else{X.folded.has('')?X.folded.delete(''):X.folded.add('');renderTree()}break;
   case 'general':goHome();break;
-  case 'thread':visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
+  case 'thread':if(inRoom()&&b.closest?.('#messages')){openBeside(id);break}visit('',id,'push',b.closest?.('#tool-list')?X.tool:'');break;
   case 'moved':item(id)?visit('',id):hpOpenArc();break;   // 되돌리기 전의 차례처럼 보관된 것은 목록에 없다
   case 'close-tab':X.tabs=X.tabs.filter(n=>n!==id);write('tabs',X.tabs);if(id===X.thread)visit(X.project);else renderTabs();break;
   case 'new':scopePicker(true);break;
@@ -89,12 +90,18 @@ async function action(b,e){
   case 'made-talk':if(X.avail<TALK&&X.thread)visit(X.project,X.thread);else{X.talk=!X.talk;layout();renderInspector();if(X.talk)q('#entry').focus()}break;
   case 'manage-auto':showTool('auto',d.key?{key:d.key,id:d.id}:null);break;
   case 'manage-memo':if(X.tool!=='memo')showTool('memo');q('#memo-new')?.focus();break;
-  case 'memo-one':showTool('memo',{key:d.key||'memo',id:d.id});break;
+  case 'memo-one':if(b.matches('.dig-row'))memoGo(d.id);else showTool('memo',{key:d.key||'memo',id:d.id});break;
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
-  case 'look':look(d);break;
+  case 'look':inRoom()&&id&&b.closest('#messages,#activity')?openBeside(id):look(d);break;
+  case 'pick-shown':pickSet()?.pick(+d.i);break;
+  case 'beside':openBeside(id);break;
+  case 'beside-back':besideBack();break;
+  case 'beside-big':visit('',id);break;
+  case 'beside-ends':X.ends=!X.ends;renderBeside();break;
+  case 'beside-send':await sendBeside();break;
   case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
   case 'listen':listen();break;
-  case 'send':await sendRequest();break;
+  case 'send':if(b.dataset.phrase)sendDesktopReply(b);else await sendRequest();break;
   case 'request-mode':permissionPicker();break;
   case 'mode-choose':choosePermission(d.level);break;
   case 'mode-yes':choosePermission('super',true);break;
@@ -137,22 +144,14 @@ async function action(b,e){
   case 'reload':await refresh(true);break;
   case 'open-place':mcOpen(d.name);break;
   case 'earlier':X.limit=Math.min(200,X.limit+60);await readConversation();break;
-  case 'bottom':q('#log').scrollTo({top:q('#log').scrollHeight,behavior:'instant'});break;
+  case 'bottom':toLatest();break;
   case 'details':await details(job);break;
   case 'inspect-tab':showPanel(d.tab);break;
-  case 'meta':
-   if(X.tab!=='preview'||q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());
-   else{toggle('meta');if(q('#shell').classList.contains('no-meta')&&X.meta)popup('meta','작업 정보',metadata());renderInspector()}
-   break;
+  case 'meta':popup('meta','작업 정보',metadata());break;
   case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
   case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
-  case 'locate':X.locate=!X.locate;renderInspector();if(X.locate)message('고칠 곳을 눌러 주세요');break;
-  case 'point':{
-   const r=b.getBoundingClientRect(),[width,height,kind]=viewports[X.device];
-   const x=e.detail?Math.round((e.clientX-r.left)*width/r.width):Math.round(width/2),y=e.detail?Math.round((e.clientY-r.top)*height/r.height):Math.round(height/2);
-   X.locate=false;renderInspector();insertFeedback('작업 #'+X.job+' · '+kind+' '+width+'×'+height+' · 위치 ('+x+', '+y+')\n');break
-  }
+  case 'locate':X.locate=!X.locate;markHere();break;
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
   case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
   case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
@@ -202,7 +201,7 @@ function setupEvents(){
  ui.addEventListener('contextmenu',e=>{
   const b=e.target.closest('[data-do=thread],[data-do=project],[data-do=memo-one],.work-row');if(!b||b.closest('#layer'))return;
   const el=b.matches('.work-row')?q('[data-id]',b):b,d=el?.dataset;if(!d)return;
-  if(d.do==='memo-one'){if(d.key!=='sug'&&d.key!=='hid'){e.preventDefault();showTool('memo',{key:'memo',id:d.id});X.from=q('#tool-list .item.chosen');memoMore()}return}
+  if(d.do==='memo-one'){const m=digOf(d.id);if(m?.memo){e.preventDefault();X.from=b;memoMore(m)}return}
   const kind=d.do==='project'?'proj':'thread',id=kind==='proj'?d.p:+d.id;
   if(id&&moreMenu(kind,id,e.clientX,e.clientY)){e.preventDefault();e.stopPropagation()}
  });
@@ -212,6 +211,7 @@ function setupEvents(){
   if(el.closest('#auto-sheet'))sheetDirty();
   if(el.dataset.focus==='note'&&care.note)care.note.text=el.value;
   if(el.id==='find'){X.find=el.value;renderTree()}
+  if(el.id==='beside-entry'){besideTexts.set(X.beside,el.value);renderBesideDock();return}
   if(el.id==='entry'||s?.type==='expand'&&el.matches('.editor')){
    if(el.id==='entry')hush();
    if(el.value)(isHome()?sea:pond).hear(e.data===' ');
@@ -264,6 +264,7 @@ studioKeys=function(e){
  const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
  if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다
  const el=ui.activeElement,key=e.key,mod=e.metaKey||e.ctrlKey;
+ if(!X.popup&&el?.closest('.tc-editor'))return true;
  if(shell&&!X.popup&&shell.pre.contains(el)&&shell.key(e))return true;
  if(X.aux&&!X.popup&&!(mod&&/^[knbj,1-9\[\]]$/i.test(key))&&q('.frame',SR).contains(SR.activeElement))return false;
  /* 얹어 둔 옛 화면의 카드에 적힌 번호 키. 그 안을 누르지 않았어도 적는 중만 아니면 듣는다 */
@@ -304,14 +305,18 @@ studioKeys=function(e){
   else if(k==='['||k===']'){hit();move(k==='['?-1:1)}
  }
  if(el?.id==='memo-new'&&key==='Enter'){hit();addMemo(el);return true}
+ if(X.tool==='memo'&&memoKey(e,el)){hit();return true}
  if(!mod&&!e.altKey&&/^(ArrowUp|ArrowDown|j|k)$/.test(key)&&!el?.matches('input,textarea,select')){
   const zone=X.tool?q('#tool-list'):el?.closest('#tree,#home-flow,#side-body,.worklist');
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
+ if(el?.id==='beside-entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();sendBeside();return true}
+ if(el?.id==='entry'&&followUp.shortcut(e,el)&&sendDesktopReply(q('#composer .send.follow-up'))){hit();return true}
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
-  else if(X.locate){hit();X.locate=false;renderInspector()}
+  else if(marker?.has())return true;   // 찍어 둔 핀이 있으면 한 곳씩 거두는 것이 먼저
+  else if(X.locate){hit();X.locate=false;markHere()}
   else if(el?.id==='find'){hit();q('[data-do=tree-search]').click()}
   else if(X.aux==='page'){hit();stepAux()}
   else if(X.subtle){hit();toggle('subtle',false)}

@@ -87,7 +87,7 @@ rx!(JOSA_GAP, format!(r"({})\x03 (에서는|에서도|에서|에는|에도|에�
 rx!(HELD, r"\x02(\d+)\x02");
 rx!(EXT_JOSA, format!(r"(?i)(\.(?:{}))(?=[가-힣])", *EXTS));
 rx!(CODE_PAREN, r"\s*[(（]\s*`[^`\n]{1,48}`(?:\s*[,·/와과및]\s*`[^`\n]{1,48}`)*\s*(?:등)?\s*[)）]");
-rx!(CODE_LINE, r"(코드|설정|글|화면)\s+\d{1,6}(?:\s*[~\-–,]\s*\d{1,6})*(?:\s*번?\s*줄)?(?![\d가-힣])");
+rx!(CODE_LINE, r"(코드|설정|글|화면)\s+\d{1,6}(?:\s*[~\-–,]\s*\d{1,6})*(?:\s*번?\s*줄)?(?![\d가-힣]|\s*[~\-–,]\s*\d)");
 rx!(CODE_RUN, r"(코드|설정)(\s*[,·]\s*\1)+");
 
 /// 바꾼 낱말 뒤에는 표시(\x03)를 달아 두었다가 조사를 맞춘 뒤 뗀다.
@@ -203,17 +203,17 @@ pub(super) fn looks_like_path(s: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- 마크다운 기호 걷기
-rx!(IMG, r"!\[[^\]]*\]\([^)]*\)");
+rx!(IMG, r"!\[([^\]]*)\]\(([^)]*)\)");
 rx!(LINK, r#"\[([^\]\n]+)\]\(\s*<?([^)>\s]*)>?(?:\s+"[^"]*")?\s*\)"#);
 rx!(BOLD, r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1");
-rx!(ITALIC, r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])");
+rx!(ITALIC, r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![A-Za-z0-9_*])");
 rx!(STRIKE, r"~~(?=\S)(.+?)(?<=\S)~~");
 rx!(TICK, r"`([^`\n]+)`");
 rx!(TABLE_SEP, r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$");
 rx!(RULE, r"^\s*([-*_])(\s*\1){2,}\s*$");
 rx!(HEADING, r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$");
 rx!(HEADING_BARE, r"^\s{0,3}#{1,6}\s*$");
-rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[[ xX]\]\s+)?(.*)$");
+rx!(BULLET, r"^(\s*)[-*+•]\s+(?:\[([ xX])\]\s+)?(.*)$");
 rx!(QUOTE, r"^\s*(?:>\s?)+");
 rx!(TIP, r"^\s*(?:>\s?)+\[!\s*([^\]\s]+)\s*\]\s*(.*)$");
 rx!(TAG, r"(?i)</?(?:br|b|strong|i|em|u|code|span|div|p|sup|sub|small|mark)\b[^>]*>");
@@ -239,7 +239,8 @@ fn stray_hash(t: String) -> String {
 }
 
 fn common(text: &str) -> String {
-    let t = sub(&IMG, text, |_| String::new());
+    // 인터넷의 그림은 이름을 누르는 링크로. 바깥에서 바로 받아 보이지 않는다
+    let t = sub(&IMG, text, |m| if is_web(grp(m, 2).trim()) && !grp(m, 1).trim().is_empty() { grp(m, 0)[1..].to_string() } else { String::new() });
     let t = sub(&ANGLE_URL, &t, |m| grp(m, 1).to_string());
     let t = sub(&BR, &t, |_| " ".into());
     sub(&TAG, &t, |_| String::new())
@@ -358,7 +359,7 @@ pub fn md_plain(text: &str, places: bool) -> String {
         }
         if let Ok(Some(c)) = BULLET.captures(ln.clone().as_str()) {
             let deep = grp(&c, 1).replace('\t', "    ").len() >= 2;
-            ln = format!("{}· {}", if deep { "  " } else { "" }, grp(&c, 2));
+            ln = format!("{}· {}", if deep { "  " } else { "" }, grp(&c, 3));
         }
         out.push(inline(&ln, places).trim_end().into());
     }
@@ -416,6 +417,8 @@ mod tests {
         assert_eq!(hide_paths("12/3 회의, node.js 설명"), "12/3 회의, node.js 설명");
         assert_eq!(hide_paths("점검표(a.md)를 만들고 server.py:12 를 고침"), "점검표를 만들고 코드를 고침");
         assert_eq!(hide_paths(r"`\\nas\share\a.pdf` 에 있어요"), "`문서` 에 있어요");
+        assert_eq!(hide_paths("고친 곳: a.py 17, 26줄"), "고친 곳: 코드");
+        assert_eq!(hide_paths("a.py 60,000번 돌렸어요"), "코드 60,000번 돌렸어요");
     }
 
     #[test]
@@ -434,6 +437,8 @@ mod tests {
         assert_eq!(one_line("- 하나\n- 둘", false), "하나 둘");
         assert_eq!(inline("[보고서](https://a.com/x) 와 [글](drafts/a.md)", false), "보고서 와 글");
         assert_eq!(inline(r"`C:\내 문서\보고 서.md` 를 고침", false), "글을 고침");
+        assert_eq!(inline("*기울임*도, 2*3*4 와 *a*b", false), "기울임도, 2*3*4 와 *a*b");
+        assert_eq!(inline("![간판](https://a.com/x.png) ![](https://a.com/y.png)![글](x.png)", false).trim(), "간판");
     }
 
     #[test]

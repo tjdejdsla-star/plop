@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { rules } from './between.mjs';
+import { opened } from './agree.mjs';
 import { shop } from './shop.mjs';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PW || 'playwright');
@@ -62,6 +63,7 @@ try {
   const folder = path.join(data, 'chrome-plop');
   const args = [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`, rules(port, port)];
   chrome = await chromium.launchPersistentContext(path.join(box, 'chrome'), { ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chromium' }), headless: true, args });
+  await (await opened(chrome)).locator('#go').click();
   await until(async () => (await ask('/internal/direct/chrome')).on, '확장이 이어지지 않아요');
   await ask('/projects', { name: '장보기' });
   const text = `크롬에서 ${store.url} 을 열어 물건을 장바구니에 담고, 받는 사람 칸에 홍길동을 적고, 결제까지 끝내 줘.`;

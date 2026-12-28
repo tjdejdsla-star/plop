@@ -59,6 +59,7 @@ fn fills() -> Vec<(&'static str, String)> {
         ("{cat_notes}", cats),
         ("{report_rule}", crate::result::report_rule()),
         ("{work_dir}", work.clone()),
+        ("{hangul_tool}", crate::result::hwp::guide()),
         ("{help}", guide().join(GUIDE).to_string_lossy().into_owned()),
         ("python3 {here}/seek.py", format!("{} seek", crate::seek::program())),
         ("python3 {here}/listen.py", format!("{} listen", crate::seek::program())),

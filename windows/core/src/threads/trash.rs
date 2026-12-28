@@ -266,10 +266,14 @@ fn purge(s: &Store, id: i64) {
     for sql in [
         "DELETE FROM asks WHERE job_id IN ({ids})",
         "DELETE FROM done WHERE job_id IN ({ids})",
+        "DELETE FROM mine WHERE job_id IN ({ids}) AND title='시안 고르기'",
         "DELETE FROM thread_items WHERE kind='job' AND ref IN ({ids})",
         "DELETE FROM jobs WHERE id IN ({ids})",
     ] {
         drop(sql, &gone);
+    }
+    for j in &gone {
+        s.x("DELETE FROM kv WHERE k IN (?,?)", (format!("drafts:{j}"), format!("drafts:want:{j}")));
     }
     drop("DELETE FROM talk WHERE id IN ({ids})", &of("talk"));
     s.x("DELETE FROM thread_items WHERE thread=? AND kind!='job'", [id]);
@@ -450,5 +454,31 @@ mod tests {
         assert_eq!(restore_project(&s, "여행").unwrap()["threads"], 1);
         assert_eq!(projects::find(&s, "여행").unwrap().s("about"), "제주");
         assert_eq!(must(&s, t).unwrap().s("state"), "open");
+    }
+
+    #[test]
+    fn deleting_and_purging_a_draft_thread_leaves_no_orphan_mine_and_keeps_other_threads() {
+        let plop = crate::testing::Plop::new();
+        let s = plop.store();
+        let (t_draft, j_draft) = thread(s, "플롭", "done");
+        let (t_other, j_other) = thread(s, "플롭", "done");
+        let m_draft = s.add_mine(crate::drafts::PICK_TITLE, Some("표"), Some(j_draft), None);
+        let m_other = s.add_mine(crate::drafts::PICK_TITLE, Some("남길 표"), Some(j_other), None);
+        s.set(&format!("drafts:{j_draft}"), json!({"round": 2, "state": "open", "mine": m_draft, "items": []}));
+        s.set(&format!("drafts:{j_other}"), json!({"round": 1, "state": "open", "mine": m_other, "items": []}));
+
+        let res = plop.call("POST", &format!("/threads/{t_draft}/delete"), json!({})).unwrap();
+        assert_eq!(res["ok"], true);
+        let mut state = Map::from_iter([("mine".to_string(), Value::Array(s.mine_list()))]);
+        filter_state(s, &mut state);
+        let ids: Vec<&str> = state["mine"].as_array().unwrap().iter().filter_map(|m| m["id"].as_str()).collect();
+        assert_eq!(ids, vec![format!("m{m_other}")], "지운 시안 스레드의 확인 줄은 숨기고 다른 스레드는 남긴다");
+
+        let purged = plop.call("POST", "/trash/purge", json!({"thread": t_draft})).unwrap();
+        assert_eq!(purged["threads"], 1);
+        assert_eq!(s.n("SELECT COUNT(*) FROM mine WHERE job_id=?", [j_draft]), 0);
+        assert!(s.get(&format!("drafts:{j_draft}")).is_null());
+        assert_eq!(s.n("SELECT COUNT(*) FROM mine WHERE job_id=?", [j_other]), 1);
+        assert!(must(s, t_other).is_ok());
     }
 }

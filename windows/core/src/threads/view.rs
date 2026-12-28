@@ -5,7 +5,7 @@
 use super::card::{card, must};
 use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
-use super::text::{ask_text, bubble, plain, process, report};
+use super::text::{ask_text, bubble, doing, plain, process, report, rx};
 use super::{finish, lay, results, who};
 use crate::models;
 use crate::permissions::START;
@@ -14,6 +14,8 @@ use crate::result::{dress::dress, pics};
 use crate::rich;
 use crate::work::before;
 use std::collections::{HashMap, HashSet};
+
+rx!(OLD_CHANGE, r"^「.*」는 앞서 맡긴 「(.*)」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요\.$");
 
 fn r_one(app: &A, rq: &Rq) -> Res {
     let (s, id) = (&app.store, rq.n(0));
@@ -30,7 +32,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
     let mut items = rounds::place(items, steps);
     if with_cards {
         let how = results::How { process: three || rq.q("cards") == Some("2"), all: three };
-        items = results::place(items, results::items(s, &page, &jobs, &history, how));
+        items = results::place(items, results::items(s, &page, &t, &jobs, &history, how));
         let last = d["end"]["job"].clone();
         if !last.is_null() && items.iter().any(|i| i["kind"] == "result" && i["latest"] == true && i["job"] == last) {
             d["end"]["inline"] = json!(true); // 맺음 카드와 같은 결과가 이미 흐름 안에 있다
@@ -110,7 +112,8 @@ impl Timeline {
             [thread],
         );
         for r in &mut rows {
-            let extra = if r.s("role") == "me" { Value::Null } else { r.json("extra") };
+            let all = r.json("extra");
+            let extra = if r.s("role") == "me" { json!({"marks": all["marks"]}) } else { all }; // 내 말에 딸린 다른 것은 그리는 데 쓰지 않는다
             r.set("extra", extra);
         }
         let mut jobs: HashMap<i64, Row> = page.raw(thread).iter().map(|j| (j.i("id"), j.clone())).collect();
@@ -221,11 +224,11 @@ impl Items<'_> {
         here.iter().for_each(|job| self.job(*job));
         // "~할게요" 한 줄은 그 일보다 먼저
         if self.out.len() > before && here.iter().any(|j| self.tl.born.get(j) == Some(&row.i("id"))) {
-            self.out.insert(before, talk(row, self.tl));
+            self.out.insert(before, talk(self.s, row, self.tl));
         }
         match relocated(row.v("extra")) {
             Some(mv) => self.moved(row, mv),
-            None if away.is_empty() && self.out.len() == before => self.out.push(talk(row, self.tl)),
+            None if away.is_empty() && self.out.len() == before => self.out.push(talk(self.s, row, self.tl)),
             None => {}
         }
     }
@@ -267,20 +270,17 @@ impl Items<'_> {
     fn moved(&mut self, row: &Row, (job, to): (i64, i64)) {
         let there = to != self.thread && self.tl.threads.contains_key(&to) && (job == 0 || self.tl.home.get(&job) == Some(&to));
         if there && self.linked.insert((job, to)) {
-            let mut it = talk(row, self.tl);
+            let mut it = talk(self.s, row, self.tl);
             it["relay"] = json!(true); // 말풍선이 아니라 간 곳을 여는 줄로 그린다
             self.out.push(it);
         }
     }
 }
 
-fn talk(r: &Row, tl: &Timeline) -> Value {
+fn talk(s: &Store, r: &Row, tl: &Timeline) -> Value {
     let me = r.s("role") == "me";
     let mut it =
         json!({"kind": "talk", "id": r.i("id"), "who": if me { "me" } else { "plop" }, "text": bubble(r.s("text")), "at": r.v("at"), "done": r.b("done")});
-    if !me && r.b("failed") {
-        it["failed"] = json!(true);
-    }
     if !me && r.b("engine") {
         it["ai"] = json!(models::family(r.s("engine"), ""));
         it["model"] = json!(models::label(r.s("engine"), ""));
@@ -293,8 +293,14 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
         it["to_thread"] = json!(to);
         it["to_project"] = project;
     }
+    if me && truthy(&extra["marks"]) {
+        it["marks"] = extra["marks"].clone(); // 결과 위에 찍은 곳: 둘레 사진과 함께 그린다
+    }
     if truthy(&extra["amends"]) {
         it["amends"] = extra["amends"].clone(); // 이 말로 바꾼 앞 일
+        it["amended"] = extra["amended"].clone();
+    } else if let Some(job) = (!me).then(|| told_change(r, tl)).flatten() {
+        it["amends"] = json!(job);
     }
     if extra["note"] == true {
         it["note"] = json!(true); // 답이 아니라 있었던 일을 알리는 흐린 줄
@@ -302,14 +308,37 @@ fn talk(r: &Row, tl: &Timeline) -> Value {
     if truthy(&extra["link_memo"]["id"]) {
         it["link_memo"] = extra["link_memo"].clone();
     }
-    if !me && truthy(&extra["rich"]) {
+    if me {
+        s.put_attached(&mut it, r);
+    } else {
+        answered(&mut it, r, extra);
+    }
+    it
+}
+
+/// 답에 딸린 것: 끝내지 못했는지, 답 아래에 띄울 파일, 카드에 끼울 사진(result::dress 가 끼운다).
+pub(super) fn answered(it: &mut Value, r: &Row, extra: &Value) {
+    if r.b("failed") {
+        it["failed"] = json!(true);
+    }
+    if truthy(&extra["rich"]) {
         it[rich::FOUND] = extra["rich"].clone();
     }
     let media = media(extra);
     if !media.is_empty() {
         it["media"] = json!(media);
     }
-    it
+}
+
+/// 표시 없이 글로만 적어 둔 옛 줄이 바꾼 앞 일: 적힌 일, 이름이 같은 일, 이 스레드에 하나뿐인 일(이어 하며 이름이 바뀌기도 한다).
+fn told_change(r: &Row, tl: &Timeline) -> Option<i64> {
+    let name = OLD_CHANGE.captures(r.s("text"))?.get(1)?.as_str().to_string();
+    if let Some(job) = r.v("extra")["job"].as_i64() {
+        return Some(job);
+    }
+    let jobs: Vec<&Row> = tl.rows.iter().filter(|r| r.s("kind") == "job").filter_map(|r| tl.jobs.get(&r.i("ref"))).filter(|j| visible(j)).collect();
+    let only = || jobs.first().filter(|_| jobs.len() == 1);
+    jobs.iter().rev().find(|j| j.s("title") == name).or_else(only).map(|j| j.i("id"))
 }
 
 /// 답 아래에 띄운 파일. 찾아 준 답이면 찾은 것 가운데 그림과 영상, 소리.
@@ -347,10 +376,10 @@ fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
         it["plan"] = json!(plan);
     }
     let done = process(j, 20);
-    if let Some(now) = done.last() {
-        if ["running", "planning"].contains(&j.s("status")) {
-            it["now"] = json!(now);
-        }
+    if let Some(now) = doing(j).filter(|_| ["running", "planning"].contains(&j.s("status"))) {
+        it["now"] = json!(now);
+    }
+    if !done.is_empty() {
         it["process"] = json!(done);
     }
     if let Some(why) = crate::work::waits::of(s, j.i("id")).filter(|_| j.s("status") == "queued") {
@@ -406,7 +435,7 @@ fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
         let Some(rec) = page.drafts.get(&j.i("id")).filter(|r| truthy(&r["picked"]) && truthy(&r["picked_at"])) else { continue };
         let k = rec["picked"].as_str().map(String::from).unwrap_or_else(|| rec["picked"].to_string());
         let name = if k.chars().count() == 1 || k.chars().all(|c| c.is_ascii_digit()) { format!("{k}안") } else { k };
-        out.push(json!({"kind": "answer", "t": format!("시안 고르기 · {name}"), "q": "시안 고르기", "pick": format!("{name} 할게요"), "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
+        out.push(json!({"kind": "answer", "t": format!("시안 고르기 · {name}"), "q": "시안 고르기", "pick": format!("{name} 할게요"), "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
     }
     let own: Vec<i64> = jobs.iter().map(|j| j.i("id")).collect();
     for r in select(s, "SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN ({ids})", &own) {

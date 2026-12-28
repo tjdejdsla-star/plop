@@ -59,11 +59,12 @@ async function rulesSave(){
 /* 작업 출력: 명령과 그 결과만. 누르면 결과 전체가 펼쳐지고, 나온 그대로는 따로 본다 */
 async function readWork(box,seq){
  const id=X.job,open=new Set();let rows=[];
+ const cut=b=>{const c=b.querySelector('code');return c.scrollWidth>c.clientWidth};   // 결과가 없어도 잘린 명령은 펼쳐 본다
  const draw=()=>{const y=box.scrollTop,end=box.scrollHeight-box.clientHeight-y<26;
   box.innerHTML=rows.map((c,i)=>`<div class="cmd${c.error?' bad':''}"><button type="button" data-i="${i}" aria-expanded="${open.has(i)}"><code>${esc(c.cmd)}</code>${c.secs>=1?`<small>${Math.round(c.secs)}초</small>`:''}${c.out?ic('chev'):''}</button>${c.out?open.has(i)?`<pre>${esc(c.full??c.out)}</pre>`:`<p class="truncate">${esc(c.out.trim().split('\n').pop())}</p>`:''}</div>`).join('')||`<p>${tl('돌린 명령이 없어요')}</p>`;
   box.scrollTop=end?box.scrollHeight:y};
  box.onclick=async e=>{
-  const i=+e.target.closest('[data-i]')?.dataset.i,c=rows[i];if(!c?.out)return;
+  const i=+e.target.closest('[data-i]')?.dataset.i,c=rows[i];if(!c||!c.out&&!open.has(i)&&!cut(e.target.closest('[data-i]')))return;
   open.has(i)?open.delete(i):open.add(i);draw();
   if(open.has(i)&&c.more&&c.full==null)try{c.full=String((await jget('/jobs/'+id+'/trace/out?i='+i)).out);if(seq===termSeq)draw()}catch{}
  };

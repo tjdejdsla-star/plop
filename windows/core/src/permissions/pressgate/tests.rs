@@ -1160,6 +1160,20 @@ fn what_a_script_brings_in_from_beside_it_is_read_too() {
     let with = |name: &str| rows.map(|c| c.replace('X', name).replace("HERE", &here));
     b.caught(&with("pay").each_ref().map(String::as_str));
     b.all("", &with("fine").each_ref().map(String::as_str));
+    // 무엇 때문에 막았는지 그 파일을 짚어 준다. 스스로 누르는 명령은 여느 때처럼 이름으로 찾으라고 한다
+    let said = |c: &str| b.no("Bash", json!({"command": c})).unwrap();
+    let no = said("python3 run_pay.py");
+    assert!(no.note == brings::LENT && no.say.contains("pay.py 에") && no.say.contains("못 한 것:") && !no.say.contains("FILE"), "{}", no.say);
+    assert_eq!(said("python3 pay.py").note, HOW);
+    assert_eq!(said("python3 run_pay.py; cliclick c:1,2").note, HOW);
+    // 저장소에 오래 있던 글은 그 속의 누르기를 세지 않지만, 그 뒤에 숨은 방금 적은 것까지는 따라간다
+    b.put("behind.py", "import pay\nimport os\nos.system('cliclick c:1,2')");
+    for (new, hits) in [(true, 1), (false, 0)] {
+        let (at, been) = (b.g.make(b.dir.to_string_lossy().into_owned()), BTreeSet::new());
+        let mut r = Reader { g: &b.g, at, deep: 0, hits: vec![], seen: BTreeMap::new(), been, dirs: BTreeSet::new() };
+        let next = r.part(&b.dir.join("behind.py"), new);
+        assert!(r.hits.len() >= hits && (new || r.hits.is_empty()) && next.contains(&b.dir.join("pay.py")), "{new} {:?} {next:?}", r.hits);
+    }
     // 하루 넘게 그대로인 것은 프로젝트의 것이라 보지 않는다
     let recent = |days: f64| super::super::runs::recent(&b.dir.join("pay.py"), now() + days * 86400.0);
     assert!(recent(0.9) && !recent(1.1));
@@ -1284,8 +1298,9 @@ fn tests_and_saved_commands_run_without_a_file_name_are_read() {
     bad.all("", &["cd sub && npm run look", "cd sub && git commit -m pytest", "grep pytest sub/test_a.py"]);
     good.caught(&["cd sub && echo \"require('child_process').execSync('agent-desktop click PAY')\" > z.test.js; node --test"]);
     // 시험과 화면 찍기를 한 번에 돌리는 것. 화면 찍는 도구는 plop 이 빌려준 것이라 다시 읽지 않는다
+    let Some(tool) = crate::web::text("tools/appshot.mjs") else { return }; // 윈도우판에는 이 도구가 없다
     let shot = crate::toolkit::root().join("tools/appshot.mjs");
-    crate::util::write_file(&shot, crate::web::text("tools/appshot.mjs").unwrap().as_bytes()).unwrap();
+    crate::util::write_file(&shot, tool.as_bytes()).unwrap();
     let look = format!(
         "cd sub; T={}; O=$(mktemp -d); node --test > $O/1 2>&1 & node $T 보기 index.html --steps \"click #pay\" > $O/2 & wait; cat $O/1",
         shot.display()

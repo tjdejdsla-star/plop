@@ -49,6 +49,8 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 # float_roundtrip: 때(초)를 적었다 읽어도 끝자리까지 같아야 "그때의 그 일"인지 견줄 수 있다
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+# git 이 글마다 붙이는 이름(permissions::settled). 웹소켓이 이미 데려온 것
+sha1 = "0.11.0"
 sha2 = "0.11.3"
 tar = { version = "0.4", default-features = false }
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util", "signal"] }

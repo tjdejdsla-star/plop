@@ -10,6 +10,8 @@ pub mod chrome;
 mod classify;
 mod code;
 mod command;
+mod doing;
+mod flow;
 pub mod glob;
 mod judge;
 pub mod kept;
@@ -36,12 +38,18 @@ mod routes;
 mod runs;
 mod script;
 pub mod services;
+mod settled;
 mod shell;
 mod strong;
 mod touch;
 mod tweak;
 mod web;
 pub mod words;
+
+/// 이 명령이 통째로 plop 의 기록을 보기만 하는가.
+pub fn keeps_diary(shell: Shell, text: &str) -> bool {
+    shell::scan(shell, text).is_some_and(|res| look::keeps_diary(&res))
+}
 
 #[cfg(test)]
 mod tests;
@@ -156,6 +164,23 @@ pub fn judge_in(app: &A, call: &Call<'_>, cwd: Option<&str>) -> Verdict {
 /// 읽고 찾기만 하는 것인가(비밀 파일은 아니다). 카드를 낼 수 없는 자리, 곧 묻고 답하는 중에 쓴다.
 pub fn only_reads(app: &A, call: &Call<'_>) -> bool {
     matches!(judge::kind_of(app, call), kinds::Kind::ReadWork | kinds::Kind::ReadOut)
+}
+
+/// 읽는 것이고, 지금 단계에서 묻지 않고 되는가. 카드 없이 묻는 자리에서는 물어야 하는 것도 하지 않는다.
+pub fn reads_freely(app: &A, call: &Call<'_>) -> bool {
+    let kind = judge::kind_of(app, call);
+    matches!(kind, kinds::Kind::ReadWork | kinds::Kind::ReadOut) && open(kind)
+}
+
+/// 울타리 없이 돌아도 이 컴퓨터의 파일을 읽어 보이기만 하는 것인가. 이름을 찾는 물음처럼 바깥에 닿는 읽기는 아니다.
+pub fn sits_still(app: &A, call: &Call<'_>) -> bool {
+    only_reads(app, call) && command::sits_still(call)
+}
+
+/// 비밀 파일을 열거나, 바깥에 닿거나, 이 컴퓨터를 바꾸려는 것인가. 이미 시작한 것을 옆에서 지켜볼 때 쓴다.
+pub fn strays(app: &A, call: &Call<'_>) -> bool {
+    use kinds::Kind::*;
+    !matches!(judge::kind_near(app, call), ReadWork | ReadOut) || command::goes_out(call)
 }
 
 /// 카드의 답을 기다린다. 허용이면 Ok, 아니면 AI 에게 줄 말.

@@ -2,6 +2,8 @@
 .vw-full{position:fixed;inset:0;z-index:2147483001;display:none}
 .vw-full:has(>.vw){display:block;pointer-events:none}.vw-full>.vw{pointer-events:none}.vw-full>.vw.on{pointer-events:auto}
 .vw-full .vw-bar{padding-top:10px}
+.vw .pv-draft-pick{position:absolute;z-index:12;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));min-height:44px;padding:0 20px;border-radius:24px;background:var(--s-inv);color:var(--s-on-inv);box-shadow:0 0 0 1px rgba(128,128,128,.3);font-size:15px;font-weight:640;cursor:pointer}
+.vw .pv-draft-pick:focus-visible{outline:2px solid var(--s-ink);outline-offset:3px}
 .vw.dark{--s-bg:#000;--s-ink:#fff;--s-mute:rgba(255,255,255,.62);--s-fill:rgba(255,255,255,.14);--s-fill2:#000;--s-line:transparent;--s-inv:#fff;--s-on-inv:#000;color-scheme:dark}
 .vw-ct{flex:none;margin-right:8px;color:var(--s-mute);font-size:13px;font-variant-numeric:tabular-nums}.vw-ct:empty{display:none}
 .vw-full .vw-t{flex:0 1 auto}.vw-full .vw-ct{margin-right:auto}

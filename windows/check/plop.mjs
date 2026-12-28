@@ -14,6 +14,7 @@ export const WIN = process.platform === 'win32';
 const ZONE = 'Asia/Seoul';
 /// 화면이 보는 지금 몇 시. 점검을 돌리는 기계의 시간대와 다를 수 있다.
 export const hour = () => WIN ? new Date().getHours() : +new Date().toLocaleString('en-GB', { timeZone: ZONE, hour: '2-digit' });
+export const sunday = () => new Date().toLocaleString('en-GB', { ...(WIN ? {} : { timeZone: ZONE }), weekday: 'short' }) === 'Sun';
 export const nap = ms => new Promise(ok => setTimeout(ok, ms));
 /// 기다릴 때의 1초. 바쁜 기계에서는 PLOP_CHECK_SLOW=3 처럼 늘린다. 보는 것은 그대로고 기다려 주는 시간만 다르다.
 export const SECOND = 1000 * (Number(process.env.PLOP_CHECK_SLOW) || 1);
@@ -34,7 +35,7 @@ function shell(file, ...args) {
   try {
     return call();
   } catch (e) {
-    if (!/Internal CLR error/.test(e.stderr)) throw e;
+    if (!/Internal CLR error|^Unhandled exception\. System\./m.test(e.stderr)) throw e;
     return call();
   }
 }
@@ -105,7 +106,7 @@ export class Plop {
       await until(() => fetch(DEVTOOLS + '/json/version').then(r => r.ok, () => false), '창의 화면이 뜨지 않아요', 60);
       await this.attach(tour);
       await this.size(this.width, this.height);
-      await this.page.evaluate(() => localStorage.clear());
+      await this.page.evaluate(() => addEventListener('pagehide', () => localStorage.clear()));   // 먼저 비우면 다시 읽기 전에 안내가 뜨고, 이미 본 것으로 적힌다
       await this.page.reload();
     } else {
       this.browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' } });   // 한글 이름의 파일을 여는 데 든다
