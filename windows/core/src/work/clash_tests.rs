@@ -20,8 +20,13 @@ fn git(dir: &std::path::Path, args: &[&str]) -> bool {
 /// 고치는 사이 사용자가 같은 곳을 바꿔 커밋했고, AI 는 두 번 다시 해도 겹침을 풀지 못했다. then 은 그 뒤에 또 시키면 할 일.
 fn stuck(d: &Desk, home: &Home, then: fn(&Req)) -> i64 {
     let (kept, runs) = (home.0.clone(), Arc::new(AtomicUsize::new(0)));
+    let (started, rounds) = std::sync::mpsc::channel();
     d.fakes.add("claude", move |req, _, _| {
-        match runs.fetch_add(1, Ordering::SeqCst) {
+        let round = runs.fetch_add(1, Ordering::SeqCst);
+        if round <= 2 {
+            started.send(round).unwrap();
+        }
+        match round {
             0 => {
                 edit(&req.cwd, "README.md", "첫 줄", "AI 가 고친 줄");
                 edit(&req.cwd, "README.md", "끝\n", "끝\n더한 줄\n");
@@ -37,7 +42,12 @@ fn stuck(d: &Desk, home: &Home, then: fn(&Req)) -> i64 {
     });
     let id = job_in(d, "첫 줄 고치기", &home.0);
     d.start();
+    // 처음 작업과 자동 해결 두 번은 각각 Git 병합을 거친다. 한 번의 대기 시간으로 세 번을 재지 않는다.
+    for expected in 0..=2 {
+        assert_eq!(rounds.recv_timeout(Duration::from_secs(10)), Ok(expected), "충돌 해결 {expected}차 시작");
+    }
     d.until(id, "done");
+    assert_eq!(d.fakes.calls().len(), 3, "두 번 해결하지 못하면 사용자에게 맡긴다");
     d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
     id
 }

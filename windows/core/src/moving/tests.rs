@@ -567,7 +567,9 @@ fn what_is_told_is_also_told_in_english() {
         [&r.brought, &r.off, &r.left, &r.again].into_iter().flatten().flat_map(|l| [l.what.clone(), l.say.clone()]).chain(r.next.clone()).collect::<Vec<_>>()
     };
     let told: Vec<String> = [&first, &look, &taken].into_iter().flat_map(lines).chain(super::tables::NOTES.map(String::from)).collect();
-    assert_eq!(without_english(&told), Vec::<String>::new());
+    // 실제 폴더 이름은 번역하지 않는다. 임시 경로에 한글이 있어도 안내 문구만 검사한다.
+    let source = old.work.to_string_lossy();
+    assert_eq!(without_english(told.iter().map(|s| s.replace(source.as_ref(), "source-folder"))), Vec::<String>::new());
     let no = |from: &str| records(&s, &Ask { from: from.into(), ..Ask::default() }).map(|_| ()).unwrap_err().msg;
     let again = records(&s, &ask(&old)).map(|_| ()).unwrap_err().msg;
     assert_eq!(without_english([no(""), no("/없는/곳"), no(r"\\a\b"), no(&conf::data().to_string_lossy()), again]), Vec::<String>::new());
