@@ -1,6 +1,10 @@
 ## plop 1.22.3 (Windows)
 
 **달라진 점**
+- 다시 만든 시안에 같은 이름이 붙어도 새로 골라야 해요. 이전 화면에서 늦게 보낸 답은 새 시안에 적용되지 않아요.
+- 진행 중인 작업에서 미리 볼 수 있는 PDF와 전후 사진은 과정에서 열어 볼 수 있어요.
+- 추천 문구는 Tab으로 입력칸에 넣은 뒤 직접 고쳐서 보내세요. 검색어만 지울 때는 옆의 ×를 누르세요.
+- 직접 확인할 것이 여러 개면 각각 답할 수 있어요. 고칠 부분만 따로 맡길 수 있고, 중단한 뒤 남은 승인 항목은 내 차례에 다시 나타나요.
 - 검토 중에 부탁을 바꾸면 새 내용을 먼저 반영해요. 여러 번 고친 일은 문제가 남은 부분을 먼저 살피고 마지막에 전체를 확인해요.
 - 검토가 끊겼을 때 같은 요청과 같은 결과물인지 대조해요. 앞선 확인 기록이 남아 있으면 남은 확인부터 이어가요.
 - 사진을 붙여 넣을 때 입력칸에 파일 주소가 따라오던 문제를 고쳤어요.
@@ -39,6 +43,10 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 ## plop 1.22.3 for Windows
 
 **What's new**
+- Remade drafts start with no selection, even if their labels match. A late answer from an earlier round can't select the new draft.
+- When available, open the current PDF and before-and-after previews from the progress view.
+- Press Tab to insert a suggestion, then edit it and send it yourself. Use × to clear the search field without resetting your filters.
+- Check each item separately, ask for changes on just that item, and find any outstanding approvals in My turn after stopping.
 - New instructions take priority during a review. After repeated fixes, plop checks the remaining issues first, then verifies the full result.
 - When a review is interrupted, plop can resume with the remaining checks if the request, output, and supporting records still match.
 - Pasting photos no longer leaves their file paths in the message.

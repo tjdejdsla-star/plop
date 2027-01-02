@@ -135,7 +135,7 @@ export async function run(t) {
     await expectText(t, field, '더 크게\n보여 줘');
     await t.press(done);
     await t.gone(edit);
-    if (requests.length !== 2 || requests.some(p => p.key !== 'B' || p.note !== '더 크게\n보여 줘' || p.again)) throw Error(JSON.stringify(requests));
+    if (requests.length !== 2 || requests.some(p => p.key !== 'B' || p.round !== 1 || p.note !== '더 크게\n보여 줘' || p.again)) throw Error(JSON.stringify(requests));
     await expectText(t, '#entry', '평소 쓰던 답장');
   });
   await t.give('포스터 그려 줘', { want: 'me' });
@@ -169,16 +169,28 @@ export async function run(t) {
     await t.press(done);
     await t.gone(edit);
     const last = requests.at(-1);
-    if (requests.length !== 3 || last.key || !last.again || last.note !== '모두 다시') throw Error(JSON.stringify(requests));
+    if (requests.length !== 3 || last.key || !last.again || last.round !== 1 || last.note !== '모두 다시') throw Error(JSON.stringify(requests));
   });
   await t.check('이전 시안을 보고 최신 시안으로 돌아와도 새 답이 나가지 않음', async () => {
     const round = n => `.rc-rounds:text-is("${n}차 시안")`;
-    await t.sees(round(2), 30);
-    for (const n of [1, 2]) {
-      await t.press(round(3 - n));
-      await t.press(`.ctx button:text-is("${n}차 시안")`);
-      await t.sees(round(n));
-    }
+    // 새 차례가 오면 최신 세 장은 선택 카드에만 있다. 두 화면이 나뉘기 전의 잠깐 보이는 제목을 기다리지 않는다.
+    const prior = '.rc-rounds:text-is("이전 시안")';
+    const past = '.rc-drafts:has(.rc-rounds) .rc-draft-card';
+    await t.sees(prior, 30);
+    await t.sees(tile(3, PANE));
+    await marked(t, PANE, 0);
+    await t.press(prior);
+    await t.press('.ctx button:text-is("1차 시안")');
+    await t.sees(round(1));
+    await t.same(() => t.count(past), 3, '이전 세 안이 다 보이지 않아요');
+    await t.shot('이전세안');
+    await t.press(round(1));
+    await t.press('.ctx button:text-is("접기")');
+    await t.sees(prior);
+    await t.gone(past);
+    await t.sees(tile(3, PANE));
+    await marked(t, PANE, 0);
+    await t.shot('지금세안');
     if (requests.length !== 3) throw Error('판을 바꾸는 동안 답이 나갔어요');
   });
 }
