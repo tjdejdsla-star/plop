@@ -476,6 +476,7 @@ fn a_session_outside_presses_a_page_only_when_its_own_window_says_so() {
     assert_eq!(ask(json!({"action": "screenshot", "tabId": 7})), Some(Verdict::Allow));
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn super_reads_cloud_documents_with_parentheses_but_protects_settings() {
     let b = bench(json!({"perm_level": "super"}));
@@ -494,5 +495,19 @@ fn super_reads_cloud_documents_with_parentheses_but_protects_settings() {
     assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
     for path in ["Launch*/a.plist", "Preferences/(설정).plist", "CloudStorage/test/../../LaunchAgents/(a).plist", "CloudStorage/test/(자료)/.env"] {
         assert!(matches!(run(path), Verdict::Ask(_) | Verdict::Deny(_)), "{path}");
+    }
+}
+
+/// Windows 경로는 실제 파일을 열지 않고 검사한다. Mac에서도 같은 판정을 확인한다.
+#[test]
+fn windows_cloud_documents_with_parentheses_do_not_unprotect_settings() {
+    let b = bench(json!({"perm_level": "super"}));
+    let read = |path: &str| b.by(b.job, "Read", json!({"file_path":path}));
+    for path in [r"C:\Users\user\OneDrive\팀 자료\계획서 (2).hwpx", r"D:\Work\공유 폴더\(000)계획서.hwp"] {
+        assert_eq!(read(path), Verdict::Allow, "{path}");
+    }
+    assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
+    for path in [r"C:\Users\user\OneDrive\(팀)\.env", r"C:\Users\user\.ssh\id_rsa"] {
+        assert!(matches!(read(path), Verdict::Ask(_) | Verdict::Deny(_)), "{path}");
     }
 }
