@@ -27,10 +27,13 @@ const said=(id,who,text,done)=>({kind:'talk',id,who,text,at:1792039560+id,done,a
     await page.goto('http://plop.test/',{waitUntil:'domcontentloaded'});
     await page.waitForTimeout(700);
     await page.evaluate(()=>plopSide.go({v:'th',id:7}));
-    const bubble=id=>page.locator(`.th-pl[data-tid="${id}"] .th-reply-body`).evaluate(n=>{
-      const s=getComputedStyle(n);
+    // 완료 시 말풍선이 교체된다. 같은 프레임에서 찾고 재야 이전 노드의 빈 스타일을 읽지 않는다.
+    const bubble=id=>page.evaluate(selector=>{
+      const nodes=document.querySelectorAll(selector);
+      if(nodes.length!==1)throw Error(selector+' · '+nodes.length);
+      const s=getComputedStyle(nodes[0]);
       return {shadow:s.boxShadow,radius:s.borderRadius,padding:s.padding};
-    });
+    },`.th-pl[data-tid="${id}"] .th-reply-body`);
     await page.locator('.th-pl[data-tid="14"]').waitFor({state:'attached'});
     await page.waitForTimeout(500);
     const original=await bubble(12);

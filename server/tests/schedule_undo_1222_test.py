@@ -52,6 +52,17 @@ for a in ("pause", "run"):
         check("지운 것에 %s 는 안 된다" % a, e.args[0] == 404, e.args)
 back = act(H(), {}, sid, "resume")
 check("되돌리면 다시 켜진다", back["ok"] and back["item"]["status"] == "on" and back["item"]["rule"] == it["rule"] and back["item"].get("next"), back)
+for args in ({}, {"undo": True}):
+    act(H(), {}, sid, "pause")
+    act(H(), {}, sid, "cancel")
+    back = act(H(args), {}, sid, "resume")
+    check("꺼 둔 것을 지웠다 되돌려도 켜지지 않는다", back["item"]["status"] == "paused", back)
+    try:
+        act(H({"undo": True}), {}, sid, "resume")
+        check("되돌리기 재시도는 켜지 않는다", False)
+    except Bad as e:
+        check("되돌리기 재시도는 켜지 않는다", e.args[0] == 409 and sch.row(sid)["status"] == "paused", e.args)
+    check("직접 켜면 켜진다", act(H(), {}, sid, "resume")["item"]["status"] == "on")
 ed = edit(H({"when": "평일 오전 8시"}), {}, sid)
 check("시각만 고쳐도 되풀이는 그대로", ed["item"]["rule"].get("days") == [0, 1, 2, 3, 4] and ed["item"]["rule"].get("at") == "08:00", ed)
 print("모두 통과")

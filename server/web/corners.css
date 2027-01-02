@@ -27,13 +27,21 @@
   .pane,.sheet,.ask,.card,.mcard,.worklist,.flow,.item,.item-row,.tile,.option,.mode-option,
   .media-menu,.media-menu button,.ctx,.ctx button,.sb-menu,.sb-menu button,.sb-menu input,
   #composer-dialog,.composer-list>*,.folder-picker,.folder-picker button,.pbox,#pal-draft,
+  #rail .nav,.folder,.leaf,.new-thread,.home-b,.slide,.sheets textarea,.shots button,
+  .pjr button,.pjr img,.rm-ls button,.dr .list .sub .go,.dr .use .ur,.comp .lvb,
   .wb-slide,.dr .li,.dr .dr-tools,.dr .dr-chat,.dr .dr-res,.dr-pv,.rm-card,.rm-ls,.pj-row,
-  .mm-card,.mm-add,.mm-search,.mm-add input,.mm-add-btn,.mm-ap,.mm-ap textarea,.mm-file,
+  .mm-props,.mm-prow,.mm-intent,.mm-applied,.tk-lm,.tk-lm-prow,.mm-card,.mm-add,.mm-search,.mm-add input,.mm-add-btn,.mm-ap,.mm-ap textarea,.mm-file,
   .dig-card,.dig-ask,.dig-gave,.dig-row,.dig-hl,.dig-next,.dig-tool,.memo-line,
   .dg-b,.dg-card,.dg-lift,.dg-pic,.dg-notes .dg-tile,.dg-shots button,
   .kv dd .kvb,.settings-pane,.settings-picker,.s3find,.s3fi,.s3g,.s3g>button,.s3x,.s3b,.s3li,
-  .search,.searchbox,#pj-search,.editor,.field input,.field textarea,.per-thread :is(input,textarea,select)
-),.wb-row::before,.wb-row::after,.row.cur::before,.wr.cur::before,.line-top [data-line]::before{
+  .s3ta,.s3i,.s3sel,.s3mcf textarea,.s3f input,.acct-field input,.acct-checks button,.acct-sheet,
+  .acct-auth,.acct-auth button,.acct-tag,.acct-kinds,.acct-kind,.acct-feedback,.direct-field input,
+  #pall .pi,.ctx.wdmemo input,.evf input,.field input,.field textarea,.search,.searchbox,#pj-search,.editor,.per-thread :is(input,textarea,select),
+  #off-info,#off-info button,#noaip button,#offp button,.spot-tip,.spot-tip button,.file-open,
+  .line-note textarea,.change,.file,.dig-recycle,.marked img,.pv-cell img,.pjr .thumb,
+  .md-fthumb,.md-row .th,.md-code,.md pre,.quick-folder,.sh-path,.sh-more,.sh-img,.fold-b
+),.pjr::before,#toast[data-note]:not([data-note=undo])>button::before,
+.wb-row::before,.wb-row::after,.row.cur::before,.wr.cur::before,.line-top [data-line]::before{
   corner-shape:squircle
 }
 /* 긴 문구가 두 줄이 되어도 브라우저가 실제 높이의 절반으로 제한한다. */

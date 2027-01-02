@@ -14,11 +14,8 @@ async function run(browser,[width,height,name]){
  const page=await browser.newPage({viewport:{width,height},serviceWorkers:'block',reducedMotion:'reduce',hasTouch:!wide});
  const errors=[];page.on('pageerror',e=>errors.push(e.stack||e.message));
  try{
-  await page.addInitScript(()=>{window.PLOP_API='';window.EventSource=class extends EventTarget{
-   constructor(){super();window.events=this;queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
-   close(){}
-  }});
   const state={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[],agents:[],msgs:[],inbox:{pending:[],count:0,new:0}};
+  await page.addInitScript(require('./stream_fixture.cjs'),state);
   await page.route('**/*',r=>{
    const u=new URL(r.request().url()),p=decodeURIComponent(u.pathname);
    if(u.origin!==origin)return r.abort();

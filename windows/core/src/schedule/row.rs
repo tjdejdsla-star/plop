@@ -24,6 +24,7 @@ CREATE INDEX IF NOT EXISTS sched_next ON sched(status, next);";
 pub fn table(s: &Store) {
     s.script(TABLE);
     s.add_column("sched", "capped", "INTEGER");
+    s.add_column("sched", "before_cancel", "TEXT");
 }
 
 /// 때가 되면 할 일의 종류
@@ -347,14 +348,40 @@ pub fn set_text(s: &Store, id: i64, text: &str, kind: &str) {
     s.changed();
 }
 
-/// 켜고 끄기. 다시 켤 때 지나간 차례는 건너뛰고 다음 차례부터 한다.
-pub fn set_status(s: &Store, b: &Booked, status: &str, note: Option<&str>) {
-    let (at, mut next) = (now(), b.next);
-    if status == "on" && b.status != "on" && b.rule.repeats() && next.is_none_or(|t| t <= at) {
-        next = b.rule.next_done(at, b.last.unwrap_or(0.0));
+// 다시 켤 때 지나간 차례는 건너뛰고 다음 차례부터 한다.
+fn next_on(b: &Booked, at: f64) -> Option<f64> {
+    if b.status != "on" && b.rule.repeats() && b.next.is_none_or(|t| t <= at) {
+        b.rule.next_done(at, b.last.unwrap_or(0.0))
+    } else {
+        b.next
     }
-    s.x("UPDATE sched SET status=?, next=?, last_note=COALESCE(?, last_note), updated=? WHERE id=?", (status, next, note, at, b.id));
+}
+
+/// 지우는 순간의 상태를 같은 문장에서 보관한다. 목록이 늦게 도착해도 스위치 값을 잃지 않는다.
+pub fn set_status(s: &Store, b: &Booked, status: &str, note: Option<&str>) {
+    let at = now();
+    let next = if status == "on" { next_on(b, at) } else { b.next };
+    s.x(
+        "UPDATE sched SET before_cancel=CASE WHEN ?1='cancelled' THEN status END,
+         status=?1, next=?2, last_note=COALESCE(?3,last_note), updated=?4 WHERE id=?5",
+        (status, next, note, at, b.id),
+    );
     s.changed();
+}
+
+/// 지웠던 예약만 복구한다. 멈춘 예약은 실행 대상에 단 한 번도 들어가지 않아야 한다.
+pub fn undo_cancel(s: &Store, b: &Booked) -> bool {
+    let at = now();
+    if b.status != "cancelled" || s.x(
+        "UPDATE sched SET status=CASE WHEN before_cancel='on' THEN 'on' ELSE 'paused' END,
+         next=CASE WHEN before_cancel='on' THEN ? ELSE next END, before_cancel=NULL, updated=?
+         WHERE id=? AND status='cancelled'",
+        (next_on(b, at), at, b.id),
+    ) != 1 {
+        return false;
+    }
+    s.changed();
+    true
 }
 
 /// 다음 차례를 적는다. 더 없으면 끝난 예약이 된다.

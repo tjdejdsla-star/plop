@@ -163,7 +163,17 @@ fn edit(app: &A, rq: &Rq) -> Res {
 
 fn button(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    let say = Act::read(rq.s(1)).and_then(|a| act(app, id, a)).ok_or_else(|| Bad::new(404, GONE))?;
+    let action = Act::read(rq.s(1)).ok_or_else(|| Bad::new(404, GONE))?;
+    let item = found(&app.store, id)?;
+    // 예전 앱도 지운 항목의 되돌리기에는 resume을 보낸다.
+    let say = if action == Act::Resume && (item.status == "cancelled" || rq.json()?["undo"] == true) {
+        if !row::undo_cancel(&app.store, &item) {
+            return bad(409, "이미 바뀐 예약이에요. 목록을 다시 확인해 주세요.");
+        }
+        "지운 예약을 되돌렸어요.".to_string()
+    } else {
+        act(app, id, action).ok_or_else(|| Bad::new(404, GONE))?
+    };
     Ok(json!({"ok": true, "say": say, "item": card::card(&app.store, &found(&app.store, id)?)}).into())
 }
 

@@ -221,13 +221,47 @@ function Tray-Icon([switch]$Bare) {
 }
 # 그림에 붙은 말. 허용을 묻는 알림이 25초 동안 그림을 덮기도 해서, 덮여 있어도 읽는다. 윈도우가 앞에 앱의 이름을 한 번 더 붙인다
 function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
-# plop 그림을 누르고, 누른 그림이 있던 창을 준다. 숨은 그림들의 창은 저절로 닫히기도 해서, 누르기 앞서 닫혔으면 다시 펼쳐 누른다
+# 숨은 그림들이 같은 창을 공유한다. 마우스가 옮겨가는 동안 순서가 바뀌어도 다른 앱을 누르지 않는다.
+function Test-PlopTrayHit($icon, [int]$x, [int]$y) {
+    $part = $UI::FromPoint([System.Windows.Point]::new($x, $y))
+    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    for ($i = 0; $null -ne $part -and $i -lt 6; $i++) {
+        $item = $part.Current
+        if ($item.AutomationId -eq 'NotifyItemIcon') {
+            return ($item.Name -like 'plop*' -and $item.BoundingRectangle.Contains($x, $y) -and
+                $icon.part.Current.BoundingRectangle.Contains($x, $y) -and [Win]::At($x, $y) -eq $icon.bar)
+        }
+        $part = $walker.GetParent($part)
+    }
+    return $false
+}
 function Press-Tray([switch]$Right) {
     foreach ($try in 1..3) {
         $icon = Tray-Icon -Bare
-        try { Click-Part $icon.bar $icon.part -Right:$Right; return $icon.bar } catch { if ($try -eq 3 -or (In-Sight $icon.bar)) { throw } }
-        Write-Host '     숨은 그림들의 창이 먼저 닫혀 다시 누름'
+        try {
+            $r = $icon.part.Current.BoundingRectangle
+            if ($r.IsEmpty) { continue }
+            $x = [int]($r.X + $r.Width / 2)
+            $y = [int]($r.Y + $r.Height / 2)
+            [Win]::Move($x, $y)
+            if (-not (Test-PlopTrayHit $icon $x $y)) {
+                Write-Host '     마우스 아래 그림이 바뀌어 누르기 전에 plop을 다시 찾음'
+                continue
+            }
+        } catch [System.Windows.Automation.ElementNotAvailableException] {
+            continue
+        }
+        # 좌표를 확인한 뒤 다시 이동하지 않는다. 실제 클릭은 한 번만 한다.
+        try {
+            [Win]::Hold($true, [bool]$Right)
+            Start-Sleep -Milliseconds 40
+        } finally {
+            [Win]::Hold($false, [bool]$Right)
+        }
+        Start-Sleep -Milliseconds 60
+        return $icon.bar
     }
+    throw '마우스 아래에 plop 트레이 그림이 없어요'
 }
 # 트레이의 메뉴를 연다. 메뉴 창을 준다. 다른 프로그램의 그림이 막 생기거나 없어지면 자리가 밀려 옆 그림이 눌린다. 그때는 닫고 다시 누른다
 function Tray-Menu {

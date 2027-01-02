@@ -9,7 +9,7 @@ const autoAgain=()=>reload(autoRead.busy,autoLoad);
 const dropSched=id=>{const l=schedList(),i=l.findIndex(s=>s.id===id);if(i>=0)l.splice(i,1)};
 /* 지운 것의 다음 것. 끝을 지웠으면 남은 마지막 */
 const nextOf=(rows,left)=>{const i=rows.findIndex(r=>r.key===X.pick?.key&&r.id===X.pick.id),l=left();return i<0?null:l[Math.min(i,l.length-1)]||null};
-const putSched=row=>{const l=schedList();if(!l.some(s=>s.id===row.id)){l.push(row);l.sort((a,b)=>a.id-b.id)}};
+const putSched=row=>{const l=schedList(),old=l.find(s=>s.id===row.id);if(old)Object.assign(old,row);else{l.push(row);l.sort((a,b)=>a.id-b.id)}};
 const clock=at=>{const [h,m]=at.split(':').map(Number);return (h<12?'오전 ':'오후 ')+(h%12||12)+'시'+(m?' '+m+'분':'')};
 /* 보이는 시각. clock 은 서버에도 보내는 한국어 그대로 */
 const showClock=at=>{const [h,m]=at.split(':').map(Number);return ko()?clock(at):(h%12||12)+(m?':'+('0'+m).slice(-2):'')+(h<12?' AM':' PM')};
@@ -214,14 +214,19 @@ async function autoAct(a,d){
  }
  if(a==='more')popup('auto-more',it.t,option('au-delete','지우기','trash'));
  if(a==='delete'){
-  const path=key==='sched'?'/schedule/'+it.id:'/addons/'+encodeURIComponent(it.id),off=!it.on,rows=autoRows();
+  const path=key==='sched'?'/schedule/'+it.id:'/addons/'+encodeURIComponent(it.id),rows=autoRows();
   try{
    const r=await post(path+(key==='sched'?'/cancel':'/delete'),{});
    if(key==='sched')dropSched(it.id);else S.addons=asList(r?.addons).length?r.addons:S.addons.filter(v=>v.id!==it.id);
    showTool('auto',nextOf(rows,autoRows),'pop');refresh();
    message('지웠어요',async()=>{
     if(key==='addon'){const b=await post(path+'/restore',{});if(b?.addons)S.addons=b.addons;autoAgain()}
-    else{const b=await post(path+'/resume',{}),row=b?.item||it.raw;if(off)await post(path+'/pause',{});row.status=off?'paused':'on';putSched(row);refresh()}
+    else{
+     // 삭제 직전 상태는 본체가 보관한다. 이전 목록의 스위치로 켰다가 다시 끄지 않는다.
+     const b=await post(path+'/resume',{undo:true});
+     if(b?.item)putSched(b.item);
+     refresh()
+    }
     showTool('auto',{key,id},'pop')
    })
   }catch(e){message(e.status===409?'지금 하고 있어요. 끝난 뒤 지워 주세요':failure(e,'지우지 못했어요'))}

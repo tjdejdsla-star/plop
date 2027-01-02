@@ -284,6 +284,29 @@ fn a_quiet_booking_stays_silent_only_when_nothing_changed() {
 }
 
 #[test]
+fn undo_preserves_the_switch_even_for_a_late_screen_or_an_old_app() {
+    let p = plop();
+    let a = made(&p, "평일 오후 5시 30분에 날씨 정리해 줘");
+    let post = |action: &str, body: Value| p.call("POST", &format!("/schedule/{}/{action}", a.id), body);
+    for undo in [json!({"undo": true}), json!({})] {
+        post("pause", json!({})).unwrap();
+        let due = now() - HOUR;
+        p.store().x("UPDATE sched SET next=?,last_note='기록' WHERE id=?", (due, a.id));
+        post("cancel", json!({})).unwrap();
+        assert_eq!(post("resume", undo).unwrap()["item"]["status"], "paused");
+        let back = again(&p, &a);
+        assert_eq!((back.status.as_str(), back.next, back.note.as_str(), back.runs), ("paused", Some(due), "기록", 0));
+        assert!(!row::due(p.store(), now()).iter().any(|b| b.id == a.id));
+        assert!(post("resume", json!({"undo": true})).is_err());
+        assert_eq!(again(&p, &a).status, "paused");
+        assert_eq!(post("resume", json!({})).unwrap()["item"]["status"], "on");
+        assert!(again(&p, &a).next.unwrap() > now());
+        post("cancel", json!({})).unwrap();
+        assert_eq!(post("resume", json!({"undo": true})).unwrap()["item"]["status"], "on");
+    }
+}
+
+#[test]
 fn the_screen_makes_changes_and_removes_a_booking() {
     let p = plop();
     let post = |path: &str, body: Value| p.call("POST", path, body);

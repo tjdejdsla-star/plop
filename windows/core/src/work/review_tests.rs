@@ -50,22 +50,22 @@ fn a_clash_shows_both_sides_and_the_branch_shows_its_commits() {
     let home = Home::new(&[("README.md", README), ("b.txt", "하나\n")]);
     // 풀 때마다 원본이 같은 줄을 또 바꿔서 두 번을 풀고도 남는다
     let (origin, turn) = (home.0.clone(), std::sync::atomic::AtomicUsize::new(0));
+    let (started, rounds) = std::sync::mpsc::channel();
     d.fakes.add("claude", move |req, _, _| {
         let n = turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        started.send(n).unwrap();
         fs::write(req.cwd.join("b.txt"), "이 일의 것\n").unwrap();
         fs::write(origin.join("b.txt"), format!("원본의 것 {n}\n")).unwrap();
-        std::process::Command::new("git").args(["commit", "-qam", "먼저 고침"]).current_dir(&origin).output().unwrap();
+        let commit = std::process::Command::new("git").args(["commit", "-qam", "먼저 고침"]).current_dir(&origin).output().unwrap();
+        assert!(commit.status.success(), "원본을 고친 기록이 빠짐: {commit:?}");
         done("요약: 했어요")
     });
     let id = job_in(&d, "겹치는 일", &home.0);
-    d.start();
-    d.until(id, "done");
-    d.app.store.wait_for(5.0, || running(&d.app).is_empty().then_some(())).unwrap();
+    super::clash_tests::await_unresolved_clash(&d, id, rounds);
     let (code, v) = d.ask("GET", &format!("/site/{id}/clash"), Value::Null);
     assert_eq!(code, 200, "{v}");
     let spot = &v["files"][0]["spots"][0];
-    assert_eq!((&v["files"][0]["path"], &spot["origin"], &spot["job"]), (&json!("b.txt"), &json!([st(&spot["origin"][0])]), &json!(["이 일의 것"])), "{v}");
-    assert!(st(&spot["origin"][0]).starts_with("원본의 것"), "{v}");
+    assert_eq!((&v["files"][0]["path"], &spot["origin"], &spot["job"]), (&json!("b.txt"), &json!(["원본의 것 2"]), &json!(["이 일의 것"])), "{v}");
     let (_, v) = d.ask("GET", &format!("/site/{id}/commits"), Value::Null);
     let s = &v["sites"][0];
     assert_eq!((s["commits"].as_array().map(Vec::len), &s["open"]), (Some(1), &json!(true)), "{v}");

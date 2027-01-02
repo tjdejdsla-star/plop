@@ -349,7 +349,7 @@ class Scheduler:
         with store.lock:
             store.db.executescript(SCHEMA)
             for col, typ in (("thread", "INTEGER"), ("until", "REAL"), ("checks", "TEXT"),
-                             ("quiet", "INTEGER"), ("project", "TEXT")):   # sched2-1211   # auto2-1211(376): 이 줄 이어 하기·언제까지
+                             ("quiet", "INTEGER"), ("project", "TEXT"), ("before_cancel", "TEXT")):   # sched2-1211   # auto2-1211(376): 이 줄 이어 하기·언제까지
                 with suppress(Exception):
                     store.db.execute("ALTER TABLE sched ADD COLUMN %s %s" % (col, typ))
         with oops.quiet():   # merge1-1211 언제까지·같은 줄의 원본은 workmore kv(sched_more:<id>) 하나. 옛 칸 값은 옮기고 비움
@@ -448,7 +448,9 @@ class Scheduler:
             if rule.get("type") != "once" and (not nxt or nxt <= time.time()):
                 n = when.next_after(rule, self.now())
                 nxt = n.timestamp() if n else None
-        self.store.x("UPDATE sched SET status=?, next=?, last_note=COALESCE(?, last_note), updated=? WHERE id=?", (status, nxt, note, time.time(), int(sid)))
+        self.store.x("UPDATE sched SET before_cancel=CASE WHEN ?1='cancelled' THEN status END, "
+                     "status=?1, next=?2, last_note=COALESCE(?3, last_note), updated=?4 WHERE id=?5",
+                     (status, nxt, note, time.time(), int(sid)))
         self.store.changed()
         return self.row(sid)
 
@@ -1405,11 +1407,20 @@ def install(store, worker, routes, bad, tick=None):
         return {"item": sch.public(r), "say": sch._made_text(r)}
 
     def r_act(h, qs, sid, act):
-        h.body()
+        data = h.body() or {}
         r = sch.row(sid)
-        if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):   # 지운 것 되돌리기
+        if not r or r["status"] not in ("on", "paused", "missed") + (("cancelled",) if act == "resume" else ()):
             raise bad(404, "그 예약은 없어요.")
-        say = sch._do(int(sid), act)
+        if act == "resume" and (r["status"] == "cancelled" or data.get("undo") is True):
+            # 예전 앱도 지운 것 되돌리기에는 resume을 보낸다. 꺼 둔 것을 잠시라도 켜지 않는다.
+            with sch.store.lock:
+                old = sch.row(sid)
+                if not old or old["status"] != "cancelled":
+                    raise bad(409, "이미 바뀐 예약이에요. 목록을 다시 확인해 주세요.")
+                sch.set_status(sid, "on" if old.get("before_cancel") == "on" else "paused")
+            say = "지운 예약을 되돌렸어요."
+        else:
+            say = sch._do(int(sid), act)
         r = sch.row(sid)
         return {"ok": True, "say": say, "item": sch.public(r)}
 

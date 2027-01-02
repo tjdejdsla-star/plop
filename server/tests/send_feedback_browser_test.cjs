@@ -355,14 +355,18 @@ async function run(browser,width,mode){
     }
     await mark.waitFor({timeout:1800});
     assert.equal(await find.count(),0);
-    await save(page,name+'-mark');
     assert.equal(await mine.count(),2,'older identical message must remain');
     assert.equal(await mine.last().evaluate(el=>getComputedStyle(el).opacity),'1');
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>window.sentMotion.length),reduce?0:requests.length,'confirmation must not replay');
-    const m=await mark.boundingBox(),b=await mine.last().boundingBox();
+    // 같은 프레임에서 보냄 표시와 말풍선을 잰 다음 사진을 저장한다. 저장 도중 표시가 사라질 수 있다.
+    const [m,b]=await mine.evaluateAll(nodes=>{
+      const rect=n=>n.getBoundingClientRect().toJSON();
+      return [rect(document.querySelector('.plop-sent.sent-mark')),rect(nodes[nodes.length-1])];
+    });
     assert(Math.abs(m.y+9-b.y-b.height)<12,JSON.stringify({m,b}));
     assert(!await mine.last().evaluate(n=>n.getAnimations().some(a=>a.effect.getKeyframes().some(f=>f.transform?.startsWith('translateY')))));
+    await save(page,name+'-mark');
     // 대화방은 보냄 표시가 먼저 뜨고, 기록을 다시 불러올 때 임시 말풍선이 교체된다.
     if(room){
       if(lateRoom){

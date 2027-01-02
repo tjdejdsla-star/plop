@@ -17,6 +17,18 @@ fn git(dir: &std::path::Path, args: &[&str]) -> bool {
     proc::output(Command::new("git").arg("-C").arg(dir).args(args), None, Duration::from_secs(20)).unwrap().ok()
 }
 
+/// 처음 시도와 두 차례 자동 해결이 실제로 시작되고, 사람의 결정을 기다리며 끝났는지 확인한다.
+pub(super) fn await_unresolved_clash(d: &Desk, id: i64, rounds: std::sync::mpsc::Receiver<usize>) {
+    d.start();
+    // 처음 작업과 자동 해결 두 번은 각각 Git 병합을 거친다. 한 번의 대기 시간으로 세 번을 재지 않는다.
+    for expected in 0..=2 {
+        assert_eq!(rounds.recv_timeout(Duration::from_secs(10)), Ok(expected), "충돌 해결 {expected}차 시작");
+    }
+    d.until(id, "done");
+    assert_eq!(d.fakes.calls().len(), 3, "두 번 해결하지 못하면 사용자에게 맡긴다");
+    d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
+}
+
 /// 고치는 사이 사용자가 같은 곳을 바꿔 커밋했고, AI 는 두 번 다시 해도 겹침을 풀지 못했다. then 은 그 뒤에 또 시키면 할 일.
 fn stuck(d: &Desk, home: &Home, then: fn(&Req)) -> i64 {
     let (kept, runs) = (home.0.clone(), Arc::new(AtomicUsize::new(0)));
@@ -41,14 +53,7 @@ fn stuck(d: &Desk, home: &Home, then: fn(&Req)) -> i64 {
         done("요약: 고쳤어요")
     });
     let id = job_in(d, "첫 줄 고치기", &home.0);
-    d.start();
-    // 처음 작업과 자동 해결 두 번은 각각 Git 병합을 거친다. 한 번의 대기 시간으로 세 번을 재지 않는다.
-    for expected in 0..=2 {
-        assert_eq!(rounds.recv_timeout(Duration::from_secs(10)), Ok(expected), "충돌 해결 {expected}차 시작");
-    }
-    d.until(id, "done");
-    assert_eq!(d.fakes.calls().len(), 3, "두 번 해결하지 못하면 사용자에게 맡긴다");
-    d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
+    await_unresolved_clash(d, id, rounds);
     id
 }
 
@@ -95,9 +100,12 @@ fn the_overlap_can_be_settled_with_what_was_there() {
 fn nothing_is_left_behind_when_all_of_it_was_the_overlap() {
     let d = open(json!({}));
     let home = home();
-    let (kept, first) = (home.0.clone(), Arc::new(AtomicUsize::new(0)));
+    let (kept, first) = (home.0.clone(), AtomicUsize::new(0));
+    let (started, rounds) = std::sync::mpsc::channel();
     d.fakes.add("claude", move |req, _, _| {
-        if first.fetch_add(1, Ordering::SeqCst) == 0 {
+        let round = first.fetch_add(1, Ordering::SeqCst);
+        started.send(round).unwrap();
+        if round == 0 {
             edit(&req.cwd, "README.md", "첫 줄", "AI 가 고친 줄");
             edit(&kept, "README.md", "첫 줄", "사용자가 고친 줄");
             assert!(git(&kept, &["commit", "-qam", "사용자"]));
@@ -105,9 +113,7 @@ fn nothing_is_left_behind_when_all_of_it_was_the_overlap() {
         done("요약: 고쳤어요")
     });
     let id = job_in(&d, "첫 줄 고치기", &home.0);
-    d.start();
-    d.until(id, "done");
-    d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
+    await_unresolved_clash(&d, id, rounds);
     let before = home.git(&["rev-parse", "HEAD"]);
     let (code, v) = d.ask("POST", &format!("/site/{id}/resolve"), json!({"choice": "mine"}));
     assert_eq!((code, &v["ok"], &v["say"]), (200, &json!(true), &json!("충돌한 곳을 원본 내용으로 두니 더 합칠 것이 없어요.")), "{v}");
