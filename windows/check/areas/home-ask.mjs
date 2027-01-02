@@ -110,20 +110,24 @@ async function choosing(t) {
 
 /// 이어 둔 다른 AI 처럼, 맡긴 일이 아닌 곳에서 온 확인.
 async function outside(t) {
-  await t.check('왼쪽 메뉴의 수가 보이는 카드보다 많을 때: 나머지를 부르는 줄이 나오고, 누르면 새로 읽어 옴', async () => {
-    const LIST = /\/desktop(\?|$)/, more = '#side-body ' + does('reload');
-    // 새로 고칠 때 직전 요청은 취소된다. 앞서 받은 자료를 바로 돌려줘야 취소된 요청에 또 답하지 않는다.
-    const data = await t.get('/desktop');
-    await t.page.route(LIST, r => r.fulfill({ json: { ...data, turnCount: (data.turnCount || 0) + 2 } }));
-    try {
-      await t.reload();
-      await t.same(() => t.text(more), '다른 요청 2개 불러오기', '남은 수가 달라요');
-    } finally {
-      await t.page.unroute(LIST);
-    }
-    await t.press(more);
-    await t.gone(more);
-  });
+  for (const [label, host, entry] of [['홈', '#side-body', 'home'], ['내 차례 목록', '#tool-list', 'inbox']]) {
+    await t.check(label + '에서 보이는 카드보다 요청이 많을 때: 나머지 수를 눌러 다시 읽기', async () => {
+      const LIST = /\/desktop(\?|$)/, more = host + ' ' + does('reload');
+      // 새로 고칠 때 직전 요청은 취소된다. 앞서 받은 자료를 바로 돌려줘야 취소된 요청에 또 답하지 않는다.
+      const data = await t.get('/desktop');
+      await t.page.route(LIST, r => r.fulfill({ json: { ...data, turnCount: (data.turnCount || 0) + 2 } }));
+      try {
+        await t.reload();
+        await t.press('#rail ' + does(entry));
+        await t.sees(more);
+        await t.same(() => t.text(more), '다른 요청 2개 불러오기', '남은 수가 달라요');
+      } finally {
+        await t.page.unroute(LIST);
+      }
+      await t.press(more);
+      await t.gone(more);
+    });
+  }
   await t.check('스레드 밖에서 온 확인: 홈에 카드가 생기고, 답하면 묻던 곳에 가고 사라짐', async () => {
     const ask = await t.post('/internal/asks', { tool_name: 'Bash', tool_input: { command: 'winget install --id Git.Git', description: '깃을 깔려고' } });
     await atHome(t);

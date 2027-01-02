@@ -255,8 +255,10 @@ function Pick($name, $menu = (Tray-Menu)) {
             Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2)
             break
         } catch {
-            # 마우스가 가는 동안 메뉴가 닫혀 바탕 화면만 남은 경우. Win.Click은 이때 누름을 보내지 않는다.
-            if ($attempt -ne 1 -or "$_" -notmatch '\[Progman\]' -or (Shown $menu)) { throw }
+            # Win.Click은 다른 창이 그 자리를 차지하면 누르기 전에 멈춘다.
+            # 메뉴가 닫히며 바탕 화면이나 숨은 아이콘 창만 남았을 때에 한해 다시 연다.
+            if ($attempt -ne 1 -or "$_" -notmatch '^다른 창에 덮여 있어요: \[(Progman|TopLevelWindowForOverflowXamlIsland)\]') { throw }
+            if ((Wait-For { -not (Shown $menu) } 1) -lt 0) { throw }
             Write-Host '     누르기 전에 트레이 메뉴가 닫혀 같은 항목을 한 번 더 확인'
             $menu = Tray-Menu
             $again = Line-Of $menu $name

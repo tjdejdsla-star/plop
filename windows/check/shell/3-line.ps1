@@ -24,12 +24,20 @@ Check '한 줄을 쓰고 Enter: 스레드가 생기고, 창은 스스로 숨고 
     Hide-Line
 }
 Check '빈 글이나 빈칸만 쓰고 Enter: 아무것도 보내지 않고 창은 그대로' {
+    # 이전 전송 확인과 트레이에서 벗어난 뒤 빈 입력을 따로 확인한다.
+    Click-Desktop
+    $null = Until { [Win]::Kind([Win]::GetForegroundWindow()) -in 'Progman', 'WorkerW' } '바탕 화면이 앞에 오지 않아요' 3
     Show-Line
     $had = @(Threads).Count
     Press-Keys 0x0D
+    Must (Line-Shown) '빈 글에 Enter를 누르자 창이 숨었어요'
     [Win]::Write('   ')
+    $null = Until { (Written) -eq '   ' } '빈칸 세 개를 입력하지 못했어요' 2
     Press-Keys 0x0D
-    Never { -not (Line-Shown) -or @(Threads).Count -ne $had } '빈 글인데 보냈거나 창이 숨었어요' 2
+    Never {
+        if (@(Threads).Count -ne $had) { throw '빈 글이나 빈칸으로 스레드가 생겼어요' }
+        -not (Line-Shown)
+    } '빈칸에 Enter를 누른 뒤 창이 숨었어요' 2
     Hide-Line
 }
 Check '숨기자마자 다시 부르기를 열두 번: 뜰 때마다 사라지지 않고, 바로 쓸 수 있음' {
