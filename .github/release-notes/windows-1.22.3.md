@@ -6,7 +6,8 @@
 - 사진을 붙여 넣을 때 입력칸에 파일 주소가 따라오던 문제를 고쳤어요.
 - 대화 속 스레드 이름을 누르면 해당 작업이 열려요. 이름이 길어도 안내와 본문이 겹치지 않아요.
 - 과정에서 지금 어느 부분을 다시 확인하는지 보여 줘요. 항목을 펼쳤다가 접어도 읽던 줄을 따라갈 수 있어요.
-- 메일을 보내기 전에 받을 사람과 제목, 내용을 한곳에서 확인할 수 있어요.
+- 메일 제목과 받는 사람, 본문, 첨부파일을 한곳에서 확인할 수 있어요.
+- 같은 이름으로 다시 찍은 화면도 이전 시안과 구분해요.
 
 **설치**
 1. 아래 Assets에서 `plop-1.22.3-setup.exe`를 받으세요. 1.22.2를 쓰고 있다면 설정에서 업데이트할 수 있어요.
@@ -33,7 +34,8 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 - Pasting photos no longer leaves their file paths in the message.
 - Open the related task by selecting its name in a conversation. Longer names stay separate from the reply.
 - See which review step is active. Expanding or collapsing a step keeps your place.
-- Review the recipients, subject, and message together before sending mail.
+- Review the subject, recipients, message, and attachments together before sending mail.
+- Screenshots saved under the same name are distinguished from the previous round of drafts.
 
 **Install**
 1. Download `plop-1.22.3-setup.exe` from Assets below. If you’re on 1.22.2, you can also update in Settings.

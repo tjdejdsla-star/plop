@@ -344,7 +344,9 @@ fn preexisting_app_deploy_scripts_require_confirmation_even_in_super() {
         .unwrap();
 
     let s = crate::store::memory_store();
-    let mut g = unix();
+    // 이 시험은 실제 파일을 읽는다. 드라이브 문자를 유닉스의 상대 경로로 해석하지 않는다.
+    let mut g = if cfg!(windows) { super::windows() } else { unix() };
+    let run = |path: &std::path::Path| format!("bash \"{}\"", path.to_string_lossy().replace('\\', "/"));
     g.disk = true;
     let cwd = g.make(dir.to_string_lossy().replace('\\', "/"));
     let policy = Policy::new(&json!({}), Level::Super);
@@ -358,17 +360,17 @@ fn preexisting_app_deploy_scripts_require_confirmation_even_in_super() {
         .kind
     };
     // 파일 수정 시각이 job 시작 전(started=0)이므로 기존 스크립트 경로(look_near)를 탄다
-    assert_eq!(check(&format!("bash {}", tf.display())), Kind::Send);
-    assert_eq!(check(&format!("bash {}", mac.display())), Kind::Send);
-    assert_ne!(check(&format!("bash {}", build.display())), Kind::Send);
+    assert_eq!(check(&run(&tf)), Kind::Send);
+    assert_eq!(check(&run(&mac)), Kind::Send);
+    assert_ne!(check(&run(&build)), Kind::Send);
 
     // 실제 배포 동작을 기준으로 최종 승인 카드에 결과물 확인 안내가 표시된다
     let p = crate::testing::Plop::new();
     let c = std::sync::Arc::new(json!({"perm_level": "super"}));
     let cwd_str = dir.to_string_lossy().replace('\\', "/");
     for cmd in [
-        format!("bash {}", tf.display()),
-        format!("bash {}", mac.display()),
+        run(&tf),
+        run(&mac),
         "cp -R dist/MyApp.app /Applications/MyApp.app".to_string(),
         "cp -R dist/MyApp.app /Users/me/Applications/MyApp.app".to_string(),
         "rsync -a --delete build/plop.app/ /Applications/plop.app/".to_string(),

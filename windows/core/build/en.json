@@ -2283,7 +2283,7 @@
   "{1} {2} 한도를 {3}% 썼어요 · 남은 일 {4}개는 한도가 부족하면 다른 AI가 이어서 해요": "{1} has used {3}% of its {2} limit · if it runs out, another AI takes over the remaining {4}",
   "풀리면 자동으로 이어서 해요": "Continues automatically when the limit resets",
   "1분 이내": "Under 1 min",
-  "{1} Mac 에서 명령을 만들어야 해요. plop 이 만들어 추가할까요?": "{1} A command needs to be created on your Mac. Should plop make it and add it?",
+  "{1} PC 에서 명령을 만들어야 해요. plop 이 만들어 추가할까요?": "{1} A command needs to be created on your PC. Should plop make it and add it?",
   "추가했어요": "Added",
   "이미 다운로드 중이에요": "Already downloading",
   "답을 기다리는 질문 {1}개": {"one": "{1} question waiting for an answer", "other": "{1} questions waiting for an answer"},

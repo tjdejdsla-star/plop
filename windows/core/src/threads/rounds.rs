@@ -138,6 +138,8 @@ pub fn typed(s: &Store, j: &Row) -> String {
 }
 
 pub fn add_round(s: &Store, job: i64, text: &str, mine: bool) {
+    let start = now();
+    let marks = crate::result::shots::at_turn(s, job, start);
     let _g = s.lock();
     let mut all = match s.get(ROUNDS) {
         Value::Object(m) => m,
@@ -145,7 +147,14 @@ pub fn add_round(s: &Store, job: i64, text: &str, mine: bool) {
     };
     let list = all.entry(job.to_string()).or_insert(json!([]));
     if let Some(list) = list.as_array_mut() {
-        list.push(json!({"at": now(), "text": head(text, KEPT), "title": short_title(text), "mine": mine}));
+        let mut round = json!({"at": start, "text": head(text, KEPT), "title": short_title(text), "mine": mine});
+        if let Some(prior) = list.last_mut().and_then(Value::as_object_mut) {
+            prior.remove("shots");
+        }
+        if let Some(marks) = marks {
+            round["shots"] = marks;
+        }
+        list.push(round);
         let from = list.len().saturating_sub(KEEP_ROUNDS);
         list.drain(..from);
     }

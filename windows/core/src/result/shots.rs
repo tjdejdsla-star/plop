@@ -89,6 +89,35 @@ pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
     found.into_iter().map(|(id, sets)| (id, pairs(sets))).filter(|(_, p)| !p.is_empty()).collect()
 }
 
+// Windows에서는 파일에 기록된 시각이 방금 읽은 시스템 시계보다 이를 수 있다.
+// 두 시각이 가까울 때만, 이어 시키기 직전의 사진과 대조한다. 오래된 대화는 종전 기준을 쓴다.
+const TICK: f64 = 2.0;
+
+fn version(path: &std::path::Path) -> Option<(f64, String)> {
+    let meta = path.metadata().ok()?;
+    let t = meta.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    let key = format!("{}:{}:{}", super::files::name(path), t.as_nanos(), meta.len());
+    Some((t.as_secs_f64(), crate::util::sha256_hex(key.as_bytes())[..24].to_owned()))
+}
+
+pub(crate) fn at_turn(s: &Store, job: i64, start: f64) -> Option<Value> {
+    s.one("SELECT 1 FROM kv WHERE k=?", [format!("drafts:{job}")])?;
+    let files = index();
+    let mut marks = Vec::new();
+    for (source, _) in owners(s, &[job]) {
+        for shot in files.get(&source).into_iter().flatten() {
+            let (at, key) = version(&shot.path)?;
+            if at >= start - TICK {
+                if marks.len() >= 64 {
+                    return None;
+                }
+                marks.push(key);
+            }
+        }
+    }
+    Some(json!(marks))
+}
+
 /// 시안이 있는 일은 이어 시킨 뒤 찍은 사진만 쓴다. 오래되어 이어 시킨 말이 없으면 지난 끝냄을 기준으로 삼는다.
 fn trim_drafts(s: &Store, all: &mut HashMap<i64, Vec<Pair>>) {
     if all.is_empty() {
@@ -96,7 +125,7 @@ fn trim_drafts(s: &Store, all: &mut HashMap<i64, Vec<Pair>>) {
     }
     let list = all.keys().map(i64::to_string).collect::<Vec<_>>().join(",");
     let sql = format!(
-        r#"SELECT j.id, j.path, k.v AS drafts, coalesce(json_extract(r.v, '$."' || j.id || '"[#-1].at'),
+        r#"SELECT j.id, j.path, k.v AS drafts, json_extract(r.v, '$."' || j.id || '"[#-1].shots') AS marks, coalesce(json_extract(r.v, '$."' || j.id || '"[#-1].at'),
                   (SELECT at FROM done WHERE job_id=j.id ORDER BY at DESC, id DESC LIMIT 1 OFFSET 1)) AS since
            FROM jobs j JOIN kv k ON k.k='drafts:' || j.id LEFT JOIN kv r ON r.k=? WHERE j.id IN ({list})"#
     );
@@ -105,7 +134,14 @@ fn trim_drafts(s: &Store, all: &mut HashMap<i64, Vec<Pair>>) {
         if crate::drafts::drafts_only(r.json("drafts"), r.s("path")) {
             all.remove(&id);
         } else if let (Some(start), Some(pairs)) = (r.of("since"), all.get_mut(&id)) {
-            let fresh = |f: &Found| time(f).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).is_some_and(|t| t.as_secs_f64() >= start);
+            let saved = r.json("marks");
+            let fresh = |f: &Found| {
+                if let Some(marks) = saved.as_array() {
+                    version(&f.path).is_some_and(|(t, key)| t >= start - TICK && !marks.iter().any(|m| m == &key))
+                } else {
+                    time(f).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).is_some_and(|t| t.as_secs_f64() >= start)
+                }
+            };
             pairs.retain_mut(|p| {
                 p.before = p.before.take().filter(fresh);
                 fresh(&p.after)
@@ -259,6 +295,30 @@ mod tests {
         assert!(seen.iter().any(|s| s["name"] == "설정" && s["before"].as_str().unwrap().contains("b?v=")));
         let svg = sheet(got).unwrap();
         assert!(svg.contains("새로 생긴 화면") && svg.contains("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn near_a_round_boundary_only_the_new_picture_returns_even_with_the_same_mtime() {
+        let work = room();
+        let app = work.app();
+        let s = &app.store;
+        let id = s.ins("INSERT INTO jobs(title,status) VALUES('시안','done')", []);
+        s.set(&format!("drafts:{id}"), json!({"round":2}));
+        let tick = SystemTime::now() - std::time::Duration::from_millis(50);
+        let save = |side: &str, w| {
+            let path = work.join(format!("작업실/drafts/플롭-{id}-{side}-글씨.png"));
+            image::RgbImage::new(w, 60).save(&path).unwrap();
+            std::fs::File::options().write(true).open(path).unwrap().set_modified(tick).unwrap();
+        };
+        save("전", 40);
+        save("후", 40);
+        crate::threads::rounds::add_round(s, id, "더 크게", true);
+        assert!(current(s, &[id]).is_empty());
+        save("후", 360);
+        let pairs = current(s, &[id]);
+        assert_eq!(pairs[&id].len(), 1);
+        assert!(pairs[&id][0].before.is_none());
+        assert_eq!(image::image_dimensions(&pairs[&id][0].after.path).unwrap(), (360, 60));
     }
 
     #[test]

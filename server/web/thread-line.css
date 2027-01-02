@@ -160,6 +160,8 @@
 .line-body .rc-step .tc-small button{max-width:100%}
 /* 물음은 낮게 앉히고, 길어서 넘겨 보더라도 답하는 단추는 늘 보인다 */
 .line-body:has(.tc-q){max-height:min(44dvh,380px);padding-bottom:0}
+/* 메일 끝의 첨부 한 줄까지 같이 보일 자리를 둔다. 긴 글은 맨 아래 단추 위로 스크롤한다. */
+.line-body:has(.pt-mail>.pt-box){max-height:min(52dvh,464px);scroll-padding-bottom:min(72px,20dvh)}
 .line-body .tc-here:has(.tc-q){padding-bottom:12px}
 .line-body .tc.flat :is(.tc-q h4,.rc-lead),.line-body .tc.flat .tc-title{font-size:var(--tl-body);line-height:24px;letter-spacing:-.01em}
 /* 단계 목록 아래, 멈추기 바로 위에서 실제로 하는 일을 알리는 한 문장. */

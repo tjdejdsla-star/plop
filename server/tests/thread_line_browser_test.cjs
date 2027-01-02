@@ -411,6 +411,35 @@ async function notified(browser,width){
 /* 보기가 여럿인 물음: 창이 낮거나 자판이 올라와도 정하는 단추는 칸 안에 다 보이고, 대화와 작성칸도 남는다 */
 const pick={form:'choose',text:'어느 차로 예약할까요?',note:'부모님이 타고 내리기 가장 편해요',
  acts:['넓은 승용차','작은 SUV','승합차'].map((label,i)=>({id:'o'+i,label,sub:'짐 네 개가 다 들어가고 타는 자리가 조금 높아요',rec:!i,call:{path:'/ask/41',body:{pick:i}}}))};
+async function mailFields(browser,width,height=844){
+ const text='안녕하세요.\n\n이번 주 금요일에 학생들의 작품을 선보여요. 편하게 들러 작품도 보고 이야기도 나눠요.\n\n전시실에서 뵐게요.';
+ const card={text:'전시 초대장을 메일로 보낼까요?',parts:[
+   {as:'who',label:'받는 사람',tags:['gallery@example.org']},
+   {as:'head',label:'제목',text:'겨울 전시에 초대합니다'},
+   {as:'text',label:'본문',text:height<600?text.repeat(4):text,whole:true},
+   {as:'attach',label:'첨부',tags:['전시 초대장.pdf']}
+ ],acts:[{id:'allow',label:'보내기',call:{path:'/ask/41',body:{allow:true}}},
+         {id:'cancel',label:'취소',call:{path:'/ask/41',body:{allow:false}}}]};
+ const {line,geometry,wait,log,posts,close}=await stage(browser,width,{asked:[41],card,height,dark:width===320,hasTouch:width<800,to:'ask:41'});
+ const mail=line.locator('.pt-mail'), body=line.locator('.line-body');
+ assert.deepEqual(await mail.locator('dt').allTextContents(),['제목','받는 사람','본문','첨부']);
+ assert(await mail.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ const actions=async()=>{
+   await geometry();
+   assert((await log.boundingBox()).height>=79);
+   const a=await body.boundingBox(),b=await line.locator('.tc-main').boundingBox();
+   assert(b.y>=a.y&&b.y+b.height<=a.y+a.height+1);
+ };
+ await actions();
+ if(height<600){
+   await body.evaluate(el=>el.scrollTop=el.scrollHeight);
+   await wait(250);await actions();
+ }
+ const file=await mail.locator('dd').last().boundingBox(),buttons=await line.locator('.tc-acts').boundingBox();
+ assert(file.y>=(await body.boundingBox()).y&&file.y+file.height<=buttons.y+1,'첨부가 단추에 가렸어요 '+width+'x'+height);
+ assert(!posts.some(p=>p.startsWith('/ask/')));
+ await close();
+}
 async function choose(browser,width,height){
  const at=await stage(browser,width,{asked:[41],card:pick,height,seen:true}),{line,log,geometry,sent,sync,wait}=at;
  const go=line.locator('.tc-main'),body=line.locator('.line-body');
@@ -624,6 +653,8 @@ async function limitNotice(browser,width){
  try{
    const widths=process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[390,1280];
    await Promise.all(widths.map(w=>noticeAndPaste(browser,w)));
+   await Promise.all(widths.map(w=>mailFields(browser,w)));
+   if(!process.env.LINE_WIDTH)await Promise.all([mailFields(browser,320),mailFields(browser,390,460),mailFields(browser,1280,520)]);
    await Promise.all((process.env.LINE_WIDTH?widths:[320,390,1280,1440]).map(w=>preparing(browser,w)));
    await Promise.all((process.env.LINE_WIDTH?widths:[320,360,390,1280]).flatMap(w=>[compact(browser,w,0),compact(browser,w,4)]));
    await Promise.all([false,true].map(tools=>fileReply(browser,tools)));

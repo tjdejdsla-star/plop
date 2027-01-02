@@ -201,7 +201,12 @@ mod tests {
         assert_eq!(of("9-A", &f), Some(t.clone()));
         assert_eq!(image::image_dimensions(t).unwrap(), (800, 380));
         assert_eq!(std::fs::read_to_string(&f.path).unwrap(), "<main>원본</main>");
-        std::fs::File::open(&picture).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(60)).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&picture)
+            .unwrap()
+            .set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(60))
+            .unwrap();
         assert_eq!(rendered(&f), None, "본문을 고치기 전의 사진은 쓰지 않는다");
         let other = work.join("작업실/drafts/다른.html");
         std::fs::write(&other, "<main>다른 내용</main>").unwrap();
