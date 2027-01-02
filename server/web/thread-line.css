@@ -83,7 +83,6 @@
 .app.nar .th-pg .thread-line{margin:0 20px}
 .app.nar.tabs .th-pg .thread-line{margin:0 12px}
 #mn .th-pg .ft .thread-line:not(:empty)+.comp.ln1{border:1px solid var(--line,var(--hair));border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)!important;box-shadow:none;background:var(--field,var(--paper))}
-.thread-line,.thread-strip,.thread-strip [data-line],.thread-results [data-line],.line-body>[data-line],.thread-line:not(:empty)+.comp.ln1,#decision:has(.thread-line:not(:empty))+#composer{corner-shape:squircle}
 .thread-results{flex:none}
 .thread-strip:not(:empty){position:absolute;top:0;right:16px;display:flex;flex-direction:column;z-index:8;overflow:auto;overscroll-behavior:contain;width:min(360px,100% - 32px);max-height:45%;padding:6px;background:var(--tl-bg);border:1px solid var(--tl-rule);border-radius:14px;box-shadow:var(--shade,0 8px 24px #0002)}
 .th-pg .thread-strip{top:60px}

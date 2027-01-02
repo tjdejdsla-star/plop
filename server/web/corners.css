@@ -1,0 +1,43 @@
+/* 플롭 디자인 언어 §2. 반지름은 각 면의 크기대로, 곡선은 보낸 말풍선과 같이.
+   원형 전송·닫기, 물방울, 상태 점, 회전 표시, 번호와 스위치는 원을 유지한다.
+   corner-shape를 모르는 브라우저에는 기존 border-radius가 그대로 남는다. */
+:is(
+  /* 대화와 작성칸. 작업 줄과 맞닿는 모서리의 반지름은 그대로 0이다. */
+  .user>div,.me,.bub,.tk-me,.th-me,.rm-me,.sh-c-me,.sy.me .tx,.dig-mine,.dig-me,.dig-re,.dg-mine,
+  #composer,.composer,.comp,.askbar,#home-say,#beside-dock,.thread-line,.thread-strip,
+  .thread-strip [data-line],.thread-line [data-line],.thread-results [data-line],.line-body>[data-line],
+  .line-body .rc-step [data-rc=job],.thread-latest,.turn-bar,.thread-tab,.draft-where,
+  /* 글이 있는 알약, 고르는 칸과 움직이는 선택 바탕 */
+  .primary,.soft,.mine,.home-turn,.home-quick[data-act=results],.home-start button,.tbtn,.btn,
+  .pill,.pill .hl,.tab,.tog,.tog button,.tog>.hl,.seg,.seg button,.picks,.picks button,.ais button,.ais>i,
+  .hint.wq-more,.tk-bar button,.tk-more,.tk-chip,.sh-pill,.sh-chip,.sh-btn,.sh-open,.sh-path button,
+  .rm button,.ask .bt button,.askstrip,.mc-act,.fold>button,.slab button,.th-sl-origin,.su-h,.wx-chip,.wb-proj,
+  .dr .session-link,.dr-seg button,.dr-big,.dr-see,.dr-pk,.dr-again,.tk-lm-pp,.tk-lm-btn,
+  .mm-prog,.mm-badge,.mm-tag,.md-ext,.md-big,.md-retry,.pv-draft-pick,.pv-seg,.pv-seg button,
+  .rt-go a,.rt-switch,.rt-pairname,.pjf .pl,.sb-undo,.sb-undo button,.plop-sent,.toast,#toast,
+  #dialog-actions button,#composer-dialog footer button,.attachment-review footer button,
+  /* 물음, 선택지, 결과와 첨부 */
+  .tc,.tc-main,.tc-no,.tc-soft,.tc-acts button,.tc-opt>[role=radio],.tc-opt em,.tc-pic,.tc-who,
+  .tc-more,.tc-all,.tc-write,.tc-stage,.tc-shots button,.tc-chose,.tc-item>code,
+  .rc-file,.rc-draft-card,.rc-pics button,.rc-play video,.rc-still,.rc-go,.rc-fin>button,
+  .rt-ph,.rt-map,.rt-lk,.rt-paper,.rt-it.rt-visual,.rt-th,.rt-actions,.rt-action,
+  .md-card,.md-photo,.md-preview,.md-it.md-vid,.md-img img,.md-aud,.md-vid,.md-cc,.md-frow,
+  .attachment-review,.review-strip button,.picked,.picked .inspect,.picked .remove-picked,#attached>span,
+  /* 상자, 메뉴, 목록, 메모와 설정 */
+  .pane,.sheet,.ask,.card,.mcard,.worklist,.flow,.item,.item-row,.tile,.option,.mode-option,
+  .media-menu,.media-menu button,.ctx,.ctx button,.sb-menu,.sb-menu button,.sb-menu input,
+  #composer-dialog,.composer-list>*,.folder-picker,.folder-picker button,.pbox,#pal-draft,
+  .wb-slide,.dr .li,.dr .dr-tools,.dr .dr-chat,.dr .dr-res,.dr-pv,.rm-card,.rm-ls,.pj-row,
+  .mm-card,.mm-add,.mm-search,.mm-add input,.mm-add-btn,.mm-ap,.mm-ap textarea,.mm-file,
+  .dig-card,.dig-ask,.dig-gave,.dig-row,.dig-hl,.dig-next,.dig-tool,.memo-line,
+  .dg-b,.dg-card,.dg-lift,.dg-pic,.dg-notes .dg-tile,.dg-shots button,
+  .kv dd .kvb,.settings-pane,.settings-picker,.s3find,.s3fi,.s3g,.s3g>button,.s3x,.s3b,.s3li,
+  .search,.searchbox,#pj-search,.editor,.field input,.field textarea,.per-thread :is(input,textarea,select)
+),.wb-row::before,.wb-row::after,.row.cur::before,.wr.cur::before,.line-top [data-line]::before{
+  corner-shape:squircle
+}
+/* 긴 문구가 두 줄이 되어도 브라우저가 실제 높이의 절반으로 제한한다. */
+.tc :is(.tc-main,.tc-no,.tc-soft){border-radius:999px}
+@media(max-width:600px),(pointer:coarse){
+  .tc .as-plain .tc-opt>[role=radio]{border-radius:18px}
+}
