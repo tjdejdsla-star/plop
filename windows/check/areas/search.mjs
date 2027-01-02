@@ -1,5 +1,5 @@
 // 찾기와 명령: 나오는 것마다 눌러 그 자리가 열리는지, 명령 하나하나가 정말 그 일을 하는지.
-import { does } from '../hand.mjs';
+import { does, WIN } from '../hand.mjs';
 
 export const title = '찾기와 명령';
 const SHELL = '#shell', SHEET = '#layer .sheet', QUERY = '#query';
@@ -140,7 +140,7 @@ async function commands(t) {
   await order('새 자동화', async () => { await t.sees('#auto-new'); await home(t); });
   await order('다크 화면', () => t.same(ground, 'dark', '어두워지지 않아요'));
   await order('라이트 화면', () => t.until(async () => (await ground()) !== 'dark', '밝아지지 않아요'));
-  await order('화면은 PC 에 맞추기', () => t.same(() => t.page.evaluate(() => Object.values(localStorage).includes('w')), false, '아직 라이트로 정해져 있어요'));
+  await order(WIN ? '화면은 PC 에 맞추기' : '화면은 Mac 에 맞추기', () => t.same(() => t.page.evaluate(() => Object.values(localStorage).includes('w')), false, '아직 라이트로 정해져 있어요'));
   await order('간단히 보기', () => t.same(has(t, 'is-easy'), true, '간단히로 바뀌지 않아요'));
   await order('자세히 보기', () => t.same(has(t, 'is-easy'), false, '자세히로 바뀌지 않아요'));
   await order('단축키 보기', heading('단축키와 상태 안내'));

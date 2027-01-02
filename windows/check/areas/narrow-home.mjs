@@ -196,14 +196,22 @@ async function talking(t) {
     await t.write(BOX, '옛이야기 하나 들려줘');
     await t.keys('Enter');
     const more = '#tkMore.on', top = () => t.page.locator('.tk-log').evaluate(e => e.scrollTop);
-    await t.sees(`${TALK} >> text=30째 날에는`, 20);
-    await t.find('.tk-log').first().evaluate(e => { e.scrollTop = e.scrollHeight; });
+    // 전송 확인은 잠깐만 보인다. 마지막 줄의 글자가 다 나타나기를 기다리면 이미 사라질 수 있다.
+    // 질문이 화면 밖으로 나갈 만큼 답장이 쌓인 순간 내려서 누르고, 답의 마지막 줄은 이동 뒤 확인한다.
+    const mine = t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first();
+    await t.until(() => mine.evaluate(e => {
+      const n = e.closest('.tk-log'), r = e.getBoundingClientRect();
+      if (n.scrollHeight - n.clientHeight < n.scrollTop + r.bottom - n.getBoundingClientRect().top + 8) return false;
+      n.scrollTop = n.scrollHeight;
+      return true;
+    }), '질문 아래에 긴 답이 나타나지 않아요', 20);
     await t.press('button.plop-sent.sent-find[aria-label*="옛이야기"]');
-    const sentVisible = () => t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first().evaluate(e => {
+    const sentVisible = () => mine.evaluate(e => {
       const pane = e.closest('.tk-log').getBoundingClientRect(), r = e.getBoundingClientRect();
       return r.top >= pane.top && r.bottom <= pane.bottom;
     });
     await t.until(sentVisible, '보낸 말이 있는 자리로 가지 않아요');
+    await t.sees(`${TALK} >> text=30째 날에는`, 20);
     await t.never(async () => !(await sentVisible()), '보낸 말이 잠깐만 보이고 다시 아래로 내려가요', 0.6);
     await t.page.locator('.tk-log').hover();
     // 위로 올려 다시 읽는 때. 뒤늦게 온 소식이 맨 아래로 데려가면 다시 올린다

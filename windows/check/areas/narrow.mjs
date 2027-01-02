@@ -206,11 +206,20 @@ async function finding(t) {
     await t.press('#pall .pi >> text=제주 2박 3일');
     await t.sees(`${PANE} .th-pg .ph b >> text=제주`);
   });
-  await t.check('찾기: 찾는 것이 없으면 그 말로 맡기기, 누르면 첫 화면의 쓰는 칸에 적힘', async () => {
-    await open();
-    await t.page.keyboard.type('없는말');
-    await t.press('#pall .pi >> text=맡기기');
-    await t.same(() => t.page.inputValue('#ta'), '없는말', '쓰는 칸에 적히지 않아요');
+  await t.check('찾기: 결과가 없어도 입력칸에 넣고, 이미 쓰던 글은 남겨 두며 보내지 않음', async () => {
+    const before = (await t.threads()).map(x => x.id).sort().join(',');
+    const draft = '앞에서 쓴 말', file = 'Poster-Final.PDF';
+    for (const [word, label, wanted] of [['없는말', '입력칸에 넣기', '없는말'], [file, '초안 끝에 추가', draft + ' ' + file]]) {
+      await open();
+      await t.page.keyboard.type(word);
+      await t.sees('#pall >> text=검색 결과 없음');
+      await t.same(() => t.text('#pal-draft'), label, '쓰던 글에 맞는 단추가 보이지 않아요');
+      await t.press('#pal-draft');
+      await t.gone('#pal');
+      await t.same(() => t.page.inputValue('#ta'), wanted, '쓰던 말이나 검색어가 달라졌어요');
+      if (word !== file) await t.write('#ta', draft);
+    }
+    await t.same(async () => (await t.threads()).map(x => x.id).sort().join(','), before, '보내기 전에 스레드가 생겼어요');
     await t.write('#ta', '');
   });
   await t.check('찾기: × 와 Esc 로 닫힘', async () => {
