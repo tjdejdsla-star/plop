@@ -10,7 +10,7 @@
 /* 일 목록과 고른 일은 내용만큼, 답장은 한 줄과 보내기 단추를 남기고 안에서 스크롤한다.
    첨부 줄과 작업 단추가 있으면 그 높이만큼 대화의 최소 높이도 함께 줄인다. */
 #chat:has(#attached:not(:empty)){--tl-files:32px}
-.th-pg:has(.draft-media:not(:empty)){--tl-files:calc(72px + 2px)} /* 첨부와 줄 간격 */
+.th-pg:has(.draft-media:not(:empty,.wd-live)){--tl-files:calc(72px + 2px)} /* 첨부와 줄 간격 */
 .th-pg:has(.comp:is(:focus-within,.tools-open)>:is(.quick-folder,.lvb)){--tl-tools:43px}
 #chat,.th-pg{--tl-action:32px}
 #chat:has(.line-acts),.th-pg:has(.line-acts){--tl-actions:calc(var(--tl-action) + 17px)}
@@ -52,10 +52,10 @@
   --tl-files:0px;
   & .comp.ln1{padding-block:4px}
   & .comp.ln1 textarea{max-height:min(120px,100%)}
-  &:has(.draft-media:not(:empty)){grid-template-rows:auto minmax(76px,1fr)}
-  & .comp.ln1:has(.draft-media:not(:empty)){flex-wrap:nowrap;align-items:center;padding-block:0}
+  &:has(.draft-media:not(:empty,.wd-live)){grid-template-rows:auto minmax(76px,1fr)}
+  & .comp.ln1:has(.draft-media:not(:empty,.wd-live)){flex-wrap:nowrap;align-items:center;padding-block:0}
   /* 첨부의 기본 너비(한 줄 전체)가 답장과 보내기를 바깥으로 밀지 않게 한다. */
-  & .draft-media:not(:empty){flex:0 0 var(--tl-tray)}
+  & .draft-media:not(:empty,.wd-live){flex:0 0 var(--tl-tray)}
  }
 }
 /* 도구가 열리면 한 줄이 더 필요하므로 첨부를 조금 일찍 옆으로 옮긴다. */
@@ -65,7 +65,7 @@
   --tl-files:0px;display:grid;grid-template-columns:minmax(0,1fr);
   grid-template-rows:auto minmax(max(76px,42px + var(--tl-tools,0px)),1fr);
  }
- #mn .th-pg .ft:has(.line-work) .draft-media:not(:empty){
+ #mn .th-pg .ft:has(.line-work) .draft-media:not(:empty,.wd-live){
   & .picked{min-width:0;max-width:100%}
   & .picked,& .picked .inspect img{height:44px}
  }

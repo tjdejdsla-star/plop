@@ -282,7 +282,8 @@
 .tc-drafts .tc-strip{display:none}
 .tc .tc-drafts [role=radiogroup]{box-sizing:border-box}
 .tc .tc-drafts.many [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
-.tc .tc-drafts.many .tc-opt{flex:0 0 min(85%,360px);scroll-snap-align:center;scroll-snap-stop:always}
+/* 카드를 넘길 때 반올림되는 스크롤 위치와 맞춰 끝장도 단추와 정렬한다. */
+.tc .tc-drafts.many .tc-opt{flex:0 0 min(85%,360px);flex-basis:min(round(nearest,85%,1px),360px);scroll-snap-align:center;scroll-snap-stop:always}
 .tc .tc-drafts.many .tc-strip{display:flex}
 @container draft (width < 524px){
   .tc .tc-draft-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
@@ -295,17 +296,17 @@
 }
 @container picks (width < 560px){
   .tc .tc-drafts[data-count="2"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
-  .tc .tc-drafts[data-count="2"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="2"] .tc-opt{flex:0 0 min(85%,410px);flex-basis:min(round(nearest,85%,1px),410px);scroll-snap-align:center;scroll-snap-stop:always}
   .tc .tc-drafts[data-count="2"] .tc-strip{display:flex}
 }
 @container picks (width < 648px){
   .tc .tc-drafts[data-count="3"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
-  .tc .tc-drafts[data-count="3"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="3"] .tc-opt{flex:0 0 min(85%,410px);flex-basis:min(round(nearest,85%,1px),410px);scroll-snap-align:center;scroll-snap-stop:always}
   .tc .tc-drafts[data-count="3"] .tc-strip{display:flex}
 }
 @container picks (width < 864px){
   .tc .tc-drafts[data-count="4"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
-  .tc .tc-drafts[data-count="4"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="4"] .tc-opt{flex:0 0 min(85%,410px);flex-basis:min(round(nearest,85%,1px),410px);scroll-snap-align:center;scroll-snap-stop:always}
   .tc .tc-drafts[data-count="4"] .tc-strip{display:flex}
 }
 @container picks (560px <= width < 620px){.tc .tc-drafts.duo [role=radiogroup]{display:grid;overflow:visible}}

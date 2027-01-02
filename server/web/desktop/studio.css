@@ -15,12 +15,23 @@ svg{stroke-width:1.5}
 .panels{display:flex;gap:2px;margin-right:8px;padding-right:9px;border-right:1px solid var(--line)}
 .panels:has(:disabled){visibility:hidden}
 /* 메뉴 */
-#rail{border-right:0;padding:8px 0;gap:2px}
-#rail .nav{position:relative;flex-direction:column;gap:4px;width:56px;height:52px;padding:0;border-radius:14px;color:var(--mute);font-size:11px;font-weight:500;letter-spacing:-.01em;line-height:14px}
+#rail{border-right:0;padding:7px 0 8px;gap:2px}
+#rail .nav{position:relative;flex-direction:column;gap:5px;width:56px;height:52px;padding:0;border-radius:12px;color:var(--mute);font-size:11px;font-weight:500;letter-spacing:-.1px;line-height:14px}
 #rail .nav svg{width:20px;height:20px}#rail .nav.chosen{color:var(--ink);font-weight:640}
 #rail .nav.bare{height:40px}
-#rail .sym{fill:currentColor;stroke:none}
-#rail em{position:absolute;top:2px;left:34px;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--turn);color:var(--turn-ink);font:650 11px/17px var(--sans);text-align:center;box-shadow:0 0 0 2px var(--desk)}
+#bar .brand .logo{height:20px;overflow:visible}
+#rail .nav .sym{width:21px;height:21px;fill:currentColor;stroke:none}
+#rail .nav .plop-glyph{width:17px;height:16px}
+#rail .nav[data-do=inbox] svg{transform:scale(1.25,1.05)}
+#rail .nav[data-do=memo] svg:not(.plop-glyph){transform:scale(1.13)}
+#rail .nav[data-do=made] svg{transform:scale(1.17)}
+#rail .nav[data-do=auto] svg{transform:scale(1.12)}
+#rail .nav[data-do=history] svg{transform:scale(1.17)}
+#rail .nav[data-do=keys] svg{transform:scale(1.18)}
+#rail .nav[data-do=preferences] svg{transform:scale(1.13)}
+#rail .nav .plop-glyph[data-glyph=noteF]{height:17px}
+.gi.plop-glyph path{vector-effect:none}
+#rail em{position:absolute;top:3px;left:33px;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--turn);color:var(--turn-ink);font:650 11px/17px var(--sans);text-align:center;box-shadow:0 0 0 2px var(--desk)}
 /* 상태 줄 */
 #statusbar{padding:0 10px 0 16px;font-size:12px}#statusbar button{font-size:12px;min-height:24px;padding:0 7px;color:var(--mute)}#statusbar .path{gap:14px}
 .tally{display:inline-flex;align-items:center;gap:3px}.tally .state{scale:.82}#statusbar .pin{margin-right:-7px}#statusbar [data-do=usage]{gap:5px;color:var(--mute)}#statusbar [data-do=usage] b{font-weight:500}#statusbar .aiName>i{width:6px;height:6px}
@@ -66,7 +77,7 @@ svg{stroke-width:1.5}
 .is-made #inspect-tabs [data-do=inspector]{display:none}.is-alone #inspect{flex:1}.is-alone #east{display:none}
 .is-aux{pointer-events:none}.is-aux :is(#bar,#rail,#projects,.grip,#statusbar,#aux-bar),#layer{pointer-events:auto}
 .is-aux #chat{background:none;box-shadow:none}#aux-bar{background:var(--paper);border-radius:14px 14px 0 0;box-shadow:inset 0 0 0 .5px var(--line)}#aux-bar b{font-size:14px}
-.is-tool #projects{padding:0 4px 8px 4px}#tool-list .tc{padding:8px 11px 11px}
+.is-tool #projects{padding:0 4px 8px 4px}#tool-list .tc{padding:12px 13px 13px}
 #tool-pane{display:flex;flex-direction:column;min-height:0;flex:1}
 #tool-head{flex:none;padding:6px 4px 6px 12px}#tool-head .row{min-height:36px;gap:0}#tool-head h1{font-size:15px;letter-spacing:-.03em}#tool-head h1+small{margin-left:7px;font-size:13px}#tool-head .icon{color:var(--mute)}#tool-head h1.of{display:flex;gap:5px;min-width:0}#tool-head h1.of :not(.truncate){flex:none;font-style:normal}
 #tool-list{flex:1;overflow:auto;overscroll-behavior:contain;padding:0 0 12px}
@@ -107,7 +118,30 @@ svg{stroke-width:1.5}
 .is-home #entry::placeholder{transition:color .25s}#composer.pouring #entry::placeholder{color:transparent;transition:none}
 #spill{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}#spill span{position:absolute;white-space:pre;transform-origin:50% 50%}
 #home-side{width:344px;flex:none;margin-left:7px}
-#side-tabs{gap:4px;padding-inline:8px}#side-tabs .tab{padding-inline:12px}#side-tabs small{color:var(--faint);font-weight:500;margin-left:-2px}#side-body{flex:1;overflow:auto;padding:8px 8px 20px}#side-body .tc{padding:8px 11px 11px}
+#side-tabs{gap:4px;padding-inline:8px}#side-tabs .tab{padding-inline:12px}#side-tabs small{color:var(--faint);font-weight:500;margin-left:-2px}#side-body{flex:1;overflow:auto;padding:10px 10px 20px}#side-body .tc{padding:12px 13px 13px}
+/* StudioTurnCards uses RChooser and trailing RActs for numbered answers.
+   Ordinary compact confirmations still share the full available width. */
+:is(#tool-list,#side-body) .tc:has(>.tc-opts.as-plain) .tc-acts{
+  grid-auto-columns:minmax(min(112px,100%),auto);justify-content:end;margin-top:16px
+}
+:is(#tool-list,#side-body) .tc:has(>.tc-opts.as-plain) .tc-acts:has(>button+button){
+  grid-auto-columns:minmax(min(112px,calc(50% - 4px)),auto)
+}
+:is(#tool-list,#side-body) .tc:has(>.tc-opts.as-plain) .tc-small{justify-content:end;margin:2px -8px -6px 0}
+:is(#tool-list,#side-body,#dock) .tc:has(>.tc-opts.as-plain) .tc-acts :is(.tc-main,.tc-no){
+  min-height:40px;padding:6px 14px;line-height:18px;font-size:14px;white-space:normal;overflow-wrap:anywhere
+}
+:is(#tool-list,#side-body,#dock) .tc .as-plain .tc-opt b{line-height:20px}
+:is(#tool-list,#side-body) .tc:has(>.tc-opts.as-plain) .tc-opts{margin-top:13px}
+:is(#tool-list,#side-body,#dock) .tc .as-plain .tc-opt [aria-checked=false]{box-shadow:inset 0 0 0 1px var(--edge)}
+:is(#tool-list,#side-body,#dock) .tc .as-plain .tc-opt i{background:var(--chosen)}
+:is(#tool-list,#side-body,#dock) .tc .as-plain .tc-opt [aria-checked=true] i{background:var(--ink)}
+:is(#tool-list,#side-body,#dock) .tc .as-plain .tc-opt b+span{line-height:17px}
+#dock .tc .as-plain .tc-opt>[role=radio]>span:last-child{padding-block:9px}
+#dock .tc .as-plain .tc-opt i{top:10px}
+#dock .tc .as-plain .tc-opt>[aria-checked=true]::after{top:13px}
+:is(#tool-list,#side-body,#dock) .tc .as-plain.tc-short .tc-opt i{top:calc(50% - 11px)}
+:is(#tool-list,#side-body,#dock) .tc .as-plain.tc-short .tc-opt>[aria-checked=true]::after{top:calc(50% - 7px)}
 #side-body h3{margin:14px 12px 6px;font-size:12px;font-weight:500;color:var(--faint)}
 .got{width:100%;min-height:54px;padding:6px 12px;gap:12px;justify-content:flex-start;border-radius:8px}.got b{font-weight:500}.got .muted{font-size:13px}.got small{align-self:flex-start;margin-top:3px}
 .past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px}
@@ -146,8 +180,8 @@ svg{stroke-width:1.5}
 @container home-list (height < 112px){.low #home-spot{flex:none;height:min(100cqh,var(--size))}}
 /* 그림 한 벌: 크기가 달라도 선 굵기는 하나 */
 .gi path{vector-effect:non-scaling-stroke}.gi .cut{stroke:var(--cut,var(--paper))}
-svg.gi{stroke-width:1.4px}#rail svg.gi{stroke-width:1.55px;--cut:var(--desk)}#rail .chosen svg.gi{stroke-width:1.7px}
-#rail .sym{width:21px;height:21px}.option .sym,.select .sym{width:16px;height:16px;fill:currentColor;stroke:none}
+svg.gi{stroke-width:1.4px}#rail svg.gi{stroke-width:1.16px;--cut:var(--desk)}#rail .chosen svg.gi{stroke-width:1.42px}
+.option .sym,.select .sym{width:16px;height:16px;fill:currentColor;stroke:none}
 .send svg.gi{stroke-width:2px}.icon[data-do=back] svg,.icon[data-do=forward] svg,.folder .icon svg.gi,.select svg.gi:last-child,.crumb svg.gi:last-child{stroke-width:1.4px}
 .hollow{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--faint)}.option .hollow{margin:0 3.5px}
 .option>.aiName:first-child{margin:0 4px}

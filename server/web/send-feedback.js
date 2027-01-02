@@ -43,6 +43,7 @@ const sendTok = (() => {
     active.delete(pane);
     clearTimeout(s.wake); clearTimeout(s.expire);
     cancelAnimationFrame(s.frame);
+    s.stopVisit?.();
     s.anim?.cancel();
     s.observer?.disconnect();
     s.events.abort();
@@ -108,6 +109,36 @@ const sendTok = (() => {
     };
     begin(pane,owner,text,{current,source,find,land});
     if(!pending)confirm(pane,owner);
+  }
+  // 작성칸이 닫히거나 대화가 갱신돼도 사용자가 누른 말에 도착한다.
+  // 새로 손을 대거나 대화를 벗어나면 곧바로 이동을 멈춘다.
+  function visitMessage(pane,s) {
+    s.stopVisit?.();
+    const input=new AbortController(),start=performance.now(),from=pane.scrollTop;
+    s.goingBack=s.mode==='up';
+    let frame;
+    const stop=s.stopVisit=()=>{
+      cancelAnimationFrame(frame);
+      input.abort();
+      s.stopVisit=null; s.goingBack=false;
+    };
+    for(const type of ['wheel','touchstart','pointerdown','keydown'])
+      pane.addEventListener(type,stop,{passive:true,capture:true,signal:input.signal});
+    const step=()=>{
+      if(active.get(pane)!==s || !s.current() || !pane.isConnected) return stop();
+      const el=s.find();
+      if(!el?.isConnected) return stop();
+      const rect=el.getBoundingClientRect(), box=pane.getBoundingClientRect();
+      const v=window.visualViewport,a=Math.max(v?.offsetTop??0,box.top);
+      const b=Math.min(v?v.height+v.offsetTop:innerHeight,box.bottom,s.dock?.getBoundingClientRect().top??Infinity);
+      const y=rect.height>b-a-32 ? rect.bottom-b+16 : rect.top+rect.height/2-(a+b)/2;
+      const t=reduce.matches?1:Math.min(1,(performance.now()-start)/320);
+      const end=Math.max(0,Math.min(pane.scrollHeight-pane.clientHeight,pane.scrollTop+y));
+      pane.scrollTop=from+(end-from)*(1-(1-t)**3);
+      if(t<1) frame=requestAnimationFrame(step);
+      else { stop(); s.schedule(); }
+    };
+    step();
   }
   function confirm(pane, owner) {
     const s = active.get(pane);
@@ -185,9 +216,7 @@ const sendTok = (() => {
           s.visit?.();
           clearTimeout(s.expire);
           s.expire=setTimeout(()=>cancel(pane,s.owner),1800);
-          const rect = target.getBoundingClientRect(), height = bottom-top;
-          const y = rect.height > height-32 ? rect.bottom-bottom+16 : rect.top + rect.height/2-(top+bottom)/2;
-          pane.scrollTo({top:pane.scrollTop+y, behavior:reduce.matches?'instant':'smooth'});
+          visitMessage(pane,s);
           if (document.activeElement === n) {
             if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
             target.focus({preventScroll:true});
@@ -205,5 +234,6 @@ const sendTok = (() => {
   }
   const accepted = r => !!r && !r.error && r.ok !== false && (Array.isArray(r.parts) || r.ok === true ||
     r.talk?.id != null || r.talk?.reply_id != null || r.route?.me_id != null || !!r.route?.to);
-  return {begin, confirm, refresh, cancel, accepted, appended, sourceBox, settleComposer};
+  const goingBack=pane=>!!active.get(pane)?.goingBack;
+  return {begin, confirm, refresh, cancel, accepted, appended, sourceBox, settleComposer, goingBack};
 })();

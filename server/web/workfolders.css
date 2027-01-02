@@ -104,7 +104,7 @@ html.wd-on #attBtn.with-folder:after{content:'';position:absolute;width:7px;heig
    & > textarea{max-height:min(120px,100%)}
    @media(max-height:520px){
      padding-block:0;margin-bottom:4px;
-     &:has(> .draft-media:not(:empty)){
+     &:has(> .draft-media:not(:empty,.wd-live)){
        grid-template-columns:var(--tl-tray) 40px minmax(0,1fr) auto 40px;
        & > .draft-media{grid-area:2/1/4/2;align-self:center}
        & > textarea{grid-column:2/-1}

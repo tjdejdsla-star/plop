@@ -85,6 +85,15 @@ async function test(){
   await l('#home-drop').click();assert(await l('#home-say').isHidden());
   console.log('PASS the drop speaks only an answer that has not been read');
   assert.equal(await l('#rail .nav[aria-current=page],#rail .nav.on').first().innerText(),'홈');
+  // StudioMenuGlyph.home is PlopSymbolSmall. Cropping the wordmark loses its small-size detail.
+  const art=async p=>require('node:crypto').createHash('sha256').update(await p.getAttribute('d')).digest('hex');
+  const logo=l('#rail [data-do=home] .sym');
+  assert.equal(await logo.getAttribute('viewBox'),'0 0 100 100');
+  const symbolSize=await logo.boundingBox();
+  assert.deepEqual([symbolSize.width,symbolSize.height],[21,21]);
+  assert.equal(await art(logo.locator('path')),'efb3fb60fecab82dd213ee41904e70f800b7ef7fd47b8997c78646d5e349838a');
+  assert.equal(await art(l('#bar .brand .logo path').first()),'de852e1a2cb886bb3394e4b33f48b965d1ccf287f08919c09bfd3b77d2671534');
+  assert.equal(await art(l('#rail [data-do=main] path')),'c7b082cea996a4c4867ea49b93e7d7256b66fe47504225d5748b36f7ff5f386b');
   // 홈에서 뜬 한도 알림이 사라지기 전에 대화로 옮겨도 작성칸을 따라간다.
   const limit={key:'claude:five',level:'warn',text:'Claude 5시간 한도를 88% 썼어요'};
   await page.evaluate(async limit=>{

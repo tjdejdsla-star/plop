@@ -95,6 +95,8 @@ function threadReading() {
   function restore(box = thV) {
     const id = thread(), m = marks.get(id);
     if (!id || !usable(box)) return false;
+    // 보낸 말로 직접 이동하는 동안에는 직전 프레임의 읽기 위치를 다시 적용하지 않는다.
+    if (sendTok.goingBack(box)) return true;
     if (!m) { show(box); return false; }
     const find = key => valid(key) && thLog.querySelector('[data-read="'+key+'"]');
     const row = find(m.id) || find(m.next) || find(m.prev);

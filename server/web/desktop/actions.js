@@ -26,7 +26,10 @@ async function action(b,e){
  if(a==='sure'||a==='line'||/^(pr|note|notes|file)-(?!search|edit|line)/.test(a))return changeDo(a,d);
  if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
-  case 'home':if(b.matches('.water'))deskDropSound('open');goHome();break;
+  case 'home':
+    if(b.matches('.water'))deskDropSound('open');
+    if(b.matches('.brand'))plopSpin(b.querySelector('.logo'),false);
+    goHome();break;
   case 'new-auto':showTool('auto',{key:'new',id:'new'});q('#auto-new')?.focus();break;
   case 'drop':if(!b.dataset.moved)tapDrop();break;
   case 'first-step':if(d.k==='send')firstTour();else if(d.k==='schedule')await action({dataset:{do:'new-auto'}});else if(window.plopLinkOpen)window.plopLinkOpen();else preferences('mac');break;

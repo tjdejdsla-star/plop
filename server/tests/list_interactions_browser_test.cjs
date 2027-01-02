@@ -7,7 +7,7 @@ const project='여름 음악회', title='지금 하는 일 한눈에 보기';
 const stem='여름 음악회 관람 신청 안내문 1학년 학부모용 ';
 const filenames=[stem+'초안.md',stem+'최종본.md','시간표.txt',stem+'수정본 📚.hwpx',stem+'수정본 📚.hwpx'];
 async function check(browser,width,dark){
-  const page=await browser.newPage({viewport:{width,height:868},isMobile:width<900,hasTouch:width<900,
+  const page=await browser.newPage({viewport:{width,height:868},isMobile:width<=900,hasTouch:width<=900,
     serviceWorkers:'block',colorScheme:dark?'light':'dark',reducedMotion:width===320?'reduce':'no-preference'});
   const errors=[],writes=[],now=Math.floor(Date.now()/1000);
   const items=[title,'신청 페이지','초청 명단','공연 포스터','리허설 일정','안내 문구'].map((name,i)=>({
@@ -76,6 +76,22 @@ async function check(browser,width,dark){
       await shot('workbench');
       const client=await page.context().newCDPSession(page);
       const touch=(type,x=0,y=0)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:['touchCancel','touchEnd'].includes(type)?[]:[{x,y}]});
+      // The tab keeps its own original PlopBrand symbol. Dragging only previews a page until release.
+      const hash=async el=>require('node:crypto').createHash('sha256').update(await el.getAttribute('d')).digest('hex');
+      const mark=$('.tb-t .tb-mark');
+      assert.equal(await hash(mark.locator('path')),'de852e1a2cb886bb3394e4b33f48b965d1ccf287f08919c09bfd3b77d2671534');
+      assert.equal((await mark.boundingBox()).height,24);
+      const active=$('.tb-t[aria-current=page]');
+      assert.equal(await hash(active.locator('path')),'8125c731ad815abe702ecaaddc6eae05faf6912a7d08dfc049cda464ba1cf74e');
+      const pos=await active.boundingBox(),x=pos.x+pos.width/2,y=pos.y+pos.height/2;
+      await touch('touchStart',x,y);
+      await touch('touchMove',x-20,y);await touch('touchMove',x-pos.width,y);
+      await $('.tb-t.near[data-v=memo]').waitFor();
+      assert.equal(await active.getAttribute('data-v'),'workbench');
+      assert.equal(await hash($('.tb-t.near path')),'d565a2aa966277f2ab6c34bdc8225d082af34ba4218de8cca86b93b5954b055a');
+      await touch('touchCancel');
+      await $('.tb-t.near[data-v=workbench]').waitFor();
+      assert.equal(await active.getAttribute('data-v'),'workbench');
       const swipe=async (dx,dy=0,cancel=false)=>{
         const r=await open.boundingBox(), x=r.x+r.width*(dx>0?.30:.73), y=r.y+r.height/2;
         await touch('touchStart',x,y);

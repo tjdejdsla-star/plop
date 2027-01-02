@@ -116,6 +116,13 @@ async function check(browser,width,dark=false){
      }
      await touch('touchEnd');await page.waitForTimeout(700);
      assert.equal(await slide.nth(1).getAttribute('aria-current'),'true');
+     // 첫 장과 마지막 장은 바로 아래 동작 버튼 줄의 양 끝에 맞춘다.
+     assert.equal(i.x,row.x);
+     const edge=await choices.last().evaluate(el=>{
+       const actions=el.closest('.tc').querySelector('.tc-draft-actions');
+       return el.getBoundingClientRect().right-actions.getBoundingClientRect().right;
+     });
+     assert.equal(edge,0,'마지막 사진과 단추 오른쪽이 일치해야 한다');
      assert.equal(await choices.nth(1).getAttribute('aria-checked'),'false');
      assert.equal(await marked.getAttribute('aria-pressed'),'true');
      assert.equal(await action.isDisabled(),true);

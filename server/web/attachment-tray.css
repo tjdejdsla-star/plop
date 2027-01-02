@@ -1,5 +1,5 @@
 /* Used by the home composer and the workbench shadow tree. */
-html.wd-on #attRow:not([hidden]),.app .comp .draft-media:not(:empty){
+html.wd-on #attRow:not([hidden]),.app .comp .draft-media:not(:empty,.wd-live){
   display:flex;flex:0 0 100%;min-width:0;max-width:100%;flex-wrap:nowrap;
   align-items:center;gap:var(--picked-gap,12px);padding:5px;overflow:auto hidden;overscroll-behavior-x:contain;
   scrollbar-width:thin;scroll-snap-type:x proximity;scroll-padding-inline:22px;

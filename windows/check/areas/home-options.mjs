@@ -78,7 +78,19 @@ async function permission(t) {
 }
 
 async function room(t) {
-  const label = async () => await t.count(does('scope')) ? t.text(does('scope')) : '자동';   // 고르지 않았으면 단추가 없다
+  const label = () => t.text('#scope ' + does('scope'));
+  // 기본 단추에는 ‘프로젝트’가 보인다. 실제로 ‘자동’에만 체크가 남아 있는지도 확인한다.
+  async function automatic() {
+    await t.same(label, '프로젝트', '고른 프로젝트 이름이 남아 있어요');
+    await t.same(() => t.attr(ENTRY, 'placeholder'), '메시지 입력', '전에 고른 프로젝트가 입력칸에 남아 있어요');
+    await t.press('#scope ' + does('scope'));
+    try {
+      await t.sees(`${LAYER} ${does('set-room', { p: '' })} svg`);
+      await t.same(() => t.count(`${LAYER} ${does('set-room')} svg`), 1, '보낼 곳의 선택 표시가 하나가 아니에요');
+    } finally {
+      await t.keys('Escape');
+    }
+  }
   const pick = async p => { await t.more('scope'); await t.press(`${LAYER} ${does('set-room', { p })}`); };
   await t.check('보낼 곳 › 프로젝트: 고른 프로젝트에 일이 생기고, 보낸 뒤 자동으로 돌아옴', async () => {
     await pick('가게');
@@ -86,14 +98,14 @@ async function room(t) {
     await t.same(() => t.attr(ENTRY, 'placeholder'), '가게에 요청', '어디로 가는지 칸에 보이지 않아요');
     const { line } = await send(t, '오늘 매출 정리해 줘');
     if (line.project !== '가게') throw Error('다른 프로젝트에 생겼어요: ' + line.project);
-    await t.same(label, '자동', '보낸 뒤에도 남아 있어요');
+    await automatic();
   });
   await t.check('보낼 곳 › 자동: 골라 둔 프로젝트를 되돌림', async () => {
     await pick('여행');
     await t.same(label, '여행', '단추가 바뀌지 않아요');
     await t.press(does('scope'));   // 고른 뒤에는 칸에 붙은 이름을 눌러도 같은 창이 나온다
     await t.press(`${LAYER} ${does('set-room', { p: '' })}`);
-    await t.same(label, '자동', '자동으로 돌아오지 않아요');
+    await automatic();
   });
 }
 
@@ -104,7 +116,8 @@ async function folder(t) {
   const row = name => t.page.locator(`${PICKER} #fp-list > div`).filter({ hasText: name });
   await t.check('폴더 찾기를 처음 열면: 폴더가 없다고 하지 않고 찾는 법을 말함', async () => {
     await find();
-    await t.same(() => t.text(`${PICKER} #fp-reason`), 'PC의 폴더 이름이나 경로로 찾아보세요.', '처음 말이 달라요');
+    const device = process.platform === 'darwin' ? 'Mac' : 'PC';
+    await t.same(() => t.text(`${PICKER} #fp-reason`), `${device}의 폴더 이름이나 경로로 찾아보세요.`, '처음 말이 달라요');
     await t.press(`${PICKER} ${act('close')}`);
     await t.gone(PICKER);
   });

@@ -436,14 +436,30 @@ mod tests {
 
     #[test]
     fn purging_leaves_nothing_but_running_work() {
+        // 메모리 DB도 시안 폴더는 공용 경로를 본다. 같은 일 번호를 쓰는 다른 시험과 분리한다.
+        let data = crate::temp::data("trash-purge");
         let s = memory_store();
-        let (a, _) = thread(&s, "여행", "done");
+        let (a, finished) = thread(&s, "여행", "done");
         let (b, j) = thread(&s, "여행", "running");
+        let versions = data.join("versions");
+        let kept = versions.join(j.to_string());
+        let gone = versions.join(finished.to_string());
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("draft"), b"running").unwrap();
+        // 가짜 휴지통이 있는 환경에서만 지울 사본도 만든다.
+        if cfg!(target_os = "macos") {
+            std::fs::create_dir_all(&gone).unwrap();
+            std::fs::write(gone.join("draft"), b"finished").unwrap();
+        }
         s.x("UPDATE threads SET state='hidden', deleted_at=1", []);
         sweep(&s);
         assert_eq!(s.q("SELECT id FROM threads", []).iter().map(|r| r.i("id")).collect::<Vec<_>>(), [b]);
         assert_eq!(s.q("SELECT id FROM jobs", []).iter().map(|r| r.i("id")).collect::<Vec<_>>(), [j]);
         assert_ne!(a, b);
+        assert_eq!(std::fs::read(kept.join("draft")).unwrap(), b"running");
+        if cfg!(target_os = "macos") {
+            assert!(!gone.exists());
+        }
     }
 
     #[test]
@@ -464,6 +480,7 @@ mod tests {
 
     #[test]
     fn deleting_and_purging_a_draft_thread_leaves_no_orphan_mine_and_keeps_other_threads() {
+        crate::temp::data("trash-drafts");
         let plop = crate::testing::Plop::new();
         let s = plop.store();
         let (t_draft, j_draft) = thread(s, "플롭", "done");

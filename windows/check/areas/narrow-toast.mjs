@@ -59,8 +59,15 @@ export async function run(t) {
     await goTab(t, 'plop');
     await t.page.context().setOffline(true);
     try {
-      await t.give('화분 이름 지어 줘');
-      await t.give('책상 정리 순서 써 줘');
+      // 화면만 끊긴 동안 서로 다른 두 일을 먼저 맡긴다. 둘 다 끝난 것을 확인한 뒤에만 연결한다.
+      const before = new Set((await t.threads()).map(row => row.id));
+      for (const text of ['화분 이름 지어 줘', '책상 정리 순서 써 줘']) {
+        await t.post('/capture', { text, from: 'windows' });
+      }
+      await t.until(async () => {
+        const fresh = (await t.threads()).filter(row => !before.has(row.id) && row.phase === 'new');
+        return ['화분 이름 짓기', '책상 정리 순서'].every(title => fresh.some(row => row.title === title));
+      }, '연결을 복구하기 전에 새 결과가 두 개 다 오지 않았어요', 40);
       await t.press('#offp [data-off=retry]');
       for (const shut of [() => t.keys('Escape'), () => t.press('#off-info >> text=닫기')]) {
         await t.press('#offp [data-off=why]');
@@ -71,8 +78,10 @@ export async function run(t) {
     } finally {
       await t.page.context().setOffline(false);
     }
+    await t.sees(`${LINE} >> text=끝난 일 2개가 있어요`, 20);
     await press(t, '보기');
     await t.sees(/화분 이름 짓기/);
+    await t.sees(/책상 정리 순서/);
   }, { seconds: 60, fine: /ERR_INTERNET_DISCONNECTED|Failed to fetch/ });
   await t.check('결과 보기: 끝났다는 알림에서 누르면 그 결과가 열림', async () => {
     t.acts([BREAD]);

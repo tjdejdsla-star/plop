@@ -316,11 +316,13 @@ function openSea(){
   for(const k of ['padding','lineHeight','wordBreak','overflowWrap','tabSize'])twin.style[k]=cs[k];
   Object.assign(twin.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre-wrap',left:(e.left-o.left)/z+'px',top:top-el.scrollTop+'px',width:el.clientWidth+'px'});
   twin.textContent=el.value.slice(0,6000);box.append(layer);
-  const node=twin.firstChild,bits=[];
+  // 글꼴이 그린 잉크의 중심과 입력칸의 줄 중심은 다를 수 있다. 원래 줄 상자에서 출발한다.
+  const node=twin.firstChild,bits=[],first=top-el.scrollTop+parseFloat(cs.paddingTop)+lh/2;
   for(const m of node.data.matchAll(/\S{1,6}/gu)){
    range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
    const rs=range.getClientRects(),b=rs[0];if(!b?.width)continue;
-   const y=(b.top+b.height/2-o.top)/z;if(y<top+lh*.3||y>top+el.clientHeight-lh*.3)continue;   // 굴러가 안 보이던 줄
+   const mid=(b.top+b.height/2-o.top)/z;
+   const y=first+Math.round((mid-first)/lh)*lh;if(y<top+lh*.3||y>top+el.clientHeight-lh*.3)continue;   // 굴러가 안 보이던 줄
    bits.push({t:m[0],x:(b.left-o.left)/z,y,w:rs.length>1?0:b.width/z})
   }
   twin.remove();if(!bits.length){layer.remove();return null}

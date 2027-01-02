@@ -157,10 +157,22 @@ async function page(t, line) {
       await open(t, line);
       await t.press(FOOT + does('device-size'));
       await t.press('.sheet ' + does('resize-preview', { key }));
-      await t.sees(`#metrics >> text=${w} × ${h}`);
-      await t.same(() => inside(t).locator('body').evaluate(() => innerWidth), w, '안의 화면 너비가 달라요');
-      const box = await t.find('#output .device').boundingBox(), out = await t.find('#output').boundingBox();
-      if (box.width > out.width || box.height > out.height + 1) throw Error('미리 보기가 검토 창 밖으로 나가요');
+      async function checkSize() {
+        await t.same(() => t.text(FOOT + does('device-size')), name, '선택한 기기 이름이 달라요');
+        await t.same(() => inside(t).locator('body').evaluate(() => innerWidth), w, '안의 화면 너비가 달라요');
+        await t.same(() => inside(t).locator('body').evaluate(() => innerHeight), h, '안의 화면 높이가 달라요');
+        const box = await t.find('#output .device').boundingBox(), out = await t.find('#output').boundingBox();
+        if (box.width > out.width || box.height > out.height + 1) throw Error('미리 보기가 검토 창 밖으로 나가요');
+      }
+      // 좁은 검토 창에는 기기 이름만 나온다. 넓힌 뒤 숫자와 실제 화면을 다시 대조한다.
+      await checkSize();
+      try {
+        await t.size(1500, 900);
+        await t.sees(`#metrics >> text=${w} × ${h}`);
+        await checkSize();
+      } finally {
+        await t.size(t.plop.width, t.plop.height);
+      }
     });
   }
   await t.check('위치 표시: 고칠 곳을 누르면 곁에 쓰는 칸이 뜨고, 보내면 AI 가 그 자리를 받고 말풍선에도 남음', async () => {

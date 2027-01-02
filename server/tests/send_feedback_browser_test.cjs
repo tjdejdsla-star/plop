@@ -373,6 +373,13 @@ async function run(browser,width,mode){
       assert.equal(await find.innerText(),msg);
       assert.equal(await mark.count(),0);
       assert.equal(await page.locator('.thread-latest:visible,#reading .jump:visible').count(),0);
+      if(!wide)await scroll.evaluate(box=>{
+        const trip=window.receiptTrip={start:box.scrollTop,low:box.scrollTop,backslide:0};
+        box.addEventListener('scroll',()=>{
+          trip.backslide=Math.max(trip.backslide,box.scrollTop-trip.low);
+          trip.low=Math.min(trip.low,box.scrollTop);
+        },{passive:true});
+      });
       await find.click();
     }
     await mark.waitFor({timeout:1800});
@@ -413,6 +420,10 @@ async function run(browser,width,mode){
       assert.equal(await page.evaluate(()=>window.sentMotion.length),1);
     }
     await mark.waitFor({state:'detached',timeout:4700});
+    if(!wide&&(mode==='hidden'||mode==='reduce')){
+      const trip=await page.evaluate(()=>window.receiptTrip);
+      assert(trip.start>trip.low&&trip.backslide<2,'보낸 말로 돌아가는 중에 아래로 다시 튀면 안 돼요 '+JSON.stringify(trip));
+    }
     assert.equal(await page.locator('.plop-sent').count(),0);
     assert.deepEqual(errors,[]);
     console.log(name,'ok');

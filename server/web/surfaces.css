@@ -63,8 +63,8 @@
 .add-media svg {width:18px;height:18px;stroke-width:1.8}
 .comp .add-media:hover {color:var(--ink);background:var(--well)}
 .comp button:disabled {opacity:.45;cursor:default}
-.comp .draft-media:not(:empty){display:flex;flex:0 0 100%;order:-1;gap:10px;padding:4px 4px 8px;overflow-x:auto;align-items:center}
-.comp.ln1:has(.draft-media:not(:empty)){flex-wrap:wrap}
+.comp .draft-media:not(:empty,.wd-live){display:flex;flex:0 0 100%;order:-1;gap:10px;padding:4px 4px 8px;overflow-x:auto;align-items:center}
+.comp.ln1:has(.draft-media:not(:empty,.wd-live)){flex-wrap:wrap}
 .comp .draft-media:empty{display:none}
 .draft-media small {font-size:13px;color:var(--ink3)}
 @media(max-width:600px),(pointer:coarse){

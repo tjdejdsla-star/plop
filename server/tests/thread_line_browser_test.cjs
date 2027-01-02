@@ -615,7 +615,7 @@ async function design(browser,width,lang){
    assert.equal((await corner(comp,'borderTop'+side+'Radius'))[0],'0px');
  }
  if(await page.evaluate(()=>CSS.supports('corner-shape','squircle'))){
-   if(at.wide)assert.match(top[1],/^(squircle|superellipse\(2\))$/);
+   if(at.wide)assert.equal(top[1],'superellipse(1.4)'); // Mac 연속 모서리에 맞춘 상자
    else assert.equal(top[1],'superellipse(1.3)');
  }
  const type=async selector=>line.locator(selector).first().evaluate(n=>getComputedStyle(n).fontSize);

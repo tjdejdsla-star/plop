@@ -34,10 +34,11 @@ async function choosing(t) {
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });
-  await t.check('다르게 쓰기를 눌렀다가 마음을 바꿈: 칸 옆에 남은 보기를 누르면 그것으로 답함', async () => {
+  await t.check('다르게 쓰기를 눌렀다가 마음을 바꿈: 보기를 다시 고르고 확정하면 그 답만 전달됨', async () => {
     const { id } = await t.give('로그인 화면 또 만들어 줘', { want: 'me' });
     await t.press(`${HOME} ${card('write-there')}`);
-    await t.press(`${HOME} .tc-pick button:has-text("계정 화면")`);
+    await t.sees(HOME + ' .tc-write input');
+    await choose(t, HOME, '계정 화면');
     await ended(t, id, '고르신 대로 할게요: 계정 화면');
     await nothingLeft(t);
   });

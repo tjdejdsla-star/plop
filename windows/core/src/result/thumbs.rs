@@ -71,6 +71,36 @@ pub fn at(url: &str) -> String {
     format!("{}/thumb", url.strip_suffix("/file").map_or(url.into(), |u| u.replacen("/jobs/", "/done/", 1)))
 }
 
+/// 목록과 카드가 동시에 처음 열려도 같은 그림은 한 번만 그린다.
+/// 다른 파일을 그리는 동안이나 이미 만들어 둔 그림을 읽을 때는 기다리지 않는다.
+fn cached(out: PathBuf, draw: impl FnOnce(&Path) -> Option<Vec<u8>>) -> Option<PathBuf> {
+    use parking_lot::Mutex;
+    use std::collections::HashMap;
+    use std::sync::{Arc, LazyLock, Weak};
+
+    type Pending = HashMap<PathBuf, Weak<Mutex<()>>>;
+    static MAKING: LazyLock<Mutex<Pending>> = LazyLock::new(Mutex::default);
+    if out.is_file() {
+        return Some(out);
+    }
+    let gate = {
+        let mut pending = MAKING.lock();
+        if let Some(gate) = pending.get(&out).and_then(Weak::upgrade) {
+            gate
+        } else {
+            pending.retain(|_, gate| gate.strong_count() != 0);
+            let gate = Arc::new(Mutex::new(()));
+            pending.insert(out.clone(), Arc::downgrade(&gate));
+            gate
+        }
+    };
+    let _guard = gate.lock();
+    if !out.is_file() {
+        write_file(&out, &draw(&out)?).ok()?;
+    }
+    Some(out)
+}
+
 /// 만들어 둔 것이 있으면 그것, 없으면 만든다. key 는 어느 결과의 것인가("12", "12-s0").
 pub fn of(key: &str, f: &Found) -> Option<PathBuf> {
     if let Some(shot) = rendered(f) {
@@ -78,12 +108,8 @@ pub fn of(key: &str, f: &Found) -> Option<PathBuf> {
         let identity = format!("{}-{:?}-{}", shot.display(), meta.modified().ok()?, meta.len());
         let key = format!("{key}-near-{}.jpg", &sha256_hex(identity.as_bytes())[..20]);
         let out = conf::data().join(KEPT).join(key);
-        if out.is_file() {
-            return Some(out);
-        }
-        if let Some(bytes) = open(&shot).and_then(|img| small(near(img), PAGE)) {
-            write_file(&out, &bytes).ok()?;
-            return Some(out);
+        if let Some(saved) = cached(out, |_| small(near(open(&shot)?), PAGE)) {
+            return Some(saved);
         }
     }
     if !can(f) {
@@ -91,11 +117,14 @@ pub fn of(key: &str, f: &Found) -> Option<PathBuf> {
     }
     let page = f.kind == "html";
     let out = conf::data().join(KEPT).join(format!("{key}-{}{}.jpg", stamp(&f.path), if page { "-near" } else { "" }));
-    if !out.is_file() {
-        let img = open(&f.path).or_else(|| drawn(f, &out))?;
-        write_file(&out, &if page { small(near(img), PAGE) } else { small(img, SIDE) }?).ok()?;
-    }
-    Some(out)
+    cached(out, |path| {
+        let img = open(&f.path).or_else(|| drawn(f, path))?;
+        if page {
+            small(near(img), PAGE)
+        } else {
+            small(img, SIDE)
+        }
+    })
 }
 
 /// 흰색으로 합성하면 둥근 모서리에 흰 선이 남으므로 핵심 영역은 투명도를 유지한다.
@@ -105,14 +134,13 @@ pub(crate) fn draft_screen(key: &str, f: &Found, focus: bool) -> Option<PathBuf>
     let meta = shot.metadata().ok()?;
     let identity = format!("{}-{:?}-{}", shot.display(), meta.modified().ok()?, meta.len());
     let out = conf::data().join(KEPT).join(format!("{key}-{scope}-{}.png", &sha256_hex(identity.as_bytes())[..20]));
-    if !out.is_file() {
+    cached(out, |_| {
         let image = open(&shot)?;
         let img = if image.width().max(image.height()) > PAGE { image.thumbnail(PAGE, PAGE) } else { image };
         let mut bytes = std::io::Cursor::new(Vec::new());
         DynamicImage::ImageRgba8(img.into_rgba8()).write_to(&mut bytes, image::ImageFormat::Png).ok()?;
-        write_file(&out, bytes.get_ref()).ok()?;
-    }
-    Some(out)
+        Some(bytes.into_inner())
+    })
 }
 
 /// 대화에 다시 펼친 HTML 결과도 같은 부분을 더 높은 해상도로 보여 준다.
@@ -125,7 +153,7 @@ pub(crate) fn result_screen(key: &str, f: &Found) -> Option<PathBuf> {
     let meta = src.metadata().ok()?;
     let id = format!("{}-{:?}-{}", src.display(), meta.modified().ok()?, meta.len());
     let out = conf::data().join(KEPT).join(format!("{key}-detail1-{}.png", &sha256_hex(id.as_bytes())[..20]));
-    if !out.is_file() {
+    cached(out, |_| {
         let pic = open(&src)?;
         let pic = if pic.width().max(pic.height()) > PAGE { pic.thumbnail(PAGE, PAGE) } else { pic };
         let pic = if pic.height() > pic.width() {
@@ -136,9 +164,8 @@ pub(crate) fn result_screen(key: &str, f: &Found) -> Option<PathBuf> {
         };
         let mut bytes = std::io::Cursor::new(Vec::new());
         pic.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
-        write_file(&out, bytes.get_ref()).ok()?;
-    }
-    Some(out)
+        Some(bytes.into_inner())
+    })
 }
 
 /// 제목 아래 실선에 붙는 66×44 그림 전용. 큰 미리 보기나 원본의 주소와 크기는 바꾸지 않는다.
@@ -148,15 +175,14 @@ pub(crate) fn strip(key: &str, f: &Found) -> Option<PathBuf> {
         let meta = src.metadata().ok()?;
         let id = format!("{}-{:?}-{}-{fixed}", src.display(), meta.modified().ok()?, meta.len());
         let out = conf::data().join(KEPT).join(format!("{key}-strip2-{}.png", &sha256_hex(id.as_bytes())[..20]));
-        if !out.is_file() {
+        cached(out, |_| {
             let pic = open(src)?;
             let pic = if pic.width().max(pic.height()) > PAGE { pic.thumbnail(PAGE, PAGE) } else { pic };
             let tile = strip_tile(pic, fixed)?;
             let mut bytes = std::io::Cursor::new(Vec::new());
             tile.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
-            write_file(&out, bytes.get_ref()).ok()?;
-        }
-        Some(out)
+            Some(bytes.into_inner())
+        })
     };
     focused(f)
         .and_then(|p| render(&p, true))
@@ -280,7 +306,8 @@ fn drawn(f: &Found, out: &Path) -> Option<DynamicImage> {
     if ext(&f.path) == "svg" {
         return open(&viewable::picture(&f.path)?);
     }
-    let base = out.with_extension(token(6));
+    // 확장자를 html, png, ql로 바꿔도 요청마다 작업 이름이 달라야 한다.
+    let base = out.with_file_name(format!("look-{}", token(16)));
     let (sheet, png) = (base.with_extension("html"), base.with_extension("png"));
     let from = match f.kind {
         "text" => write_file(&sheet, sheet_of(&f.path).as_bytes()).ok().map(|()| &sheet)?,
@@ -551,6 +578,51 @@ mod tests {
     }
 
     /// 훑어보기가 정말 그린 것을 본다: 세로로 긴 그림이 잘리지 않고, 글과 페이지와 영상에 무언가 그려져 있다.
+    #[test]
+    fn a_failed_thumbnail_can_be_retried_and_the_next_render_is_shared() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let out = crate::temp::folder("preview-cache").join("first.png");
+        assert!(cached(out.clone(), |_| None).is_none());
+        let start = std::sync::Barrier::new(4);
+        let calls = AtomicUsize::new(0);
+        std::thread::scope(|pool| {
+            for _ in 0..4 {
+                pool.spawn(|| {
+                    start.wait();
+                    let got = cached(out.clone(), |_| {
+                        calls.fetch_add(1, Ordering::SeqCst);
+                        Some(vec![1, 2, 3])
+                    });
+                    assert_eq!(std::fs::read(got.unwrap()).unwrap(), [1, 2, 3]);
+                });
+            }
+        });
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_list_and_the_open_card_can_request_the_first_picture_together() {
+        let work = room();
+        std::fs::write(work.join("작업실/shop.html"), "<body style='background:#0a0'><h1>가게 첫 화면</h1>").unwrap();
+        let page = look("작업실/shop.html").unwrap();
+        let start = std::sync::Barrier::new(4);
+        let pictures = std::thread::scope(|pool| {
+            let requests = [of, strip, of, strip].map(|get| {
+                let (page, start) = (&page, &start);
+                pool.spawn(move || {
+                    start.wait();
+                    get("1", page).and_then(|path| open(&path).map(|_| path))
+                })
+            });
+            requests.map(|request| request.join().unwrap())
+        });
+        assert!(pictures.iter().all(Option::is_some), "{pictures:?}");
+        assert_eq!(pictures[0], pictures[2]);
+        assert_eq!(pictures[1], pictures[3]);
+        assert_ne!(pictures[0], pictures[1]);
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn first_looks_are_really_drawn() {
