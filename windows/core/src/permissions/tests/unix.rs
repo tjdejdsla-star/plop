@@ -368,16 +368,18 @@ fn preexisting_app_deploy_scripts_require_confirmation_even_in_super() {
     let p = crate::testing::Plop::new();
     let c = std::sync::Arc::new(json!({"perm_level": "super"}));
     let cwd_str = dir.to_string_lossy().replace('\\', "/");
-    for cmd in [
-        run(&tf),
-        run(&mac),
-        "cp -R dist/MyApp.app /Applications/MyApp.app".to_string(),
-        "cp -R dist/MyApp.app /Users/me/Applications/MyApp.app".to_string(),
-        "rsync -a --delete build/plop.app/ /Applications/plop.app/".to_string(),
+    // /Applications는 Mac에서만 설치 위치다. 실제 임시 파일은 위의 호스트 경로로, Mac 경로는 항상 Mac 환경으로 판정한다.
+    let mac_paths = unix();
+    for (cmd, ground, here) in [
+        (run(&tf), &g, cwd_str.as_str()),
+        (run(&mac), &g, cwd_str.as_str()),
+        ("cp -R dist/MyApp.app /Applications/MyApp.app".to_string(), &mac_paths, "/Users/me/Work"),
+        ("cp -R dist/MyApp.app /Users/me/Applications/MyApp.app".to_string(), &mac_paths, "/Users/me/Work"),
+        ("rsync -a --delete build/plop.app/ /Applications/plop.app/".to_string(), &mac_paths, "/Users/me/Work"),
     ] {
         let input = json!({"command": cmd});
         let call = super::super::Call { tool: "Bash", input: &input, job: None, id: "" };
-        let dec = super::super::judge::decide_on(&p.app, &call, Some(&cwd_str), c.clone(), g.clone());
+        let dec = super::super::judge::decide_on(&p.app, &call, Some(here), c.clone(), ground.clone());
         let ask_id = match dec.verdict {
             super::super::Verdict::Ask(id) => id,
             v => panic!("must ask before deploy/install ({cmd}): {v:?}"),
