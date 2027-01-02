@@ -154,6 +154,25 @@ function threadLine({pause,move,resize,log}){
     };
     el.onkeydown=e=>{if(e.key==='Escape'&&panel){e.stopPropagation();e.preventDefault();press('close')}};
   }
+  // 한 장을 이미 보고 있을 때에는 답장 위에 같은 시안으로 가는 줄을 또 띄우지 않는다.
+  // 여러 물음, 진행 중인 일, 새 결과나 펼쳐 둔 목록은 항상 접근할 수 있어야 한다.
+  let draftWatch;
+  function visibleDraft(ref){
+    const line=root.querySelector('.thread-line');
+    const target=ref&&line?.closest('.app.nar')&&root.querySelector(`.th-bd .tc[data-ref="${CSS.escape(ref)}"] .tc-drafts`);
+    if(target&&draftWatch?.target===target&&draftWatch.line===line)return;
+    draftWatch?.observer.disconnect();draftWatch=null;
+    line?.classList.remove('draft-in-view');
+    if(!target||!line||!window.IntersectionObserver)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(!target.isConnected){observer.disconnect();return}
+      if(draftWatch?.observer!==observer)return;
+      const visible=entries[entries.length-1].isIntersecting;
+      if(visible&&line.contains(line.getRootNode().activeElement))return;
+      line.classList.toggle('draft-in-view',visible);
+    },{root:target.closest('.th-bd')});
+    draftWatch={target,line,observer};observer.observe(target);
+  }
   function draw(input){
     if(!root)return;
     const results=items.filter(r=>r.kind==='result'),fresh=results.filter(r=>news.pending.includes(key(r)));
@@ -208,6 +227,8 @@ function threadLine({pause,move,resize,log}){
     details+=turnCard.cards(cards,{here:true,keys:true});
     const body=details?`<div class="line-body${expanded&&work.length?' line-work':''}">${details}</div>`:'';
     put('.thread-line',html+body+(acts?`<div class="line-acts">${acts}</div>`:''),input);
+    visibleDraft(!expanded&&!fresh.length&&!work.length&&!details&&!acts&&qs.length===1&&
+      turnCard.comparing(q.card)?q.card.ref:null);
   }
   function press(a,input=byHand.input()){
     let go='';
@@ -247,7 +268,22 @@ function threadLine({pause,move,resize,log}){
     const cards=log().querySelectorAll('[data-card^="result:'+Number(job)+':"]');
     return cards[cards.length-1];
   }
-  return {sync,draw,latest,showResult(job){const el=latest(job);if(el)press(el.dataset.card)},
+  // 입력칸 아래에서 다시 그릴 때도 누른 순간 같은 일인지 확인한다.
+  function control(host,pressed){
+    if(root!==host||!host||pending().length)return '';
+    const all=jobs();
+    if(!all.length)return '';
+    const next=()=>{
+      if(all.length>1)return 'list';
+      const w=status(all[0]),job=+w.it.job;
+      if(w.held&&!w.it.lines?.some(l=>l.id==='hold'))return 'resume:'+job;
+      return w.running&&!w.held&&!turnCard.asks(job)?'pause:'+job:'';
+    };
+    const a=next();
+    if(a&&pressed===a)press(a);
+    return a;
+  }
+  return {sync,draw,control,latest,showResult(job){const el=latest(job);if(el)press(el.dataset.card)},
     focus(thread,ref){target={id:+thread,ref};if(+id===+thread)sync(root,id,items,turns,news)},
     /* 물음을 골라 들어온 스레드인가. 아직 그리기 전이어도 안다 */
     asking(thread){

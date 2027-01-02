@@ -88,7 +88,12 @@ async function check(browser,width,dark=false){
      const client=await page.context().newCDPSession(page);
      const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y:i.y+i.height*.34}]});
      await touch('touchStart',i.x+i.width*.78);
-     for(let n=1;n<=9;n++){await touch('touchMove',i.x+i.width*(.78-.065*n));await page.waitForTimeout(21)}
+     for(let n=1;n<=9;n++){
+       await touch('touchMove',i.x+i.width*(.78-.065*n));
+       // 책갈피가 달라진 상태에서 목록을 새로 읽어도 손 아래의 시안이 사라지지 않는다.
+       if(n===3)await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+       await page.waitForTimeout(21);
+     }
      await touch('touchEnd');await page.waitForTimeout(700);
      assert.equal(await slide.nth(1).getAttribute('aria-current'),'true');
      assert.equal(await choices.nth(1).getAttribute('aria-checked'),'false');

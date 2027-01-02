@@ -100,6 +100,11 @@ fn small(key: &str, f: Option<&Found>, rq: &Rq) -> Res {
         if let Some(path) = f.and_then(|src| thumbs::strip(key, src)) {
             return picture(&Found { path, kind: "image", ctype: "image/png" });
         }
+        // 목록에서만 쓰는 작은 그림이다. SVG·AVIF를 줄일 수 없는 기기에서는
+        // 원래 그림을 그대로 보여 준다. 문서나 사라진 파일로 대체하지 않는다.
+        if let Some(img) = f.filter(|x| x.kind == "image" && matches!(x.ctype, "image/svg+xml" | "image/avif")) {
+            return picture(img);
+        }
     }
     if rq.q_on("focus") {
         if let Some(path) = f.and_then(|src| thumbs::result_screen(key, src)) {
@@ -300,6 +305,30 @@ fn set_level(app: &A, rq: &Rq) -> Res {
 #[cfg(test)]
 mod literal_tests {
     use super::*;
+
+    #[test]
+    fn strips_work_for_vectors_without_a_system_thumbnailer() {
+        use crate::store::NewJob;
+        let work = files::tests::room();
+        let app = work.app();
+        let id = app.store.add_job(NewJob { title: "간판 도안".into(), raw: "간판 도안".into(), status: "done".into(), ..Default::default() });
+        let place = "작업실/drafts/도안.svg";
+        let original = work.join(place);
+        std::fs::write(&original, r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="blue"/></svg>"#).unwrap();
+        let rep = json!({"show_files":[{"path":place}]}).to_string();
+        app.store.x("UPDATE jobs SET path=?, report=? WHERE id=?", rusqlite::params![place, rep, id]);
+        for route in [format!("/done/{id}/thumb"), format!("/done/{id}/show/0/thumb"), format!("/jobs/{id}/thumb")] {
+            let url = format!("{route}?strip=1");
+            let rq = Rq::new("GET", &url, Default::default(), Default::default(), crate::http::Peer::Phone("test".into()));
+            let Reply::File(f) = crate::http::handle(&app, rq) else { panic!("그림이 없는 주소 {url}") };
+            assert!(f.headers.iter().any(|(k, v)| *k == "content-security-policy" && v == files::PICTURE_CSP));
+            if !crate::os::media::HERE {
+                assert_eq!(f.ctype, "image/svg+xml");
+                assert_eq!(f.path, original);
+            }
+            assert!(f.ctype.starts_with("image/"));
+        }
+    }
 
     #[test]
     fn narrow_list_previews_use_the_same_file_without_replacing_the_original() {

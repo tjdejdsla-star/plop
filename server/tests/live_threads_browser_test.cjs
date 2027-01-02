@@ -84,7 +84,7 @@ console.log('Screenshots',out);
      assert.match(await wd.locator('.rail').innerText(),/밝기를 맞추고/);
    }else{
      await page.evaluate(()=>window.plopWide.go('workbench'));
-     if(width<=900) await wd.locator('.work-desk [data-act=wbFind]').click();
+     if(width<=900) await wd.locator('.work-desk .phone-find [data-in=wbQuery]').waitFor();
      await wd.locator('.work-desk [data-in=wbQuery]').fill('기록 3');
      await page.evaluate(()=>window.plopWide.go('plop'));
      await wait(650);

@@ -13,6 +13,7 @@
 - Tab을 누르면 추천 문구가 입력칸에 들어가요. 검색어도 대소문자를 그대로 살려 쓰던 글 뒤에 붙일 수 있어요. 보내기를 눌러야 전송돼요.
 - 사진을 붙여 넣어도 파일 경로가 따라오지 않아요. 긴 파일명은 끝이 보이게 하고, 첨부파일을 여는 곳과 지우는 곳을 나눴어요.
 - 대화 속 스레드 이름이나 내 차례 카드 본문을 누르면 해당 대화가 열려요. 작은 창에서도 목록에 바로 결과를 펼칠 수 있어요.
+- 좁은 창에서 작업실, 프로젝트, 메모를 볼 때 아래에서 바로 검색할 수 있어요. 목록을 왼쪽으로 밀어 고정하거나 고정을 풀 수 있어요.
 - 검색창의 ×는 검색어만 지워요. 메모나 터미널을 연 직후 새로고침이 끝나도 선택한 화면이 유지돼요.
 - 긴 답에서 내 질문으로 돌아가거나, 맨 아래로 내리거나, 진행 단계를 접고 펼칠 때 읽던 위치가 튀는 문제를 고쳤어요.
 
@@ -53,6 +54,7 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 - Press Tab to insert a suggested reply, or append a search term with its original capitalization. Nothing is sent until you press Send.
 - Pasting a photo no longer inserts its path. Long filenames keep their endings visible. Opening and removing attachments have separate controls.
 - Click a thread name in a message or the body of a Your turn card to open the conversation. Expand results in the list even in a narrow window.
+- In a narrow window, search at the bottom of Workbench, Projects and Memos. Swipe a row to the left to pin or unpin it.
 - The × clears the search text and keeps your filters. Opening a memo or terminal during a refresh keeps that view on screen.
 - Your place now holds when you return to a question, scroll to the end or expand and collapse progress.
 

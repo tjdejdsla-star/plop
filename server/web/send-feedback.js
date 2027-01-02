@@ -16,7 +16,10 @@ const sendTok = (() => {
   // 확인이 늦게 와도 보낼 때의 입력 방식과 작성칸 위치를 쓴다.
   function sourceBox(button) {
     if (!button?.getBoundingClientRect) return button;
-    const rect = button.getBoundingClientRect();
+    // 짧은 답을 붙이는 사이 보내기가 받아쓰기·멈추기로 바뀌면 같은 칸의 보이는 단추를 잰다.
+    const next = button.nextElementSibling;
+    const visible = next?.matches('.phone-go') && !button.getClientRects().length ? next : button;
+    const rect = visible.getBoundingClientRect();
     return rect.width && rect.height ? {top:rect.top, input:byHand.input()} : null;
   }
   function arrival(pane, s, el) {

@@ -8,10 +8,16 @@
   --plop-fold:5px;
   --plop-action-curve:superellipse(1.3);
   --plop-box-curve:squircle;
+  /* 아이폰의 연속 곡선은 같은 반지름의 squircle보다 일찍 휜다. */
+  --plop-input-curve:superellipse(1.3);
   --plop-speech-curve:superellipse(1.5)
 }
 @media(max-width:600px){
   :root,:host{--plop-small:12px;--plop-medium:18px;--plop-large:24px;--plop-speech:22px}
+}
+/* 모바일 웹의 채팅은 가로 회전 뒤에도 아이폰의 곡률을 쓴다. */
+@media(max-width:900px){
+  :root,:host{--plop-speech:22px}
 }
 /* 보낸 말에만 오른쪽 아래 접힘이 있다. 상태 .me, .tog.bub, 답의 물 테두리는 제외한다. */
 .user>div,.past .user>div,.th .me:not(.rc-bar *),.home .bub:not(.tog),
@@ -46,7 +52,7 @@
   #composer-dialog,.composer-list>*,.folder-picker,.folder-picker button,.pbox,#pal-draft,
   #rail .nav,.folder,.leaf,.new-thread,.home-b,.slide,.sheets textarea,.shots button,
   .pjr button,.pjr img,.rm-ls button,.dr .list .sub .go,.dr .use .ur,.comp .lvb,
-  .wb-slide,.dr .li,.dr .dr-tools,.dr .dr-chat,.dr .dr-res,.dr-pv,.rm-card,.rm-ls,.pj-row,
+  .dr .li,.dr .dr-tools,.dr .dr-chat,.dr .dr-res,.dr-pv,.rm-card,.rm-ls,.pj-row,
   .mm-props,.mm-prow,.mm-intent,.mm-applied,.tk-lm,.tk-lm-prow,.mm-card,.mm-add,.mm-search,.mm-add input,.mm-add-btn,.mm-ap,.mm-ap textarea,.mm-file,
   .dig-card,.dig-ask,.dig-gave,.dig-row,.dig-hl,.dig-next,.dig-tool,.memo-line,
   .dg-b,.dg-card,.dg-lift,.dg-pic,.dg-notes .dg-tile,.dg-shots button,
@@ -55,7 +61,7 @@
   .acct-auth,.acct-auth button,.acct-tag,.acct-kinds,.acct-kind,.acct-feedback,.direct-field input,
   #pall .pi,.ctx.wdmemo input,.evf input,.field input,.field textarea,.search,.searchbox,#pj-search,.editor,.per-thread :is(input,textarea,select),
   #off-info,#off-info button,#noaip button,#offp button,.spot-tip,.spot-tip button,.file-open,
-  .line-note textarea,.change,.file,.dig-recycle,.marked img,.pv-cell img,.pjr .thumb,
+  .line-note textarea,.change,.file,.marked img,.pv-cell img,.pjr .thumb,
   .md-fthumb,.md-row .th,.md-code,.md pre,.quick-folder,.sh-path,.sh-more,.sh-img,.fold-b
 ):not([hidden]),.kv dd .kvb,.pjr::before,#toast[data-note]:not([data-note=undo])>button::before,
 .wb-row::before,.wb-row::after,.row.cur::before,.wr.cur::before,.line-top [data-line]::before{
@@ -66,22 +72,49 @@
 .pill,.pill .hl,.pill .tab,.tog,.tog button,.tog>.hl,.tab,.tk-chip,.sh-chip,.home .home-start button,
 .wb-proj,.pjf .pl,.dr-seg button,.mm-prog,
 .pv-draft-pick,.pv-seg,.pv-seg button,.mm-search,.search,.searchbox,#pj-search,
-#wdS .s3find,#wdS .s3i,#wdS .s3sel,#wdS .s3g,.dr .session-link,
+#wdS .s3find,#wdS .s3i,#wdS .s3sel,.dr .session-link,
 .th-pg .thread-results [data-line]{
   border-radius:var(--plop-small)
 }
 /* 짧은 이름표와 한 줄 답장칸은 높이가 낮아도 실행 알약으로 보이지 않게 한다. */
 .tc .tc-opts .tc-opt em,.th-sl-origin,.mm-badge,.mm-tag,.md-ext,#wdS .acct-tag{border-radius:6px}
 .composer.sq,.app.nar.tabs .ft .comp.ln1:not(.thread-line:not(:empty)+*){border-radius:var(--plop-medium)}
-.seg,.picks{border-radius:var(--plop-small)}
-.tc .tc-scope,.tc .tc-scope button{border-radius:var(--plop-small);corner-shape:var(--plop-box-curve)}
-.tc .tc-scope button{border-radius:calc(var(--plop-small) - 3px)}
-.seg button,.picks button,#wdS .s3g>button{border-radius:calc(var(--plop-small) - 2px)}
-.tc .as-plain .tc-opt>[role=radio],#wdS .s3x,.media-menu,.ctx,.sb-menu,
+#wdS .s3x,.media-menu,.ctx,.sb-menu,
 #toast.toast,.toast,.plop-sent{border-radius:var(--plop-medium)}
 .ask,.attachment-review,#composer-dialog{border-radius:var(--plop-large)}
 
-/* 실행·결정은 같은 알약. 한 줄·여러 줄 모두 실제 높이의 절반에서 멈춘다. */
+/* 설명을 읽고 비교하는 제안은 말풍선과 같은 곡률이다. 접힌 모서리는 없다.
+   그림이 들어간 시안은 그림·책갈피와 외곽선을 한 번만 자르므로 건드리지 않는다. */
+.tc .as-plain .tc-opt>[role=radio]{
+  border-radius:var(--plop-speech);
+  corner-shape:var(--plop-speech-curve)
+}
+/* 작성칸과 연결된 질문의 상하 모서리. 맞닿는 선은 직선이다. */
+@media(max-width:900px){
+  #composer,.composer,.thread-line,.comp.ln1,
+  .app.nar :is(.thread-line,.comp.ln1,.composer),html.wd-nar :is(.thread-line,.composer,#composer){
+    corner-shape:var(--plop-input-curve)
+  }
+  .app.nar .th-pg .ft,#dock{--tl-corner:24px}
+  /* 한 줄이라도 그림 단추와 바깥 윤곽 사이에 같은 여백을 둔다. */
+  /* 아이폰 기본 메시지처럼 한 줄에서 양끝을 닫고, 글이 늘어나면 26에서 멈춘다. */
+  #composer.composer.sq,.app.nar .ft .comp.ln1:not(.thread-line:not(:empty)+*),.app.nar .qadd.comp.ln1{
+    border-radius:26px;corner-shape:var(--plop-action-curve)
+  }
+  #decision:has(.thread-line:not(:empty))+#composer.composer.sq{
+    border-radius:0 0 var(--tl-corner) var(--tl-corner);corner-shape:var(--plop-input-curve)
+  }
+  .tc .as-plain .tc-opt>[role=radio]>span:last-child{padding-block:9px}
+  .tc .as-plain .tc-opt i{top:10px}
+  .tc .as-plain .tc-opt>[aria-checked=true]::after{top:13px}
+  .tc .tc-short .tc-opt i{top:calc(50% - 11px)}
+  .tc .tc-short .tc-opt>[aria-checked=true]::after{top:calc(50% - 7px)}
+}
+/* 짧은 선택·실행·결정은 같은 알약. 한 줄·여러 줄 모두 실제 높이의 절반에서 멈춘다. */
+.tc .as-plain.tc-short .tc-opt>[role=radio],
+.tc .tc-scope[role=group],.tc .tc-scope[role=group] button,
+.seg[role=group],.seg[role=group] button,.picks[role=group],.picks[role=group] button,
+#wdS .s3g[role=group],#wdS .s3g[role=group]>button,
 .primary,.soft,.mine,.home.hA .home-turn,.app.nrail .home-quick[data-act=results],
 .tbtn,.btn,.ask .bt button,.mc-act,.slab button,.sh-btn,.sh-open,.sh-path button,
 .dr-big,.dr-see,.dr-again,.tk-lm-btn,.mm-add-btn,.md-big,.md-retry,.rt-go a,

@@ -177,6 +177,9 @@ async function run(browser,width,mode){
       await page.locator('#studio .leaf[data-id="3"]').click();
     }else if(room||projectOnly){
       await page.evaluate(()=>window.plopWide.go('projects'));
+      const search=page.locator('#wd .projs .phone-find input:visible');
+      await search.waitFor();
+      await page.keyboard.press('n'); // '그 밖의 일'에 맡기기를 바로 여는 단축키
       const projectDraft=page.locator('#wd .projs .comp [data-in^="pj:"]:visible');
       await projectDraft.fill(msg);
       assert.equal(await projectDraft.inputValue(),msg);
@@ -221,7 +224,8 @@ async function run(browser,width,mode){
             opacity:frames.map(f=>Number(f.opacity)),
             bottom:pane?.getBoundingClientRect().bottom,
             remaining:pane.scrollHeight-pane.clientHeight-pane.scrollTop,
-            button:pane?.closest('.pg')?.querySelector('.snd')?.getBoundingClientRect().top,
+            button:[...(pane?.closest('.pg')?.querySelectorAll('.ft .comp :is(.snd,.phone-go)')||[])]
+              .find(b=>b.getClientRects().length)?.getBoundingClientRect().top,
             start:this.getBoundingClientRect().bottom
           });
         }

@@ -1,0 +1,230 @@
+/* iPhone의 배치·동작은 유지한다. 좁은 웹의 판은 불투명하게, 글자는 한 가지 잉크로.
+   대화 본문은 문서에, 조작부는 #wd의 shadow root에 있어서 두 곳에서 같이 쓴다. */
+.phone-go {display:none}
+@media (max-width:900px) {
+  :root, :host, .app.nar {
+    --phone-paper:#fff;
+    --phone-chip:#fbfbfb;
+    --phone-edge:#dedede;
+    --phone-pick:#e7e7e7;
+    --phone-text:#1a1a1a;
+    --phone-sub:#5f5f5f;
+    --phone-head:calc(62px + env(safe-area-inset-top,0px));
+    --phone-pad:12px;
+    --phone-hit:44px;
+  }
+  :root[data-theme=dark],:root[data-pc=k],:host([data-theme=dark]),.phone[data-c=k],.app.nar.t-dark,.t-dark .app.nar {
+    --phone-paper:#141414;
+    --phone-chip:#202020;
+    --phone-edge:#383838;
+    --phone-pick:#303030;
+    --phone-text:#ececec;
+    --phone-sub:#a0a0a0;
+  }
+  .app.nar {
+    --t-body:16px;--t-row:15px;--t-sub:13px;
+    --glass:var(--phone-chip);--glass-sh:none;--rim:inset 0 0 0 1px var(--phone-edge);
+    --float:none;--pop:0 4px 16px #00000014;
+  }
+  /* 글래스 장식 대신 실제 버튼의 윤곽을 보여 준다. */
+  .app.nar :is(button,.gl,.ph,.lh,.stop,.ft,.lt2,.wb-tabs,.dr,.drscrim,.media-menu,.dr-tools,.stg-tools,.sw,.s3back,.ctx,.pjh,.pjf,.qadd,.comp,.thread-line,.th-pl,.rm-pl,.pops,.toast),
+  .app.nar .tb-track::before,.app.nar .ib::before,.app.nar .rm-pg .ph .mid,
+  .plop-sent,.bub,.md-photo,.md-preview.md-visual,.md-it.md-vid,.rt .rt-pics .rt-it.rt-visual,.tc .tc-drafts .tc-opt>[role=radio],
+  :is(#toast,#toast[data-note],#scrim,.kbfade,#dock,#composer,.composer,.thread-line,.gl,.offline,.attachment-review,.media-menu,.tk-plop,.tk-me,.tc-zoom,.md-action,.tc-scope,.tc-scope button,.rt-actions,.s3back,.lg-box),
+  :is(.tc,.rc,.rt,.md-photo,.md-vid,.md-preview) :is(button,.rt-tx,.md-cap,.md-vid-ft,.md-head),
+  .has-strip [role=radio]>span:last-child {
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  }
+  .app.nar :is(.drshow,.s3back,.lt2 .ib,.ph .ib,.home .ib,.stg-tools>.ib,.stop .ib,.dr-tools .ib),
+  .app.nar :is(.work-desk,.dg) .lt2 .ib {
+    place-items:center;flex:0 0 var(--phone-hit);width:var(--phone-hit);height:var(--phone-hit);
+    padding:0;border-radius:50%;color:var(--phone-text);background:var(--phone-chip);
+    box-shadow:var(--rim);border:0;
+  }
+  .app.nar .mn .lh [data-act=pal],.app.nar .work-desk .lt2 .wb-reload {display:none}
+  .app.nar :is(.lh-bar,.lt2,.lh-bar .lh-t),
+  .app.nar :is(.work-desk,.dg) :is(.lt2,.lh-bar .lh-t) {
+    height:var(--phone-head);min-height:var(--phone-head);margin-block:0;
+  }
+  .app.nar .mn .pane .lh.lh-bar {padding:0 12px}
+  .app.nar .pg .lh-bar .lt2 {padding:env(safe-area-inset-top,0px) 0 0 48px;margin:0;gap:8px}
+  .app.nar .mn .pane .lh-bar .lh-t {padding-top:env(safe-area-inset-top,0px);font-size:16px;font-weight:620;letter-spacing:-.018em}
+  .app.nar .drshow {top:calc(9px + env(safe-area-inset-top,0px));left:12px}
+  .app.nar .dg .ut,.app.nar .work-desk #wb-tools {margin:10px 20px 0}
+  .app.nar .pg :is(.ut,.wb-tabs) {gap:0;align-items:stretch}
+  .app.nar .pg :is(.ut,.wb-tabs) button {min-height:44px;font-size:15px;letter-spacing:-.015em}
+  .app.nar .pg :is(.ut,.wb-tabs) button small {font-weight:500;font-size:13px}
+  .app.nar .mn .pane .ph {padding-inline:12px;gap:8px;background:var(--bg);box-shadow:none}
+  .app.nar .ph .mid {min-width:0}
+  .app.nar .mn .pane .ph :is(.ib,.mid) {margin:0}
+  .app.nar :is(.drshow,.s3back,.lt2 .ib,.ph .ib,.stg-tools>.ib):active,
+  .app.nar :is(.work-desk,.dg) .lt2 .ib:active {background:var(--phone-pick)}
+  .app.nar :is(.drshow,.lt2 .ib,.ph .ib)::before {background-image:none;box-shadow:none}
+  .app.nar .tb-track::before {background:var(--phone-paper);box-shadow:var(--rim)}
+  .app.nar .tb-track .tb-t {color:var(--phone-sub)}
+  .app.nar .tb-track .tb-t[aria-current] {color:var(--phone-text)}
+  .app.nar .tb-t svg {height:21px;width:21px}
+  .app.nar :is(.pg.work-desk,.pg.projs,.pg.dg)>.phone-find {
+    flex:none;display:flex;align-items:center;gap:8px;box-sizing:border-box;
+    width:calc(100% - 24px);max-width:760px;height:46px;min-height:46px;
+    margin:14px auto 6px;padding:0 2px 0 18px;border:0;
+    border-radius:999px;corner-shape:var(--plop-action-curve);
+    background:var(--phone-paper);color:var(--phone-sub);box-shadow:var(--rim);
+  }
+  .app.nar .pg>.phone-find:focus-within {box-shadow:inset 0 0 0 1px var(--phone-sub)}
+  .app.nar .phone-find label {flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:100%;cursor:text}
+  .app.nar .phone-find label svg {width:18px;height:18px;flex:none;stroke-width:1.9}
+  .app.nar .phone-find input {flex:1;min-width:0;height:44px;outline:none;border:0;padding:0 10px 0 0;margin:0;
+    color:var(--phone-text);background:transparent;font:inherit;font-size:16px;line-height:24px;letter-spacing:-.014em;appearance:none}
+  .app.nar .phone-find input::placeholder {color:var(--phone-sub);opacity:1}
+  .app.nar .phone-find input::-webkit-search-cancel-button {display:none;-webkit-appearance:none;appearance:none}
+  .app.nar .phone-find .find-clear {width:44px;height:44px;padding:0;margin:0;display:grid;place-items:center;border-radius:50%;flex:none;
+    color:var(--phone-sub);background:transparent;box-shadow:none}
+  .app.nar .phone-find .find-clear svg {width:17px;height:17px;stroke-width:2.5}
+  .app.nar .phone-find:has(input:placeholder-shown) .find-clear {display:none}
+  .app.nar .find-empty {margin:44px 20px;text-align:center;overflow-wrap:anywhere;word-break:keep-all;color:var(--phone-sub);font-size:15px;line-height:22px}
+  /* 아래 입력판 및 목록. 키보드와 안내 문구가 떠도 버튼의 중심선은 같다. */
+  .app.nar :is(.ft .comp.ln1,.pg.dg .qadd.comp),.app.nar.tabs .ft .comp.ln1,.app.nar .pg:has(.dw:not(.one)) .ft .comp.ln1 {
+    width:calc(100% - 24px);max-width:760px;margin-inline:auto;
+    box-sizing:border-box;border:0;background:var(--phone-paper);box-shadow:var(--rim);
+  }
+  .app.nar .pg.dg .qadd.comp {margin-block:14px 6px;flex:none}
+  .app.nar .ft .comp.ln1 textarea,.app.nar .pg.dg .qadd input {font-size:16px;line-height:24px}
+  .app.nar .ft::before,.app.nar .ft,.app.nar .thread-line,
+  .app.nar .projs .pjh,.app.nar .projs .pjf {background-image:none;box-shadow:none}
+  .app.nar .ft::before {background:var(--bg)}
+  .app.nar .dg-list-text .dg-row {border:0;box-shadow:none}
+  .app.nar .pg .pjf :is(.pl,.ib) {background:var(--phone-chip);box-shadow:var(--rim)}
+  .app.nar .pg .pjf {display:flex;justify-content:flex-end;align-items:center;gap:8px}
+  .app.nar .pg .pjf .ib {height:36px;width:36px;border-radius:50%}
+  .app.nar .pg .pjf .pl {min-height:36px}
+  .app.nar .dr,.app.nar.drov .dr,.app.nar.drag-nav .dr {background:var(--bg);box-shadow:none}
+  .app.nar .drscrim {background:rgb(0 0 0/.22)}
+  .app.nar:is(.drov,.drag-nav) .mn,.app.nar:has(.attachment-review[open]) .mn {filter:none}
+  .app.nar :is(.media-menu,.ctx,.dr-tools,.s3back,.toast) {background:var(--phone-paper);box-shadow:var(--rim)}
+  .app.nar :is(.rm-pl,.th-pl) {background:var(--phone-paper);box-shadow:none}
+  .app.nar .stg-tools,.app.nar .stop {background-image:none}
+  /* 밑변 색을 단색으로 이어 사진 위의 터치, 제목, 설명이 묻히지 않게 한다. */
+  .tc .tc-drafts .tc-opt.has-strip>[role=radio],
+  .rt .rt-pics .rt-it.rt-visual.has-strip,.md-photo.has-strip,.md-vid.has-strip,.md-preview.md-visual.has-strip {
+    background-image:none;background-color:var(--photo-band,var(--phone-paper))
+  }
+  .tc .tc-drafts .tc-opt.has-strip [role=radio]>span:last-child,.rt .rt-pics .rt-it.rt-visual.has-strip>.rt-tx,
+  .md-photo.has-strip>.md-cap,.md-vid.has-strip>.md-vid-ft,.md-preview.md-visual.has-strip>.md-head {
+    background:var(--photo-band,var(--phone-paper));box-shadow:none
+  }
+  .md-action,.md-action.md-play,.tc .tc-opt .tc-zoom,.tc .tc-drafts .tc-opt .tc-zoom,.tc .tc-review .tc-zoom {
+    background:#202020;color:#f5f5f5;box-shadow:inset 0 0 0 1px #ffffff30;filter:none
+  }
+  .md-light>.md-action,.md-light>.md-action.md-play,.tc .tc-drafts .tc-opt.md-light .tc-zoom,
+  .tc .md-light>.tc-zoom {background:#fbfbfb;color:#252525;box-shadow:inset 0 0 0 1px #16161625}
+  .tc .tc-scope button[aria-pressed=true] {background:var(--phone-paper);box-shadow:none}
+  .tc .tc-scope,.tc .tc-scope button {background-image:none}
+  #toast[data-note] {background:var(--note-paper);box-shadow:inset 0 0 0 1px var(--phone-edge)}
+  .stateline span.lit,.rc-lead[data-progress-light]>.tc-title,.rc-lead[data-progress-light]:not(:has(>.tc-title)) {
+    background:none!important;animation:none!important;-webkit-text-fill-color:currentColor!important;
+  }
+  .app.nar,.wd-nar .wd-host {
+    --bg:#f4f4f4;--paper:#fff;--well:#ebebeb;--ink:#1a1a1a;--ink2:#3c3c3c;--ink3:#676767;--line:#e6e6e6;
+  }
+  .app.nar.t-dark,.t-dark .app.nar,html.wd-nar:is([data-theme=dark],[data-pc=k]) .wd-host {
+    --bg:#000;--paper:#141414;--well:#1f1f1f;--ink:#ececec;--ink2:#c4c4c4;--ink3:#929292;--line:#222;
+  }
+  html.wd-nar:is([data-theme=dark],[data-pc=k]),html.wd-nar .phone[data-c=k] {--plop-surface:#000;--s-bg:#000}
+  html.wd-on.wd-nar .phone #composer {
+    left:12px;right:12px;margin-inline:auto;max-width:760px;
+    box-shadow:inset 0 0 0 1px var(--phone-edge);background:var(--phone-paper);
+  }
+  html.wd-on.wd-nar .phone #composer:has(textarea:focus-visible){box-shadow:inset 0 0 0 1px var(--phone-sub)}
+  html.wd-on.wd-nar:not(.wd-typing) .phone .screen.sh-tabs:not(.sh-box) #composer {
+    bottom:max(calc(var(--shb,0px) + 6px),calc(env(safe-area-inset-bottom,0px) + 6px))
+  }
+  .app.nar .home .home-turn {box-shadow:none}
+  .app.nar .home .home-turn,.app.nar .tb-track::before,.app.nar .dr .dr-tools {corner-shape:var(--plop-action-curve)}
+  .app.nar .dr .dr-tools .ib {background:transparent;box-shadow:none}
+  .app.nar .dr .dr-tools .ib:active {background:var(--pick)}
+  .app.nar .dr .dr-head .home-b {height:44px;background:none}
+  .app.nar .dr .dr-head .home-b svg {height:24px;width:73px}
+  .app.nar .dr .dr-head .st .dotw {box-shadow:none}
+  .app.nar:is(.drov,.drag-nav) .dr .drx {right:12px;top:calc(12px + env(safe-area-inset-top,0px))}
+  .app.nar .dr .dr-head {padding:0 2px}
+  .app.nar .dr .fix .mg::after {display:none}
+  .app.nar .dr .dr-chat .dr-name {font-weight:500}
+  .app.nar .dr .dr-chat.is-mine .dr-name {font-weight:600}
+  .app.nar .pg .ph button.mid {height:44px;min-width:0;padding:0;text-align:left;gap:2px;align-items:stretch;border-radius:8px}
+  .app.nar .pg .ph .mid b {font-size:15px;font-weight:620;line-height:20px}
+  .app.nar .pg .ph .mid small {font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .app.nar .phone-details {
+    position:fixed;inset:calc(var(--wd-top,0px) + var(--connection-row,0px) + env(safe-area-inset-top,0px) + 58px) 0 auto;
+    width:min(410px,100vw - 24px);max-height:min(68dvh,100% - 84px);margin-inline:auto;margin-block:0;
+    overflow:auto;overscroll-behavior:contain;padding:16px 18px;border:1px solid var(--phone-edge);
+    border-radius:18px;corner-shape:var(--pl-curve);background:var(--phone-paper);color:var(--phone-text);
+    box-shadow:0 8px 22px #0001;text-align:left
+  }
+  .app.nar .phone-details::backdrop {background:transparent}
+  .app.nar .phone-details .lab:not(:first-child) {margin-top:18px}
+  .app.nar .ph .title-phase {display:inline-grid;vertical-align:middle;place-items:center;margin-left:7px}
+  .app.nar .ph .title-phase .m-full,.app.nar .ph .title-phase .m-new {width:7px;height:7px}
+  .app.nar .ph .title-phase .m-turn {width:11px;height:11px}
+  .app.nar .pg .ph .mid[aria-pressed=true] b {text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--phone-sub)}
+  /* 찾기와 탭은 목록 밖에 있다. 가려지는 자리를 목록 안에 두 번 남기지 않는다. */
+  .app.nar .work-desk .work-scroll {padding-bottom:10px}
+  .app.nar .wb-name b {font-size:15px;font-weight:530}
+  .app.nar .wb-row.is-me .wb-name b {font-weight:610}
+  .app.nar .pg .pjgo {font-weight:580}
+  .app.nar .pg .pjf {padding-inline-end:20px}
+  .app.nar .pg .pjf .pl {font-size:13px;font-weight:530;padding-inline:14px}
+  .app.nar .ph .ib[hidden],.app.nar .drx[hidden] {display:none}
+  .app.nar .th-pg .ft .thread-line {margin-inline:auto;width:calc(100% - 24px);max-width:760px}
+  .app.nar .thread-line {--tl-bg:var(--phone-paper)}
+  .app.nar .pg .ft .comp.ln1 {min-height:52px}
+  .app.nar .pg .ft .comp.ln1:focus-within {box-shadow:inset 0 0 0 1px var(--phone-sub)}
+  .app.nar .ph .thread-results .line-compact {color:var(--phone-sub)}
+  .app.nar .mn .pane .pg.projs .bd {padding-top:0}
+  .app.nar .pjs+.pjs {border-color:var(--line)}
+  .app.nar .pg .dg-list-text .dg-row::after {content:none}
+  .app.nar .pg .dg-list-text .dg-row {min-height:60px}
+  .app.nar .dg .dg-none .dg-b {border-radius:999px;corner-shape:var(--plop-action-curve)}
+  .app.nar .pg :is(.dg-none,.wb-msg):only-child {margin-block:auto}
+  .app.nar .pg .bd:has(>.dg-none:only-child){display:flex;flex-direction:column;padding-block:0}
+  .app.nar .pg .bd>.dg-none:only-child {padding-block:18px}
+  .app.nar .pg .bd>.dg-none b {font-size:18px;line-height:26px}
+  .app.nar .pg .bd>.dg-none p {line-height:22px;max-width:26em}
+  .app.nar .pg .bd>.dg-none .dg-b {min-height:44px}
+  .app.nar .pg .ph,.app.nar .pg .lh-bar {isolation:isolate}
+  .app.nar .pg .lh-bar .lh-t {pointer-events:none;line-height:22px}
+  .app.nar .pg .lt2 .ib svg,.app.nar .ph .ib svg {width:20px;height:20px}
+  .app.nar .pg .lh-bar .lt2 .ib.on {background:var(--phone-pick)}
+  .app.nar .media-menu,.rt .rt-actions {background:var(--phone-paper);box-shadow:0 4px 16px #00000014}
+  html.wd-nar .plop-sent,html.wd-nar .phone .bub,.app.nar .bub {background:var(--phone-chip);box-shadow:inset 0 0 0 1px var(--phone-edge)}
+  .app.nar :is(.s3back,.today-h .ib,.stop .ib,.stg-tools .ib,.tb .ib) {background:var(--phone-chip);box-shadow:var(--rim)}
+  .app.nar .rm-pg .ph .mid {background:var(--phone-chip);box-shadow:var(--rim)}
+  .app.nar .phone-find .find-clear svg {background:var(--phone-sub);color:var(--phone-paper);border-radius:50%;padding:2px;box-sizing:border-box}
+  .app.nar .phone-find .find-clear:active svg {background:var(--phone-text)}
+  .app.nar :is(.media-menu,.ctx,.stg-tools,.ft,.attachment-review,.gl,.comp,.composer) ::before {backdrop-filter:none;-webkit-backdrop-filter:none}
+  :is(.media-menu,#composer-dialog,.attachment-review,dialog)::backdrop {-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  html.wd-nar .sb-menu {background:var(--phone-paper);box-shadow:inset 0 0 0 1px var(--phone-edge),0 6px 24px #00000012;backdrop-filter:none}
+  html.wd-nar .tc .tc-scope button[aria-pressed=true] {background:var(--phone-paper);box-shadow:none}
+  html.wd-nar :is(.th-me,.rm-me) {font-size:16px;letter-spacing:-.014em}
+  /* 아이폰의 한 자리 동작. 보내는 중이거나 글을 쓰면 원래 단추를 쓴다. */
+  .app.nar .comp .snd:has(+.phone-go),html.wd-nar #composer #send:has(+.phone-go) {display:none}
+  .app.nar .comp .phone-go,html.wd-nar #composer .phone-go {
+    grid-column:5;grid-row:2/4;align-self:end;justify-self:center;position:relative;z-index:1;
+    width:38px;height:38px;border-radius:50%;padding:0;border:0;display:grid;place-items:center;flex:none;
+    color:var(--bg,#f4f4f4);background:var(--phone-text);transition:transform .18s ease;
+  }
+  html.wd-nar #composer .phone-go {color:var(--s-on-inv);background:var(--s-inv)}
+  :is(.comp,#composer) .phone-go svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.85}
+  :is(.comp,#composer) .phone-go::after {content:'';position:absolute;inset:-3px}
+  :is(.comp,#composer) .phone-go[data-control=finish] {outline:1.5px solid var(--phone-text);outline-offset:2px}
+  :is(.comp,#composer) .phone-go:active {transform:scale(.94)}
+  @media (max-height:520px) {
+    .app.nar {--phone-head:calc(52px + env(safe-area-inset-top,0px))}
+    .app.nar .drshow {top:calc(4px + env(safe-area-inset-top,0px))}
+    .app.nar :is(.pg.work-desk,.pg.projs,.pg.dg)>.phone-find {margin-block:4px}
+    .app.nar .dg .ut,.app.nar .work-desk #wb-tools {margin-top:0}
+  }
+  @media (forced-colors:active) {
+    .app.nar .phone-find,.app.nar .tb-track::before,.app.nar :is(.ph,.lt2) button {outline:1px solid ButtonText}
+  }
+}

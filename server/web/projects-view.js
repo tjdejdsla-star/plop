@@ -86,10 +86,14 @@ function pjRow(t,cur){
   return `<button class="row pjl is-${t.s}${cur?' cur':''}" data-act="pick" data-v="th:${t.id}" data-tid="${t.id}"${cur?' aria-current="true"':''}><span class="tx"><span class="tt">${esc(t.t)}${pinMark(t)}${isMutedT(t.id)?MUTEI:''}</span>${sub?`<span class="lt">${esc(sub)}</span>`:''}</span>${pjSignal(t)}</button>${pjShots(t)}`;
 }
 function pjSection(p,sel,made){
-  const extra=p.loose?pjLoose():[], rows=pjSorted(p), state=pjState(p), mine=extra.length+rows.filter(t=>t.s==='mine').length;
+  const query=phoneFind.text('projects'), allRows=!query||phoneFind.match(PN(p.n),query);
+  const wanted=t=>allRows||phoneFind.match(t.t,query);
+  const extra=p.loose?pjLoose().filter(wanted):[], rows=pjSorted(p).filter(wanted);
+  if(!allRows&&!extra.length&&!rows.length)return '';
+  const state=pjState(p), mine=extra.length+rows.filter(t=>t.s==='mine').length;
   const all=extra.map(x=>()=>`<button class="row pjl is-mine" data-act="${x.act}" data-id="${esc(x.id)}"><span class="tx"><span class="tt">${esc(x.t)}</span><span class="lt">${esc(x.s)}</span></span><span class="mk" role="img" aria-label="${PJS.mine}">${pjMark('mine')}</span></button>`)
     .concat(rows.map(t=>()=>pjRow(t,sel?.id===t.id)));
-  const cut=S.pjMore.has(p.n)?all.length:PJN, left=all.length-cut, name=esc(PN(p.n)), rcur=sel?.t==='room'&&sel.id===p.n;
+  const cut=query||S.pjMore.has(p.n)?all.length:PJN, left=all.length-cut, name=esc(PN(p.n)), rcur=sel?.t==='room'&&sel.id===p.n;
   return `<section class="pjs" data-pjn="${esc(p.n)}"><div class="pjh" data-v="${esc(p.n)}"${p.loose?'':` data-pj="${esc(p.n)}"`}><button class="pjgo${rcur?' cur':''}" data-act="${p.loose?'pjfold':'pjroom'}" data-v="${esc(p.n)}"${rcur?' aria-current="true"':''}>${ic('deskFolder','pji')}<span class="pjn"><b>${name}${isMutedP(p.n)?MUTEI:''}</b></span><span class="num">${mine>1?mine:''}</span><span class="mk"${PJS[state]?` role="img" aria-label="${PJS[state]}"`:''}>${pjMark(state)}</span></button><button class="pjcv" data-act="pjfold" data-v="${esc(p.n)}" aria-expanded="false" aria-label="${name} 펼치기">${ic('chev','cv')}</button></div>
    <div class="pjx" inert><div>${all.slice(0,cut).map(f=>f()).join('')||'<p class="pj0">작업 없음</p>'}${left>0?`<button class="pjm" data-act="pjmore" data-v="${esc(p.n)}">${left}개 더 보기${ic('chev')}</button>`:''}
    <div class="pjf">${p.loose?`<button class="pl" data-act="pjask" data-v="${esc(p.n)}">${ic('plus')}맡기기</button>`:`<button class="pl" data-act="pjroom" data-v="${esc(p.n)}">${ic('room')}대화하기</button>`}${made?`<button class="pl" data-act="pjmade" data-v="${esc(p.n)}">만든 것 ${made}</button>`:''}${p.loose?'':`<button class="ib" data-act="more" data-id="${esc(p.n)}" data-k="proj" aria-label="${name} 더 보기" title="더 보기">${ic('more')}</button>`}</div></div></div></section>`;
@@ -97,11 +101,11 @@ function pjSection(p,sel,made){
 function projectsHTML(){
   const sel=narOn()?null:selOf('projects'), P=pjList(), made_={};
   for(const x of made())made_[x.p||LOOSE]=(made_[x.p||LOOSE]||0)+1;
-  return `<div class="pg projs"><div class="bd">${LH('프로젝트','',srchB(),true)}<div class="lpad">${cardsBad()?(P.length?ldRowHTML('projects'):ldEmptyHTML('projects')):''}${P.map(p=>pjSection(p,sel,made_[p.n])).join('')||(cardsBad()?'':empty('작업 없음'))}${mcRows('new')}</div></div>${pjFoot()}</div>`;
+  return `<div class="pg projs"><div class="bd">${LH('프로젝트','',srchB(),true)}<div class="lpad">${cardsBad()?(P.length?ldRowHTML('projects'):ldEmptyHTML('projects')):''}${P.map(p=>pjSection(p,sel,made_[p.n])).join('')||(cardsBad()?'':phoneFind.text('projects')?phoneFind.empty('projects'):empty('작업 없음'))}${mcRows('new')}</div></div>${pjFoot()}</div>`;
 }
 function pjFoot(){
-  const n=S.pjTo||(narOn()?LOOSE:'');
-  if(!n)return '';
+  const n=S.pjTo;
+  if(!n)return phoneFind.field('projects');
   const to=S.pjTo?`<div class="pjto"><span>${n===LOOSE?'plop 에':esc(ptc(PN(n),'에'))} 맡기기</span><button class="ib" data-act="pjask" data-v="" aria-label="닫기" title="닫기 (esc)">${ic('x')}</button></div>`:'';
   return foot(to+comp('메시지 입력','pj:'+n));
 }
@@ -115,14 +119,20 @@ function pjSet(s,on){
   s.classList.toggle('on',on); s.querySelector('.pjcv').setAttribute('aria-expanded',on); box.inert=!on;
   if(on)pjLoadShots(box);
 }
-function pjPaint(pane){ for(const s of pane.querySelectorAll('.pjs'))pjSet(s,!!S.pjOpen[s.dataset.pjn]); }
+function pjPaint(pane){ for(const s of pane.querySelectorAll('.pjs'))pjSet(s,phoneFind.text('projects')?!phoneFind.folded.has(s.dataset.pjn):!!S.pjOpen[s.dataset.pjn]); }
 function pjFold(n){
-  const s=pjEl(n), on=!S.pjOpen[n];
+  const s=pjEl(n);
   if(!s)return;
+  const search=!!phoneFind.text('projects'),on=search?phoneFind.folded.has(n):!S.pjOpen[n];
   // 위에 붙어 있던 머리에서 접으면 그 머리가 제자리에 남는다.
   const bd=s.closest('.bd'), gap=()=>s.getBoundingClientRect().top-bd.getBoundingClientRect().top, stuck=!on&&gap()<0;
-  if(on)S.pjOpen[n]=true; else delete S.pjOpen[n];
-  pjKeep(); pjSet(s,on);
+  if(search){
+    if(on)phoneFind.folded.delete(n);else phoneFind.folded.add(n);
+  }else{
+    if(on)S.pjOpen[n]=true; else delete S.pjOpen[n];
+    pjKeep();
+  }
+  pjSet(s,on);
   if(stuck)bd.scrollTop+=gap();
   if(on)pjLoad(n);
 }

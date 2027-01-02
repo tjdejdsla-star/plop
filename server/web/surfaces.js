@@ -55,6 +55,9 @@ function drawerGestures(a){
     const target=e.composedPath()[0], t=e.touches[0], open=a.classList.contains('drov');
     if(!open && (t.clientX>30 || !a.classList.contains('ntop') || target.closest?.('input,textarea,canvas,[contenteditable]'))) return;
     if(open && !target.closest?.('.dr,.drscrim')) return;
+    // 왼쪽 가장자리와 빈 곳에서는 서랍을 닫고, 고정할 수 있는 제목에서는 아이콘을 연다.
+    const row=open&&t.clientX>30&&target.closest?.(wbSwipeRows);
+    if(row&&wbPinTarget(row)) return;
     const panel=$('.dr'), bounds=panel.getBoundingClientRect(), w=Math.max(1,bounds.width);
     const travel=Number(getComputedStyle(panel).getPropertyValue('--travel'))||1;
     // Reversing a sliding drawer starts where the panel is now.
@@ -310,6 +313,7 @@ function drawMedia(){
     box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
     if(box.atBusy||box.sending&&!key.startsWith('th:')){const t=doc.createElement('small');if(box.sending)t.textContent='보내는 중';else attWait(t);row[attUps.size&&!box.sending?'prepend':'append'](t);}
   }
+  phoneGo.sync();
 }
 function setMediaText(key,value){
   if(value)DRAFT[key]=value;else delete DRAFT[key];
@@ -504,7 +508,7 @@ function drawerThreads(projects){
         <div id="${key}" class="dr-shots${ro?' open':''}" ${ro?'':'inert'}><div>${shots}</div></div>`;
     }).join('')}
   </section>` : '';
-  return {pins:group('고정됨',pinned),chats:group('채팅',recent,`<button data-act="history">${ic('clock')}대화 기록</button>`)};
+  return {pins:group('고정됨',pinned),chats:group('스레드',recent,`<button data-act="history">${ic('clock')}대화 기록</button>`)};
 }
 
 function drawerFooter(own,narrow){
@@ -517,13 +521,13 @@ function drawerFooter(own,narrow){
                   `${settings}${session}<span class="sp"></span>${srchB()}`;
 }
 
-function drawerNavigation(menu,active,narrow,tail=''){
+function drawerNavigation(menu,active,narrow,tail='',workLink=''){
   const rows=menu.map(([page,icon,title,n,hot],i)=>`<div class="li${active===page?' on':''}" data-sel="${page}">
     <button class="go" data-act="page" data-v="${page}" ${active===page?'aria-current="page"':''} title="${title} (${i+1})">${ic(icon)}<span class="t">${title}</span>
     ${n&&hot&&!(OFF&&OFF.on)?`<small class="hot">${n}</small>`:''}</button></div>`);
   if(!narrow) return rows.join('');
   const open=!!S.drawerMore;
-  return `<div class="li${active==='projects'?' on':''}" data-sel="projects"><button class="go" data-act="page" data-v="projects" ${active==='projects'?'aria-current="page"':''}>${ic('deskFolder')}<span class="t">프로젝트</span></button></div><div class="li"><button class="go dr-more" data-act="drmore" aria-controls="dr-more-pages" aria-expanded="${open}">
+  return `<div class="li${active==='projects'?' on':''}" data-sel="projects"><button class="go" data-act="page" data-v="projects" ${active==='projects'?'aria-current="page"':''}>${ic('deskFolder')}<span class="t">프로젝트</span></button></div>${workLink}<div class="li"><button class="go dr-more" data-act="drmore" aria-controls="dr-more-pages" aria-expanded="${open}">
     ${ic('grid')}<span class="t">더 보기</span>${ic('chev')}</button></div>
     <div id="dr-more-pages" class="sub${open?' open':''}" ${open?'':'inert'}><div>${rows.join('')}${tail}</div></div>`;
 }

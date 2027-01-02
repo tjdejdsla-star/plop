@@ -2432,6 +2432,8 @@ html[data-studio] #wd[data-studio-overlay]{pointer-events:none!important}
 /* piece thread-line.css */
 /* piece corners.css */
 /* piece mark.css */
+</style><style id="phone-style">
+/* piece phone.css */
 </style><style id="attachment-tray">
 /* piece workfolders.css */
 /* piece attachment-tray.css */
@@ -9068,7 +9070,7 @@ function mmFillList(listEl,d,rerender){ listEl.textContent='';
     var ab=h('button','tk-lm-btn'+(it.action==='apply'&&!it.applied&&!props.length?' inv':''),it.applied?'다시 적용':(props.length?'직접 적용 설정':(it.program?it.program+'에 적용':'적용하기'))); ab.type='button';
     ab.onclick=function(){ mm.applyId=(mm.applyId===it.id?0:it.id); haptic('select'); rerender() };
     var rb=h('button','tk-lm-btn','꺼내 쓰기'); rb.type='button'; rb.onclick=function(){ mmRecall(it) };
-    var pb=h('button','tk-lm-btn',it.pinned?'고정 풀기':'고정'); pb.type='button';
+    var pb=h('button','tk-lm-btn',it.pinned?'고정 해제':'고정'); pb.type='button';
     pb.onclick=function(){ haptic('light'); if(!live){ it.pinned=!it.pinned; rerender(); return } post('/memos/'+it.id,{pinned:!it.pinned}).then(function(){ memoLoad() }) };
     var db=h('button','tk-lm-btn','보관'); db.type='button';
     db.onclick=function(){ haptic('light'); if(!live){ mm.data.items=mm.data.items.filter(function(x){ return x.id!==it.id }); mm.data.counts.all=mm.data.items.length; mm.n=mm.data.items.length; memoRow(); toast('보관했어요'); rerender(); return }
@@ -10419,9 +10421,12 @@ const seeN={
 Object.assign(ICON,{
   trash:'M4.8 7h14.4|M9 7V5.4A1.4 1.4 0 0 1 10.4 4h3.2A1.4 1.4 0 0 1 15 5.4V7|M6.3 7l.7 10.7A2.5 2.5 0 0 0 9.5 20h5a2.5 2.5 0 0 0 2.5-2.3L17.7 7|M10.2 10.8l.1 5.4|M13.8 10.8l-.1 5.4',
   wb:'M5 3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z|M9 3v18|M9 12h13',
-  wbPin:'M9 3h6|M10 3l-1 7-3 3v2h12v-2l-3-3-1-7|M12 15v6',
+  wbPin:'M8.75 4h6.5|M9.75 4v5.25c0 .45-.2.85-.55 1.15L7.5 11.9c-.5.45-.75 1.05-.75 1.7v.65h10.5v-.65c0-.65-.25-1.25-.75-1.7l-1.7-1.5a1.5 1.5 0 0 1-.55-1.15V4|M12 14.5V20',
+  wbUnpin:'M8.75 4h6.5|M14.25 4v5.25c0 .45.2.85.55 1.15l1.7 1.5c.45.4.7.9.75 1.45|M9.3 10.3 7.5 11.9c-.5.45-.75 1.05-.75 1.7v.65h6.6|M12 14.5V20|M4 4l16 16',
   wbRefresh:'M20 5v6h-6|M20 11a8 8 0 1 0-2 7'
 });
+// piece phone-list.js
+// piece phone-go.js
 // piece workbench.js
 // piece workbench-position.js
 // piece workbench-navigation.js
@@ -10435,6 +10440,7 @@ function drawerHTML(){
   const on=S.page; const menu=[['memo','note','메모',seeN.memo()],['made','box','만든 것',seeN.made()],['auto','loop','자동화',seeN.auto()]].map(m=>m.concat([m[3]>0]));
   const P=projects(), run=runN(), U=usageRows(), here=drawerSelectedThread(), rmAt=S.page==='projects'&&!S.stack.length&&String(S.sel.projects||'').startsWith('room:')?S.sel.projects.slice(5):'', at=rmAt||here&&findT(here)[0]?.n, st=OFF&&OFF.on?'':isPaused()?'멈춰 있어요':run?`<i class="dotw"></i>${run}개${narrow?' 하는 중':''}`:'';
   /* 824: 좁을 때는 아이폰 서랍 차례, 넓을 때는 맥 서랍 차례(대화 목록은 첫 화면 오른쪽과 작업실에 있다) */
+  const workLink=`<div class="li${on==='workbench'?' on':''}" data-sel="workbench"><button class="go" data-act="page" data-v="workbench" title="작업실">${ic('wb')}<span class="t">작업실</span></button></div>`;
   const history=narrow?drawerThreads(P):{pins:'',chats:''};
   let own='나'; try{ own=ownerName() }catch(e){}
   const folders=P.map(p=>{ const th=[...p.threads].sort((a,b)=>ORD[a.s]-ORD[b.s]); const op=!!S.open[p.n]; const sh=th.slice(0,3), stamps=conversationStamps(sh.map(t=>t.raw));
@@ -10442,7 +10448,7 @@ function drawerHTML(){
      <div class="sub${op?' open':''}"><div>${sh.map((t,i)=>`<div class="sl${t.s==='end'?' end':''}" style="--i:${i}"><button class="go" data-act="thread" data-id="${t.id}" ${drawerSelectedThread()===t.id?'aria-current="page"':''}><span class="t">${stamps.has(t.id)?'<span>'+esc(t.t)+'</span><small class="dr-stamp">'+esc(stamps.get(t.id))+'</small>':esc(t.t)}</span>${isMutedT(t.id)?MUTEI:''}${pjSignal(t,'dr-phase')}</button></div>`).join('')}${th.length>3?`<div class="sl end" style="--i:3"><button class="go" data-act="page" data-v="proj:${esc(p.n)}"><span class="t">그 밖에 ${th.length-3}개</span></button></div>`:''}${!th.length?`<div class="sl end"><span class="go"><span class="t">${'아직 맡긴 일이 없어요'}</span></span></div>`:''}</div></div>`}`; }).join('');
   return `<button class="drx" data-act="drhide" aria-label="사이드바 접기" title="사이드바 접기 (\\)">${ic('panel')}</button><div class="dr-head"><button class="home-b" data-act="home" aria-label="plop 첫 화면" title="plop (0)">${logo()}</button><span class="st">${st}</span>${narrow?'':'<button class="ib plus" data-act="newtalk" title="새 대화 (N)" aria-label="새 대화">'+ic('drop')+'</button>'}</div>${superBar()}
   <div class="nav" id="nav"><div class="sel" id="sel"></div>
-   <div class="fix"><div class="mg"><div class="li${on==='workbench'?' on':''}" data-sel="workbench"><button class="go" data-act="page" data-v="workbench" title="작업실">${ic('wb')}<span class="t">작업실</span></button></div>${drawerNavigation(menu,on,narrow,narrow?drawerUsage(U)+(P.length?'<div class="slab"><span>프로젝트별 보기</span></div>'+folders:''):'')}</div>
+   <div class="fix"><div class="mg">${narrow?'':workLink}${drawerNavigation(menu,on,narrow,narrow?drawerUsage(U)+(P.length?'<div class="slab"><span>프로젝트별 보기</span></div>'+folders:''):'',workLink)}</div>
    </div>
    <div class="scroll" id="pscroll"><div class="list"><div class="dr-pins">${history.pins}</div>
    ${narrow?'':'<div class="slab"><span>프로젝트</span><button data-act="page" data-v="projects"'+(on==='projects'?' aria-current="page"':'')+'>모두</button></div>'+(cardsBad()?'<div class="li ldli"><span class="go"><span class="t">불러오지 못했어요 · <button type="button" data-act="ldretry" data-v="projects">다시</button></span></span></div>':'')+folders}
@@ -10524,9 +10530,12 @@ const inspB=m=>(m.zoom||m.w<900||m.ins||narOn())&&!m.under?`<button class="ib${S
 const dockFoot=()=>narOn()?foot(comp('메시지 입력','pj:'+LOOSE)):'';
 const foot=(inner,acts)=>!inner&&!acts?'':`<div class="ft">${acts?`<div class="acts">${acts}</div>`:''}${inner||''}</div>`;
 const btns=(list,id)=>list.map(a=>`<button class="btn ${a[1]}${a[3]?' '+a[3]:''}" data-act="${a[4]||'mact'}" data-a="${a[0]}" data-id="${id}">${a[2]}</button>`).join('');
-const DH=(crumb,title,right,noBack,titleFirst=false)=>{
+const DH=(crumb,title,right,noBack,titleFirst=false,indicator='',details='')=>{
   const sub=crumb?`<small>${esc(crumb)}</small>`:'', name=title?`<b>${esc(title)}</b>`:'';
-  return `<div class="ph">${noBack?'<span class="nb"></span>':backB()}<span class="mid">${titleFirst?name+sub:sub+name}</span>${right||''}</div>`;
+  const mid=titleFirst&&narOn()
+    ?`<button type="button" class="mid" data-act="insp" title="세부 정보" ${details?`popovertarget="${details}"`:`aria-pressed="${!!S.insp}"`}>${name}${sub.replace('</small>',indicator+'</small>')}</button>`
+    :`<span class="mid">${titleFirst?name+sub:sub+name}</span>`;
+  return `<div class="ph">${noBack?'<span class="nb"></span>':backB()}${mid}${right||''}</div>`;
 };
 const sl=(t,n)=>`<p class="sl2">${esc(t)}${n!=null?`<small>${n}</small>`:''}</p>`;
 const empty=t=>`<p class="empty">${t}</p>`;
@@ -10587,7 +10596,10 @@ function threadHTML(id,m){ const [p,t]=findT(id); if(!t) return `<div class="pg"
   const end=t.raw&&t.raw.end;
   const side=`${stepsHTML(t)}<p class="lab">이 스레드</p>${kv([['프로젝트',esc(PN(p.n))],['상태',esc(['run','wait'].includes(t.s)&&jcPausedIn(t.raw).length?'멈춰 둠':t.s==='run'?(t.now||'하는 중'):t.s==='mine'?'내 차례':t.s==='new'?'새 결과':(t.raw.state||'끝남'))],['맡은 AI',(t.raw.ai||[]).map(a=>AIN[aiK(a)]||a).join(' · ')]].concat([loMemoKV(t)].filter(Boolean)))}
     ${end&&end.job?`<p class="lab">${end.kind==='sofar'?'지금까지':'결과'}</p><button class="frow" data-act="done" data-id="${t.id}"><span class="fi">${ic('doc')}</span><span><b>${esc(end.kind==='sofar'?'지금까지 한 것':'결과 정리')}</b><small>${esc(String(end.head||'').slice(0,40))}${end.changes_n?` · 바뀐 것 ${end.changes_n}가지`:''}</small></span></button>`:''}`;
-  return `<div class="pg th-pg" data-thread="${+id}">${DH(PN(p.n),t.t,'<span class="thread-results"></span><button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+inspB(m)+moreB(t.id,'thread')+(m.controls||''),!m.deep,true).replace('</small>',lvTag(t.id)+'</small>')}<nav class="thread-strip"></nav><div class="bd th-bd">${body2(m,msgs,side,true)}</div>${foot('<div class="thread-line"></div>'+comp(`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
+  // 제목을 눌러도 읽던 자리와 선택한 시안은 그대로 둔다.
+  const details=narOn()&&'popover' in HTMLElement.prototype?'thread-info-'+Number(id):'';
+  const panel=details?`<aside class="di phone-details" popover id="${details}" aria-label="세부 정보">${side}</aside>`:'';
+  return `<div class="pg th-pg" data-thread="${+id}">${DH(PN(p.n),t.t,'<span class="thread-results"></span><button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+(narOn()?'':inspB(m))+moreB(t.id,'thread')+(m.controls||''),!m.deep,true,pjSignal(t,'title-phase'),details).replace('</small>',lvTag(t.id)+'</small>')}${panel}<nav class="thread-strip"></nav><div class="bd th-bd">${body2(m,msgs,details?null:side,true)}</div>${foot('<div class="thread-line"></div>'+comp(narOn()?'답장':`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
 /* room-1217 프로젝트 대화방: 여기에 말하면 plop 이 그 프로젝트 안에서 줄을 열거나 이어 맡기고, 끝남과 내 차례가 여기로 돌아온다.
    자료는 서버 GET /project/P/room 한 장(있는 기록을 모은 것). 시작·단계 소식은 작은 회색 줄로 보인다. 줄은 오른쪽에서 밀려오는 장으로 연다. */
 const RMD={data:{},at:{},busy:{},later:{},again:new Set()};
@@ -10703,7 +10715,7 @@ function roomSay(){
   for(const name of slots){
     let el=host.querySelector(`:scope>.wd-rm[slot="${name}"]`);
     if(!el){ el=doc.createElement('div'); el.slot=name; el.className='wd-host wd-rm'+(/^rm-(me|pl)-/.test(name)?' in-bubble':''); el.addEventListener('click',e=>{ const to=e.target.closest('button.rt-th'); if(to) openThread(+to.dataset.id) }); host.append(el); }
-    const html=RM_SAY.get(name)||''; if(el._h!==html){ const at=el.querySelector('[role=radiogroup]')?.scrollLeft; el.innerHTML=html; el._h=html; resultCard.dress(el); richDress(el); if(at) el.querySelector('[role=radiogroup]')?.scrollTo(at,0); }   // 옆으로 밀어 보던 자리는 고른 뒤에도 그대로
+    const html=RM_SAY.get(name)||''; if(el._h!==html&&!turnCard.deferDraft(el)){ const at=el.querySelector('[role=radiogroup]')?.scrollLeft; el.innerHTML=html; el._h=html; resultCard.dress(el); richDress(el); if(at) el.querySelector('[role=radiogroup]')?.scrollTo(at,0); }   // 옆으로 밀어 보던 자리는 고른 뒤에도 그대로
   }
 }
 function rmCard(l,n,all){
@@ -10945,7 +10957,7 @@ function sync(list){
     if(!fresh&&s.key==='p:workbench'&&n._h!==s.html)wbView.leaving();
     let bsw=false, fl=null;
     const composing=n.contains(cardComposition)&&s.html;
-    if(!composing && n._h!==s.html){ const b0=n.querySelector('.bd'), sc=b0?b0.scrollTop:0; if(!fresh) fl=capFlip(n); bsw=!fresh&&!swap&&s.base&&n._k!==s.name; const fo=keepFocus(n); n.innerHTML=s.html; n._h=s.html; n._k=s.name; if(s.key==='p:projects') pjPaint(n); const b=n.querySelector('.bd'); giveFocus(n,fo);
+    if(!composing && n._h!==s.html && !(n._k===s.name&&turnCard.deferDraft(n))){ const b0=n.querySelector('.bd'), sc=b0?b0.scrollTop:0; if(!fresh) fl=capFlip(n); bsw=!fresh&&!swap&&s.base&&n._k!==s.name; const fo=keepFocus(n); phoneFind.paint(n,s.html); n._h=s.html; n._k=s.name; if(s.key==='p:projects') pjPaint(n); const b=n.querySelector('.bd'); giveFocus(n,fo);
       // 대화 기록이 바뀌어도 이미 펼친 입력 도구를 접힌 높이부터 다시 펼치지 않는다.
       if(fo?.at==='in') sendTok.settleComposer(SR.activeElement?.closest('.comp'));
       if(b&&!fresh&&!swap&&!bsw) b.scrollTop=sc;
@@ -10975,7 +10987,7 @@ function sync(list){
 }
 /* 다시 그려도 쓰던 칸의 글과 커서, 가 있던 단추(data-focus)를 잃지 않는다(답이 흘러드는 사이에 쓰고 있을 수 있다) */
 /* 쓰는 칸의 단추(권한, 폴더, 첨부)에 있던 초점도 새로 그린 같은 단추에 돌려준다. 잃으면 그 단추들이 접혀 사라진다 */
-const compTools=box=>[...box.querySelectorAll(':scope > button:not(.snd)')];
+const compTools=box=>[...box.querySelectorAll(':scope > button:not(.snd,.phone-go)')];
 /* 폴더와 권한 단추는 칸이 펼쳐지기 전에는 초점을 받지 못한다. 늘 보이는 첫 단추로 먼저 펼친다 */
 let toolBack=null;   // 아직 돌려주지 못한 단추. 그 사이 또 그려도 잊지 않는다
 function toolFocus(tools,at){
@@ -11340,7 +11352,7 @@ function tShow(o){ const el=$('#toast'); if(!el) return; tCur=o; const {t,act,fn
 function wToastAt(el){ const app=el.parentElement; if(!app) return; el.style.top=''; if(narOn()&&dgDeck()){ el.style.left='50%'; el.style.bottom='auto'; el.style.top='11px'; return; }   // 카드의 단추를 가리지 않는다
   const A=app.getBoundingClientRect(); const vis=e=>{ if(!e) return null; const r=e.getBoundingClientRect(); return (r.width>40&&r.height>10&&r.bottom>0&&r.top<innerHeight&&getComputedStyle(e).visibility!=='hidden')?r:null; };
   try{ const sl=document.getElementById('wdsl'); const q=sl&&!sl.hidden?sl.getBoundingClientRect():null; if(q&&q.height>10){ el.style.left=Math.round(q.left+q.width/2-A.left)+'px'; el.style.bottom=Math.round(A.bottom-q.top+12)+'px'; return; } }catch(_){}
-  let r=null; const cs=[...SR.querySelectorAll('#mn .pane:not([data-gone]) :is(.comp,.ft .acts)')]; for(let i=cs.length-1;i>=0&&!r;i--) r=vis(cs[i].previousElementSibling?.matches('.thread-line:not(:empty)')?cs[i].previousElementSibling:cs[i]);
+  let r=null; const cs=[...SR.querySelectorAll('#mn .pane:not([data-gone]) :is(.comp,.ft .acts,.phone-find)')]; for(let i=cs.length-1;i>=0&&!r;i--) r=vis(cs[i].previousElementSibling?.matches('.thread-line:not(:empty,.draft-in-view)')?cs[i].previousElementSibling:cs[i]);
   const set=doc.getElementById('wdS'); const sr_=set&&S.settingsOpen?vis(set.assignedSlot?.parentElement||set):null;   // 글의 길이가 아니라 창의 아래에 맞춘다
   if(!r&&!sr_&&S.page==='plop'&&!S.stack.length){ const lc=[...doc.querySelectorAll('.composer')]; for(let i=lc.length-1;i>=0&&!r;i--) r=vis(lc[i]); }
   if(r&&!sr_){ el.style.left=Math.round(r.left+r.width/2-A.left)+'px'; el.style.bottom=Math.round(A.bottom-r.top+12)+'px'; return; }
@@ -11614,6 +11626,7 @@ function refreshNextReply(){
   for(const el of $$('#mn .pane:not([data-gone]) :is(.th-pg,.rm-pg) .ft .comp [data-in]')){
     followUp.show(el,el.closest('.comp').querySelector('.snd'),narrowReply(el))
   }
+  phoneGo.sync();
 }
 function useNextReply(el,b){
   const next=narrowReply(el);
@@ -11766,7 +11779,7 @@ function onClick(e){
       break;
     }
     case 'quick': S.quick=S.quick===S.page?null:S.page; renderMain(); { const qi=$('#mn .qadd input'); if(qi) qi.focus(); } break;
-    case 'wderr': $$('#mn .pane').forEach(p_=>{ p_._h=''; }); renderMain(); break; case 'zoomPane': toggleZoom();break; case 'insp': S.insp=!S.insp; renderMain(); inspTop(); break; case 'pal': palOpen(); break; case 'talk': { const c=doc.getElementById('tkChip'); if(c) c.click(); break; } case 'ask1': turnVisit('ask:'+id); break; case 'macrow': wToast((t.dataset.v||'그 Mac')+' 의 plop 에서 열 수 있어요'); break; case 'drhide': if(narOn()){ narDr(); break; } toggleDr(); break; case 'drclose': narClose(); break;
+    case 'wderr': $$('#mn .pane').forEach(p_=>{ p_._h=''; }); renderMain(); break; case 'zoomPane': toggleZoom();break; case 'insp': if(t.hasAttribute('popovertarget'))break; S.insp=!S.insp; renderMain(); inspTop(); break; case 'pal': palOpen(); break; case 'talk': { const c=doc.getElementById('tkChip'); if(c) c.click(); break; } case 'ask1': turnVisit('ask:'+id); break; case 'macrow': wToast((t.dataset.v||'그 Mac')+' 의 plop 에서 열 수 있어요'); break; case 'drhide': if(narOn()){ narDr(); break; } toggleDr(); break; case 'drclose': narClose(); break;
     case 'more': { const r=t.getBoundingClientRect(); ctxFor(t.dataset.k,id,r.left,r.bottom+4); break; }
   }
 }
@@ -11842,7 +11855,7 @@ function pinMark(t){ try{ const r=t&&(t.raw||TC[t.id]); return r&&r.pinned?PINI:
 function ctxFor(kind,id,x,y){
   if(kind==='thread'){ const r=findThread(id)||(findT(id)[1]||{}).raw; if(r){ permOf(+id); threadMenu(r,x,y); addPinItem('thread',+id,r); addScopeItem('thread',+id,x,y); addMuteItem('thread',+id); menuTidy('thread',+id,x,y); try{ addLineOpt(+id,r); }catch(_){} try{ addJobCtl(+id,r); }catch(_){} pinOrder(); } return; }
   if(kind==='proj'){ folderMenu(id,x,y); try{ addPinItem('project',id,cardsAll().find(p=>p.name===id)); }catch(_){} addScopeItem('project',id,x,y); addMuteItem('project',id); menuTidy('project',id,x,y); pinOrder(); return; } }
-function onCtx(e){ const row=e.target.closest&&e.target.closest('[data-tid],.wr[data-id],.dr .sl .go[data-id],[data-pj]'); if(!row||!SR.contains(row)) return; e.preventDefault();
+function onCtx(e){ const row=e.target.closest&&e.target.closest('[data-tid],.wr[data-id],.dr .sl .go[data-id],.dr-chat[data-id],[data-pj]'); if(!row||!SR.contains(row)) return; e.preventDefault();
   if(row.dataset.pj) return ctxFor('proj',row.dataset.pj,e.clientX,e.clientY);
   return ctxFor('thread',+(row.dataset.tid||row.dataset.id),e.clientX,e.clientY); }
 
@@ -11880,7 +11893,7 @@ function onKey(e){
   if($('#pal')){ if(e.isComposing||e.keyCode===229||$('#pal').inert) return; const L=($('#pal')._L||[]).length; if(k==='Escape'){ e.preventDefault(); e.stopImmediatePropagation(); palClose(); } else if(SR.activeElement!==$('#palq')) return; else if(k==='ArrowDown'){ e.preventDefault(); palSel=(palSel+1)%Math.max(1,L); palDraw(); } else if(k==='ArrowUp'){ e.preventDefault(); palSel=(palSel-1+L)%Math.max(1,L); palDraw(); } else if(k==='Enter'){ e.preventDefault(); palRun(palSel); } return; }
   if(k==='Enter' && e.composedPath().some(n=>n.matches?.('button,a[href],[role=button],summary'))) return;
   if(inSR?.closest('.tc-editor'))return;
-  if(wbKeys(e,inSR)||turnCard.key(e,$$('#mn .pane:not([data-gone])').pop())){e.preventDefault();e.stopImmediatePropagation();return;}
+  if(phoneFind.key(e,inSR)||wbKeys(e,inSR)||turnCard.key(e,$$('#mn .pane:not([data-gone])').pop())){e.preventDefault();e.stopImmediatePropagation();return;}
   if(inSR&&inSR.matches&&inSR.matches('input[data-ed]')&&k==='Enter'&&!e.isComposing){ e.preventDefault(); e.stopImmediatePropagation(); const kk=inSR.dataset.ed, nn=+kk.slice(4); if(kk.startsWith('ev')) evAct('save',nn); else{ const d=digOf(kk.slice(4)); if(d) dgSave(d); } return; }
   if(inSR&&inSR.matches&&inSR.matches('[data-in]:not([data-in^="turn:"])')&&k==='Enter'&&!e.isComposing&&!e.shiftKey){ e.preventDefault(); e.stopImmediatePropagation(); sendFrom(inSR.dataset.in); return; }
   /* 줄 메뉴와 떠 있는 목록은 제 글쇠로 닫힌다. 여기서 받으면 메뉴와 함께 뒤로 나간다 */
@@ -11895,7 +11908,10 @@ function onKey(e){
   else if(k==='ArrowUp'||k==='k'){ done=moveSel(-1); }
   else if(k>='0'&&k<='4'){ go(['plop','memo','made','auto','projects'][+k]); }
   else if(k==='n'||k==='N'){ if(S.page==='projects'&&!S.stack.length&&!(narOn()&&S.narBase)) pjAsk(pjCur()); else if(S.page==='memo'){ S.quick=S.page; renderMain(); const i=$('#mn .qadd input'); if(i) i.focus(); } else { go('plop'); setTimeout(()=>{ try{ ta.focus() }catch(_){} },420); } }
-  else if(k==='i'||k==='I'){ S.insp=!S.insp; renderMain(); inspTop(); }
+  else if(k==='i'||k==='I'){
+    const button=$('#mn .pane:not([data-gone]) .ph .mid[popovertarget]');
+    if(button)button.click();else {S.insp=!S.insp;renderMain();inspTop()}
+  }
   else if(k==='\\'){ toggleDr(); }
   else if(k==='Enter'){ const i=$$('#mn .pane:not([data-gone]) .comp [data-in]').pop(); if(i) i.focus(); else if(S.page==='plop'){ try{ ta.focus() }catch(_){} } else done=false; }
   else done=false;
@@ -11909,15 +11925,17 @@ function varsCopy(){ const ph=doc.querySelector('.phone'); if(!ph||!host) return
 function mount(){
   host=doc.createElement('div'); host.id='wd'; host.setAttribute('aria-label','plop');
   SR=host.attachShadow({mode:'open'}); byHand.listen(SR);
-  const css=doc.getElementById('wide-1210-sh'); const st=doc.createElement('style'); st.textContent=(css?.textContent||'')+doc.getElementById('attachment-tray').textContent; SR.appendChild(st);
+  const css=doc.getElementById('wide-1210-sh'); const st=doc.createElement('style'); st.textContent=(css?.textContent||'')+doc.getElementById('attachment-tray').textContent+doc.getElementById('phone-style').textContent; SR.appendChild(st);
   const fr=doc.createElement('div'); fr.className='frame web'; fr.innerHTML=`<div class="app${S.drHide?' nodr':''}"><nav class="dr" aria-label="사이드바"></nav><button class="drshow" data-act="drhide" aria-label="사이드바 펼치기" title="사이드바 펼치기 (\\)">${ic('panel')}</button><button type="button" tabindex="-1" aria-label="사이드바 닫기" class="drscrim" data-act="drclose"></button><main class="mn" id="mn"></main><nav class="wtabs" aria-label="화면 바꾸기"></nav><div class="toast" id="toast" role="status" aria-live="polite"></div></div>`;
   SR.appendChild(fr);
   hostTh=doc.createElement('div'); hostTh.slot='th'; hostTh.className='wd-host wd-th';
   hostDn=doc.createElement('div'); hostDn.slot='dn'; hostDn.className='wd-host wd-dn';
   host.append(hostTh,hostDn); doc.body.appendChild(host);
   wireSurfaces();
+  phoneGo.connect();
   wireComposerSession();
-  digRowGestures(SR,id=>dgDrop(id));
+  wbSlideOff=digRowGestures(SR,id=>dgDrop(id),{rows:wbSwipeRows,get:wbPinTarget});
+  SR.addEventListener('pointerdown',wbHoldLine);
   SR.addEventListener('click',onClick); SR.addEventListener('pointerdown',onDown); SR.addEventListener('contextmenu',onCtx); SR.addEventListener('pointerdown',dgHold); SR.addEventListener('contextmenu',dgHold);
   SR.addEventListener('dblclick',e=>{ if(e.target.closest&&e.target.closest('#mn .rz')){ S.lw=0; try{ localStorage.removeItem('plopWdLw') }catch(_){} renderMain(); } });
   SR.addEventListener('click',e=>{ const pi=e.target.closest&&e.target.closest('#pal .pi'); if(pi){ palRun(+pi.dataset.pi); return; } if(e.target.closest?.('#pal-draft')){ palAppend(); return; } if(e.target.id==='pal'||e.target.closest?.('[data-close-search]')) palClose(); });
@@ -11929,7 +11947,7 @@ function mount(){
   SR.addEventListener('input',e=>{if(e.target.closest?.('.th-pg,.rm-pg')&&e.target.dataset.in)queueMicrotask(refreshNextReply)});
   SR.addEventListener('compositionstart',e=>{if(e.target.dataset?.in?.startsWith('turn:'))cardComposition=e.target});
   SR.addEventListener('compositionend',e=>{if(e.target===cardComposition){cardComposition=null;kick()}});
-  turnCard.listen(SR); resultCard.listen(SR);
+  turnCard.listen(SR); resultCard.listen(SR); phoneFind.listen(SR);
   SR.addEventListener('input',e=>{ const el=e.target; if(el.classList&&el.classList.contains('memta')){ if(s3M&&s3M.sh){ s3M.txt=el.value; const b=SR.querySelector('[data-act=memsave]'); if(b){ const d=el.value!==String(s3M.sh.text||''); b.classList.toggle('k',d); b.classList.toggle('w',!d); } } return; } if(el.id==='palq'){ palSel=0; palDraw(); return; } if(el.dataset&&el.dataset.ed){ ED[el.dataset.ed]=el.value; return; } if(el.dataset?.in&&!el.dataset.in.startsWith('turn:')) DRAFT[el.dataset.in]=el.value; });
   SR.addEventListener('keydown',e=>{ const el=e.target; if(el&&el.closest&&el.closest('.sw')&&(e.key===' '||e.key==='Enter')){ e.preventDefault(); el.click(); } if(el&&el.matches&&el.matches('[role="button"][data-act]')&&(e.key===' '||e.key==='Enter')&&el===SR.activeElement){ e.preventDefault(); el.click(); } });
   /* 다크 모드·옛 화면 값 */
@@ -12508,9 +12526,8 @@ function aiHandRows(){ cliLoad(); const r=[]; if(HP4.cli) r.push(s3r('터미널�
   if(!FEAT||!+FEAT.cli) return r; r.push(`<button type="button" class="s3r s3a two" data-s3="aihand"><span class="s3n"><b>다른 AI 에서 plop 에 맡기기</b><small>그 AI의 지시문 파일에 넣을 내용을 복사해요</small></span><span class="s3v"><span class="s3q">복사</span></span></button>`); return r; }
 /* 744 고정: 줄·프로젝트 … 메뉴 맨 위(lineopt) */
 function addPinItem(kind,key,raw){ if(!FEAT||!+FEAT.lineopt) return; const m=[...doc.querySelectorAll('.sb-menu')].pop(); if(!m||m.querySelector('.wd-pin')) return; const on=!!(raw&&raw.pinned);
-  const b=doc.createElement('button'); b.type='button'; b.setAttribute('role','menuitem'); b.className='wd-pin'; b.textContent=on?'고정 풀기':'맨 위에 고정';
-  b.onclick=e=>{ e.stopPropagation(); m.remove(); const p=kind==='thread'?post('/threads/'+(+key)+'/pin',{on:!on}):post('/projects/pin',{name:String(key),on:!on});
-    p.then(()=>{ if(raw) raw.pinned=on?null:Date.now()/1000; try{ kick(); cardsLoad(true); }catch(_){} wToast(on?'고정을 해제했어요':'맨 위에 고정했어요'); },()=>wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요')); };
+  const b=doc.createElement('button'); b.type='button'; b.setAttribute('role','menuitem'); b.className='wd-pin'; b.textContent=on?'고정 해제':'고정';
+  b.onclick=e=>{e.stopPropagation();m.remove();wbPinLine(kind,key,raw,on)};
   const first=m.querySelector('button'); const at=first&&/^열기$/.test(first.textContent.trim())?first.nextSibling:first; m.insertBefore(b,at); }
 function hp4Click(a,k){ const v=k&&k.dataset?k.dataset.v:'';
   if(a==='hpcan'||a==='hpchg'){ HP4.page=a==='hpcan'?'can':'chg'; hp4Re(); try{ doc.getElementById('v-set').scrollTop=0 }catch(_){} return true; }

@@ -53,33 +53,34 @@ async function listing(t) {
 }
 
 async function searching(t) {
-  const lens = DESK + ' ' + act('wbFind'), field = DESK + ' [data-in=wbQuery]';
-  await t.check('작업실에서 찾기: 돋보기를 누르고 쓰면 맞는 대화만 남고, 다시 누르면 모두 나옴', async () => {
+  const field = DESK + ' .phone-find [data-in=wbQuery]';
+  await t.check('작업실에서 찾기: 아래 칸에 쓰면 맞는 대화만 남고, 지우면 모두 나옴', async () => {
     await goTab(t, 'workbench');
-    await t.press(lens);
+    await t.press(field);
     await t.write(field, '메뉴');
     await t.gone(row('오래 걸리는 일'));
     await t.sees(row('메뉴판 만들기'));
-    await t.press(lens);
-    await t.gone(field);
+    await t.press(DESK + ' ' + act('wbClear'));
+    await t.same(() => t.find(field).first().inputValue(), '', '지운 검색어가 남았어요');
     await t.sees(row('오래 걸리는 일'));
   });
   await t.check('작업실에서 찾기: 없는 말이면 그렇다고 알리고, 전체 보기로 되돌아옴', async () => {
     await goTab(t, 'workbench');
-    await t.press(lens);
+    await t.press(field);
     await t.write(field, '없는말');
     await t.sees(/검색 결과 없음/);
     await t.press(DESK + ' ' + act('wbReset'));
     await t.sees(row('메뉴판 만들기'));
   });
-  await t.check('작업실에서 찾기: Esc 를 누르면 글이 지워지고, 한 번 더 누르면 찾는 칸이 닫힘', async () => {
+  await t.check('작업실에서 찾기: Esc 를 누르면 글이 지워지고, 한 번 더 누르면 입력만 끝남', async () => {
     await goTab(t, 'workbench');
-    if (!(await t.count(field))) await t.press(lens);
+    await t.sees(field);
     await t.write(field, '메뉴');
     await t.keys('Escape');
     await t.same(() => t.page.locator(field).inputValue(), '', '글이 남아 있어요');
     await t.keys('Escape');
-    await t.gone(field);
+    await t.sees(field);
+    await t.same(() => t.find(field).first().evaluate(el => el.getRootNode().activeElement === el), false, '찾기에 계속 입력 중이에요');
   });
 }
 

@@ -1,4 +1,4 @@
-const WB={sort:'priority', direction:1, items:null, seq:0, failed:false, filter:'all', query:'', finding:false, pins:new Set()};
+const WB={sort:'priority', direction:1, items:null, seq:0, failed:false, filter:'all', query:'', pins:new Set()};
 const wbDate=new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'});
 const wbTime=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const wbFilters={all:'전체',me:'내 차례',run:'하는 중',paused:'멈춤',apply:'반영 대기',new:'새 결과',done:'지난 대화',pin:'고정',later:'나중에'};
@@ -57,11 +57,21 @@ function wbHits(){
     return words.every(s=>all.includes(s));
   });
 }
+const wbGroup=t=>t.pinned?'고정됨':wbFilters[t.phase]||wbFilters.done;
 function wbSorted(hits){
   const list=hits.filter(r=>wbMatch(r,WB.filter)), by=WB.sort;
   if(by!=='priority') list.sort((a,b)=>WB.direction*(by==='updated'?a.updated-b.updated:
     String(a[by]||'').localeCompare(String(b[by]||''),'ko',{numeric:true})));
-  return list;
+  // 같은 우선순위의 진행·멈춤이 교차해도 한 제목은 한 번만 둔다.
+  // 처음 나온 묶음과 각 묶음 안의 순서는 그대로 둔다.
+  if(by!=='priority'||WB.filter!=='all')return list;
+  const groups=new Map();
+  for(const t of list){
+    const key=wbGroup(t);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(t);
+  }
+  return [...groups.values()].flat();
 }
 /* 824: 맥 작업실처럼 아무 대화도 안 열었을 때 오른쪽은 미리보기 */
 function wbPreviewHTML(){
@@ -86,8 +96,6 @@ function wbPreviewHTML(){
     ${projBlock}
   </div></div>`;
 }
-// The server already orders the rows. Only a title is added where the group changes.
-const wbGroup=t=>t.pinned?'고정됨':wbFilters[t.phase]||wbFilters.done;
 function wbEmpty(){
   if(WB.failed) return '<button data-act="wbReload">다시 불러오기</button>';
   if(!WB.items) return '불러오는 중…';
@@ -129,7 +137,6 @@ function wbRows(){
         <span class="wb-status" data-phase="${esc(phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
         ${ic('chev','wb-go')}
       </button>
-      <button type="button" class="wb-slide" data-act="wbPin" data-id="${t.id}" hidden${WB.pins.has(+t.id)?' disabled':''}>${t.pinned?'고정 해제':'고정'}</button>
       <button class="wb-actions" data-act="wbActions" data-id="${t.id}" aria-label="${esc(t.title)} 동작" aria-haspopup="menu">${ic('more')}</button>
       ${pjBenchShots(t)}
     </div>`;
@@ -138,38 +145,26 @@ function wbRows(){
     <div class="wb-tabs" role="group" aria-label="작업실 필터">${tabs}</div>`,
     rows:body&&!WB.failed?body:`<p class="wb-msg" role="status">${wbEmpty()}</p>${body}`};
 }
-const wbFinding=()=>WB.finding||=!!WB.query;
 function wbHTML(){
   const tools=`<button class="ib wb-more" data-act="wbMore" aria-label="골라 보기" title="골라 보기" aria-haspopup="menu">${ic('more')}</button>
-    <button class="ib wb-reload" data-act="wbReload" title="새로고침" aria-label="작업실 새로고침">${ic('wbRefresh')}</button>
-    <button class="ib wb-find" data-act="wbFind" aria-label="작업실에서 찾기">${ic('search','wb-lens')}${ic('x','wb-close')}</button>`;
-  return `<div class="pg work-desk">${LH('작업실','',tools,true)}
-    <div class="wb-field"><label>${ic('search')}<input type="search" data-in="wbQuery" aria-label="작업실 찾기" placeholder="대화, 프로젝트 찾기" autocomplete="off"></label>
-      <button type="button" class="wb-clear" data-act="wbClear" aria-label="검색어 지우기">${ic('x')}</button></div>
-    <div id="wb-tools"></div><div class="bd work-scroll wb-items" id="wb-list"></div></div>`;
+    <button class="ib wb-reload" data-act="wbReload" title="새로고침" aria-label="작업실 새로고침">${ic('wbRefresh')}</button>`;
+  const field=narOn()?'':`<div class="wb-field"><label>${ic('search')}<input type="search" data-in="wbQuery" aria-label="작업실 찾기" placeholder="대화, 프로젝트 찾기" autocomplete="off"></label>
+      <button type="button" class="wb-clear" data-act="wbClear" aria-label="검색어 지우기">${ic('x')}</button></div>`;
+  return `<div class="pg work-desk">${LH('작업실','',tools,true)}${field}
+    <div id="wb-tools"></div><div class="bd work-scroll wb-items" id="wb-list"></div>${phoneFind.field('workbench')}</div>`;
 }
-// A phone shows the search line only on request. Wider pages always show it.
-function wbFindSync(desk){
-  const on=wbFinding(), b=$('.wb-find',desk);
-  desk.classList.toggle('finding',on);
-  b.setAttribute('aria-label',on?'찾기 닫기':'작업실에서 찾기');
-  b.setAttribute('aria-expanded',on);
-}
-function wbFind(on){
-  WB.finding=on;
-  if(!on){WB.query='';delete DRAFT.wbQuery}
-  renderMain();
-  $(on?'[data-in=wbQuery]':'.wb-find')?.focus({preventScroll:true});
-}
-// 검색창을 닫거나 범위를 바꾸지 않고, 키보드와 지우기 버튼에 같은 경로를 쓴다.
-function wbClear(field){
+// 목록의 키보드와 지우기 단추가 같은 경로로 검색어만 지운다.
+function clearListSearch(field){
   if(!field)return;
   field.value='';
   field.focus({preventScroll:true});
   field.dispatchEvent(new Event('input',{bubbles:true}));
 }
-// The search line, or the chosen filter while a phone keeps the line closed.
-const wbTop=()=>$$('.work-desk [data-in=wbQuery],.wb-tabs [aria-pressed=true]').find(b=>b.offsetWidth);
+// 아래에 있는 찾기 칸이 목록보다 DOM 뒤에 있어도 키보드는 그 칸으로 돌아간다.
+function wbTop(){
+  const field=$('.work-desk [data-in=wbQuery]');
+  return field?.offsetWidth?field:$('.wb-tabs [aria-pressed=true]');
+}
 // Rendering replaces the list. Keep keyboard navigation on the same control.
 function wbReorder(action,value) {
   const trigger=SR.activeElement;
@@ -203,7 +198,7 @@ function wbMenu(action,id,t,at){
     count.textContent=items[i][3];
     b.append(count);
   });
-  else keys.forEach(b=>b.insertAdjacentHTML('afterbegin',ic('wbPin')));
+  else keys.forEach(b=>b.insertAdjacentHTML('afterbegin',wbPinIcon(t.pinned)));
   menu._wbTrigger=trigger;
   placeContextMenu(menu);
 }
@@ -212,8 +207,7 @@ function wbAction(a,id,v,keys=false){
   const t=wbItem(id);
   if(a==='wbMore'||(a==='wbActions'&&t))return wbMenu(a,id,t);
   if(a==='wbReload') return wbLoad();
-  if(a==='wbFind') return wbFind(!wbFinding());
-  if(a==='wbClear') return wbClear($('#mn .pane:not([data-gone]) [data-in=wbQuery]'));
+  if(a==='wbClear') return clearListSearch($('#mn .pane:not([data-gone]) [data-in=wbQuery]'));
   if(a==='wbFilter'){ WB.filter=v; wbReorder(a,v); return; }
   if(a==='wbFold'){ const f=WB.folded||=new Set; f.has(v)?f.delete(v):f.add(v); wbReorder(a,v); return; }
   if(a==='wbProject'){ WB.project=(v&&WB.project!==v)?v:null; WB.preview=null; wbReorder(a,v); return; }
@@ -231,70 +225,63 @@ function wbAction(a,id,v,keys=false){
     post('/threads/'+id+'/pin',{on:!t.pinned}).then(()=>{SW.cardsAt=0; cardsLoad(true)},()=>wToast('고정 변경 실패')).finally(()=>{ WB.pins.delete(id); wbLoad() });
   }
 }
-// 밀기는 단추만 드러낸다. 손을 뗄 때는 대화를 열지도, 고정을 바꾸지도 않는다.
+// 모든 목록은 같은 제스처로 동작을 드러낸다. 누르기 전에는 저장하지 않는다.
 let wbSlideOff;
-function wbCloseSlide(){ wbSlideOff?.(); }
-function wbSlideStart(e,b){
-  if(!e.isPrimary||(narOn()&&e.clientX<=30)||$('#ctx'))return;  // 왼쪽 가장자리는 서랍
-  const row=b.parentElement, action=$('.wb-slide',row);
-  if(!action||action.disabled)return;
-  const wasOpen=!action.hidden, height=b.offsetHeight;
-  wbCloseSlide();
-  if(wasOpen){row.classList.add('slid');action.hidden=false}
-  const ctl=new AbortController(), opts={signal:ctl.signal,capture:true};
-  let dragging=false, offset=0;
-  const close=wbSlideOff=()=>{
-    ctl.abort();
-    row.classList.remove('sliding','slid');
-    row.style.removeProperty('--wb-slide');
-    row.style.removeProperty('--wb-height');
-    action.hidden=true;
-    wbSlideOff=null;
-  };
-  const move=m=>{
-    if(m.pointerId!==e.pointerId)return;
-    const dx=e.clientX-m.clientX, dy=Math.abs(e.clientY-m.clientY);
-    if(!dragging){
-      if(Math.max(Math.abs(dx),dy)<10)return;
-      if(Math.abs(dx)<1.4*dy||(!wasOpen&&dx<0)||$('#ctx')||!row.isConnected)return close();
-      dragging=true;
-      row.style.setProperty('--wb-height',height+'px');
-      row.classList.add('sliding');
-      action.hidden=false;
+function wbCloseSlide(){ wbSlideOff?.() }
+const wbSwipeRows='.wb-open,.dr-chat[data-id],.dr .sl .go[data-id],.pjl[data-tid],.wr[data-act="thread"],.dr .go[data-pj],.pjh[data-pj]>.pjgo';
+function wbPinIcon(on){return ic(on?'wbUnpin':'wbPin')}
+function wbPinTarget(b){
+  if(!b.matches(wbSwipeRows))return;
+  const work=b.matches('.wb-open'),project=b.closest('[data-pj]')?.dataset.pj;
+  if(!work&&!+FEAT?.lineopt)return;
+  const id=project||+(b.dataset.tid||b.dataset.id);
+  const raw=work?wbItem(id):project?cardsAll().find(p=>p.name===project):(findThread(id)||findT(id)[1]?.raw);
+  if(!raw||!id||WB.pins.has(id))return;
+  const kind=work?'work':project?'project':'thread', on=!!raw.pinned;
+  const title=raw.title||raw.name||b.querySelector('.wb-name b,.dr-name,.pjn b,.tt,.t,.tx b')?.firstChild?.textContent||String(id);
+  return {id,kind,title,on,icon:wbPinIcon(on),name:on?'고정 해제':'고정',
+    run:()=>work?wbAction('wbPin',id):wbPinLine(kind,id,raw,on)};
+}
+// 오른쪽 단추와 길게 누른 메뉴도 방금 눌렀던 줄을 대상으로 한다.
+function wbPinLine(kind,key,raw,on){
+  if(WB.pins.has(key))return;
+  WB.pins.add(key);
+  const task=kind==='thread'?post('/threads/'+(+key)+'/pin',{on:!on}):post('/projects/pin',{name:String(key),on:!on});
+  task.then(r=>{
+    if(r?.ok===false) throw Error();
+    const value=on?null:Date.now()/1000;
+    if(raw)raw.pinned=value;
+    if(kind==='thread'){
+      const row=findT(key)[1]?.raw;
+      if(row)row.pinned=value;
+      // 목록을 펼쳐 두었을 때도 이번 저장 결과를 사용한다. 예전 상태 요약은 목록보다 늦게 바뀐다.
+      const listed=findThread(key);
+      if(listed)listed.pinned=value;
+      for(const list of Object.values(SW.lists)){
+        const same=list?.find(t=>+t.id===key);
+        if(same)same.pinned=value;
+      }
+      if(TC[key])TC[key].pinned=value;
+      if(wbItem(key))wbItem(key).pinned=!on;
     }
-    const width=action.offsetWidth;
-    offset=Math.max(0,Math.min(width,(wasOpen?width:0)+dx));
-    row.style.setProperty('--wb-slide',offset+'px');
-  };
-  const up=m=>{
-    if(m.pointerId!==e.pointerId)return;
-    if(!dragging&&!wasOpen)return close();
-    // 터치 종료 뒤 따라오는 합성 클릭만 막는다. 다음 탭이나 키보드 클릭은 통과한다.
-    const stop=c=>{if(c.detail){c.preventDefault();c.stopImmediatePropagation()}};
-    b.addEventListener('click',stop,{capture:true,once:true});
-    const clear=()=>b.removeEventListener('click',stop,true);
-    b.addEventListener('pointerdown',clear,{once:true});
-    setTimeout(()=>{clear();b.removeEventListener('pointerdown',clear)},400);
-    if(!dragging||offset<action.offsetWidth*.45)return close();
-    row.classList.remove('sliding');
-    row.classList.add('slid');
-    row.style.removeProperty('--wb-slide');
-    window.removeEventListener('pointermove',move,true);
-    window.removeEventListener('pointerup',up,true);
-  };
-  window.addEventListener('pointermove',move,opts);
-  window.addEventListener('pointerup',up,opts);
-  window.addEventListener('pointercancel',close,opts);
-  window.addEventListener('blur',close,opts);
-  SR.addEventListener('pointerdown',p=>{if(!row.contains(p.target)||!p.isPrimary)close()},opts);
-  window.addEventListener('keydown',k=>{
-    if(k.key==='Escape'){k.preventDefault();k.stopPropagation();close();b.focus({preventScroll:true})}
-  },opts);
+    SW.cardsAt=0;
+    kick();cardsLoad(true);
+    wToast(on?'고정을 해제했어요':'맨 위에 고정했어요');
+  }).catch(()=>wToast('바꾸지 못했어요. 잠시 뒤 다시 해 주세요')).finally(()=>WB.pins.delete(key));
+}
+function wbHoldLine(e){
+  const b=e.target.closest?.(wbSwipeRows);
+  if(!b||b.matches('.wb-open')||!+FEAT?.lineopt)return;
+  const act=wbPinTarget(b);
+  if(!act)return;
+  holdMenu(e,at=>{
+    wbCloseSlide();
+    if(b.isConnected)ctxFor(act.kind==='project'?'proj':'thread',act.id,at.x,at.y);
+  });
 }
 function wbHold(e){
   const b=e.target.closest?.('.wb-open');
   if(!b)return;
-  if(e.type==='pointerdown'&&e.pointerType==='touch')wbSlideStart(e,b);
   holdMenu(e,at=>{
     wbCloseSlide();
     if(b.isConnected)wbMenu('wbActions',+b.dataset.id,wbItem(b.dataset.id),at);
@@ -309,9 +296,19 @@ function holdMenu(e,menu){
     off.abort();
     if($('#ctx')) return;
     // The finger is still down: its release must not open the conversation or close the menu.
-    const stop=c=>{c.preventDefault();c.stopImmediatePropagation()};
-    window.addEventListener('click',stop,{capture:true,once:true});
-    window.addEventListener('pointerup',()=>setTimeout(()=>window.removeEventListener('click',stop,true),60),{once:true});
+    // 긴 탭 뒤의 합성 클릭은 느린 기기에서 늦게 온다. 다음 손가락과 키보드는 막지 않는다.
+    const held=new AbortController(), opts={signal:held.signal,capture:true,once:true};
+    const pressed=e.target.closest('button')||e.target;
+    const clear=()=>held.abort();
+    window.addEventListener('click',c=>{
+      clear();
+      if(c.detail||(!c.isTrusted&&c.composedPath().includes(pressed))){c.preventDefault();c.stopImmediatePropagation()}
+    },opts);
+    window.addEventListener('pointerdown',clear,opts);
+    window.addEventListener('keydown',clear,opts);
+    window.addEventListener('pointerup',()=>setTimeout(clear,450),opts);
+    window.addEventListener('pointercancel',clear,opts);
+    window.addEventListener('blur',clear,opts);
     menu(at);
   },480);
   window.addEventListener('pointermove',m=>{if(Math.hypot(m.clientX-at.x,m.clientY-at.y)>9)end()},{signal:off.signal});
@@ -333,16 +330,16 @@ function wbKeys(e,el){
   const query=el.dataset?.in==='wbQuery', field=el.closest('.work-desk').querySelector('[data-in=wbQuery]');
   if(!field) return false;
   if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.code==='KeyF'||e.key.toLowerCase()==='f')){
-    if(!field.offsetWidth) wbFind(true); field.focus(); field.select(); return true;
+    field.focus(); field.select(); return true;
   }
   if(e.metaKey||e.ctrlKey||e.altKey||e.shiftKey) return false;
   if(e.key==='Escape'){
     if(el.closest('.wb-row')){wbTop()?.focus(); return true}
     if(query&&field.value){
-      wbClear(field);
+      clearListSearch(field);
       return true;
     }
-    if(query&&narOn()){wbFind(false); return true}
+    if(query&&narOn()){field.blur(); return true}
     return false;
   }
   if(el.dataset.act==='wbFilter'){

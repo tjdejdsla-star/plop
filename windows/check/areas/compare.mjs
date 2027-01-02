@@ -9,12 +9,16 @@ const edit = '.tc-editor', field = edit + ' textarea', done = edit + ' .tc-main'
 const small = name => `.tc-draft-extras [data-tc=${name}]`;
 async function marked(t, selector, expected) {
   const result = await t.find(selector + ' .tc-drafts [role=radio]').evaluateAll(els => els.map(el => {
-    const shadow = getComputedStyle(el).boxShadow;
+    const edge = getComputedStyle(el, '::after');
+    const shown = style => !['none', 'normal'].includes(style.content) && style.visibility === 'visible' &&
+      style.display !== 'none' && Number(style.opacity) > 0;
+    const sides = ['Top', 'Right', 'Bottom', 'Left'];
     const check = getComputedStyle(el.querySelector('b'), '::after');
     return {
       picked: el.getAttribute('aria-checked') === 'true',
-      ring: shadow.includes('2px') && shadow.includes('4px') && shadow.includes(','),
-      tick: check.content.includes('✓') && check.visibility !== 'hidden',
+      ring: shown(edge) && sides.every(side => edge[`border${side}Style`] === 'solid' &&
+        parseFloat(edge[`border${side}Width`]) >= 2 && !/^rgba\(.*?, 0\)$/.test(edge[`border${side}Color`])),
+      tick: shown(check) && check.content.includes('✓'),
     };
   }));
   if (result.length !== 3 || result.some((x, i) => x.picked !== (i + 1 === expected) || x.picked !== x.ring || x.picked !== x.tick))

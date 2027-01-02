@@ -71,7 +71,6 @@ const wbView=(()=>{
     }
     const input=$('[data-in=wbQuery]',desk);
     if(input.value!==WB.query)input.value=WB.query;
-    wbFindSync(desk);
     const filter=JSON.stringify([WB.query,WB.filter,WB.sort,WB.direction,WB.project]);
     const reset=filter!==lastFilter;
     if(reset){mark=null;lastFilter=filter}

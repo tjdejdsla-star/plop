@@ -65,7 +65,13 @@ async function check(browser,width,reduce){
     }):[];
     return [css.fontSize,css.fontWeight,positions,light?css.backgroundClip:null];
    });
-   assert.deepEqual(actual,['19px','640',reduce?[]:[100,50,0,0],reduce?null:'text']);
+   // 좁은 웹은 반짝임 없이 진행 문구가 그대로 보인다. 넓은 창에서만 빛이 흐른다.
+   const glows=wide&&!reduce;
+   assert.deepEqual(actual,['19px','640',glows?[100,50,0,0]:[],glows?'text':null]);
+   if(!wide)assert.equal(await status.evaluate(el=>{
+    const css=getComputedStyle(el.querySelector('.tc-title')||el);
+    return css.backgroundImage==='none'&&css.webkitTextFillColor===css.color&&css.color!=='rgba(0, 0, 0, 0)';
+   }),true);
   };
   await active.locator('li b').first().click();
   assert.equal(await status.textContent(),now);

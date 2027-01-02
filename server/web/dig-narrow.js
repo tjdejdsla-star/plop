@@ -34,17 +34,22 @@ function memoHTML(){
   if(hold){ DGN.late=true; return DGN.page.slice((seg+S.quick).length); }   // 손에 쥔 카드는 놓을 때까지 그대로 둔다
   DGN.lift=!!DGN.host?.contains(SR.activeElement);
   digWatch(DGUI,dgLooking);
-  const D=S.dig, head=LH('메모','',(seg==='kept'&&digKeptHasItems()?dgKeptView():'')+quickB('새로 적기')+srchB(),true)+qadd('링크나 메모 적기','memo')+tabs('mseg',seg,digTabs().map(([k,t])=>[k,dgTabTitle(k,t,seg)]),'메모');
-  const body=!D?`<div class="bd">${empty('불러오는 중이에요')}</div>`:seg!=='found'?`<div class="bd">${seg==='kept'?dgWall(D.kept):dgRows(D.installed)}${dgFoot(seg)}</div>`
+  const D=S.dig, head=LH('메모','',(seg==='kept'&&digKeptHasItems()?dgKeptView():'')+quickB('새로 적기'),true)+tabs('mseg',seg,digTabs().map(([k,t])=>[k,dgTabTitle(k,t,seg)]),'메모');
+  const dock=S.quick==='memo'?qadd('링크나 메모 적기','memo'):phoneFind.field('memo');
+  const rows=D?phoneFind.memo(seg==='found'?digLeft():D[seg]):[];
+  const searching=!!phoneFind.text('memo');
+  const body=!D?`<div class="bd">${empty('불러오는 중이에요')}</div>`:searching&&!rows.length?`<div class="bd">${phoneFind.empty('memo')}</div>`
+    :seg!=='found'?`<div class="bd">${seg==='kept'?dgWall(rows):dgRows(rows)}${searching?'':dgFoot(seg)}</div>`
     :D.found.length&&!(digFind.hold&&!DGN.deck)?'<div class="dg-deck" data-deck></div>'
     :`<div class="bd"><div class="dg-none">${digMood()?dgHunt(digHuntSay()):`<b>아직 찾아온 것이 없어요</b><p>하시는 일에 쓸 만한 자료를 plop 이 찾아 여기에 모아요</p>${dgB('find','새로 찾기')}`}</div>${dgFoot('kept')}</div>`;
-  const html=`<div class="pg dg${D?.art==='line'?' dg-lines':''}"><div class="dg-head">${head}</div>${body}</div>`;
+  const html=`<div class="pg dg${D?.art==='line'?' dg-lines':''}"><div class="dg-head">${head}</div>${body}${dock}</div>`;
   DGN.page=seg+S.quick+html; return html;
 }
 const dgHunt=([name,sub,again])=>`<span class="hunt-slot" data-hunt></span><b>${name}</b><p>${esc(sub)}</p>${again?dgB('find',again):''}`;
 /* 목록 맨 아래의 조용한 줄: 지난 것, 휴지통 */
 function dgFoot(tab){
   const row=(k,icon,name,n)=>n?`<button data-act="dig" data-k="${k}" data-id="${tab}">${ic(icon)}<span>${name}</span><small>${n}</small>${ic('fwd')}</button>`:'';
+  if(!S.dig.past[tab].length&&!S.dig.bin.length)return '';
   return `<div class="dg-foot">${row('past','hist','지난 자료 보기',S.dig.past[tab].length)}${row('bin','trash','휴지통',S.dig.bin.length)}</div>`;
 }
 const dgNone=(t,sub)=>`<div class="dg-none"><b>${t}</b><p>${sub}</p></div>`;
@@ -202,7 +207,7 @@ function digMount(){
     DGN.host.classList.toggle('dg-plain',!digDraws());
     if(DGN.host.parentNode!==slot){ slot.append(DGN.host); if(DGN.lift) DGN.deck.top?.d.focus({preventScroll:true}); }
     if(digFind.hold) DGN.deck.lay();   // 새로 찾은 것은 찾았다고 말한 뒤에 나온다
-    else if(!DGN.deck.g){ const l=digLeft(); DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
+    else if(!DGN.deck.g){ const l=phoneFind.memo(digLeft()); DGN.deck.fit(l.map(d=>d.key),(l.find(d=>d.new)||l[0])?.key); }
   }
   if(!slot&&narOn())digShowEnd(null);
   digHunt(slot?DGN.host?.querySelector('[data-hunt]:not([hidden])'):$('#mn .pane:not([data-gone]) .dg-none [data-hunt]'),DGUI,dgDark());
@@ -250,7 +255,7 @@ function dgUnkeep(id,undo){
     const i=S.dig.found.findIndex(d=>d.key===id), d=digOf(id);
     if(i<0){ digTake(id); if(dgTop()?.id===id) S.stack.pop(); return; }
     d.kept=false; d.state=''; if(DGN.stay===id) DGN.stay=DGN.went='';
-    if(undo) dgDeck()?.put(id,digLeft().findIndex(v=>v.key===id),1);
+    if(undo) dgDeck()?.put(id,phoneFind.memo(digLeft()).findIndex(v=>v.key===id),1);
   },id[0]==='m'?'저장을 취소했어요':'');
 }
 function dgDrop(id,v=0){
@@ -258,7 +263,7 @@ function dgDrop(id,v=0){
   const at=digAt(id); if(!at||at.sub==='bin') return;
   const listOf=()=>digLists().find(([t,s])=>t===at.tab&&s===at.sub)[2], n=listOf().findIndex(d=>d.key===id);
   const drop=()=>digChange(DGUI,id,'drop',()=>{ const d=digTake(id); S.dig.bin.unshift({...d,when:'오늘',left:30}); dgDeck()?.out(id,-1,v); },'버렸어요',()=>
-    digChange(DGUI,id,'back',()=>{ S.dig.bin=S.dig.bin.filter(d=>d.key!==id); listOf().splice(n,0,at.d); dgDeck()?.put(id,digLeft().findIndex(v=>v.key===id),-1); },''));
+    digChange(DGUI,id,'back',()=>{ S.dig.bin=S.dig.bin.filter(d=>d.key!==id); listOf().splice(n,0,at.d); dgDeck()?.put(id,phoneFind.memo(digLeft()).findIndex(v=>v.key===id),-1); },''));
   dgDeck()?drop():dgClose(id,drop);
 }
 /* 빠진 자리를 나머지가 미끄러져 메운다 */

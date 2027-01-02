@@ -82,14 +82,18 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
      return title.left>=toggle.right+8||title.top>=toggle.bottom;
    });
    assert(clear,'drawer and title '+width);
-   // A phone opens the search line from the header button and closes it there again.
-   assert.equal(await q.count(),0);
-   await button('wbFind').click();
-   await q.waitFor();
+   // 휴대폰과 작은 창의 찾기는 탭 바로 위에 한 번만, 닫았다 열 필요 없이 쓴다.
+   assert.equal(await q.count(),1);
+   assert.equal(await q.getAttribute('placeholder'),'스레드 찾기');
+   assert.equal(await button('wbFind').count(),0);
+   const field=await $('.phone-find').boundingBox(),tabs=await $('.wtabs').boundingBox();
+   assert.equal(field.height,46);
+   assert(Math.abs(field.y+field.height-tabs.y+6)<=1);
+   await q.click();
    assert(await q.evaluate(el=>el.getRootNode().activeElement===el));
-   await button('wbFind').click();
-   assert.equal(await q.count(),0);
-   await button('wbFind').click();
+   await q.press('Escape');
+   assert(await q.evaluate(el=>el.getRootNode().activeElement!==el));
+   assert(await q.isVisible());
  }
  await q.fill('사진');
  const erase=button('wbClear');

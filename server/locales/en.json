@@ -7408,6 +7408,8 @@
   "plop 이 실행한 프로그램이 아니에요. 저장하지 않은 내용이 있으면 사라질 수 있어요.": "plop didn't start this one. Anything unsaved in it may be lost.",
   "터미널 종류 고르기": "Choose a terminal",
   "스레드 찾기": "Find a thread",
+  "메모 찾기": "Find a memo",
+  "프로젝트와 일 찾기": "Find projects and tasks",
   "이 스레드만": "This thread only",
   "스레드에 맡길 AI": "AI for this thread",
   "{1} 개별 요청": "Request for {1}",

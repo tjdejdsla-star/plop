@@ -126,6 +126,9 @@ function mediaTone(img,host){
           for(let k=j;k<j+3;k++)data[k]=bright?255-(255-data[k])*mix-shade:data[k]*mix+lift;
           data[j+3]=255;
         }
+        // 좁은 웹에서는 유리 효과 대신 맨 아래 32개 표본의 평균색을 쓴다.
+        const avg=c=>Math.round(data.reduce((s,v,i)=>i%4===c?s+v:s,0)/strip.width);
+        card.style.setProperty('--photo-band','rgb('+[avg(0),avg(1),avg(2)].join(',')+')');
         row.putImageData(band,0,0);
         card.classList.toggle('strip-light',bright);
         card.style.setProperty('--picture-strip','url("'+strip.toDataURL()+'")');

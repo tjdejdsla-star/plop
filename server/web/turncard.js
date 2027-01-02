@@ -366,6 +366,38 @@ const turnCard=(()=>{
     const left=rail.scrollLeft+rect.left-frame.left-(frame.width-rect.width)/2;
     rail.scrollTo({left,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
   }
+  // 손을 댄 동안과 손을 뗀 뒤 스크롤이 멈출 때까지 같은 시안 칸을 바꾸지 않는다.
+  let swipe=null;
+  function deferDraft(container){
+    if(!swipe||!container.contains(swipe.rail))return false;
+    swipe.pending=true;
+    return true;
+  }
+  function startDraft(e){
+    const rail=e.target.closest?.('.tc-drafts [role=radiogroup],.tc-drafts .tc-strip');
+    if(!rail||rail.scrollWidth<=rail.clientWidth+1||e.touches.length!==1)return;
+    swipe?.finish();
+    const controller=new AbortController(), opts={passive:true,signal:controller.signal};
+    let down=true, moved=false, timer;
+    const current=swipe={rail,finish};
+    function finish(){
+      clearTimeout(timer);
+      controller.abort();
+      swipe=null;
+      if(rail.matches('[role=radiogroup]'))trackDraft(rail);
+      if(current.pending)requestAnimationFrame(()=>view().redraw());
+    }
+    function settle(){
+      clearTimeout(timer);
+      if(!down)timer=setTimeout(finish,160); // scrollend가 없는 환경
+    }
+    function lift(){down=false;if(moved)settle();else finish()}
+    rail.addEventListener('scroll',()=>{moved=true;settle()},opts);
+    rail.addEventListener('scrollend',()=>{if(!down)finish()},opts);
+    rail.addEventListener('touchend',lift,opts);
+    rail.addEventListener('touchcancel',lift,opts);
+    window.addEventListener('blur',finish,opts);
+  }
   function trackDraft(rail){
     if(!rail.isConnected||!rail.clientWidth||rail.scrollWidth<=rail.clientWidth+1)return;
     const strip=rail.nextElementSibling;
@@ -407,6 +439,8 @@ const turnCard=(()=>{
     const acts=choosable(c), on=draft?selectedDraft(acts,s):picked(acts,s);
     if(!acts.length)return '';
     const look=draft?'side':drawn(c)&&!there?c.look||'side':'plain', withPicture=look==='side'||look==='rows';
+    // 같은 질문의 선택지는 모두 같은 윤곽이다. 긴 제목이나 선택·추천 여부로 바뀌지 않는다.
+    const choice=look==='plain'&&!acts.some(a=>String(a.sub||'').trim())?' tc-short':'';
     const img=a=>{
       if(!draft)return `<img alt="" src="${esc(picture(a.pic))}" loading="lazy">`;
       const {mode,src,fit}=draftScreen(a.pic,s.whole,draftRound(c));
@@ -424,11 +458,12 @@ const turnCard=(()=>{
     const words=(a,n)=>`<span><b>${draft?`<span class="tc-number">${n+1}.</span> `:`<i>${n+1}</i>`}${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub&&(!draft||String(a.sub).trim()!==a.label)?`<span>${esc(a.sub)}</span>`:''}</span>`;
     if(draft&&(s.page??on)>0)requestAnimationFrame(()=>{
       each('.tc[data-ref="'+CSS.escape(c.ref)+'"] .tc-drafts [role=radiogroup]',rail=>{
+        if(swipe?.rail.closest('.tc-drafts')===rail.closest('.tc-drafts'))return;
         browseDraft(rail,s.page??on,false);trackDraft(rail);
       });
     });
     const actions=draft?draftActions(c,b,off,no,acts[on],on,more):pair(no,b('act:'+acts[on].i,`${on+1}번으로 하기`,'tc-main',(keys?'data-tc-top':'')+off),more);
-    return `<div ${draft?'data-count="'+acts.length+'"':''} class="tc-opts as-${look}${draft?' tc-drafts'+(acts.length>4?' many':acts.length===2?' duo':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
+    return `<div ${draft?'data-count="'+acts.length+'"':''} class="tc-opts as-${look}${choice}${draft?' tc-drafts'+(acts.length>4?' many':acts.length===2?' duo':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
       b('pick:'+n,(withPicture?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===Math.max(0,on)?0:-1)+'"':''}${off}`)}${withPicture?big(a):''}${draft?bookmark(a,n):''}</div>`).join('')}</div>${
       draft?draftStrip(acts,s,b,c):look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${actions}`;
   }
@@ -800,6 +835,7 @@ const turnCard=(()=>{
       globalThis.document?.addEventListener('visibilitychange',()=>{ if(!document.hidden)refreshTimes() });
     }
     roots.add(root);
+    root.addEventListener('touchstart',startDraft,{capture:true,passive:true});
     const scheduled=new WeakSet();
     root.addEventListener('scroll',ev=>{
       const rail=ev.target;
@@ -925,5 +961,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,edge,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,comparing,reopenDraft,waits,heading,join:v=>{ wide=v }};
+  return {narrow,edge,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,deferDraft,view,safe,refused,choices,comparing,reopenDraft,waits,heading,join:v=>{ wide=v }};
 })();

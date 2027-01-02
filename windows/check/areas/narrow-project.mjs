@@ -221,6 +221,9 @@ async function asking(t) {
   });
   await t.check('프로젝트의 아래 쓰는 칸: 보내면 일이 생기고 그 밖의 일에 나옴', async () => {
     await goTab(t, 'projects');
+    await t.sees(`${PANE} .projs [data-find=projects]`);
+    await spread(t, LOOSE);
+    await t.press(`${part(LOOSE)} ${act('pjask')}`);
     await t.write(`${PANE} .projs [data-in^="pj:"]`, '우유 값 알아봐 줘');
     await t.press(`${PANE} .projs .snd`);
     const line = await t.until(async () => (await t.threads()).find(l => l.title === '우유 값 알아보기'), '일이 생기지 않아요', 20);

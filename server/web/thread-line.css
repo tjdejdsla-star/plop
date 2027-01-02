@@ -1,6 +1,6 @@
 /* 대화의 높이만 조절한다. 띄워서 마지막 말을 가리지 않는다. */
 .thread-line,.thread-results,.thread-strip{--tl-text:var(--mute,var(--ink2));--tl-rule:var(--line,var(--hair));--tl-bg:var(--field,var(--paper));--tl-soft:var(--hover,var(--pick));--tl-h:36px;color:var(--ink)}
-.thread-line:empty,.thread-results:empty,.thread-strip:empty,#decision:has(>.thread-line:empty){display:none}
+.thread-line:empty,.app.nar .thread-line.draft-in-view,.thread-results:empty,.thread-strip:empty,#decision:has(>.thread-line:empty){display:none}
 /* 창이 낮거나 자판이 올라오면 한 줄의 칸이 먼저 줄고, 대화와 작성칸은 남는다 */
 #dock>#decision:has(.thread-line:not(:empty)){display:flex;flex-direction:column;max-height:none;padding:0;overflow:hidden}
 #dock:has(.line-body .tc-q){max-height:max(62%,100% - 180px)}
@@ -82,7 +82,7 @@
 .th-pg .thread-line{margin:0 32px;max-width:700px}
 .app.nar .th-pg .thread-line{margin:0 20px}
 .app.nar.tabs .th-pg .thread-line{margin:0 12px}
-#mn .th-pg .ft .thread-line:not(:empty)+.comp.ln1{border:1px solid var(--line,var(--hair));border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)!important;box-shadow:none;background:var(--field,var(--paper))}
+#mn .th-pg .ft .thread-line:not(:empty,.draft-in-view)+.comp.ln1{border:1px solid var(--line,var(--hair));border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)!important;box-shadow:none;background:var(--field,var(--paper))}
 .thread-results{flex:none}
 .thread-strip:not(:empty){position:absolute;top:0;right:16px;display:flex;flex-direction:column;z-index:8;overflow:auto;overscroll-behavior:contain;width:min(360px,100% - 32px);max-height:45%;padding:6px;background:var(--tl-bg);border:1px solid var(--tl-rule);border-radius:14px;box-shadow:var(--shade,0 8px 24px #0002)}
 .th-pg .thread-strip{top:60px}

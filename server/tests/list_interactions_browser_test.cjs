@@ -85,7 +85,11 @@ async function check(browser,width,dark){
       await swipe(-18,-48);await swipe(-20);await swipe(-86,0,true);
       assert.equal(await pin.count(),0);
       await swipe(-104);
-      assert.equal(await pin.innerText(),'고정');
+      assert.equal(await pin.innerText(),'');
+      assert.equal(await pin.getAttribute('aria-label'),'고정');
+      const symbol=await pin.locator('svg[aria-hidden=true]').innerHTML();
+      const hit=await pin.boundingBox();
+      assert.ok(hit.width>=44&&hit.height>=44);
       assert.equal(await $('.th-pg').count(),0);
       assert.deepEqual(writes,[]);
       await shot('swipe');
@@ -102,7 +106,10 @@ async function check(browser,width,dark){
       await swipe(-98);await pin.tap();
       await page.locator('.wb-row:has(.wb-open[data-id="2"]) .wb-pin').first().waitFor({state:'attached'});
       await wait(150);await swipe(-100);
-      assert.equal(await pin.innerText(),'고정 해제');
+      assert.equal(await pin.innerText(),'');
+      assert.equal(await pin.getAttribute('aria-label'),'고정 해제');
+      assert.notEqual(await pin.locator('svg[aria-hidden=true]').innerHTML(),symbol);
+      await shot('unpin');
       await pin.tap();await wait(350);
       assert.deepEqual(writes,[['/threads/2/pin',true],['/threads/2/pin',false]]);
       const r=await open.boundingBox();
