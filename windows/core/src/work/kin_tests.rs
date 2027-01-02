@@ -173,6 +173,9 @@ fn hear_after(past: usize, wide: usize, lines: [usize; 2], early: bool) -> [Stri
     }
     let ids = ["갑", "을"].map(|t| hand(&d, t, &home));
     super::kick(&d.app);
+    // 파일을 만들고 소식을 조회하는 단계와, 원본에 반영하는 단계의 대기를 분리한다.
+    // 먼저 반영하는 경우 둘째는 첫째가 끝나야 조회할 수 있다.
+    turn(&step, if early { 5 } else { 6 });
     ids.iter().for_each(|id| {
         d.until(*id, "done");
     });
