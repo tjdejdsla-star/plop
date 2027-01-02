@@ -701,22 +701,41 @@ const turnCard=(()=>{
     },true);
     let hold=0, skip=false, deny=null;
     const lift=()=>{ clearTimeout(hold);deny=null };
+    // 다른 목록의 스크롤은 이 카드에서 누르고 있는 손가락과 관계없다.
+    // 누르기를 실제로 취소했다면, 손을 떼며 따라오는 클릭도 거절로 보내지 않는다.
+    const cancelPress=()=>{ if(deny){lift();skip=true} };
+    const sameFinger=e=>deny&&deny.id===e.pointerId;
     const why=()=>{
       const {ref}=deny;
       lift();skip=true;speak(ref);
     };
     root.addEventListener('pointerdown',e=>{
+      if(e.isPrimary===false||e.button!==0)return;
       skip=false;lift();
       const el=e.target.closest?.('[data-tc^="act:"]'), ref=el&&el.closest('.tc').dataset.ref, c=el&&find(ref)?.card;
       if(!c||c.acts?.[+el.dataset.tc.slice(4)]?.id!=='deny')return;
       // 길게 누르는 동안 앞의 안내가 사라져 단추가 밀리지 않게 한다. 취소 기한은 그대로 둔다.
       const through=Date.now()+LONG+200;
       for(const {said} of at.values())if(said&&!said.back)said.end=Math.max(said.end,through);
-      deny={ref,at:e.timeStamp};hold=setTimeout(why,LONG);
+      deny={ref,at:e.timeStamp,id:e.pointerId,el};hold=setTimeout(why,LONG);
     });
     /* 화면이 바빠 때를 놓쳤어도 뗀 때까지의 시간으로 가른다. 그러지 않으면 길게 누른 것이 그냥 거절이 된다 */
-    root.addEventListener('pointerup',e=>{ deny&&e.timeStamp-deny.at>=LONG?why():lift();setTimeout(()=>{ skip=false }) },true);   // 뗄 때의 누름만 삼킨다
-    for(const type of ['pointercancel','pointerleave','scroll'])root.addEventListener(type,lift,true);
+    root.addEventListener('pointerup',e=>{
+      if(!sameFinger(e))return;
+      if(e.timeStamp-deny.at>=LONG)why();else lift();
+    },true);
+    root.addEventListener('pointercancel',e=>{ if(sameFinger(e))cancelPress() },true);
+    root.addEventListener('pointerleave',e=>{
+      if(sameFinger(e)&&e.target===deny.el)cancelPress();
+    },true);
+    root.addEventListener('pointermove',e=>{
+      if(!sameFinger(e))return;
+      const r=deny.el.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)cancelPress();
+    },true);
+    root.addEventListener('scroll',e=>{
+      if(deny&&e.target.contains?.(deny.el))cancelPress();
+    },true);
     root.addEventListener('click',e=>{
       let el=e.target.closest?.('[data-tc]');
       if(!el){
@@ -728,7 +747,7 @@ const turnCard=(()=>{
         if(!el)return;
       }
       e.preventDefault();e.stopImmediatePropagation();
-      if(!el.disabled&&!skip)press(el);
+      if(!el.disabled&&(!skip||e.detail===0))press(el);
       skip=false;
     },true);
     root.addEventListener('input',e=>{

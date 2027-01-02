@@ -104,3 +104,16 @@ body[data-pointer="mouse"] :is(.seg,#btnKbd){display:none}
   .seg button{padding:0 9px !important}
 }
 @media (prefers-reduced-motion:reduce){#hint{transition:none}}
+/* 연결 화면과 도구 모음. 포인터와 원형 누름 표시는 유지한다. */
+#hint,#login input,.primary,#bar,#bar button,.seg,#keys,#keys button{corner-shape:squircle}
+.primary{border-radius:999px}
+@media(pointer:coarse){
+  :root{--bar-h:60px;--r:18px;--r-sm:12px}
+  #bar button,#keys button{height:44px}
+  #bar .seg button{height:44px !important}
+}
+@media(max-width:368px){
+  #bar button{padding-inline:5px}
+  #bar .seg button{padding-inline:4px !important}
+  #btnView .k{display:none}
+}

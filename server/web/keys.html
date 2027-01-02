@@ -32,6 +32,18 @@ button.b.quiet{border-color:transparent;color:var(--sub)}
 .note{background:var(--soft);border-radius:10px;padding:12px 14px;color:var(--sub);font-size:13px;margin:16px 0}
 .msg{min-height:20px;font-size:13px;color:var(--sub);margin-top:10px}
 .empty{color:var(--sub);padding:18px 0}
+.seg,.seg button,input,select,button.b,.note{corner-shape:squircle}
+.seg{max-width:100%}.seg button{flex:1;white-space:nowrap}
+.btns{justify-content:flex-end}
+button.b{border-radius:999px;min-height:32px;flex-shrink:0}
+.btns button.b{min-height:40px}
+.top>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px),(pointer:coarse){
+  main{padding-inline:20px}
+  .seg{width:100%}.seg button,button.b{min-height:44px}
+  input,select{min-width:0;font-size:16px;border-radius:12px}
+  .btns button.b{flex:1;min-height:48px;padding-inline:8px}
+}
 </style>
 </head>
 <body>
@@ -105,7 +117,7 @@ function draw(d) {
         <label>빌려줄 때 <select data-f="ask">${Object.entries(ASK).map(([v, t]) => `<option value="${v}" ${v === k.ask ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>키를 넣는 위치 <select data-f="auth">${Object.entries(AUTH).map(([v, t]) => `<option value="${v}" ${v === k.auth ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>한 달 한도(번, 0 은 없음) <input data-f="limit" type="number" min="0" value="${k.limit || 0}"></label>
-        <div class="btns"><button class="b dark" data-act="save">저장</button><button class="b" data-act="remove">보관소에서 빼기</button></div>
+        <div class="btns"><button class="b" data-act="remove">보관소에서 빼기</button><button class="b dark" data-act="save">저장</button></div>
         <div class="msg"></div>
       </div></div>`;
   }).join("");
