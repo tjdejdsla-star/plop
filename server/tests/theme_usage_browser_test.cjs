@@ -24,8 +24,8 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
      const frames=window.surfaces=[];
      function sample(){
        const el=document.documentElement,app=document.querySelector('#wd')?.shadowRoot?.querySelector('.app');
-       const bg=n=>n?getComputedStyle(n).backgroundColor:'';
-       const snapshot=[bg(el),bg(document.body),bg(document.querySelector('.screen')),bg(app),el.dataset.pc||''];
+       const bg=n=>n&&(n===el||n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))?getComputedStyle(n).backgroundColor:'';
+       const snapshot=[bg(el),bg(document.body),bg(document.querySelector('.screen')),bg(app),el.dataset.pc||'',el.hasAttribute('data-studio-wait')];
        if(JSON.stringify(snapshot)!==JSON.stringify(frames.at(-1)))frames.push(snapshot);
        requestAnimationFrame(sample);
      }
@@ -72,10 +72,10 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
      assert.deepEqual(metrics.bad,[]);assert.ok(metrics.notice>170);
      const dark=saved==='k'||(saved==='a'&&system==='dark');
      const color=dark?'rgb(14, 14, 14)':'rgb(244, 244, 244)';
-     for(const [root,body,screen,app,theme] of metrics.frames){
+     for(const [root,body,screen,app,theme,studioWait] of metrics.frames){
        if(!theme&&!body)continue;
        assert.equal(theme,dark?'k':'w');
-       assert.equal(root,color);
+       assert.equal(root,studioWait&&dark?'rgb(16, 16, 16)':color);
        for(const surface of [body,screen,app])if(surface&&surface!=='rgba(0, 0, 0, 0)')assert.equal(surface,color);
      }
      if(saved==='a'){

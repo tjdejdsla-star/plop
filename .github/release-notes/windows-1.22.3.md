@@ -1,27 +1,22 @@
 ## plop 1.22.3 (Windows)
 
-**달라진 점**
-- 다시 만든 시안에 같은 이름이 붙어도 새로 골라야 해요. 이전 화면에서 늦게 보낸 답은 새 시안에 적용되지 않아요.
-- 진행 중인 작업에서 미리 볼 수 있는 PDF와 전후 사진은 과정에서 열어 볼 수 있어요.
-- 추천 문구는 Tab으로 입력칸에 넣은 뒤 직접 고쳐서 보내세요. 검색어만 지울 때는 옆의 ×를 누르세요.
-- 직접 확인할 것이 여러 개면 각각 답할 수 있어요. 고칠 부분만 따로 맡길 수 있고, 중단한 뒤 남은 승인 항목은 내 차례에 다시 나타나요.
-- 검토 중에 부탁을 바꾸면 새 내용을 먼저 반영해요. 여러 번 고친 일은 문제가 남은 부분을 먼저 살피고 마지막에 전체를 확인해요.
-- 검토가 끊겼을 때 같은 요청과 같은 결과물인지 대조해요. 앞선 확인 기록이 남아 있으면 남은 확인부터 이어가요.
-- 사진을 붙여 넣을 때 입력칸에 파일 주소가 따라오던 문제를 고쳤어요.
-- 대화 속 스레드 이름을 누르면 해당 작업이 열려요. 이름이 길어도 안내와 본문이 겹치지 않아요.
-- 과정에서 지금 어느 부분을 다시 확인하는지 보여 줘요. 항목을 펼쳤다가 접어도 읽던 줄을 따라갈 수 있어요.
-- 메일 제목과 받는 사람, 본문, 첨부파일을 한곳에서 확인할 수 있어요.
-- 검색어를 원래 대소문자 그대로 초안 끝에 넣을 수 있어요. 전송은 직접 보내기를 눌렀을 때만 해요.
-- 긴 파일명에서도 버전과 확장자가 보여요. 첨부파일을 열 때 삭제가 잘못 눌리지 않도록 두 영역을 나눴어요.
-- 작은 창에서도 대화 제목과 작업 상태를 알아보기 쉽게 하고, 목록에서 결과를 따로 펼칠 수 있게 했어요.
-- 같은 이름으로 다시 찍은 화면도 이전 시안과 구분해요. 이어서 부탁할 때 처음 만든 전후 사진도 다시 열 수 있어요.
-- 새로고침 직후에 메모나 다른 터미널을 누르면 그 화면에 머물러요.
-- 넘어간 시안을 다시 열면 바로 고를 수 있어요.
-- 내 차례 카드가 목록보다 먼저 떠도 한 번 눌러 대화로 이동할 수 있어요.
-- 대화를 내리는 순간 새 소식이 와도 방금 읽던 자리로 되돌아가지 않아요.
-- 긴 답에서 보낸 말로 이동할 때 화면이 다시 아래로 내려가던 문제를 고쳤어요.
-- 자동화에서 ‘실패한 테스트 확인하기’를 고르면 평일 오전 9시로 예약돼요.
-- 첫 작업이 1초 안에 끝나도 아이폰 연결 안내를 볼 수 있어요.
+**작업 중에도 결과를 열어 보세요**
+- PDF나 전후 사진이 준비되면 진행 중인 단계에서 미리 볼 수 있어요. 같은 이름으로 다시 찍은 사진도 앞선 시안과 구분해요.
+- 시안을 다시 만들면 직접 눌러 새로 골라요. 이전 답이 늦게 도착해도 새 시안에 적용되지 않아요. 건너뛴 시안은 다시 여는 즉시 고를 수 있어요.
+- 내 차례에서 확인할 일이 여럿이면 하나씩 답하고 고칠 부분만 맡길 수 있어요. 멈춘 뒤에도 남은 승인 항목이 다시 나타나요.
+- 메일을 보내기 전에 받는 사람과 제목, 본문, 첨부파일을 한곳에서 확인할 수 있어요.
+
+**쓰던 말과 읽던 자리를 지켜요**
+- Tab을 누르면 추천 문구가 입력칸에 들어가요. 검색어도 대소문자를 그대로 살려 쓰던 글 뒤에 붙일 수 있어요. 보내기를 눌러야 전송돼요.
+- 사진을 붙여 넣어도 파일 경로가 따라오지 않아요. 긴 파일명은 끝이 보이게 하고, 첨부파일을 여는 곳과 지우는 곳을 나눴어요.
+- 대화 속 스레드 이름이나 내 차례 카드 본문을 누르면 해당 대화가 열려요. 작은 창에서도 목록에 바로 결과를 펼칠 수 있어요.
+- 검색창의 ×는 검색어만 지워요. 메모나 터미널을 연 직후 새로고침이 끝나도 선택한 화면이 유지돼요.
+- 긴 답에서 내 질문으로 돌아가거나, 맨 아래로 내리거나, 진행 단계를 접고 펼칠 때 읽던 위치가 튀는 문제를 고쳤어요.
+
+**하던 일을 이어 갈 때**
+- 검토 중에 부탁을 바꾸면 새 요청부터 반영해요. 고칠 곳이 남으면 그 부분을 먼저 보고, 마지막에 전체를 확인해요.
+- 검토가 끊기면 요청과 결과물이 같은지 대조해요. 둘 다 그대로면 확인한 항목을 건너뛰고 남은 일부터 이어 가요.
+- 자동화에서 ‘실패한 테스트 확인하기’를 고르면 평일 오전 9시로 예약돼요. 첫 작업이 1초 안에 끝나도 아이폰 연결 안내가 보여요.
 
 **설치**
 1. 아래 Assets에서 `plop-1.22.3-setup.exe`를 받으세요. 1.22.2를 쓰고 있다면 설정에서 업데이트할 수 있어요.
@@ -42,27 +37,23 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 
 ## plop 1.22.3 for Windows
 
-**What's new**
-- Remade drafts start with no selection, even if their labels match. A late answer from an earlier round can't select the new draft.
-- When available, open the current PDF and before-and-after previews from the progress view.
-- Press Tab to insert a suggestion, then edit it and send it yourself. Use × to clear the search field without resetting your filters.
-- Check each item separately, ask for changes on just that item, and find any outstanding approvals in My turn after stopping.
-- New instructions take priority during a review. After repeated fixes, plop checks the remaining issues first, then verifies the full result.
-- When a review is interrupted, plop can resume with the remaining checks if the request, output, and supporting records still match.
-- Pasting photos no longer leaves their file paths in the message.
-- Open the related task by selecting its name in a conversation. Longer names stay separate from the reply.
-- See which review step is active. Expanding or collapsing a step keeps your place.
-- Review the subject, recipients, message, and attachments together before sending mail.
-- Add a search term to your draft without sending it or changing its capitalization.
-- Long file names keep their version and extension visible. Opening and removing attachments use separate buttons.
-- In compact windows, see the conversation title and task status at a glance and expand results from the list.
-- Screenshots saved under the same name are distinguished from the previous round of drafts.
-- Choose a draft as soon as you reopen a skipped set.
-- Open a conversation with one tap even if its Your turn card appears before the list loads.
-- A new update no longer pulls you back up when you scroll to the end of a conversation.
-- Jumping back to your message in a long reply now keeps it in view.
-- The failed test automation example now schedules the check for 9 a.m. on weekdays.
-- The iPhone connection tip also appears when your first task finishes in under a second.
+**Preview work as it happens**
+- Open a PDF or before-and-after photos from a step as soon as they’re ready. Screenshots saved under the same name stay separate across rounds.
+- Pick a new draft with a click. Late replies from earlier rounds can’t select the new draft. Reopen a skipped set and choose immediately.
+- Answer each check separately in Your turn and request changes to just one item. Stopping a task brings back its outstanding approvals.
+- Review the recipient, subject, message and attachments together before sending an email.
+
+**Keep your draft and your place**
+- Press Tab to insert a suggested reply, or append a search term with its original capitalization. Nothing is sent until you press Send.
+- Pasting a photo no longer inserts its path. Long filenames keep their endings visible. Opening and removing attachments have separate controls.
+- Click a thread name in a message or the body of a Your turn card to open the conversation. Expand results in the list even in a narrow window.
+- The × clears the search text and keeps your filters. Opening a memo or terminal during a refresh keeps that view on screen.
+- Your place now holds when you return to a question, scroll to the end or expand and collapse progress.
+
+**Resume a review**
+- New instructions take priority. When fixes remain, plop checks those parts first and finishes with a full review.
+- After an interruption, plop compares the request and the files. If both are unchanged, it resumes at the remaining checks.
+- The failed test example in Automations schedules a check for 9 a.m. on weekdays. The iPhone connection tip appears even if your first task takes less than a second.
 
 **Install**
 1. Download `plop-1.22.3-setup.exe` from Assets below. If you’re on 1.22.2, you can also update in Settings.

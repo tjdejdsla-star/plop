@@ -39,10 +39,11 @@ try{
     const q=r.request(),u=new URL(q.url()),k=u.pathname;
     if(u.origin!=='http://plop.test')return r.abort();
     if(k==='/')return r.fulfill({contentType:'text/html',body:html});
-    if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:__dirname+'/../web'+k});
+    if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:(process.env.PLOP_WEB||__dirname+'/../web')+k});
     if(k==='/events')return r.fulfill({contentType:'text/event-stream',body:'event: state\ndata: '+JSON.stringify(state)+'\n\n'});
     if(k.startsWith('/done/')&&k.endsWith('/thumb'))return r.fulfill({contentType:'image/svg+xml',body:svg});
     if(q.method()==='POST')posts.push(k);
+    if(k==='/msg/9/reply'&&q.method()==='POST')return r.fulfill({json:{id:10}});
     if(k==='/threads')return r.fulfill({json:{threads:list(u.searchParams.get('project'))}});
     const one=data.find(t=>k==='/threads/'+t.id);
     return r.fulfill({json:one?{...one,items:[]}:answers[k]||{ok:true}});
@@ -120,11 +121,19 @@ try{
     }
     // 메시지는 답하는 화면으로
     await sec(LOOSE).locator('[data-act=pjmsg]').click(); await wait(500); await snap('turn');
-    assert.equal(await $('.inbox h1').innerText(),'내 차례');
-    assert.equal(await $('.inbox .ib-toggle[aria-expanded=true]').count(),1);
+    assert.equal((await $('.inbox h1').innerText()).replace(/\s+/g,' '),'내 차례 3');
+    assert.equal(await $('.inbox .tc[data-ref="msg:9"]').count(),1);
     assert.equal(await $('.inbox [role=tab]').count(),0);
-    await $('.inbox [data-option="앞"]').click(); await wait(200);
-    assert.ok(posts.some(p=>/msgs?\/9/.test(p)),posts.join());
+    const card=$('.inbox .tc[data-ref="msg:9"]');
+    assert.equal(await card.locator('[role=radio]').count(),2);
+    await card.locator('[role=radio]').filter({hasText:'앞'}).click();
+    assert.equal(posts.filter(p=>p==='/msg/9/reply').length,0);
+    const [receipt]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/msg/9/reply'),
+      card.locator('[data-tc="act:0"]').click(),
+    ]);
+    assert.equal(receipt.request().postDataJSON().option,0);
+    assert.equal(posts.filter(p=>p==='/msg/9/reply').length,1);
     // 부탁한 일정은 자동화의 예약에서 고친다
     if(narrow){ await page.locator('#wd [data-act=tabback]:visible').click(); await wait(300); }
     await page.evaluate(()=>{ location.hash='#open=auto'; }); await wait(700);

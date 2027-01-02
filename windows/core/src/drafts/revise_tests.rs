@@ -173,12 +173,19 @@ fn an_older_card_cannot_choose_or_remake_the_next_round_with_the_same_letters() 
     assert_eq!(first, json!({"key":"A","round":1}));
     assert!(call(&app, id, json!({"again":true,"round":1,"note":"둘 다 다시 만들어 줘"})).is_ok());
     run(&app, id, &format!("{}요약: 다시 만들었어요\n파일: 작업실/drafts/플롭-1-시안A-새것.html", lines(&work, &["A", "B"], "")));
-    assert_eq!(waiting(&app), (keys(&["A", "B"]), 1));
+    // 만든 쪽이 A·B를 다시 써도 앞 시안을 덮지 않도록 C·D로 바꾼다.
+    assert_eq!(waiting(&app), (keys(&["C", "D"]), 1));
     let next = inbox::brief(&app.store).me[0]["need"]["picks"][0]["call"]["body"].clone();
-    assert_eq!(next, json!({"key":"A","round":2}));
-    for stale in [first, json!({"again":true,"round":1}), json!({"key":"A","round":"2"}), json!({"key":"B","round":null})] {
+    assert_eq!(next, json!({"key":"C","round":2}));
+    for stale in [
+        first,
+        json!({"key":"C","round":1}),
+        json!({"again":true,"round":1}),
+        json!({"key":"C","round":"2"}),
+        json!({"key":"D","round":null}),
+    ] {
         assert_eq!(call(&app, id, stale), Err((409, "시안이 바뀌었어요. 새 시안을 확인해 주세요.".into())));
-        assert_eq!(waiting(&app), (keys(&["A", "B"]), 1));
+        assert_eq!(waiting(&app), (keys(&["C", "D"]), 1));
     }
     assert!(call(&app, id, next).is_ok());
 }

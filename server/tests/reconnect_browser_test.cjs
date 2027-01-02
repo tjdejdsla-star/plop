@@ -6,7 +6,7 @@ const web=process.env.PLOP_WEB||__dirname+'/../web';
 const shots=fs.mkdtempSync(os.tmpdir()+'/plop-reconnect-');
 const threads=[7,42].map(id=>({id,project:'모임',title:id===7?'실험 기록':'자료 정리',phase:'done',updated:Date.now()/1000}));
 const items=threads.map(t=>({...t,rev:0,draft:'',model:'테스트',engine:'local',sub:'',pinned:false}));
-const job={id:9,kind:'job',status:'done',at:Date.now()/1000-300,ask:'기존 요청',title:'이전 결과',summary:'검토 완료'};
+const job={job:9,kind:'result',latest:true,round:1,at:Date.now()/1000-300,t:'이전 결과',head:'검토 완료',fresh:false,show:[]};
 const state={webver:1,asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],inbox:{count:0,new:0,pending:[]}};
 const streams=new Set(), received=new Map(), posts=[], errors=[];
 let holdHome=null, memoPending=null, memoPosts=0;
@@ -34,7 +34,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/threads')return json({threads:threads.filter(t=>t.project===url.searchParams.get('project'))});
  if(path==='/threads/7'||path==='/threads/42'){
    const thread=threads.find(t=>path==='/threads/'+t.id);
-   const data={...thread,items:thread.id===7?[{...job,summary:reply}]:[]};
+   const data={...thread,items:thread.id===7?[{...job,head:reply,t:reply}]:[]};
    if(blockRead&&thread.id===7){blockRead=false;held=()=>json(data);return;}
    return json(data);
  }
@@ -203,6 +203,8 @@ async function open(browser,width){
    assert.equal(posts[4].thread,7);
    assert.deepEqual(errors,[]);
    console.log('OK thread retry after navigation, no duplicate work');
+   // Current memo quick form is available in the narrow layout.
+   await a.setViewportSize({width:390,height:810});await a.waitForTimeout(520);
    await a.evaluate(()=>window.plopWide.go('memo'));
    await button(a,'quick').click();
    const memo=field(a,'[data-in="memo"]');
@@ -217,6 +219,10 @@ async function open(browser,width){
    await memo.press('Enter');
    await a.waitForTimeout(170);
    assert.equal(memoPosts,2);
+   if(!await session(a).isVisible()) {
+     if(!await field(a,'.drshow').isVisible())await a.evaluate(()=>window.plopWide.go('plop'));
+     await field(a,'.drshow').click();
+   }
    await session(a).click();
    assert.equal(await apply(a).isDisabled(),true);
    memoPending();memoPending=null;
@@ -229,6 +235,7 @@ async function open(browser,width){
    console.log('OK memo error, repeated Enter, and new input while saving');
    await memo.fill('');
    assert.equal(await guarded(a),false);
+   await a.setViewportSize({width:1440,height:810});await a.waitForTimeout(520);
    await unsent.fill('모바일 초안');
    await b.evaluate(()=>window.plopWide.go('plop'));
    await field(b,'.drshow').click();
