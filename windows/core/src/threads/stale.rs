@@ -105,6 +105,14 @@ mod tests {
         let first = s.one("SELECT id FROM done WHERE job_id=? ORDER BY at, id LIMIT 1", [id]).unwrap().i("id");
         let key = format!("{SNAP}{first}");
         let mut snap = s.get(&key);
+        // 첫 요청에는 시안이 없었다. 다음 요청에서 처음 만든 사진의 파일 시각이
+        // Windows에서 요청 시각보다 조금 앞서더라도 두 화면 모두 사본이 열려야 한다.
+        let start = num(&s.get(crate::state::ROUNDS)[id.to_string()][0]["at"]);
+        let tick = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(start - 0.050);
+        for name in made(id).iter().filter(|name| name.ends_with(".jpg")) {
+            let file = std::fs::File::options().write(true).open(work.join("작업실/drafts").join(name)).unwrap();
+            file.set_modified(tick).unwrap();
+        }
         let pairs = shots::of(s, &[id]).remove(&id).unwrap();
         let pair = &shots::public(id, &pairs)[0];
         snap["show"][1] = json!({"kind":"pair","name":pair["name"],"before":pair["before"],"after":pair["after"]});

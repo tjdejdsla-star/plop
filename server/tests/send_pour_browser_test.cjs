@@ -45,7 +45,15 @@ const cases={
  async 'the words start exactly where they were typed'(open){
   const {page,entry}=await open();await entry.fill(LONG);await page.waitForTimeout(300);
   await same(page,entry,26,async()=>{   // 막 생기는 방울이 비치는 첫 줄은 뺀다
-   await page.evaluate(()=>{const a=Element.prototype.animate;Element.prototype.animate=function(...x){const m=a.apply(this,x);m.pause();m.currentTime=0;return m}});
+   // 글자와 입력칸을 같은 첫 장면에 둔다. 입력칸이 나중에 play()를 받아도 테두리가 글 사이로 올라오지 않게 한다.
+   await page.evaluate(()=>{
+    const animate=Element.prototype.animate;
+    Element.prototype.animate=function(...args){
+     const motion=animate.apply(this,args);
+     motion.pause();motion.currentTime=0;motion.playbackRate=0;
+     return motion
+    };
+   });
    await entry.press('Enter');await page.waitForTimeout(250)
   })
  },

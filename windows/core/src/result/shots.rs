@@ -101,8 +101,12 @@ fn version(path: &std::path::Path) -> Option<(f64, String)> {
 }
 
 pub(crate) fn at_turn(s: &Store, job: i64, start: f64) -> Option<Value> {
-    s.one("SELECT 1 FROM kv WHERE k=?", [format!("drafts:{job}")])?;
+    // 앞 차례가 글뿐이어도 다음 부탁에서 처음으로 시안을 만들 수 있다.
+    // 빈 목록도 기록해야 시계가 조금 느린 파일을 기존 사진과 구분할 수 있다.
     let files = index();
+    if files.is_empty() {
+        return Some(json!([]));
+    }
     let mut marks = Vec::new();
     for (source, _) in owners(s, &[job]) {
         for shot in files.get(&source).into_iter().flatten() {
@@ -319,6 +323,28 @@ mod tests {
         assert_eq!(pairs[&id].len(), 1);
         assert!(pairs[&id][0].before.is_none());
         assert_eq!(image::image_dimensions(&pairs[&id][0].after.path).unwrap(), (360, 60));
+    }
+
+    #[test]
+    fn first_drafts_keep_only_new_photos_even_when_file_times_match() {
+        let work = room();
+        let app = work.app();
+        let s = &app.store;
+        let id = s.ins("INSERT INTO jobs(title,status) VALUES('글','done')", []);
+        let tick = SystemTime::now() - std::time::Duration::from_millis(50);
+        let save = |side: &str| {
+            let path = work.join(format!("작업실/drafts/플롭-{id}-{side}-게시판.png"));
+            image::RgbImage::new(80, 40).save(&path).unwrap();
+            std::fs::File::options().write(true).open(path).unwrap().set_modified(tick).unwrap();
+        };
+        save("전");
+        crate::threads::rounds::add_round(s, id, "이번엔 시안도 보여 줘", true);
+        s.set(&format!("drafts:{id}"), json!({"round":1}));
+        save("후");
+        let pairs = current(s, &[id]);
+        assert_eq!(pairs[&id].len(), 1);
+        assert!(pairs[&id][0].before.is_none());
+        assert_eq!(pairs[&id][0].name, "게시판");
     }
 
     #[test]
