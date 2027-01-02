@@ -92,6 +92,17 @@ for(const width of [320,390,720,768,900,980,1440,1920]){
    await button('wbFind').click();
  }
  await q.fill('사진');
+ const erase=button('wbClear');
+ assert.equal(await erase.getAttribute('aria-label'),'검색어 지우기');
+ assert(await erase.evaluate(b=>{
+   const r=b.getBoundingClientRect(),c=getComputedStyle(b).color.match(/\d+/g).map(Number);
+   return r.width>=44 && r.height>=44 && b.querySelector('svg') && Math.max(...c)-Math.min(...c)<20;
+ }));
+ await erase.click();
+ assert.equal(await q.inputValue(),'');
+ assert.equal(await erase.count(),0);
+ assert(await q.evaluate(el=>el.getRootNode().activeElement===el));
+ await q.fill('사진');
  assert.equal(await page.locator('#wd .wb-open:visible').count(),1);
  await q.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,composed:true,isComposing:true})));
  assert.equal(await q.inputValue(),'사진');

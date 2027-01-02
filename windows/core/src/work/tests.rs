@@ -258,6 +258,8 @@ fn a_limit_of_one_model_moves_on_with_another_of_the_same_ai() {
     d.start();
     let j = d.until(id, "done");
     assert_eq!((j.s("engine"), j.s("model")), ("claude", "opus"));
+    assert_eq!(j.json("handoff")["route"], "fresh");
+    assert!(d.notes(id).contains("새 대화"));
     let calls = d.fakes.calls();
     assert_eq!(calls.iter().map(|c| c.model.as_str()).collect::<Vec<_>>(), ["fable", "opus"]);
     assert!(calls[1].resume.is_none() && calls[1].prompt.starts_with("[넘겨받은 일]"), "다른 모델은 새 대화로 받는다");
@@ -540,4 +542,87 @@ fn the_screen_gets_answers_it_can_read() {
     assert_eq!(ask("POST", &format!("/jobs/{id}/cancel"), json!({})), (409, json!({"ok": false, "error": "지금은 취소할 수 없어요."})));
     assert_eq!(ask("POST", &format!("/jobs/{id}/rate"), json!({"rate": 1})), (200, json!({"ok": true, "rate": 1})));
     assert_eq!(ask("GET", "/jobs/999", Value::Null).0, 404);
+}
+
+#[test]
+fn delegation_survives_a_restart_between_durable_finish_and_callback() {
+    let d = open(json!({"verify":{"off":true}}));
+    let id = d.add("모아서 보고해 줘");
+    let t = crate::threads::open(&d.app.store, None, "보고서");
+    crate::threads::attach(&d.app.store, "job", id, t);
+    // 종료 직후 콜백보다 먼저 본체가 내려간 상황.
+    let fin = crate::store::Finish { text: Some("맡기기: 통계를 모아 줘".into()), ..Default::default() };
+    assert!(d.app.store.finish_job(id, fin.clone()));
+    let d = d.reopen();
+    let tick = || (crate::agents::PIECE.tick)(&d.app);
+    tick();
+    let s = &d.app.store;
+    let j = s.job(id).unwrap();
+    (crate::agents::PIECE.finished)(&d.app, &j, &fin);
+    let child = int(&s.get(&format!("left:{id}"))["kids"][0]["job"]);
+    assert!(child > id);
+    assert_eq!(s.n("SELECT COUNT(*) FROM jobs", []), 2);
+    let ids = Arc::new(Mutex::new(vec![]));
+    let got = ids.clone();
+    d.fakes.add("claude", move |req, _, _| {
+        got.lock().push(req.job.unwrap_or_default());
+        if req.job == Some(id) {
+            assert!(req.prompt.contains("표의 값은 1234"));
+            done("종합 완료")
+        } else {
+            done("표의 값은 1234")
+        }
+    });
+    d.start();
+    d.until(child, "done");
+    tick();
+    tick();
+    d.until(id, "done");
+    assert_eq!(*ids.lock(), [child, id]);
+    let d = d.reopen();
+    (crate::agents::PIECE.tick)(&d.app);
+    assert_eq!(d.status(id), "done");
+    assert!(d.app.store.get(&format!("left:{id}")).is_null());
+}
+
+#[test]
+fn a_summary_waits_until_a_real_queue_finishes_the_new_child() {
+    let d = open(json!({"perm_level":"auto","verify":{"off":true}}));
+    let weak = Arc::downgrade(&d.app);
+    let trace = Arc::new(Mutex::new(Vec::<(i64, i64)>::new()));
+    let stamp = trace.clone();
+    d.app.store.finish_post.write().push(Arc::new(move |s: &crate::store::Store, id, fin: &crate::store::Finish| {
+        if let (Some(a), Some(j)) = (weak.upgrade(), s.job(id)) {
+            (crate::agents::PIECE.finished)(&a, &j, fin);
+            let kid = int(&s.get(&format!("left:{id}"))["kids"][0]["job"]);
+            stamp.lock().push((id, kid));
+        }
+    }));
+    let seq = Arc::new(Mutex::new(Vec::<i64>::new()));
+    let logged = seq.clone();
+    d.fakes.add("claude", move |req, _, _| {
+        let mut calls = logged.lock();
+        calls.push(req.job.unwrap_or(0));
+        match calls.len() {
+            1 => done("자료를 모으고 있어요.\n맡기기: 자료 정리해 줘 | 검토"),
+            2 => done("정리한 자료를 보냅니다.\n요약: 표를 만들었어요."),
+            _ => done("종합을 마쳤어요.\n요약: 종합을 마쳤어요."),
+        }
+    });
+    let top = d.add("최종 보고서 작성");
+    let t = crate::threads::open(&d.app.store, None, "작업");
+    crate::threads::attach(&d.app.store, "job", top, t);
+    d.start();
+    d.until(top, "done");
+    let first = trace.lock().first().copied().unwrap();
+    assert_eq!(first.0, top);
+    assert_ne!(first.1, top);
+    d.until(first.1, "done");
+    for _ in 0..3 {
+        (crate::agents::PIECE.tick)(&d.app);
+    }
+    d.until(top, "done");
+    assert_eq!(*seq.lock(), [top, first.1, top]);
+    assert!(d.app.store.get(&format!("left:{top}")).is_null());
+    assert_eq!(d.fakes.calls().last().unwrap().prompt.matches("정리한 자료를 보냅니다.").count(), 1);
 }

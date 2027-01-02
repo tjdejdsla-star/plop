@@ -82,6 +82,7 @@ pub fn build(app: &A, j: &Row, s: &Setup<'_>) -> Texts {
         prompt += crate::talk::race::job_note(&app.store, j.i("id"));
         prompt += &project::note::job_note(app, j);
         prompt += &drafts::guide(&app.store, j, followup::renames(j));
+        prompt += &crate::result::preview::guide(j);
         prompt += &agents::shape::note(&app.store, j);
         prompt += &lastask::withdrawn(&app.store, j);
         prompt += &crate::evolve::note(&app.store, j);

@@ -249,7 +249,9 @@ const resultCard=(()=>{
     if(!all.length)return '';
     const led=list(it.lines).some(l=>list(l.acts).length>1||list(l.acts).some(a=>a.main)), left=it.pass?1:2;
     const no=it.pass?b('pass',esc(it.pass.label),'tc-no',off):all[1]?act(all[1],1,'tc-no'):'';
-    return turnCard.pair(no,act(all[0],0,led?'tc-no':'tc-main'),all.slice(left).map((n,i)=>act(n,i+left,'')));
+    const preview=all.filter(n=>n.do==='follow'&&/^next\d+$/.test(n.id)&&n.text?.trim()&&n.text.trim()!==n.label)
+      .map(n=>'<div class="rc-request"><small>'+esc(all.length===1?'이어서 맡길 일':n.label)+'</small>'+esc(n.text.trim())+'</div>').join('');
+    return preview+turnCard.pair(no,act(all[0],0,led?'tc-no':'tc-main'),all.slice(left).map((n,i)=>act(n,i+left,'')));
   }
   const lines=(it,b,off,but=-1)=>list(it.lines).map((l,i)=>i===but?'':line(l,i,b,off)).join('');
   /* 한 줄에 딸린 단추 둘: 나아가는 것이 오른쪽 */
@@ -289,10 +291,13 @@ const resultCard=(()=>{
       const [state,icon,status]=checkState(r), label=checkLabel(r), full=label!==r.text;
       const src=s.lost?.[r.shot]?'':safe(String(r.shot||'')), proof=full||r.how||src, on=proof&&s.rows?.[i];
       const row=`<span class="rc-indicator" aria-hidden="true">${icon}</span><b>${esc(label)}</b><small>${esc(status)}</small>`;
-      return `<li class="rc-${state}">${proof?b('row:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${full?`<p class="rc-original">${esc(r.text)}</p>`:''}${r.how?`<p>${esc(r.how)}</p>`:''}${src?`<div class="rc-pics">${b('proof:'+i,`<img alt="" src="${esc(src)}" loading="lazy">`,'','aria-label="확인한 화면 크게 보기"')}</div>`:''}</div>`:''}</li>`;
+      const resolve=list(r.acts).map((a,n)=>b('check:'+i+':'+n,esc(a.label),'',off)).join('');
+      const controls=resolve?`<div class="tc-small rc-answers" role="group" aria-label="${esc(label)}">${resolve}</div>`:'';
+      return `<li class="rc-${state}">${proof?b('row:'+i,row+ic('chev'),'',`aria-expanded="${!!on}"`):`<div>${row}</div>`}${on?`<div class="rc-notes">${full?`<p class="rc-original">${esc(r.text)}</p>`:''}${r.how?`<p>${esc(r.how)}</p>`:''}${src?`<div class="rc-pics">${b('proof:'+i,`<img alt="" src="${esc(src)}" loading="lazy">`,'','aria-label="확인한 화면 크게 보기"')}</div>`:''}</div>`:''}${controls}</li>`;
     }).join('');
+    const revision=+f.ver>1?`<p class="rc-version">결과 ${+f.ver}판${+f.round>0?' · '+Number(f.round)+'회 수정':''}</p>`:'';
     return `<div class="rc-fin">${b('fin',`${mark}<span role="status">${esc(f.say)}</span>${f.sum&&f.sum!==f.say?`<small>${esc(f.sum)}</small>`:''}`+ic('chev'),'',`aria-expanded="${!!s.fin}"`)}
-      ${s.fin?`<div class="rc-work"><ol>${rows}</ol>${quiet(f.acts,b,off)}</div>`:''}</div>`;
+      ${s.fin?`<div class="rc-work">${revision}<ol>${rows}</ol>${quiet(f.acts,b,off)}</div>`:''}</div>`;
   }
   /* 펼쳤을 때만 보이는 단추: 멈추기, 지금 결과로 마치기 */
   const quiet=(acts,b,off)=>list(acts).length?`<div class="tc-small">${acts.map((a,i)=>b('quiet:'+i,esc(a.label),'',off)).join('')}</div>`:'';
@@ -467,6 +472,10 @@ const resultCard=(()=>{
     if(what==='fin'){ s.fin=!s.fin;view().log() }
     if(what==='row'){ s.rows={...s.rows,[i]:!s.rows?.[i]};view().log() }
     if(what==='proof'){ const one=r=>({kind:'image',title:r.text,name:r.text+'.png',src:safe(r.shot)});viewOpen({...one(it.fin.rows[i]),set:it.fin.rows.filter(r=>r.shot).map(one)}) }
+    if(what==='check'){
+      const call=it.fin?.rows?.[i]?.acts?.[n]?.call;
+      if(call)send(k,call);
+    }
     if(what==='quiet')send(k,(it.fin||it).acts[i].call);
     if(what==='pic')open(it,pieces(it,page).pics[i],page);
     if(what==='file')open(it,pieces(it,page).files[i],page);

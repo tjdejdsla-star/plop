@@ -10,6 +10,13 @@
 .tc svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.tc path{vector-effect:non-scaling-stroke}
 @media(hover:hover){.tc :is(button,a):hover:not(:disabled),.tc-all:hover{background-color:var(--tc-soft);color:var(--ink)}}
 
+.tc-impact{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--tc-edge);font-size:inherit;line-height:1.5}
+.tc-impact dt,.tc-impact dd{margin:0;min-width:0;word-break:keep-all;overflow-wrap:anywhere;white-space:pre-wrap}
+.tc-impact dt{color:var(--tc-mute)}
+.tc-impact dd{color:var(--tc-text);user-select:text}
+.tc-impact dd[data-i18n-keep]{unicode-bidi:plaintext}
+@media(max-width:350px){.tc-impact{grid-template-columns:1fr;gap:1px}.tc-impact dt:not(:first-child){margin-top:5px}}
+
 /* 머리: 어느 스레드인지, 남은 시간, X */
 .tc-head{display:flex;align-items:center;gap:8px;min-height:24px;margin-bottom:4px}
 .tc .tc-who{display:flex;align-items:center;justify-content:start;gap:8px;min-width:0;min-height:24px;margin:-2px auto -2px -8px;padding:0 8px;border-radius:8px;color:var(--tc-mute);font-size:13px;font-weight:500}
@@ -149,6 +156,22 @@
 .tc-opt i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--tc-soft);color:var(--tc-text);font-size:12px;font-style:normal;font-variant-numeric:tabular-nums}
 .tc-opt [aria-checked=true] i{background:var(--ink);color:var(--tc-on)}
 .tc-opt em{flex:none;margin-left:auto;color:var(--tc-mute);font-size:12px;font-style:normal;font-weight:500}
+/* 글로 답하는 질문. 번호와 선택 표시는 서로 다른 자리에 두고 설명은 제목과 맞춘다. */
+.tc .as-plain [role=radiogroup]{gap:8px}
+.tc .as-plain .tc-opt>[role=radio]{min-height:48px;align-items:center;gap:0}
+.tc .as-plain .tc-opt>[role=radio]>span:last-child{box-sizing:border-box;padding:11px 42px 11px 46px;word-break:keep-all;overflow-wrap:anywhere}
+.tc .as-plain .tc-opt b{display:block;line-height:22px}
+.tc .as-plain .tc-opt b+span{margin-top:3px;color:var(--tc-text);line-height:20px}
+.tc .as-plain .tc-opt i{position:absolute;left:13px;top:12px;width:22px;height:22px;font-weight:550}
+.tc .as-plain .tc-opt em{display:inline-block;vertical-align:1px;margin-left:7px;padding:0 6px;border-radius:10px;background:var(--tc-soft);font-size:12px;line-height:19px;color:var(--tc-text)}
+.tc .as-plain .tc-opt>[aria-checked=true],.tc .as-plain .tc-opt>[aria-checked=true]:hover:not(:disabled){background:var(--tc-soft);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.tc .as-plain .tc-opt>[aria-checked=true]::after{content:"";position:absolute;top:15px;right:19px;width:6px;height:11px;transform:rotate(45deg);border:solid var(--ink);border-width:0 2px 2px 0}
+.tc .as-plain .tc-opt>[role=radio]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@container picks (width < 285px){
+ .tc .as-plain .tc-opt>[role=radio]>span:last-child{padding-inline:39px 30px}
+ .tc .as-plain .tc-opt i{left:10px}
+ .tc .as-plain .tc-opt>[aria-checked=true]::after{right:13px}
+}
 .tc-pic{flex:none;display:block;background:var(--tc-well)}.tc-pic img,.tc-stage img{display:block;width:100%;height:100%;object-fit:contain}
 .tc .tc-zoom{position:absolute;width:32px;min-height:32px;padding:0;border-radius:50%;background:var(--tc-on);color:var(--tc-text)}.tc-zoom svg{width:16px;height:16px}
 @media(hover:hover){.tc .tc-zoom{opacity:0;transition:opacity .12s}:is(.tc-opt,.tc-stage):is(:hover,:focus-within) .tc-zoom:not(:focus-visible){opacity:1}.tc .tc-zoom:focus-visible{opacity:1}}

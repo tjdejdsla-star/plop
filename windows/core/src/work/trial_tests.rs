@@ -225,7 +225,9 @@ fn a_trial_that_breaks_off_changes_nothing() {
     d.start();
     let j = d.until(id, "done");
     assert_eq!((j.s("summary"), j.s("result_text")), ("단추를 만들었어요", MADE));
-    assert!(d.notes(id).contains("검토를 끝내지 못해 건너뛰었어요"));
+    assert!(d.notes(id).contains("검토가 중단돼서 기준을 확인하지 못했어요"));
+    assert_eq!(d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "interrupted");
+    assert_eq!(d.fakes.calls().len(), 3, "작성은 한 번, 같은 결과의 검토만 다시 시도한다");
 }
 
 #[test]
@@ -399,4 +401,298 @@ fn restart_during_an_actual_fix_still_resumes_the_work() {
     );
     s.recover();
     assert!(super::early::kept(&s.job(id).unwrap()).is_none());
+}
+
+#[test]
+fn required_review_and_application_are_independent_for_each_permission() {
+    for (level, case, expected, merged, calls) in [
+        ("auto", "pass", "pass", true, 1),
+        ("auto", "unknown", "unknown", false, 1),
+        ("auto", "missing", "unknown", false, 1),
+        ("auto", "interrupted", "interrupted", false, 2),
+        ("auto", "recovered", "pass", true, 2),
+        ("auto", "disabled", "", true, 0),
+        ("basic", "pass", "pass", true, 1),
+        ("basic", "unknown", "unknown", false, 1),
+        ("basic", "interrupted", "interrupted", false, 2),
+        ("super", "pass", "pass", false, 1),
+        ("super", "unknown", "unknown", false, 1),
+        ("super", "interrupted", "interrupted", false, 2),
+    ] {
+        let d = open(json!({"perm_level":level,"verify":{"off":case=="disabled"}}));
+        let home = Home::new(&[("README.md", README)]);
+        let count = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = count.clone();
+        d.fakes.add("claude", move |req, _, _| {
+            if judges(req) {
+                let n = seen.fetch_add(1, Ordering::SeqCst);
+                return match case {
+                    "unknown" => verdict("확인 못 함 | 두 번 눌러도 하나만 생긴다 | 기기 필요", "판정: 확인 못 함"),
+                    "missing" => done("확인: 통과 | 단추가 보인다 | 화면 찍음\n판정: 통과\n요약: 통과"),
+                    "interrupted" => Outcome::failed(Fail::Other, ""),
+                    "recovered" if n == 0 => Outcome::failed(Fail::Down, ""),
+                    _ => passes(),
+                };
+            }
+            assert!(req.resume.is_none(), "검토가 끊겨도 작성자에게 다시 시키지 않는다");
+            edit(&req.cwd, "README.md", "첫 줄", "단추");
+            done(MADE)
+        });
+        let id = job_in(&d, "첫 화면에 단추 넣기", &home.0);
+        trial::plan(&d.app.store, id, &json!({"checks":POINTS}));
+        let head = home.git(&["rev-parse", "HEAD"]);
+        d.start();
+        let j = d.until(id, "done");
+        let data = d.app.store.get(&format!("verify:{id}"));
+        let check = &data["decision"];
+        assert_eq!(check["state"].as_str().unwrap_or_default(), expected, "{level} {case}: {data}");
+        assert_eq!(count.load(Ordering::SeqCst), calls, "{level} {case}");
+        assert_eq!(home.git(&["rev-parse", "HEAD"]) != head, merged, "{level} {case} {}", j.s("summary"));
+        assert_eq!(home.read("README.md").contains("단추"), merged, "{level} {case}");
+        if calls != 0 {
+            assert_eq!(check["checks"].as_array().unwrap().len(), 2);
+        }
+        if !merged {
+            assert_eq!(d.app.store.get(&format!("landed:{id}"))["state"], "held");
+            crate::site::settle_held(&d.app);
+            assert_eq!(home.git(&["rev-parse", "HEAD"]), head, "주기적으로 다시 보더라도 보류 유지 {level} {case}");
+        }
+        if (level, case) == ("auto", "missing") {
+            assert!(check["checks"].as_array().unwrap().iter().any(|c| c["state"] == "unknown" && c["what"] == POINTS[1]));
+            assert_eq!(d.ask("POST", &format!("/site/{id}/merge"), json!({})).0, 200);
+            d.app.store.wait_for(5.0, || home.read("README.md").contains("단추").then_some(())).unwrap();
+            assert_eq!(d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "unknown", "직접 반영해도 검토 증거가 생기지 않는다");
+        }
+    }
+}
+
+#[test]
+fn a_card_rechecks_its_files_then_only_one_device_can_apply_it() {
+    use crate::site::{landed, rec};
+    let d = open(json!({"perm_level":"auto"}));
+    let home = Home::new(&[("README.md", README), ("second.txt", "기존 내용\n"), ("other.txt", "무관\n")]);
+    d.fakes.add("claude", |req, _, _| {
+        if judges(req) {
+            return verdict("확인 못 함 | 두 번 눌러도 하나만 생긴다 | 실제 기기 필요", "판정: 확인 못 함");
+        }
+        edit(&req.cwd, "README.md", "첫 줄", "단추");
+        edit(&req.cwd, "second.txt", "기존 내용", "첫 시안");
+        done(MADE)
+    });
+    let id = job_in(&d, "첫 화면에 단추 넣기", &home.0);
+    trial::plan(&d.app.store, id, &json!({"checks":POINTS}));
+    d.start();
+    d.until(id, "done");
+    d.app.store.wait_for(10.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
+    let card = || landed::need(id, &d.app.store.get(&format!("landed:{id}")), &Default::default()).unwrap();
+    let press = |c: &serde_json::Value| {
+        let call = &c["acts"].as_array().unwrap().iter().find(|a| a["id"] == "force").unwrap()["call"];
+        assert!(call["body"]["stamp"].is_string());
+        d.ask("POST", call["path"].as_str().unwrap(), call["body"].clone()).0
+    };
+    let before = card();
+    println!("REVIEW_SAMPLE {}", before["impact"]);
+    assert_eq!(before["impact"]["total"], 2);
+    assert_eq!(before["impact"]["before"], "첫 줄");
+    assert_eq!(before["impact"]["after"], "단추");
+    assert!(before["impact"]["unchecked"].as_str().unwrap().contains(POINTS[1]));
+    let dir = rec::load(id).sites[0].dir.clone();
+    edit(&dir, "second.txt", "첫 시안", "둘째 시안");
+    let original = home.git(&["rev-parse", "HEAD"]);
+    assert_eq!(press(&before), 409);
+    assert_eq!(home.git(&["rev-parse", "HEAD"]), original);
+    let after = card();
+    println!("REVIEW_REFRESH {}", after["impact"]);
+    assert_eq!(after["impact"]["changed"], 1);
+    assert_eq!(after["impact"]["after"], "둘째 시안");
+    assert_eq!(press(&before), 409);
+    home.write("other.txt", "다른 사람이 쓰고 있는 내용\n");
+    let mut replies = std::thread::scope(|s| {
+        let first = s.spawn(|| press(&after));
+        let second = s.spawn(|| press(&after));
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    replies.sort();
+    assert_eq!(replies, [200, 409]);
+    assert_eq!(rec::load(id).sites[0].rounds.len(), 1);
+    assert_eq!(home.read("second.txt"), "둘째 시안\n");
+    assert_eq!(home.read("other.txt"), "다른 사람이 쓰고 있는 내용\n");
+}
+
+#[test]
+fn rename_is_visible_but_sensitive_file_contents_are_not() {
+    for renamed in [true, false] {
+        let long = "축하 안내장_최종본_인쇄와_발송_전에_확인해_주세요.txt";
+        let d = open(json!({"perm_level":"auto"}));
+        let home = Home::new(&[("이전.txt", README), (".env.local", "not-for-display\n")]);
+        d.fakes.add("claude", move |req, _, _| {
+            if judges(req) {
+                return verdict("확인 못 함 | 두 번 눌러도 하나만 생긴다 | 실제 기기 필요", "판정: 확인 못 함");
+            }
+            if renamed {
+                std::fs::rename(req.cwd.join("이전.txt"), req.cwd.join(long)).unwrap()
+            } else {
+                edit(&req.cwd, ".env.local", "not-for-display", "still-sensitive")
+            }
+            done(MADE)
+        });
+        let id = job_in(&d, "첫 화면에 단추 넣기", &home.0);
+        trial::plan(&d.app.store, id, &json!({"checks":POINTS}));
+        d.start();
+        d.until(id, "done");
+        let view = d.app.store.get(&format!("landed:{id}"));
+        let impact = &view["approval"]["impact"];
+        println!("REVIEW_OTHER {impact}");
+        if renamed {
+            assert_eq!(impact["before"], "이전.txt");
+            assert_eq!(impact["after"], long);
+        } else {
+            assert!(impact["after"].as_str().unwrap().contains("숨겼어요"));
+            assert!(!view.to_string().contains("still-sensitive"));
+            assert!(!view.to_string().contains("not-for-display"));
+        }
+    }
+}
+
+#[test]
+fn an_interrupted_job_passes_only_its_work_and_decisions_to_the_next_maker() {
+    use crate::engines::Event;
+    use crate::store::NewAsk;
+    use std::fs;
+    let d = open(json!({}));
+    let s = &d.app.store;
+    let id = code_job(&d, &POINTS);
+    let root = conf::work_dir();
+    let before = "승인한 단추 1판";
+    let stamp = &crate::util::sha256_hex(before.as_bytes())[..12];
+    let decision = s.add_ask(NewAsk { job: Some(id), title: "단추는 파란색".into(), quiet: true, ..NewAsk::default() });
+    assert!(s.decide(decision, true, Some("색상 유지")));
+    let declined = s.add_ask(NewAsk { job: Some(id), title: "바로 배포".into(), quiet: true, ..NewAsk::default() });
+    assert!(s.decide(declined, false, None));
+    s.set(&format!("plop_job:{id}"), json!({"parent":901,"depth":1}));
+    s.set(
+        &format!("verify:{id}"),
+        json!({"checks":POINTS,"decision":{"state":"human","checks":[
+            {"state":"pass","what":"빈 화면","how":"화면을 열어 봤어요"},
+            {"state":"human","what":"폰에서 진동","how":"한 번 눌러요"}
+        ]}}),
+    );
+    let checked = std::sync::Arc::new(AtomicUsize::new(0));
+    let work = checked.clone();
+    let judge = move |req: &Req| {
+        assert!(judges(req));
+        work.fetch_add(1, Ordering::SeqCst);
+        passes()
+    };
+    let extra = judge.clone();
+    d.fakes.add("claude", move |req, on, _| {
+        if judges(req) {
+            return extra(req);
+        }
+        let path = req.cwd.join("first.html");
+        fs::write(&path, before).unwrap();
+        on(Event::Tool { id: "write-mine".into(), name: "Write".into(), input: json!({"file_path":path}) });
+        on(Event::ToolEnd { id: "write-mine".into(), ok: true, text: "만듦".into() });
+        // 다른 일이 같은 시각에 만든 파일은 가져가지 않는다.
+        fs::write(req.cwd.join("someone-else.html"), "그대로").unwrap();
+        Outcome::failed(Fail::Limit, "You've hit your limit. Resets in 2h")
+    });
+    let stamp_copy = stamp.to_string();
+    d.fakes.add("codex", move |req, _, _| {
+        if judges(req) {
+            return judge(req);
+        }
+        let p = &req.prompt;
+        if p.contains("색상 유지") && p.contains("first.html") && p.contains(&stamp_copy) && p.contains("통합 담당 일 #901") {
+            assert_eq!(fs::read_to_string(req.cwd.join("first.html")).unwrap(), before);
+            fs::write(req.cwd.join("second.html"), "다음 부분").unwrap();
+        }
+        done(MADE)
+    });
+    d.start();
+    let j = d.until(id, "done");
+    let calls = d.fakes.calls();
+    let p = &calls[1].prompt;
+    let again = s.n("SELECT COUNT(*) FROM asks WHERE job_id=?", [id]) - 2;
+    let changes = s.n("SELECT COUNT(*) FROM tool_calls WHERE job_id=? AND file_path LIKE '%first.html'", [id]) - 1;
+    let intact = fs::read_to_string(root.join("first.html")).unwrap() == before;
+    let other = fs::read_to_string(root.join("someone-else.html")).unwrap() == "그대로" && !p.contains("someone-else.html");
+    let next = fs::read_to_string(root.join("second.html")).is_ok_and(|x| x == "다음 부분");
+    let n = checked.load(Ordering::SeqCst);
+    let corrected = s.n("SELECT COUNT(*) FROM runs WHERE job_id=? AND kind IN ('fix','followup')", [id]);
+    println!("@TRANSFER asks={again} rewrites={changes} intact={intact} scope={other} next={next} reviewers={n} followups={corrected} calls={}", calls.len());
+    for key in [
+        "사용량 한도에 닿았어요",
+        "[허용함] 단추는 파란색",
+        "[거절함] 바로 배포",
+        "색상 유지",
+        "first.html",
+        stamp,
+        "[통과] 빈 화면",
+        "화면을 열어 봤어요",
+        "[직접 확인] 폰에서 진동",
+        "수정 범위",
+        "통합 담당 일 #901",
+    ] {
+        assert!(p.contains(key), "빠짐 {key} · {p}");
+    }
+    assert!(intact && other && next && calls[1].resume.is_none());
+    assert_eq!((again, changes, n, corrected, calls.len()), (0, 0, 1, 0, 3));
+    assert_eq!(j.json("handoff")["route"], "switch");
+}
+
+/// '바뀐 것'은 모델이 적는 요약이다. 실제 작업 파일이 달라졌다면 그 줄이 없어도 계획한 검토를 건너뛰지 않는다.
+#[test]
+fn a_real_edit_cannot_bypass_the_requested_checks_by_omitting_the_changes_line() {
+    for case in ["modified", "committed", "untracked", "untouched", "disabled"] {
+        let d = open(json!({"perm_level":"auto","verify":{"off":case=="disabled"}}));
+        let home = Home::new(&[("README.md", README)]);
+        let count = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = count.clone();
+        d.fakes.add("claude", move |req, _, _| {
+            if judges(req) {
+                seen.fetch_add(1, Ordering::SeqCst);
+                return verdict("확인 못 함 | 두 번 눌러도 하나만 생긴다 | 기기 필요", "판정: 확인 못 함");
+            }
+            match case {
+                "untouched" => {}
+                "untracked" => std::fs::write(req.cwd.join("new.txt"), "단추").unwrap(),
+                _ => edit(&req.cwd, "README.md", "첫 줄", "단추"),
+            }
+            if case == "committed" {
+                Home(req.cwd.clone()).git(&["commit", "-qam", "저장"]);
+            }
+            done("요약: 단추를 살펴봤어요\n바뀐 것: 없음")
+        });
+        let id = job_in(&d, "첫 화면에 단추 넣기", &home.0);
+        trial::plan(&d.app.store, id, &json!({"checks":POINTS}));
+        let head = home.git(&["rev-parse", "HEAD"]);
+        d.start();
+        let j = d.until(id, "done");
+        let (calls, merged) = (count.load(Ordering::SeqCst), home.git(&["rev-parse", "HEAD"]) != head);
+        eprintln!("@UNLISTED case={case} calls={calls} merged={merged}");
+        assert_eq!(merged, case == "disabled", "{case} {}", j.s("summary"));
+        assert_eq!(calls, usize::from(!matches!(case, "untouched" | "disabled")), "{case}");
+        if calls == 1 {
+            assert_eq!(d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "unknown");
+            assert_eq!(home.read("README.md"), README);
+            assert!(!home.0.join("new.txt").exists());
+        }
+    }
+}
+
+#[test]
+fn a_small_unplanned_edit_keeps_the_existing_review_policy() {
+    let d = open(json!({"perm_level":"auto"}));
+    let home = Home::new(&[("README.md", README)]);
+    d.fakes.add("claude", |req, _, _| {
+        assert!(!judges(req), "기준 없는 수정의 충돌 처리 앞에 별도 검토를 추가하지 않는다");
+        edit(&req.cwd, "README.md", "첫 줄", "바꾼 줄");
+        done("요약: 첫 줄을 고쳤어요")
+    });
+    let id = job_in(&d, "첫 줄 고치기", &home.0);
+    d.start();
+    d.until(id, "done");
+    assert_eq!(d.fakes.calls().len(), 1);
+    assert!(home.read("README.md").contains("바꾼 줄"));
 }

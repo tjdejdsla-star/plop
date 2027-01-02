@@ -76,6 +76,8 @@ impl Table {
                 self.drop_step();
                 (self.hold, self.end) = (None, Some("enough".into()));
             }
+            "changed" if self.waits_for(e) => self.file_changed(e),
+            "final" if self.end.as_deref() == Some("enough") && e["snap"].is_object() => self.file_changed(e),
             "back" => self.back(int(&e["ver"])),
             "sent" => {
                 self.step = None;
@@ -90,6 +92,14 @@ impl Table {
             "fault" | "done" if self.waits_for(e) => self.came(e),
             _ => {}
         }
+    }
+
+    fn file_changed(&mut self, e: &Value) {
+        // 외부에서 고친 파일에는 이전 판의 근거와 복원 지점을 쓰지 않는다.
+        // 이미 보낸 것과 남은 작업 한도는 그대로 둔다.
+        self.drop_step();
+        (self.best, self.passed, self.notes) = (None, None, 0);
+        self.made(Do::Merge, e);
     }
 
     fn add(&mut self, add: &Value) {
@@ -144,7 +154,8 @@ impl Table {
         self.end = None;
         if truthy(&e["undone"]) && ver > 0 {
             // 아직 안 한 것이 뻔한 말씀: 확인하느라 돌지 않고 바로 만드는 AI 에게
-            for (k, _) in add.iter().filter(|(_, kind)| *kind != "human") {
+            // 당사자가 안 된다고 한 한 항목은 바로 고친다. 새 판도 그 사람이 확인한다.
+            for (k, _) in add.iter().filter(|(k, kind)| *kind != "human" || e["repair"] == *k) {
                 if let Some(c) = self.crits.get_mut(*k) {
                     (c.claim, c.ver) = (Some(Claim::Fail), Some(ver));
                 }
@@ -252,6 +263,9 @@ impl Table {
         let hit: Option<Vec<&str>> = e["touched"].is_array().then(|| words(&e["touched"]).collect());
         for (k, c) in &mut self.crits {
             let touched = hit.as_ref().is_none_or(|h| h.contains(&k.as_str())) || c.is(Claim::Fail);
+            if touched {
+                c.unsure = 0
+            }
             if c.kind == "human" {
                 if touched {
                     c.set(Some(Claim::Human), None);
@@ -275,7 +289,8 @@ impl Table {
             match st(got) {
                 "unsure" => {
                     // 볼 길이 없었다: 다른 AI 가 한 번 더, 그래도면 사람 몫
-                    c.unsure += 1;
+                    let tried = words(&e["eyes"][k]).filter(|w| who.contains(w)).collect::<BTreeSet<_>>();
+                    c.unsure += if tried.len() >= 2 { 2 } else { 1 };
                     c.set((c.unsure >= 2).then_some(Claim::Human), None);
                 }
                 "wrong" => c.set(Some(Claim::Human), None),

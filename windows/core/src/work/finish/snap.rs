@@ -58,6 +58,26 @@ impl Snap {
         self.sites == other.sites && self.files == other.files && self.sites.values().all(|s| !s.tree.is_empty())
     }
 
+    /// 직접 확인은 이미 보관 중인 결과에도 온다. 새 자리를 만들지 않고 확인받은 파일과 그 자리만 읽는다.
+    pub(super) fn intact(&self) -> bool {
+        if self.partial || self.sites.values().any(|site| site.tree.is_empty() || tree::tree(&site.dir).as_ref() != Some(&site.tree)) {
+            return false;
+        }
+        let mut left = BYTES;
+        self.files.iter().all(|(path, name)| {
+            use std::io::Read;
+            let Ok(meta) = fs::symlink_metadata(path) else { return false };
+            if !meta.is_file() || meta.len() > left || files::real(path).as_deref() != Some(path.as_path()) {
+                return false;
+            }
+            left -= meta.len();
+            let mut body = vec![];
+            fs::File::open(path).is_ok_and(|f| f.take(meta.len() + 1).read_to_end(&mut body).is_ok())
+                && body.len() as u64 == meta.len()
+                && head(&sha256_hex(&body), 32) == *name
+        })
+    }
+
     pub(super) fn can_resume(&self) -> bool {
         !self.partial && !self.bare() && self.sites.values().all(|s| !s.tree.is_empty())
     }

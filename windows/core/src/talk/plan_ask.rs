@@ -1,8 +1,11 @@
 //! 나누는 AI 에게 건넬 글을 만든다(server/worker.py _plan_build_prompt). 지시문 plan.md 에 이 글과 이어진 것만 추려 싣는다.
 use super::{marks, ATT_MARK};
 use crate::prelude::*;
+use crate::threads::text::rx;
 use crate::{prompts, rules, threads};
 use std::collections::HashSet;
+
+rx!(SLOT, r"\{[a-z_]+\}");
 
 const NONE: &str = "  (없음)";
 /// 끝난 지 이만큼 안 된 일까지 "앞 일"로 본다.
@@ -16,6 +19,14 @@ const HANDED: (&str, &str) = (
      조건과 자료는 받은 글과 최근 대화에서 빠짐없이 가져온다. raw 는 받은 글에서 그 일을 말한 부분이고, 그 부분만 읽어서 무엇을 하라는 말인지 알 수 없으면 그 줄을 그대로 적는다.)",
 );
 
+fn shorten_links(guide: &mut String, start: &str, end: &str, brief: &str) {
+    if let (Some(a), Some(b)) = (guide.find(&format!("\n{start}")), guide.find(&format!("\n{end}"))) {
+        if a < b {
+            guide.replace_range(a + 1..b, brief);
+        }
+    }
+}
+
 /// (건넬 글, 이 글이 가리킬 수 있는 앞 일 번호들).
 pub(super) fn build(s: &Store, entry: &Row) -> (String, Vec<i64>) {
     let text = entry.s("text");
@@ -24,19 +35,36 @@ pub(super) fn build(s: &Store, entry: &Row) -> (String, Vec<i64>) {
     let about = format!("{}\n{body}", handed.join("\n"));
     let earlier = earlier(s, entry.i("id"), &about);
     let or_none = |t: String| if t.trim().is_empty() { NONE.to_string() } else { t };
-    let mut p = prompts::read("plan.md");
-    for (slot, fill) in [
+    let mut guide = prompts::read("plan.md");
+    if !truthy(&conf::get()["lean_prompt"]["off"]) && !conf::data().join("prompts/plan.md").exists() {
+        // 구체적인 앞 일 번호를 줄 수 없을 때만 해당 분기를 덜어 낸다.
+        // 원문과 설정으로 바꾼 지시문은 편집하지 않는다.
+        if earlier.is_empty() {
+            shorten_links(
+                &mut guide,
+                "- amends:",
+                "- order:",
+                "- 앞서 받은 일 번호가 없다. amends와 after는 null, redo·same·correct는 false, overlaps·parallel은 생략한다.",
+            );
+        } else if earlier.iter().all(|j| j.s("status") == "done") {
+            shorten_links(&mut guide, "- after:", "- redo:", "- 앞 일은 이미 끝났다. after는 null, overlaps·parallel은 생략한다.");
+        }
+    }
+    let slots = [
         ("{cats}", rules::cat_names().join(", ")),
         ("{projects}", or_none(threads::known(s))),
         ("{lines}", or_none(threads::place::lines_text(s, &project_said(body)))),
         ("{moves}", or_none(threads::place::moves_text(s))),
         ("{recent}", or_none(earlier.iter().map(line).collect::<Vec<_>>().join("\n"))),
         ("{talk}", or_none(talk(s, entry))),
-        // 받은 글은 맨 끝에 넣는다: 그 속에 자리 이름이 적혀 있어도 채워지지 않게
         ("{text}", format!("{body}{}", attached(text))),
-    ] {
-        p = p.replace(slot, &fill);
-    }
+    ];
+    // 한 번만 채운다. 예전 대화에 나온 {text}나 {recent}에 새 요청을 다시 넣지 않는다.
+    let mut p = SLOT
+        .replace_all(&guide, |m: &regex::Captures<'_>| {
+            slots.iter().find(|(name, _)| *name == &m[0]).map(|(_, v)| v.clone()).unwrap_or_else(|| m[0].to_string())
+        })
+        .into_owned();
     if !handed.is_empty() {
         let list: Vec<String> = handed.iter().map(|l| format!("- {l}")).collect();
         p = format!("{}{}{}{}", p.trim_end(), HANDED.0, list.join("\n"), HANDED.1);
@@ -150,6 +178,49 @@ fn captured(att: &str) -> String {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+
+    #[test]
+    fn the_planner_only_reads_applicable_dependencies_and_never_expands_prior_text() {
+        crate::temp::data("plan-deps");
+        let s = memory_store();
+        s.add_talk("me", "서식에는 {text}를 그대로 써 줘", true, json!({}));
+        let request = "전시회 팸플릿을 만들자";
+        let id = s.add_entry(request, "hub", None);
+        let entry = s.entry(id).unwrap();
+        let read = || {
+            let p = build(&s, &entry).0;
+            assert!(p.contains("서식에는 {text}를 그대로 써 줘"));
+            assert_eq!(p.matches(request).count(), 1);
+            for keep in ["- checks:", "- risk:", "- missions:", "- order:", "- say:", "\"amends\":null"] {
+                assert!(p.contains(keep), "{keep}");
+            }
+            p
+        };
+        let first = read();
+        assert!(!first.contains("- amends:") && !first.contains("- after:"));
+        conf::patch("lean_prompt", json!({"off":true})).unwrap();
+        let full = read();
+        assert!(full.contains("- amends:") && full.contains("- after:"));
+        assert!(full.chars().count() > first.chars().count() + 2000);
+        conf::patch("lean_prompt", json!({"off":false})).unwrap();
+        let j =
+            s.add_job(crate::store::NewJob {
+                entry: Some(0), title: "안내".into(), raw: "앞 글 {text}".into(), status: "done".into(), ..Default::default()
+            });
+        s.update_job(j, json!({"finished":now()}));
+        let done = read();
+        assert!(done.contains("앞 글 {text}") && done.contains("- amends:") && done.contains("- redo:") && !done.contains("- after:"));
+        s.update_job(j, json!({"status":"running"}));
+        let busy = read();
+        assert!(busy.contains("- after:") && busy.contains("- overlaps:") && busy.contains("- parallel:"));
+        eprintln!(
+            "@PLAN empty={} full={} previous_done={} running={}",
+            first.chars().count(),
+            full.chars().count(),
+            done.chars().count(),
+            busy.chars().count()
+        );
+    }
 
     #[test]
     fn the_plan_gets_the_words_and_what_came_before() {

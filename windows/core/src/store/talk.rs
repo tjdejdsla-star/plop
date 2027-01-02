@@ -174,7 +174,7 @@ impl Store {
             }
             out.push(d);
         }
-        passed::present(self, &mut out);
+        passed::conversation(self, &mut out);
         out
     }
 

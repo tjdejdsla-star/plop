@@ -44,7 +44,7 @@ fn fit(text: &str, about: &str, always: &Value, dir: &Path) -> String {
         if hit || !keep(&path, body) {
             on.push(body.trim().to_string());
         } else {
-            later.push(format!("- {what}: `{}` 를 먼저 읽고 따른다.", path.display()));
+            later.push(format!("- {what}: `{name}.md`"));
         }
     }
     let mut out = PART.replace_all(text, "").trim_end().to_string();
@@ -52,7 +52,7 @@ fn fit(text: &str, about: &str, always: &Value, dir: &Path) -> String {
         out += &format!("\n\n[이 일에 맞는 안내]\n{}", on.join("\n\n"));
     }
     if !later.is_empty() {
-        out += &format!("\n\n[필요할 때만 읽을 안내] 이 일이 아래에 해당할 때만 그 파일을 읽는다.\n{}", later.join("\n"));
+        out += &format!("\n\n[필요할 때만 읽을 안내] 해당할 때만 `{}` 폴더에서 읽는다.\n{}", dir.display(), later.join("\n"));
     }
     out + "\n"
 }
@@ -100,7 +100,8 @@ mod tests {
         let text = "몸통\n<!-- part:screen when=화면|ui about=화면을 고칠 때 -->\n[화면]\n화면 안내\n<!-- /part -->\n<!-- part:phone when=아이폰 about=폰 일 -->\n[폰]\n폰 안내\n<!-- /part -->\n<!-- part:tools when=도구 about=도구 만들기 -->\n[도구]\n<!-- /part -->\n끝";
         let out = fit(text, "UI 를 고쳐 줘", &Value::Null, &dir);
         assert!(out.starts_with("몸통\n끝\n\n[이 일에 맞는 안내]\n[화면]\n화면 안내\n\n[필요할 때만 읽을 안내]"), "{out}");
-        assert!(out.contains("- 폰 일: `") && !out.contains("폰 안내"));
+        assert!(out.contains("- 폰 일: `phone.md`") && !out.contains("폰 안내"));
+        assert_eq!(out.matches(dir.to_str().unwrap()).count(), 1);
         assert!(!out.contains("도구"), "제목만 남은 덩이는 없는 것으로 친다");
         assert_eq!(std::fs::read_to_string(dir.join("phone.md")).unwrap(), "[폰]\n폰 안내\n");
     }

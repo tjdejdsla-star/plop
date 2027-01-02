@@ -88,6 +88,16 @@ fn base(s: &Site) -> String {
         .unwrap_or_else(|| s.base.clone())
 }
 
+/// 지금 일에 따로 내준 자리 안에서 고친 파일. 다른 일의 원본 변경은 싣지 않는다.
+pub(crate) fn in_site(j: &Row, root: &Path) -> Vec<PathBuf> {
+    rec::load(rec::owner(j))
+        .sites
+        .into_iter()
+        .filter(|site| site.state.waits() && site.standing() && site.stand() == root)
+        .flat_map(|site| edited(&site, &base(&site)).into_iter().filter(|f| !site.noise.contains(f)).map(|f| site.dir.join(f)).take(50).collect::<Vec<_>>())
+        .collect()
+}
+
 /// 자리에서 고친 파일.
 fn edited(s: &Site, base: &str) -> Vec<String> {
     let g = git(&s.dir);

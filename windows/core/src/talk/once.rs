@@ -7,12 +7,16 @@ const WAIT: f64 = 60.0;
 
 pub(crate) fn start(s: &Store) {
     s.script("CREATE TABLE IF NOT EXISTS capture_receipts(rid TEXT PRIMARY KEY, digest TEXT NOT NULL, reply TEXT)");
-    // 받다가 꺼진 것은 다시 실행하지 않는다
+    s.add_column("capture_receipts", "origin", "TEXT");
+    crate::peers::delivery::init(s);
+    // 다른 컴퓨터로 보낸 도중 끊겼다면 원래 목적지의 접수만 조회한다.
+    s.x("DELETE FROM capture_receipts WHERE (reply IS NULL OR reply='null') AND rid IN (SELECT rid FROM capture_routes)", []);
+    // 여기서 받다가 꺼진 것은 다시 실행하지 않는다
     s.x("UPDATE capture_receipts SET reply='null' WHERE reply IS NULL", []);
     trim(s);
 }
 
-fn trim(s: &Store) {
+pub(crate) fn trim(s: &Store) {
     s.x(
         "DELETE FROM capture_receipts WHERE rowid IN (SELECT rowid FROM capture_receipts WHERE reply IS NOT NULL ORDER BY rowid DESC LIMIT -1 OFFSET ?)",
         [KEEP],
@@ -37,10 +41,14 @@ impl Drop for Open<'_> {
 
 /// 번호가 있으면 한 번만 부르고 같은 답을 준다. 없거나 꼴이 다르면 그냥 부른다.
 pub fn run(s: &Store, body: &Map<String, Value>, receive: impl FnOnce() -> Result<Value, Bad>) -> Result<Value, Bad> {
+    scoped(s, body, "", receive)
+}
+
+pub(crate) fn scoped(s: &Store, body: &Map<String, Value>, origin: &str, receive: impl FnOnce() -> Result<Value, Bad>) -> Result<Value, Bad> {
     let Some(rid) = body.get("rid").and_then(Value::as_str).filter(|r| valid(r)) else { return receive() };
     let digest = digest(body);
-    if s.x("INSERT OR IGNORE INTO capture_receipts(rid,digest) VALUES(?,?)", (rid, &digest)) == 0 {
-        return seen(s, rid, &digest);
+    if s.x("INSERT OR IGNORE INTO capture_receipts(rid,digest,origin) VALUES(?,?,?)", (rid, &digest, origin)) == 0 {
+        return seen(s, rid, &digest, origin);
     }
     let open = Open { s, rid };
     match receive() {
@@ -53,21 +61,22 @@ pub fn run(s: &Store, body: &Map<String, Value>, receive: impl FnOnce() -> Resul
         }
         Err(b) => {
             // 거절한 입력은 고친 뒤 같은 번호로 다시 보낼 수 있다
-            s.x("DELETE FROM capture_receipts WHERE rid=?", [rid]);
+            s.x("DELETE FROM capture_receipts WHERE rid=? AND reply IS NULL", [rid]);
+            s.changed();
             Err(b)
         }
     }
 }
 
-fn seen(s: &Store, rid: &str, digest: &str) -> Result<Value, Bad> {
-    let row = s.wait_for(WAIT, || match s.one("SELECT digest,reply FROM capture_receipts WHERE rid=?", [rid]) {
-        Some(r) if r.s("digest") == digest && r.v("reply").is_null() => None,
+fn seen(s: &Store, rid: &str, digest: &str, origin: &str) -> Result<Value, Bad> {
+    let row = s.wait_for(WAIT, || match s.one("SELECT digest,reply,origin FROM capture_receipts WHERE rid=?", [rid]) {
+        Some(r) if r.s("digest") == digest && r.s("origin") == origin && r.v("reply").is_null() => None,
         r => Some(r),
     });
     let Some(Some(r)) = row else {
         return bad(409, "앞서 보낸 결과를 확인하고 있어요. 잠시 뒤 목록을 확인해 주세요.");
     };
-    if r.s("digest") != digest {
+    if r.s("digest") != digest || r.os("origin").is_some_and(|a| a != origin) {
         return bad(409, "같은 보내기 번호로 다른 내용이 왔어요. 앞서 보낸 내용을 확인해 주세요.");
     }
     match r.json("reply") {
@@ -77,7 +86,7 @@ fn seen(s: &Store, rid: &str, digest: &str) -> Result<Value, Bad> {
 }
 
 /// 칸의 차례와 상관없는 지문. 첨부 내용은 지문으로 바꿔 넣어 큰 글을 다시 늘어놓지 않는다.
-fn digest(body: &Map<String, Value>) -> String {
+pub(crate) fn digest(body: &Map<String, Value>) -> String {
     let mut out = String::new();
     canon(&Value::Object(body.clone()), &mut out);
     sha256_hex(out.as_bytes())

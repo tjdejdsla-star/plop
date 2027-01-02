@@ -223,6 +223,9 @@ impl<'a> Lay<'a> {
             }
         }
         let asks = self.waits == Some(id);
+        if let Some(preview) = crate::result::preview::during(s, j, r.start) {
+            self.out.push(preview);
+        }
         let mut more = telling::along(s, j, r.start, asks);
         if !asks {
             if let Some(why) = self.desk.page.why(id).and_then(|why| telling::queued(j, why)) {

@@ -28,6 +28,7 @@ mod later;
 mod merge;
 pub mod mode;
 mod open;
+pub(crate) mod preview;
 pub mod rec;
 mod repo;
 mod routes;
@@ -43,6 +44,7 @@ pub mod tree;
 mod undo;
 
 pub use both::put;
+pub(crate) use clash::{files as overlapping,redo as resolve_copy};
 pub use card::KIND as ASK;
 #[cfg(test)]
 pub use clash::buttons as clash_buttons;

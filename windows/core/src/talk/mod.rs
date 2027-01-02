@@ -103,6 +103,26 @@ pub fn take(app: &A, line: Line) -> Result<Value, Bad> {
     sort::take(app, line)
 }
 
+/// 다른 일이 맡긴 한 건은 이미 나눠진 일이다. 사용자 답변, 기존 결과 덧쓰기,
+/// 예약과 계획 AI를 거치지 않는다. 계보를 붙인 다음 줄에 세운다.
+pub(crate) fn delegated(app: &A, line: &Line) -> Result<(i64, i64), Bad> {
+    let (bare, _) = crate::rules::strip_tag(&line.text);
+    let want = named::named(bare);
+    let from = tasks::From { text: line.text.clone(), src: &line.src, want: want.as_deref(), here: &line.here, handed: false };
+    let new = tasks::add(app, &from, &[bare.to_owned()]);
+    let id = new.parts.first().and_then(|part| part["id"].as_i64()).unwrap_or(0);
+    if id <= 0 || new.entry <= 0 {
+        return bad(500, "하위 일을 저장하지 못했어요.");
+    }
+    let mut out = json!({"parts": new.parts});
+    route_line::label(app, line, &mut out, false, "rule", false);
+    Ok((new.entry, id))
+}
+
+pub(crate) fn start_delegated(app: &A, entry: i64, here: &Value) {
+    plan::line_up(app, entry, here);
+}
+
 /// 질문 카드에 적은 글을 그 스레드에서 한 말로 읽는다.
 pub fn answer(app: &A, thread: i64, ask: i64, text: &str) -> Result<Value, Bad> {
     take(app, Line { text: text.into(), src: "hub".into(), mode: "auto".into(), here: json!({"thread": thread, "answers": ask}), ..Line::default() })
@@ -202,6 +222,7 @@ struct Talks {
 
 fn routes(r: &mut Router) {
     r.post("/capture", capture::capture);
+    r.post("/capture/receipt", capture::receipt);
     r.get("/att/{s}/{s}", attach::show);
     r.post("/reroute", route_line::reroute);
     r.get("/talk", |app, rq| {

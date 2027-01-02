@@ -200,7 +200,6 @@ fn leave(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) {
         fail: word,
         err: &took.out.why,
         text: took.words(),
-        began: took.began,
         // 한도와 끊긴 인터넷은 풀린 뒤 같은 대화를 이어도 된다
         dead: j.os("session_id").filter(|_| fail != Fail::Limit && !took.out.is_cut()),
     };

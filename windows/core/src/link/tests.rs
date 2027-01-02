@@ -415,6 +415,11 @@ async fn other_computer() -> (Desk, String) {
 async fn another_computer_is_joined_seen_and_given_work() {
     let (far, qr) = other_computer().await;
     let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store()); // 두 컴퓨터가 한 자료를 쓰지 않게
+
+    // 이 시험은 두 서버의 시작 절차를 생략한다. 평소처럼 양쪽에 접수 기록을 준비한다.
+    for store in [&app.store, &far.app.store] {
+        crate::talk::once::start(store);
+    }
     let ask = |m: &'static str, p: String, body: Value| {
         let app = app.clone();
         async move { tokio::task::spawn_blocking(move || crate::http::test_call(&app, m, &p, body)).await.unwrap() }
@@ -433,6 +438,15 @@ async fn another_computer_is_joined_seen_and_given_work() {
     let (code, v) = ask("POST", "/capture".into(), json!({"text": "할 일: 화분에 물 주기", "mode": "task", "mac": name})).await;
     assert_eq!((code, &v["mac"]), (200, &json!(name)), "{v}");
     assert_eq!((count(&far.app) > before, count(&app)), (true, 0), "그쪽에만 적힌다");
+    // 같은 실제 통로에서, 접수한 뒤 첫 답이 보내는 쪽에 기록되지 않은 상황도 확인한다.
+    let sent = json!({"text":"할 일: 화분에 물 주기","mode":"task","mac":name,"rid":"real-lan-1"});
+    let (code, got) = ask("POST", "/capture".into(), sent.clone()).await;
+    assert_eq!(code, 200, "{got}");
+    let after = count(&far.app);
+    assert_eq!(app.store.x("DELETE FROM capture_receipts WHERE rid='real-lan-1'", []), 1);
+    assert_eq!(app.store.x("UPDATE capture_routes SET state='checking' WHERE rid='real-lan-1'", []), 1);
+    assert_eq!(ask("POST", "/capture".into(), sent).await, (200, got));
+    assert_eq!(count(&far.app), after, "접수만 조회하고 한 번 더 맡기지 않는다");
     assert_eq!(ask("POST", "/capture".into(), json!({"text": "아무 말", "mac": "없는 컴퓨터"})).await.0, 404);
     let (code, _) = ask("POST", "/capture".into(), json!({"text": "이어서", "mac": name, "thread": 1})).await;
     assert_eq!(code, 409, "스레드 번호는 컴퓨터마다 다르다");

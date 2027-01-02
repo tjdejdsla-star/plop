@@ -231,8 +231,33 @@ pub fn thread(s: &Store, page: &crate::threads::page::Page, here: i64, items: &m
     for (at, line) in extra.into_iter().rev() {
         items.insert(at, line);
     }
-    present(s, items);
+    conversation(s, items);
     items.iter_mut().for_each(|it| lead::stay(it, here));
+}
+
+/// 이미 화면에 보이는 안내와 같은 스레드로 가는 자동 안내만 겹쳐 놓는다.
+/// 행 수를 보존해야 하는 검색·목록의 인덱스나 저장된 대화는 바꾸지 않는다.
+pub fn conversation(s: &Store, items: &mut Vec<Value>) {
+    present(s, items);
+    items.dedup_by(|b, a| {
+        if a["lead"].is_null() || a["lead"] != b["lead"] || a["lead"]["body"] != "" {
+            return false;
+        }
+        let say = st(&a["lead"]["say"]);
+        let clean = |v: &Value| {
+            (v["who"] == "plop" || v["role"] == "hub" || v["k"] == "reply")
+                && lead::is_saved(st(&v["text"]))
+                && v["done"] != false
+                && v["failed"] != true
+                && v["wait"] != true
+                && ["media", "att", "parts", "card", "many", "show", "files"].iter().all(|k| v[*k].is_null())
+        };
+        let same_time = match (a["at"].as_f64(), b["at"].as_f64()) {
+            (Some(x), Some(y)) => (y - x).abs() <= 120.0,
+            _ => a["at"] == b["at"] && a["day"] == b["day"],
+        };
+        same_time && say.contains("](plop:thread/") && !say.contains("](plop:thread/0)") && clean(a) && clean(b)
+    });
 }
 
 /// 화면에 내보내기 직전에 한 번만 부른다. 일반 대화의 말과 서식은 건드리지 않는다.
@@ -359,6 +384,23 @@ mod tests {
         assert_eq!(line["parts"][1]["text"], "숙소를 정하려고 해요.");
         assert_eq!(line["parts"][2]["text"], "어디에서 끝나나요?");
         assert!(!line.to_string().contains("trip-1b"));
+    }
+
+    #[test]
+    fn only_adjacent_identical_plain_notices_for_the_same_destination_collapse() {
+        let s = trip();
+        let notice = |id| json!({"who":"plop", "at":1.0, "text":"「둘째 날」는 앞서 맡긴 「일정 초안」를 바꾸는 말로 보여서, 앞 일을 고쳐서 진행해요.", "relocated":{"thread":id}});
+        let mut media = notice(13);
+        media["media"] = json!([{"kind":"pdf"}]);
+        let mut me = notice(13);
+        me["who"] = json!("me");
+        let mut later = notice(13);
+        later["at"] = json!(300.0);
+        let mut rows = vec![notice(13), notice(13), notice(14), notice(13), media.clone(), notice(13), me.clone(), me, notice(13), later, notice(0), notice(0)];
+        conversation(&s, &mut rows);
+        assert_eq!(rows.len(), 11);
+        assert!(st(&rows[1]["lead"]["say"]).contains("/14)"));
+        assert_eq!(rows[3]["media"], media["media"]);
     }
 
     #[test]

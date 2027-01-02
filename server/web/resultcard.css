@@ -95,6 +95,8 @@
 .tc-told>p:not(.tc-ask){margin:2px 0 0;color:var(--tc-text);font-size:14px;line-height:20px}
 .rc .rc-body{margin:8px 0 0;color:var(--tc-text)}.rc-body>:is(.md-p,.md-li,.md-q,.md-co){max-width:640px}.rc-body>*+*{margin-top:12px}
 .rc-body b{font-weight:640}
+.tc .rc-request{margin:14px 0 0;padding-left:12px;border-left:2px solid var(--tc-edge);font-size:15px;line-height:1.48;color:var(--tc-text);word-break:keep-all;overflow-wrap:anywhere}
+.tc .rc-request small{display:block;margin-bottom:3px;font-size:13px;font-weight:540;color:var(--tc-mute)}
 .rc-body .md-cc{border:0;background:var(--tc-soft)}.rc-body .md-cc-pre{color:var(--ink)}
 .tc .rc-body :is(.md-p,.md-li,.md-q,.md-co,.md-tbl) a{display:inline;min-height:0;padding:0;color:var(--ink);font-weight:500;text-decoration:underline;text-decoration-color:var(--tc-faint);text-underline-offset:3px;white-space:normal}
 .rc-body .md-q{color:var(--tc-text)}
@@ -196,6 +198,9 @@
 .tc .rc-notes .rc-pics button{width:100%;min-height:0;margin:0}
 .rc-notes .rc-pics{margin:8px 0}
 .rc-work .tc-small{justify-content:start;margin:4px 0 0 -9px}
+.rc-work .rc-version{margin:6px 0;color:var(--tc-mute);font-size:12px;font-variant-numeric:tabular-nums}
+.tc .rc-fin .rc-work li>.rc-answers{width:auto;flex-wrap:wrap;gap:0 12px;margin:-2px 0 5px 16px;padding:0}
+.tc .rc-fin .rc-answers button{min-height:40px;color:var(--tc-text)}
 
 /* 기준의 표를 펼친 속 */
 .rc-fin [aria-expanded]>svg:last-child{width:12px;height:12px;transition:rotate .18s}

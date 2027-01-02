@@ -33,7 +33,8 @@ pub fn routes(r: &mut Router) {
         if let Some(out) = race::put(app, id) {
             return Ok(out?.into());
         }
-        let out = merge(app, id);
+        let body = Value::Object(rq.body()?);
+        let out = super::preview::approve(app, id, st(&body["stamp"]), || Ok(merge(app, id)))?;
         let (say, back) = (st(&out["say"]).to_string(), if out["ok"] == true { "undo" } else { "" });
         Ok(said(app, id, out, &say, back))
     });

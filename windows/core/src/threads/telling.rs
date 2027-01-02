@@ -242,10 +242,8 @@ fn still(j: &Row, last: f64, now: f64) -> Option<(f64, String)> {
         return None;
     }
     let at = last + n * QUIET;
-    let plan = plan_of(j);
-    let began = plan.iter().find(|p| p["s"] == "c").map(|p| num(&p["started"])).filter(|t| *t > 0.0 && *t <= at).unwrap_or(last);
-    let what = current(j).unwrap_or_else(|| title(j));
-    Some((at, format!("‘{what}’ 시작 후 {} 지났어요. 아직 새 소식이 없어요. 중간에도 여기서 말씀해 주세요.", spent(at - began))))
+    let what = current(j).map_or_else(|| format!("‘{}’ 작업", title(j)), |name| format!("‘{name}’ 단계"));
+    Some((at, format!("{what}에 대한 마지막 소식 이후 {}째 추가 보고가 없어요. 더 요청할 내용은 아래 답장칸에 적어 주세요.", spent(at - last))))
 }
 
 fn spent(sec: f64) -> String {
@@ -472,6 +470,9 @@ mod tests {
         assert!(still(&j, 100.0, 279.0).is_none());
         let (at, text) = still(&j, 100.0, 1350.0).unwrap();
         assert!(at == 1180.0 && text.contains("18분"));
+        let (_, text) = still(&j, 1_000.0, 1_180.0).unwrap();
+        assert!(text.contains("‘쓰기’ 단계") && text.contains("3분째") && text.contains("답장칸"));
+        assert!(!text.contains("18분") && !text.contains("시작 후"));
         assert_eq!((spent(3600.0).as_str(), spent(5000.0).as_str()), ("1시간", "1시간 23분"));
     }
 

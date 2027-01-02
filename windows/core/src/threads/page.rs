@@ -51,6 +51,17 @@ pub fn landed(s: &Store, jobs: &[i64]) -> HashMap<i64, Value> {
     kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k[LANDED.len()..])), v)).collect()
 }
 
+pub fn verification(s: &Store, jobs: &[i64]) -> HashMap<i64, Value> {
+    let keys: Vec<_> = jobs.iter().map(|id| format!("verify:{id}")).collect();
+    kv_many(s, &keys)
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let d = crate::work::trial::decision(&v);
+            d.is_object().then_some((k.strip_prefix("verify:")?.parse().ok()?, d))
+        })
+        .collect()
+}
+
 fn grouped(rows: Vec<Row>, key: &str) -> HashMap<i64, Vec<Row>> {
     let mut out: HashMap<i64, Vec<Row>> = HashMap::new();
     for r in rows {
@@ -85,6 +96,7 @@ pub struct Page {
     pub missed: HashMap<i64, Vec<Row>>,
     /// 고친 것이 원본에 들어갔는지(site/landed 가 적어 둔 것)
     pub landed: HashMap<i64, Value>,
+    pub verification: HashMap<i64, Value>,
     /// X 로 내 차례에서 뺀 카드
     pub closed: Closed,
     /// 줄에 선 일이 기다리는 까닭 {일: 까닭}
@@ -110,7 +122,14 @@ impl Page {
     pub fn of_job(s: &Store, job: i64) -> Page {
         let kids: Vec<i64> = s.children(job).iter().map(|k| k.i("id")).collect();
         let family: Vec<i64> = [job].into_iter().chain(kids.iter().copied()).collect();
-        Page { landed: landed(s, &[job]), missed: missed::read(s, &family), mine: mine(s, &[job]), kids: HashMap::from([(job, kids)]), ..Page::default() }
+        Page {
+            landed: landed(s, &[job]),
+            verification: verification(s, &[job]),
+            missed: missed::read(s, &family),
+            mine: mine(s, &[job]),
+            kids: HashMap::from([(job, kids)]),
+            ..Page::default()
+        }
     }
 
     fn load(s: &Store, ids: &[i64], detail: bool) -> Page {
@@ -163,6 +182,7 @@ impl Page {
         let keys: Vec<String> = own.iter().map(|i| format!("drafts:{i}")).collect();
         self.drafts = kv_many(s, &keys).into_iter().map(|(k, v)| (int(&Value::from(&k["drafts:".len()..])), v)).collect();
         self.landed = landed(s, &own);
+        self.verification = verification(s, &own);
         self.fresh = select(s, "SELECT DISTINCT job_id FROM done WHERE fresh=1 AND job_id IN ({ids})", &own).iter().map(|r| r.i("job_id")).collect();
         let running: Vec<i64> = self.each().filter(|j| j.s("status") == "running").map(|j| j.i("id")).collect();
         for r in select(s, "SELECT job_id,engine,model FROM runs WHERE ok IS NULL AND job_id IN ({ids}) ORDER BY started DESC, id", &running) {

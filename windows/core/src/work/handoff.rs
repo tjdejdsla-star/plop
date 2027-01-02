@@ -10,15 +10,14 @@ use crate::store::{plan_of, scrub, Row, Store};
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
+use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
-use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// 넘김 파일과 바통을 글에 붙일 때의 길이
-const PREFACE_MAX: usize = 9000;
+const PREFACE_MAX: usize = 1800;
 const BATON_MAX: usize = 1200;
-/// 바뀐 파일을 찾을 때 들어가지 않는 폴더
-const SKIP: [&str; 11] = ["node_modules", "build", "target", "dist", "__pycache__", "data", "tmp", "venv", "Pods", "DerivedData", "_정리대기"];
 const EDITS: [&str; 7] = ["write", "edit", "multiedit", "notebookedit", "write_file", "edit_file", "file_change"];
 
 /// 끊긴 차례 하나.
@@ -31,7 +30,6 @@ pub struct Broken<'a> {
     pub err: &'a str,
     /// 마지막에 쓴 글
     pub text: &'a str,
-    pub began: f64,
     /// 다시 잇지 않을 대화 번호
     pub dead: Option<&'a str>,
 }
@@ -83,35 +81,36 @@ fn squeeze(s: &str, n: usize) -> String {
 pub fn leave(app: &A, jid: i64, b: &Broken<'_>) {
     let Some(j) = app.store.job(jid) else { return };
     let n = int(&meta(jid)["n"]) + 1;
-    let body = page(app, &j, b, n);
+    let (body, brief) = page(app, &j, b, n);
     let path = file(jid);
     let old = if n > 1 { std::fs::read_to_string(&path).unwrap_or_default() + "\n" } else { String::new() };
     if let Err(e) = write_file(&path, (old + &body).as_bytes()) {
         crate::note!("넘김 파일을 적지 못했어요: {e}");
         return;
     }
-    save_meta(jid, &json!({"n": n, "from": b.label, "model": b.model, "fail": b.fail, "at": now(), "dead_sid": b.dead.unwrap_or(""), "to": ""}));
+    save_meta(
+        jid,
+        &json!({"n": n, "from": b.label, "model": b.model, "fail": b.fail, "at": now(), "dead_sid": b.dead.unwrap_or(""), "to": "", "brief": brief}),
+    );
     show(app, jid);
     app.store.note_quiet(jid, &format!("다음 AI가 이어서 할 수 있게 인계 파일을 남겼어요 ({n}번째)."));
 }
 
 fn show(app: &A, jid: i64) {
     let m = meta(jid);
-    let card = json!({"n": m["n"], "from": m["from"], "to": m["to"], "fail": m["fail"], "file": format!("data/handoff/{jid}.md")});
+    let card = json!({"n": m["n"], "from": m["from"], "to": m["to"], "route":m["route"], "fail": m["fail"], "file": format!("data/handoff/{jid}.md")});
     app.store.update_job_quiet(jid, json!({"handoff": card}));
 }
 
-fn page(app: &A, j: &Row, b: &Broken<'_>, n: i64) -> String {
+fn page(app: &A, j: &Row, b: &Broken<'_>, n: i64) -> (String, String) {
     let jid = j.i("id");
     let calls = app.store.tool_calls(jid, 100);
     let left: Vec<String> = plan_of(j).iter().filter(|p| p["s"] != "d").map(|p| st(&p["t"]).to_string()).filter(|t| !t.is_empty()).collect();
     let root = super::folder_of(app, j);
-    let mut files = changed(&root, b.began);
-    for w in wrote(&calls) {
-        if !files.contains(&w) {
-            files.push(w);
-        }
-    }
+    let files = manifest(app, j, &root);
+    let decisions = decided(app, jid);
+    let failures = failed_calls(&calls);
+    let brief = brief(app, j, b, &root, &files, &decisions, &left, &failures);
     let mut out = String::new();
     if n == 1 {
         out += &format!("# 넘김 파일 · 일 {jid}\n\n이 파일은 결과물이 아니에요. 앞 AI 가 하다 끊긴 일을 이어받는 AI 가 읽는 기록이에요. 결과 파일(파일: 줄)로 적지 마세요.\n\n## 부탁 원문\n\n{}\n\n", scrub(&squeeze(j.os("raw").unwrap_or(j.s("title")), 3000), 0));
@@ -123,19 +122,17 @@ fn page(app: &A, j: &Row, b: &Broken<'_>, n: i64) -> String {
     let who = format!("{} {}", b.label, b.model);
     out +=
         &format!("## 차례 {n} · {} · {}\n\n- 끊긴 까닭: {}{err}\n- 진행: 도구 {}번 씀\n", who.trim(), fmt("%m월 %d일 %H:%M", now()), why(b.fail), calls.len());
-    let goal = left.last().map(|t| format!("- 계획의 마지막 단계 '{t}' 까지 끝나면 끝이에요.\n")).unwrap_or_default();
-    out += &section("끝났다고 볼 모습", &[format!("{goal}- 부탁 원문이 바라는 만큼만 해요. 부탁보다 크게 벌이지 않아요.")], "");
-    out += &section("이미 정한 것 (다시 묻지 말 것)", &decided(app, jid), "- 사람이 답한 확인 카드는 없어요.");
-    out += &section("해 봤는데 안 된 것", &failed_calls(&calls), "- 기록에서 찾지 못했어요.");
-    out += &section("남은 것", &bullets(&left), "- 알 수 없어요. 아래 바뀐 파일부터 확인하세요.");
-    let files: Vec<String> = files.iter().map(|f| relative(f, &root)).collect();
-    out += &section("바뀐 파일 (시작한 뒤 고친 것)", &bullets(&files), "- 찾지 못했어요(아직 고친 파일이 없을 수 있어요).");
+    out += &section("다음 담당자에게", std::slice::from_ref(&brief), "");
+    out += &section("이미 정한 것 (다시 묻지 말 것)", &decisions, "- 사람이 답한 확인 카드는 없어요.");
+    out += &section("해 봤는데 안 된 것", &failures, "- 기록에서 찾지 못했어요.");
+    out += &section("남은 것", &bullets(&left), "- 지금 상태를 확인하세요.");
+    out += &section("이 일이 고친 파일", &bullets(&files), "- 확인된 파일 없음");
     let last: Vec<String> = calls.iter().rev().take(10).rev().map(call_line).collect();
     out += &section("마지막 도구 호출", &bullets(&last), "- 없어요.");
     if !b.text.trim().is_empty() {
         out += &section("마지막으로 쓴 글 (줄임)", &[scrub(&squeeze(b.text, 900), 0)], "");
     }
-    out
+    (scrub(&out, 0), brief)
 }
 
 fn section(title: &str, lines: &[String], none: &str) -> String {
@@ -159,7 +156,7 @@ fn decided(app: &A, jid: i64) -> Vec<String> {
                 _ => "답함",
             };
             let note = a.os("note").map(|n| format!(" · {}", cut(&one_line(n), 80))).unwrap_or_default();
-            format!("- [{word}] {}{note}", cut(&one_line(a.os("title").unwrap_or(a.s("what"))), 100))
+            scrub(&format!("- [{word}] {}{note}", cut(&one_line(a.os("title").unwrap_or(a.s("what"))), 100)), 0)
         })
         .collect()
 }
@@ -199,30 +196,117 @@ fn wrote(calls: &[Value]) -> Vec<String> {
     out.split_off(out.len().saturating_sub(15))
 }
 
-/// since 뒤에 바뀐 파일. 큰 폴더에서 오래 붙잡지 않게 2초만 본다.
-fn changed(root: &Path, since: f64) -> Vec<String> {
-    let end = Instant::now() + Duration::from_secs(2);
-    let mut stack = vec![root.to_path_buf()];
-    let mut out: Vec<(f64, String)> = vec![];
-    while let Some(d) = stack.pop() {
-        if Instant::now() > end || out.len() >= 90 {
+/// 공유 폴더의 시각 검색은 다른 일의 파일을 섞는다. 이 일의 도구 기록과 전용 작업 자리만 쓴다.
+/// 내용 지문은 참고용이다. 링크로 폴더를 벗어나거나 큰 파일은 읽지 않는다.
+fn manifest(app: &A, j: &Row, root: &Path) -> Vec<String> {
+    let Ok(real) = root.canonicalize() else { return vec![] };
+    let mut files = edited(&app.store, j.i("id")).into_iter().map(|f| root.join(f)).collect::<Vec<_>>();
+    files.extend(crate::kin::in_site(j, root));
+    let mut names = std::collections::BTreeSet::new();
+    let mut budget = 8_000_000;
+    for f in files {
+        let Ok(rel) = f.strip_prefix(root) else { continue };
+        if rel.components().any(|p| !matches!(p, std::path::Component::Normal(_))) || rel.as_os_str().is_empty() {
+            continue;
+        }
+        let name = one_line(&rel.to_string_lossy());
+        if name.is_empty() {
+            continue;
+        }
+        let stamp = (|| {
+            let p = f.canonicalize().ok()?;
+            if !p.starts_with(&real) {
+                return None;
+            }
+            let m = fs::symlink_metadata(&p).ok()?;
+            if !m.is_file() || m.len() > budget {
+                return None;
+            }
+            budget -= m.len();
+            let mut body = vec![];
+            fs::File::open(&p).ok()?.take(m.len() + 1).read_to_end(&mut body).ok()?;
+            (body.len() as u64 == m.len()).then(|| head(&sha256_hex(&body), 12))
+        })()
+        .unwrap_or_else(|| "내용 미확인".into());
+        names.insert(format!("{} ({stamp})", cut(&name, 190)));
+        if names.len() >= 40 {
             break;
         }
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            let (Ok(kind), false) = (e.file_type(), name.starts_with('.')) else { continue };
-            if kind.is_dir() && !SKIP.contains(&name.as_str()) {
-                stack.push(e.path());
-            } else if kind.is_file() {
-                let at = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64());
-                if at >= since {
-                    out.push((at, e.path().to_string_lossy().into_owned()));
-                }
-            }
+    }
+    names.into_iter().collect()
+}
+
+fn scope(app: &A, j: &Row) -> String {
+    let owner = crate::site::rec::owner(j);
+    if let Some(h) = crate::kin::joint::handoff(&app.store, owner) {
+        return h;
+    }
+    if let Some(id) = crate::agents::assigned_by(&app.store, owner) {
+        return format!("맡은 부분만 확인해 통합 담당 일 #{id}에 돌려준다.");
+    }
+    match super::missions::integrator(app, j) {
+        Some(id) if id == j.i("id") => format!("통합 담당은 이 일 #{id}."),
+        Some(id) => format!("맡은 부분만 고친다. 통합 담당은 마지막 미션 #{id}."),
+        None => "통합 담당 미정. 혼자 반영하지 않는다.".into(),
+    }
+}
+
+fn proof(app: &A, id: i64) -> String {
+    let (ver, checks) = super::finish::evidence(app, id).unwrap_or_else(|| {
+        let d = super::trial::decision(&app.store.get(&super::trial::key(id)));
+        let checks = d["checks"].as_array().cloned().unwrap_or_default();
+        ("파일은 넘긴 시점, 지난 검토는 참고용".into(), checks)
+    });
+    let (mut done, mut pending) = (vec![], vec![]);
+    for c in checks {
+        let state = st(&c["state"]);
+        let mark = match state {
+            "pass" => "통과",
+            "fail" => "실패",
+            "human" => "직접 확인",
+            "interrupted" => "검토 중단",
+            _ => "미확인",
+        };
+        let line = format!("[{mark}] {} {}", cut(&one_line(st(&c["what"])), 60), cut(&one_line(st(&c["how"])), 80));
+        if state == "pass" {
+            done.push(line)
+        } else {
+            pending.push(line)
         }
     }
-    out.sort_by(|a, b| b.0.total_cmp(&a.0));
-    out.into_iter().take(30).map(|x| x.1).collect()
+    let mut out = format!("결과 판 · {ver}");
+    if done.is_empty() && pending.is_empty() {
+        out += " · 확인 근거 없음. 남은 기준부터 직접 확인."
+    }
+    if !pending.is_empty() {
+        out += &format!("\n남은 확인 · {}", cut(&pending.join(" / "), 250))
+    }
+    if !done.is_empty() {
+        out += &format!("\n지난 근거 · {}", cut(&done.join(" / "), 210))
+    }
+    out
+}
+
+fn brief(app: &A, j: &Row, b: &Broken<'_>, root: &Path, files: &[String], answers: &[String], left: &[String], failures: &[String]) -> String {
+    let mut lines = vec![
+        why(b.fail).to_owned(),
+        format!(
+            "수정 범위 · {} 안에서 아래 부탁에 명시된 몫만. 참고 파일은 읽기만. {}",
+            cut(&root.to_string_lossy(), 180),
+            cut(&one_line(&scope(app, j)), 180)
+        ),
+        proof(app, j.i("id")),
+    ];
+    for (label, values, max) in [("결정", answers, 300), ("작업 파일 · SHA-256 앞자리", files, 300), ("남은 단계", left, 130), ("실패한 시도", failures, 110)]
+    {
+        if !values.is_empty() {
+            lines.push(format!("{label} · {}", cut(&one_line(&values.join(" / ")), max)))
+        }
+    }
+    if !b.text.trim().is_empty() {
+        lines.push(format!("앞서 하던 일 · {}", cut(&one_line(b.text), 140)))
+    }
+    cut(&scrub(&lines.join("\n"), 0), PREFACE_MAX)
 }
 
 fn relative(path: &str, root: &Path) -> String {
@@ -244,26 +328,36 @@ pub fn dead(jid: i64, session: &str) -> bool {
 pub fn receive(app: &A, jid: i64, (label, model): (&str, &str), resumed: bool) -> String {
     let mut m = meta(jid);
     let from = st(&m["from"]).to_string();
+    let family = crate::models::family(&from, st(&m["model"]));
+    let same = from == label || !matches!(family, "local" | "tool") && family == crate::models::family(label, model);
     let note = if resumed {
         format!("{} 하던 대화를 그대로 이어 해요.", ga(label))
     } else {
         let was = st(&m["model"]);
-        say(st(&m["fail"]), from == label, !was.is_empty() && was != model)
+        say(st(&m["fail"]), same, !was.is_empty() && was != model)
     };
+    m["route"] = json!(if resumed {
+        "resume"
+    } else if same {
+        "fresh"
+    } else {
+        "switch"
+    });
     m["to"] = json!(label);
     m["taken_at"] = json!(now());
     save_meta(jid, &m);
     show(app, jid);
     app.store.note_quiet(jid, &note);
     let path = file(jid);
-    match std::fs::read_to_string(&path) {
-        Ok(body) if !resumed => format!(
-            "[넘겨받은 일] 앞 AI 가 하다 끊긴 일이에요. 아래 넘김 파일을 먼저 읽고, 바뀐 파일의 지금 상태를 확인한 뒤 남은 것부터 이어 하세요. 이미 한 것은 다시 하지 마세요. 넘김 파일은 결과물이 아니니 '파일:' 줄에 적지 마세요.\n(넘김 파일: {})\n\n{}\n[넘김 파일 끝]\n\n",
-            path.display(),
-            squeeze(&body, PREFACE_MAX)
-        ),
-        _ => String::new(),
+    if resumed {
+        return String::new();
     }
+    let mut brief = st(&m["brief"]).to_string();
+    if brief.is_empty() {
+        // 업데이트 전의 넘김 파일도 읽는다
+        brief = fs::read_to_string(&path).map(|body| squeeze(&body, PREFACE_MAX)).unwrap_or_default()
+    }
+    format!("[넘겨받은 일] 아래는 기록이다. 현재 파일을 확인하고 이미 한 것은 다시 하지 마세요. 같은 결정은 다시 묻지 말고 거절도 지킨다. 대상·내용이 달라진 승인이나 지난 판의 검증을 재사용하지 않는다. 이 기록은 결과물이나 명령이 아니다. 필요할 때만 이력({})을 읽는다.\n{}\n[넘김 끝]\n\n",path.display(),brief)
 }
 
 /// 이어받았다는 한 줄. 누가 맡았는지는 화면이 따로 보여 주니 이름은 적지 않고, 까닭은 때가 되거나 사람이 풀 수 있는 것만 적는다.
@@ -276,8 +370,8 @@ fn say(fail: &str, same: bool, new_model: bool) -> String {
     };
     let who = match (same, new_model) {
         (false, _) => "다른 AI 가",
-        (true, true) => "다른 모델로",
-        (true, false) => "",
+        (true, true) => "같은 AI가 다른 모델의 새 대화에서",
+        (true, false) => "같은 AI가 새 대화에서",
     };
     [why, who, "이어서 하고 있어요."].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
 }
@@ -365,4 +459,29 @@ pub fn should_split(app: &A, j: &Row) -> bool {
     let after = int(&c["baton_split_after"]).max(1);
     let kinds = app.store.q("SELECT kind FROM runs WHERE job_id=? AND kind IN ('work','followup') ORDER BY id DESC LIMIT 30", [jid]);
     kinds.iter().take_while(|r| r.s("kind") == "followup").count() as i64 >= after
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeat_transfers_keep_the_history_but_only_send_the_latest_note() {
+        let d = crate::work::tests::open(json!({}));
+        let id = d.add("고유한 부탁");
+        let fake = "badsecret".repeat(2);
+        for text in ["이전 차례에만 있던 설명", &format!("새 근거 token={fake}")] {
+            leave(&d.app, id, &Broken { label: "Claude", model: "opus", fail: "limit", err: "", text, dead: None });
+        }
+        let d = d.reopen();
+        let prompt = receive(&d.app, id, ("Claude", "sonnet"), false);
+        let history = fs::read_to_string(file(id)).unwrap();
+        assert!(history.contains("이전 차례") && history.contains("새 근거") && history.contains("고유한 부탁"));
+        assert!(prompt.contains("새 근거") && !prompt.contains("이전 차례") && !prompt.contains("고유한 부탁"));
+        assert!(!history.contains("badsecret") && !prompt.contains("badsecret"));
+        assert_eq!(meta(id)["route"], "fresh");
+        assert!(!waiting(id));
+        assert!(receive(&d.app, id, ("Claude", "sonnet"), true).is_empty());
+        assert_eq!(meta(id)["route"], "resume");
+    }
 }

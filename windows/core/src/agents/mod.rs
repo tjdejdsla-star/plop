@@ -24,6 +24,7 @@ mod tools;
 use crate::prelude::*;
 use crate::store::Finish;
 
+pub(crate) use tools::assigned_by;
 pub use tools::{server, signs_in, why};
 
 /// 설정 파일의 "extend": {"plop_tools": false} 로 끈다.

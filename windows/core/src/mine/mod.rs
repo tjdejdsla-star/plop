@@ -30,11 +30,13 @@ fn check(app: &A, rq: &Rq) -> Res {
     let Some(done) = body["done"].as_bool() else {
         return bad(400, "done 은 true 또는 false 여야 해요.");
     };
+    if done {
+        liked(app, id)?;
+    }
     app.store.set_mine(id, done);
     sync_draft(&app.store, id, done);
     if done {
         looked(app, id);
-        liked(app, id);
     }
     ok()
 }
@@ -64,10 +66,11 @@ fn looked(app: &A, id: i64) {
 }
 
 /// 완주가 봐 달라고 남긴 것을 보고 끝냈다고 하셨으면 그 기준도 통과다.
-fn liked(app: &A, id: i64) {
+fn liked(app: &A, id: i64) -> Result<(), Bad> {
     if let Some(job) = app.store.one("SELECT job_id FROM mine WHERE id=? AND kind='check'", [id]).and_then(|r| r.oi("job_id")) {
-        finish::fine(app, job);
+        finish::fine(app, job)?;
     }
+    Ok(())
 }
 
 pub const PIECE: Piece = Piece {

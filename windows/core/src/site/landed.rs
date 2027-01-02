@@ -24,6 +24,7 @@ fn why(code: &str) -> Row {
     match code {
         "clash" => (NOT_YET, "다른 작업도 같은 곳을 바꿨어요.", &["both", "drop"]),
         "dirty" => (NOT_YET, "원본의 같은 곳에 저장하지 않은 변경 내용이 있어요.", &["both", "drop"]),
+        "unchecked" => ("원본에 아직 안 합쳤어요", "확인하지 못한 기준이 있어요.", &["more", "drop", "force"]),
         "review" => ("원본에 아직 안 합쳤어요", "검토를 통과하지 못한 항목이 있어요.", &["more", "drop", "force"]),
         "start" => ("원본에 합칠까요?", "이전 버전에서 시작한 작업이라 자동으로 합치지 않았어요.", &["put", "drop"]),
         "kept" => ("원본에 합칠까요?", "버렸다가 복원한 변경 내용이에요.", &["put", "drop"]),
@@ -129,8 +130,15 @@ fn look(rec: &Rec) -> Option<Value> {
 /// 기록을 적을 때마다 카드가 볼 모습을 함께 적는다.
 pub fn keep(s: &Store, rec: &Rec) {
     let key = format!("{KEY}{}", rec.job);
-    let new = whole(rec);
-    if s.get(&key) == new {
+    let mut new = whole(rec);
+    let old = s.get(&key);
+    if new["state"] == "held" {
+        let approval = super::preview::snapshot(s, rec, &old["approval"]);
+        if approval.is_object() {
+            new["approval"] = approval
+        }
+    }
+    if old == new {
         return;
     }
     if new.is_null() {
@@ -155,6 +163,14 @@ pub fn act(job: i64, name: &str) -> Value {
     json!({"id": name, "label": label, "call": {"path": format!("/site/{job}/{path}"), "body": body}})
 }
 
+fn button(job: i64, seen: &Value, name: &str) -> Value {
+    let mut out = act(job, name);
+    if matches!(name, "both" | "put" | "again" | "force") && seen["approval"]["stamp"].is_string() {
+        out["call"]["body"]["stamp"] = seen["approval"]["stamp"].clone()
+    }
+    out
+}
+
 /// 결과 카드의 한 줄. running 이면 같은 일을 이어서 하는 중이라 단추를 두지 않는다.
 pub fn row(job: i64, seen: &Value, running: bool) -> Option<Value> {
     let state = st(&seen["state"]);
@@ -163,7 +179,9 @@ pub fn row(job: i64, seen: &Value, running: bool) -> Option<Value> {
         "held" | "run" if running => (state == "run").then(|| json!({"id": "merge", "state": "run", "text": "원본에 합치고 있어요", "acts": []})),
         "held" | "run" => {
             let (title, _, acts) = why(st(&seen["code"]));
-            Some(json!({"id": "merge", "state": "held", "text": title, "line": seen["line"], "acts": acts.iter().map(|a| act(job, a)).collect::<Vec<_>>()}))
+            Some(
+                json!({"id": "merge", "state": "held", "text": title, "line": seen["line"], "acts": acts.iter().map(|a| button(job, seen,a)).collect::<Vec<_>>()}),
+            )
         }
         _ => {
             let acts = seen["acts"].as_array().into_iter().flatten().filter(|_| !running).map(|a| act(job, st(a))).collect::<Vec<_>>();
@@ -184,11 +202,11 @@ pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
     }
     // 빼고 원본에 넣지 않은 것은 결과 카드에만 남긴다
     let (title, _, acts) = why(code);
-    let acts: Vec<Value> = acts.iter().filter(|_| code != LEFT_OUT).map(|a| act(job, a)).collect();
+    let acts: Vec<Value> = acts.iter().filter(|_| code != LEFT_OUT).map(|a| button(job, seen, a)).collect();
     let step = acts.first()?["label"].clone();
     Some(json!({
         "kind": "merge", "text": title, "sub": title, "note": seen["line"], "acts": acts, "ref": own, "step": step,
-        "detail": seen["detail"], "detail_label": "자세히",
+        "detail": seen["detail"], "detail_label": "자세히", "impact":seen["approval"]["impact"],
     }))
 }
 

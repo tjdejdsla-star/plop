@@ -7,7 +7,7 @@ function slice(a,b){
  const i=html.indexOf(a), j=html.indexOf(b,i);
  assert.ok(i>=0&&j>i,a);return html.slice(i,j);
 }
-const S={sel:{},ib:{me:[],new:[]},stack:[],page:'plop'};
+const S={pjOpen:{},sel:{},ib:{me:[],new:[]},stack:[],page:'plop'};
 const D={asks:[{id:13},{id:13},{id:14}],done:[{id:7},{id:41}]};
 const req=(id,ref)=>({id,updated:100-id,need:{ref,text:ref},phase:'me',project:'p'});
 const shown=[];
@@ -18,7 +18,7 @@ const history={state:null,
   pushState(state,title,path){this.replaceState(state,title,path)}
 };
 const state=vm.createContext({S,D,location,history,addEventListener(){},wdApp:()=>false,wbLoad(){},
-  aiK:x=>x,LOOSE:'-',ic:()=>'',findThread:()=>null,
+  deskOpen:()=>false,pjKeep(){},pjEl:()=>null,aiK:x=>x,LOOSE:'-',ic:()=>'',findThread:()=>null,
   root:{classList:{contains:name=>layers.has(name)}},sheetClose(){layers.delete('wd-task')},
   SW:{cardsSig:'x',lists:{},loose:[]},cardsAll:()=>[{name:'p',threads:[
     {id:7,end:{job:41},phase:'new'}, {id:42,end:{job:7},phase:'done'},
@@ -28,7 +28,10 @@ const state=vm.createContext({S,D,location,history,addEventListener(){},wdApp:()
 const a=vm.runInContext([
  slice('// start workbench-navigation.js','// end workbench-navigation.js'),
  slice('// start decision-receipts.js','// end decision-receipts.js'),
- slice('const PH={', 'const memoBy='),
+ slice('// start live-projects.js','// end live-projects.js'),
+ slice('const esc=s=>String(s==null?', '\n'),
+ slice('const mineN=', '\n'),
+ ...['inbox-data.js','turncard.js'].map(f=>readFileSync(new URL('../web/'+f,import.meta.url),'utf8')),
  slice('function work(){\n  const pending=', 'function markOf('),
  slice('function doneOf(id){','function doneHTML('),
  readFileSync(new URL('../web/inbox-view.js',import.meta.url),'utf8'),
@@ -38,7 +41,7 @@ const a=vm.runInContext([
  slice('function go(page,only){','function freshFor('),
  slice('function openKey(key){','var OH0='),
  slice('function hpKey(){','\n'),
- '({defSel,pendingRows,resultRows,turnResults,work,looseAsks,mineN,doneOf,openJobResult,openKey,openDone,hpKey,go,wbRoute})'
+ '({defSel,pendingRows,resultRows,turnResults,work,looseAsks,mineN,doneOf,openJobResult,openKey,hpKey,go,wbRoute})'
 ].join('\n'),state);
 D.inbox={pending:[req(21,'ask:13'),req(22,'ask:13'),req(23,'ask:15'),req(24,'ship:13')]};
 S.ib.new=[{id:7,project:'p',phase:'new',end:{job:41}},{id:7},req(21,'ask:13')];
@@ -49,12 +52,15 @@ assert.equal(a.work().map(x=>x.t.id).join(),'21,24,10');
 layers.add('wd-task');
 a.go('inbox');assert.equal(S.page,'inbox');assert.equal(layers.has('wd-task'),false);
 assert.equal(a.defSel('inbox'),null);
-a.openKey('done:7');assert.equal(S.stack.at(-1).id,'job:7');
+// 결과 7이 속한 스레드는 42, 스레드 7이 낸 결과는 41이다. 같은 숫자로 열지 않는다.
+a.openKey('done:7');assert.equal(S.sel.projects,'chat:42');assert.equal(S.pjOpen.p,true);
+a.openKey('done:41');assert.equal(S.sel.projects,'chat:7');
+a.openJobResult(7);assert.equal(S.stack.at(-1).id,'job:7');assert.equal(a.hpKey(),'done:7');
 assert.equal(a.doneOf('job:7').t.id,42);assert.equal(a.doneOf('job:7').d.id,7);
 assert.equal(a.doneOf(7).jid,41);
 assert.equal(a.doneOf('job:10').t,null);
 assert.equal(a.doneOf(60).jid,null);
-a.openDone(7);assert.equal(a.hpKey(),'done:41');
+a.openJobResult(a.doneOf(7).jid);assert.equal(a.hpKey(),'done:41');
 a.openKey('done:999');assert.equal(S.stack.at(-1).id,'job:999');
 a.openKey('ask:14');assert.equal(S.page,'inbox');assert.equal(shown.at(-1),'ask:14');   // 스레드가 없는 물음은 내 차례의 그 카드로
 // 없앤 화면의 옛 주소는 프로젝트로 간다.

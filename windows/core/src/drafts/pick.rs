@@ -25,7 +25,7 @@ pub fn pick(app: &A, rq: &Rq) -> Res {
     let key = word("key");
     let note = d.get("note").and_then(Value::as_str).unwrap_or("");
     let choice = if d.get("again") == Some(&json!(true)) { Choice::Again } else { Choice::Take(&key) };
-    Ok(take(app, rq.n(0), choice, note)?.into())
+    Ok(take(app, rq.n(0), choice, note, d.get("round"))?.into())
 }
 
 fn already(rec: &Rec) -> Result<Value, Bad> {
@@ -70,7 +70,7 @@ fn skip(app: &A, id: i64, off: bool, round: Option<&Value>, shown: Option<&Value
     Ok(out)
 }
 
-fn take(app: &A, id: i64, choice: Choice, note: &str) -> Result<Value, Bad> {
+fn take(app: &A, id: i64, choice: Choice, note: &str, round: Option<&Value>) -> Result<Value, Bad> {
     let turn = app.of::<Turn>();
     let _one = turn.0.lock();
     let s = &app.store;
@@ -83,6 +83,10 @@ fn take(app: &A, id: i64, choice: Choice, note: &str) -> Result<Value, Bad> {
     }
     if crate::turn::close::Closed::read(s).has(&format!("job:{id}"), j.f("finished").max(rec.at)) {
         return bad(409, "넘어간 시안이에요. 다시 고르기를 먼저 눌러 주세요.");
+    }
+    // 다시 만들어도 같은 A·B가 올 수 있다. 고른 판과 지금 판을 잠금 안에서 대조한다.
+    if round.is_some_and(|v| v.as_i64() != Some(rec.round.max(1))) {
+        return bad(409, "시안이 바뀌었어요. 새 시안을 확인해 주세요.");
     }
     let note = head(&one_line(note), 600);
     let (said, label, line, trace, out) = match choice {
@@ -204,7 +208,7 @@ pub(super) fn named(text: &str, rec: &Rec) -> Option<usize> {
 pub fn heard(app: &A, id: i64, text: &str) -> Option<String> {
     let rec = Rec::of(&app.store, id).filter(|r| r.state == "open")?;
     let key = said(text, &rec.current())?;
-    take(app, id, Choice::Take(&key), text).ok().map(|_| key)
+    take(app, id, Choice::Take(&key), text, Some(&json!(rec.round.max(1)))).ok().map(|_| key)
 }
 
 #[cfg(test)]

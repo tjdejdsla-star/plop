@@ -5473,10 +5473,11 @@ document.querySelectorAll('.tog button[data-rg]').forEach(function(b){ b.onclick
 // 플롭-189: 보내기 번호(rid)가 있으면, 플롭이 직접 거절한 것(이유 글 있음)이 아닌 실패는 같은 번호로 1·3초 뒤 다시 묻는다(앱 PlopClient.unsureDelays 와 같은 수). plop 이 이미 받았으면 처음 답을 준다
 // A composer keeps a retry token only while its submission is unresolved.
 // Symbols survive the UI decorators but never enter the request JSON.
+// piece capture-ticket.js
 const submission=Symbol('submission'),homeSubmission={};
 function post(path,body,ms){
   const slot=path==='/capture' && body && body[submission];
-  if(!slot) return postRetry(path,body,ms,0,0);
+  if(!slot) return postWithTicket(path,body,ms);
   const payload={...body};
   delete payload[submission];
   if(slot.threadRetry) slot.request=payload;
@@ -5486,7 +5487,7 @@ function post(path,body,ms){
   if(slot.retry?.signature===signature) payload.rid=slot.retry.rid;
   const token={signature,rid:payload.rid,perm:payload.perm};
   slot.retry=token;
-  return postRetry(path,payload,ms,0,0).then(result=>{
+  return postWithTicket(path,payload,ms).then(result=>{
     if(slot.retry===token) slot.retry=null;
     return result;
   });
@@ -8977,7 +8978,10 @@ function mmRenderInto(b,f,opts){ opts=opts||{}; var d=mm.data||{items:[],counts:
   var bar=h('div','mm-bar');
   var sin=h('input','mm-search'); sin.type='search'; sin.placeholder='제목, 보낸 이유, 태그, 프로그램 검색'; sin.value=mm.q; sin.setAttribute('aria-label','메모 검색');
   var addBtn=h('button','mm-add-btn',mm.addOpen?'닫기':'+ 추가'); addBtn.type='button';
-  bar.append(sin,addBtn); b.appendChild(bar);
+  var search=h('div','mm-field'), clear=h('button','mm-clear');
+  clear.type='button'; clear.setAttribute('aria-label','검색어 지우기');
+  clear.onclick=function(){sin.value='';sin.focus({preventScroll:true});sin.dispatchEvent(new Event('input',{bubbles:true}))};
+  search.append(sin,clear); bar.append(search,addBtn); b.appendChild(bar);
   var rerender=function(){ mmRenderInto(b,f,opts) };
   sin.oninput=function(){ mm.q=sin.value; var listEl=b.querySelector('.mm-list'); if(listEl) mmFillList(listEl,d,rerender) };
   addBtn.onclick=function(){ mm.addOpen=!mm.addOpen; haptic('select'); rerender() };
@@ -9863,8 +9867,9 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   function thRender(first,keep){ thHead(); window.dispatchEvent(new Event('plop-thread-render')); var d=S.thD, items=((d&&d.items)||[]).filter(function(it){ return it&&it.kind!=='relay'&&it.relay!==true });
     S.thDrafts=thCard&&thCard.draftSign(items);
     var sig=JSON.stringify([items.map(function(it){ var lv=it.kind==='talk'&&it.who!=='me'?talkLive(it.id):null;
-      return [it.kind,it.id,it.at,it.q,it.pick,it.chose,it.t,it.text&&it.text.length,it.lead&&it.lead.say,it.done,it.failed,it.ai,it.model,(it.media||[]).length,lv&&[lv.done,lv.failed,(lv.media||[]).length],thCard&&thCard.sign(it)] }),
+      return [it.kind,it.id,it.at,it.q,it.pick,it.chose,it.t,it.text&&it.text.length,it.lead&&it.lead.say,it.done,it.failed,it.ai,it.model,mediaStamp(it),lv&&[lv.done,lv.failed,mediaStamp(lv)],thCard&&thCard.sign(it)] }),
       S.thDrafts,thLiveSig(d),S.pend.map(function(p){ return [p.text,p.st] }),!!d,thWaiting(),d&&d.origin,d&&d.delivery]);
+    function mediaStamp(msg){return Array.isArray(msg.media)?msg.media.map(function(m){var u=String(m&&m.url||'');return [u.length,u.slice(-96)]}):null}
     if(sig===S.thSig&&!first) return; S.thSig=sig; thReading.beforeRender(); thOrigin(); var prevTop=thV.scrollTop, stick=!keep&&!S.thUp&&(first||nearBottom()||(S.thGo||0)>Date.now());
     var fg=doc.createDocumentFragment();
     if(!d&&!S.pend.length){ var w=el('div','th-dots'); w.append(el('i'),el('i'),el('i')); fg.appendChild(w) }
@@ -10326,6 +10331,7 @@ try{ S.lw=+localStorage.getItem('plopWdLw')||0; S.drHide=localStorage.getItem('p
 
 /* ---------- 진짜 자료 → 시안의 꼴 ---------- */
 // piece live-projects.js
+// piece project-results.js
 // piece inbox-data.js
 // piece turncard.js
 // piece draftrounds.js
@@ -10614,7 +10620,7 @@ function roomLoad(n,force){
   }
   clearTimeout(RMD.later[n]);delete RMD.later[n];
   RMD.busy[n]=1;
-  jget('/project/'+encodeURIComponent(n)+'/room?limit=80&cards=1&names=1').then(r=>{
+  jget('/project/'+encodeURIComponent(n)+'/room?limit=80&desktop=1&cards=1&names=1').then(r=>{
     const was=RMD.data[n]; RMD.at[n]=Date.now();
     if(!r||!Array.isArray(r.items)) return;
     // 전송보다 먼저 돌아온 목록으로 새 말풍선을 지우지 않는다. 확인 후 바로 다시 읽는다.
@@ -10713,7 +10719,12 @@ function rmItems(n,all){
   const said=(id,at)=>all.some(x=>(x.k==='done'||x.k==='ask')&&x.line===id&&!(x.at<at));
   const body=all.map(i=>{
     if(i.k==='me') return (i.to?.title?`<p class="rm-q">${rtReplyTo(i.to.title)}</p>`:i.via==='home'?'<p class="rm-q">plop 첫 화면에서</p>':'')+`<div class="rm-me${i.tmp?' wait':''}">${rmMine(i)}</div>`;
-    if(i.k==='sent'){ const wait=i.lines.filter(l=>!asking.has(+l.id)&&!said(l.id,i.at)); return wait.length?`<div class="rm-grp">${wait.map(l=>rmCard(l,n,all)).join('')}</div>`:''; }   // 아직 전하지 않은 스레드만
+    if(i.k==='sent'){
+      const wait=i.lines.filter(l=>!asking.has(+l.id)&&!said(l.id,i.at));
+      const rows=Array.isArray(i.results)?i.results:[];
+      const receipt=rows.length>1?`<details class="rm-receipt"><summary>${esc(resultCounts(rows).summary)}</summary>${rows.map(r=>`<p><b>${esc(r.title)}</b> · ${esc(resultProgress(r))}${r.text?'<br>'+esc(r.text):''}</p>`).join('')}</details>`:'';
+      return receipt+(wait.length?`<div class="rm-grp">${wait.map(l=>rmCard(l,n,all)).join('')}</div>`:'');
+    }
     if(i.k==='done') return rmDone(i,n,turns);
     if(i.k==='ask'&&i.state==='pending'){
       const ref='ask:'+i.id, x=left.get(ref);
@@ -11593,7 +11604,8 @@ function useNextReply(el,b){
   const next=narrowReply(el);
   if(!el||!b||el.closest('.ft')!==b.closest('.ft')||!followUp.take(next,b))return false;
   el.value=next.text;
-  el.focus({preventScroll:true});el.dispatchEvent(new Event('input',{bubbles:true}));sendFrom(el.dataset.in);return true
+  el.focus({preventScroll:true});el.setSelectionRange(el.value.length,el.value.length);
+  el.dispatchEvent(new Event('input',{bubbles:true}));refreshNextReply();return true
 }
 window.addEventListener('plop-thread-render',refreshNextReply);
 window.addEventListener('plop-composer',refreshNextReply);
@@ -12854,6 +12866,13 @@ window.plopWide={go,message:inboxVisit,openJob:id=>{ const t=threadOfJob(id); if
 .mm-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .mm-search{flex:1;min-width:0;height:38px;padding:0 13px;border:0;outline:0;border-radius:12px;background:var(--s-fill);color:var(--s-ink);font:inherit;font-size:14px}
 .mm-search::placeholder{color:var(--s-mute)}
+.mm-field{display:flex;position:relative;flex:1;min-width:0;align-items:center}
+.mm-field .mm-search{height:44px;padding-right:44px}
+.mm-search::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+.mm-clear{position:absolute;right:0;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--s-ink);display:grid;place-items:center}
+.mm-search:placeholder-shown+.mm-clear{display:none}
+.mm-clear::before,.mm-clear::after{content:"";grid-area:1/1;width:14px;height:1.5px;background:currentColor;border-radius:2px;transform:rotate(45deg)}
+.mm-clear::after{transform:rotate(-45deg)}
 .mm-add-btn{flex:none;height:38px;padding:0 13px;border-radius:12px;background:var(--s-fill);color:var(--s-ink);font-size:13px;font-weight:600;white-space:nowrap}
 .mm-add{display:flex;flex-direction:column;gap:8px;padding:12px;margin-bottom:12px;border-radius:16px;background:var(--s-fill)}
 .mm-add input{width:100%;box-sizing:border-box;height:38px;padding:0 12px;border:0;outline:0;border-radius:10px;background:var(--s-bg);color:var(--s-ink);font:inherit;font-size:14px}

@@ -145,6 +145,12 @@ html.wd-on #sheet.work-detail .sh-x{display:grid;top:16px;right:16px;border-radi
   backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%)}
 .md-img.sm .md-photo,.md-preview.sm.md-visual{--max-photo:min(52dvh,420px)}
 .md-photos .md-photo{width:100%;aspect-ratio:auto}
+.th-pl:has(.md-progress){width:100%;max-width:100%}
+.md-progress .md-photos .md-img .md-photo img{aspect-ratio:1;object-fit:contain}
+.md-progress .md-photos .md-photo>.md-cap{padding-inline:10px;word-break:keep-all}
+@container media (width < 300px){
+ .md-progress .md-photos .md-photo>.md-cap{font-size:13px;padding-inline:8px}
+}
 .md-visual .md-head,.md-photo>.md-cap{padding:8px 15px 10px}
 .md-visual .md-web-photo,.md-img .md-photo img{border-radius:0;width:100%;height:auto;aspect-ratio:1.6;max-height:none;background:var(--photo-rim,none) var(--photo-edge,var(--s-fill))}
 .md-visual .md-web-photo img,.md-visual .md-web-photo canvas,.md-img .md-photo img{

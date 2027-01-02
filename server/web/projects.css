@@ -167,3 +167,7 @@
 .rm-ls button{padding:10px 12px;border-radius:12px;text-align:left;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rm-ls button:hover{background:var(--pick)}
 .rm-ls p{margin:0;padding:10px 12px;font-size:14px;color:var(--ink3)}
+
+.rm-receipt{align-self:stretch;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:18px;color:var(--s-mute,var(--ink3));font-variant-numeric:tabular-nums}
+.rm-receipt summary{box-sizing:border-box;cursor:pointer;min-height:44px;padding:12px 0}
+.rm-receipt p{margin:0 0 12px;white-space:pre-wrap}

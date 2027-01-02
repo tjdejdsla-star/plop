@@ -110,7 +110,7 @@ async function action(b,e){
   case 'beside-send':await sendBeside();break;
   case 'work-stop':case 'work-on':if(!taskLine.pick(X.thread)&&doing())await pauseWork(doing(),a==='work-stop');break;
   case 'listen':listen();break;
-  case 'send':if(b.dataset.phrase)sendDesktopReply(b);else await sendRequest();break;
+  case 'send':if(b.dataset.phrase)insertDesktopReply(b);else await sendRequest();break;
   case 'request-mode':permissionPicker();break;
   case 'mode-choose':choosePermission(d.level);break;
   case 'mode-yes':choosePermission('super',true);break;
@@ -331,7 +331,7 @@ studioKeys=function(e){
   if(zone&&walk(zone,/Down|j/.test(key)?1:-1)){hit();return true}
  }
  if(el?.id==='beside-entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();sendBeside();return true}
- if(el?.id==='entry'&&followUp.shortcut(e,el)&&sendDesktopReply(q('#composer .send.follow-up'))){hit();return true}
+ if(el?.id==='entry'&&followUp.shortcut(e,el)&&insertDesktopReply(q('#composer .send.follow-up'))){hit();return true}
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
   if(taskLine.close()){hit();return true}

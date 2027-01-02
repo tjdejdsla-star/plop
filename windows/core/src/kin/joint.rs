@@ -173,16 +173,35 @@ pub(super) fn results(app: &A, j: &Row) -> String {
     scrub(&out, 0)
 }
 
-/// 먼저 출발한 쪽에도 나눈 범위를 알린다. 이미 달리는 중이면 다음 소식에 한 번만 싣는다.
-pub(super) fn scope(s: &Store, id: i64, fresh: bool) -> String {
-    let rows = s.q(
+fn joined(s: &Store, id: i64) -> Vec<Row> {
+    s.q(
         "SELECT j.id, k.v FROM kv k JOIN jobs j ON j.id=CAST(substr(k.k,11) AS INTEGER)
          WHERE k.k GLOB 'kin_joint:*' AND j.status IN ('planning','queued','running')
          AND EXISTS (SELECT 1 FROM json_each(k.v,'$.peers') WHERE value=?)",
         [id],
-    );
+    )
+}
+
+/// 인계도 같은 분담표를 읽는다. 알림을 보냈다는 표시를 바꾸지 않는다.
+pub(crate) fn handoff(s: &Store, id: i64) -> Option<String> {
+    if let Some(g) = group(s, id) {
+        return Some(format!("이쪽 몫은 {}. 다른 쪽 몫은 {}. 통합 담당은 일 #{id}의 마지막 미션.", g.mine, g.theirs));
+    }
+    let lines: Vec<_> = joined(s, id)
+        .into_iter()
+        .filter(|r| visible(s, id) && visible(s, r.i("id")))
+        .map(|r| {
+            let v = r.json("v");
+            format!("내 몫은 {}. 통합 담당은 일 #{}. 그쪽 몫({})은 고치지 않는다.", st(&v["theirs"]), r.i("id"), st(&v["mine"]))
+        })
+        .collect();
+    (!lines.is_empty()).then(|| lines.join(" "))
+}
+
+/// 먼저 출발한 쪽에도 나눈 범위를 알린다. 이미 달리는 중이면 다음 소식에 한 번만 싣는다.
+pub(super) fn scope(s: &Store, id: i64, fresh: bool) -> String {
     let mut note = String::new();
-    for r in rows {
+    for r in joined(s, id) {
         let lead = r.i("id");
         let told = format!("kin_scope:{id}:{lead}");
         if !visible(s, id) || !visible(s, lead) || !fresh && s.get(&told) == true {

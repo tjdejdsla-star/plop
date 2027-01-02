@@ -93,7 +93,7 @@ pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
 // 두 시각이 가까울 때만, 이어 시키기 직전의 사진과 대조한다. 오래된 대화는 종전 기준을 쓴다.
 const TICK: f64 = 2.0;
 
-fn version(path: &std::path::Path) -> Option<(f64, String)> {
+pub(super) fn version(path: &std::path::Path) -> Option<(f64, String)> {
     let meta = path.metadata().ok()?;
     let t = meta.modified().ok()?.duration_since(SystemTime::UNIX_EPOCH).ok()?;
     let key = format!("{}:{}:{}", super::files::name(path), t.as_nanos(), meta.len());

@@ -22,7 +22,7 @@ let result, clock=Date.now(), drawn=0;
 const act=async (url,body)=>{calls.push({url,body}); return result();};
 const ctx=vm.createContext({D,S,post:act,API:'',AIC:{},SW:{},aiK:x=>x,ic:()=>'',$:()=>null,findT:()=>[null,null],
   render(){drawn++},ibLoad(){},cardsLoad(){},wToast(t,label,fn){toasts.push(t);ctx.back=fn},
-  localStorage:{getItem:k=>keep.get(k)??null,setItem:(k,v)=>keep.set(k,v)},setInterval(){},setTimeout(){},clearTimeout(){},
+  localStorage:{getItem:k=>keep.get(k)??null,setItem:(k,v)=>keep.set(k,v)},setInterval(){},setTimeout(fn){if(fn.name==="beat")ctx.beat=fn},clearTimeout(){},
   Date:class extends Date{static now(){return clock}}});
 const api=vm.runInContext([
   slice('// start decision-receipts.js','// end decision-receipts.js'),
@@ -56,12 +56,12 @@ D.asks=[ship,{...ship,id:48,job:{id:8}}];
 assert.equal(api.looseAsks([]).map(a=>a.id).join(','),'48');   // 이미 올린 일의 올리기 물음은 묻지 않는다
 D.done=[];S.ib.me=[];
 
-// 으뜸은 오른쪽 끝, 이번만은 그 왼쪽, 나머지는 왼쪽 끝. 글은 글로만
+// 첫 줄은 거절과 허용, 이번만은 아래 보조 단추. 화면 순서가 달라도 원래 동작 번호를 보낸다.
 D.asks=[ship];
 assert.match(drawing(),/나중에[\s\S]*올리기/);
 assert.doesNotMatch(drawing(),/이번만/);
 D.asks=[card(1)];
-assert.match(drawing(),/거절[\s\S]*이번만[\s\S]*허용/);
+assert.match(drawing(),/class="tc-acts"[^]*data-tc="act:1"[^>]*>거절<[^]*data-tc="act:0"[^>]*>허용<[^]*class="tc-small"[^]*data-tc="act:2"[^>]*>이번만</);
 D.asks=[card(1,{text:'<제목>',line:'<img src=x>'})];
 assert.match(drawing(),/&lt;제목&gt;/);assert.doesNotMatch(drawing(),/<img/);
 D.asks=[{id:9,title:'옛 서버의 물음'}];
@@ -93,6 +93,9 @@ result=()=>({ok:true});
 calls.length=0;
 press('ask:2','act:2');press('ask:2','act:1');await calm();
 assert.equal(JSON.stringify(calls),'[{"url":"/ask/2","body":{"allow":true,"scope":"once"}}]');
+assert.equal(api.count(),3); // 확인 문구가 잠시 남아도 답할 카드에서는 빠진다
+assert.equal(ids(),'2,42,3,7');
+clock+=2700;ctx.beat();
 assert.equal(ids(),'42,3,7');
 result=()=>{throw Object.assign(new Error('conflict'),{status:409})};
 press('ask:3','act:1');await calm();
@@ -139,6 +142,8 @@ press('ask:91','write');await calm();
 assert.equal(JSON.stringify(calls[0]),'{"url":"/ask/91","body":{"allow":true,"fix":"순서대로"}}');
 assert.match(drawing(),/value="순서대로"[^>]*readonly/);
 wake({ok:true});await calm();
+assert.equal(api.count(),0);
+clock+=2700;ctx.beat();
 assert.equal(ids(),'');
 assert.ok(drawn);
 console.log('inbox_web OK, scripts parsed',scripts);

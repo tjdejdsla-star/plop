@@ -243,3 +243,42 @@ fn a_version_kept_before_its_commit_was_noted_goes_back_onto_the_first_one() {
     assert_eq!((j.s("status"), first(&home.0).as_str(), home.read("list.txt").as_str()), ("done", "1판", "다른 일이 바꾼 줄\n"), "{}", j.v("notes"));
     app.lock().take();
 }
+
+#[test]
+fn finish_holds_a_human_criterion_even_after_all_machine_checks_pass() {
+    for level in ["basic", "auto", "super"] {
+        for human in [false, true] {
+            let make = |t: &mut Turn<'_>| {
+                if t.said.closing() {
+                    return done(&format!("다 됐어요.{END}"));
+                }
+                put(t, "완료");
+                done("만들었어요.")
+            };
+            let look = move |t: &mut Turn<'_>| if human { t.judge(Eye { unsure: &[2], ..Eye::default() }) } else { t.judge(Eye::default()) };
+            let s = Stage::with(json!({"perm_level":level}), Cast { make: Box::new(make), look: Box::new(look), ..Cast::default() });
+            let home = Home::new(&[("app.txt", APP)]);
+            let id = job(&s, &home, &["실제 폰의 촉감이 좋다"]);
+            let head = home.git(&["rev-parse", "HEAD"]);
+            s.d.start();
+            let j = s.end(id);
+            let merged = !human && level != "super";
+            let d = &s.d.app.store.get(&format!("verify:{id}"))["decision"];
+            assert_eq!(d["state"], if human { "human" } else { "pass" }, "{level} {human} {d}");
+            assert_eq!(s.state(id), if human { "left" } else { "done" });
+            assert_eq!(home.git(&["rev-parse", "HEAD"]) != head, merged, "{level} {human}: {}", j.s("summary"));
+            assert_eq!(first(&home.0) == "완료", merged);
+            if human {
+                assert!(!j.s("summary").contains("검토 통과"));
+                let call = s.card(id)["acts"][0]["call"]["body"].clone();
+                let status = s.post(id, "finish", call);
+                assert_eq!(status.0, 200, "{level} {:?}", status.1);
+                assert_eq!(s.state(id), "done");
+                crate::site::settle_held(&s.d.app);
+                assert_eq!(home.git(&["rev-parse", "HEAD"]), head, "직접 확인은 원본에 반영하라는 뜻이 아니다");
+                assert_eq!(s.d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "pass");
+                assert!(d["checks"].as_array().unwrap().iter().any(|c| c["state"] == "human" && c["what"] == "실제 폰의 촉감이 좋다"));
+            }
+        }
+    }
+}

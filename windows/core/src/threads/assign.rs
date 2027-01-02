@@ -149,7 +149,11 @@ fn hand_over(s: &Store, entry: i64, name: &str, t: &Target, once: &Once) -> Valu
 /// 맡긴 것 하나의 지금.
 pub fn detail(j: &Row) -> Value {
     let or = |a: &str, b: &str| if j.b(a) { j.s(a).to_string() } else { j.s(b).to_string() };
-    let said = if j.s("status") == "failed" { j.s("error") } else { j.s("summary") };
+    let said = match j.s("status") {
+        "failed" | "canceled" => j.s("error"),
+        "done" => j.s("summary"),
+        _ => "",
+    };
     json!({
         "job": j.i("id"), "line": j.v("line"), "title": or("line_title", "title"), "request": head(j.s("raw"), MAX_TEXT * 2 + 2), "engine": or("engine", "want"),
         "status": j.s("status"), "text": head(said, 1600), "at": j.of("finished").or(j.of("started")).unwrap_or(0.0),
@@ -164,11 +168,42 @@ pub fn results(s: &Store, name: &str, entry: i64) -> Vec<Value> {
          WHERE j.entry_id=? AND t.project=? AND j.topic=? AND t.state!='hidden' AND t.archived_at IS NULL AND t.deleted_at IS NULL ORDER BY j.id LIMIT ?",
         (entry, name, name, MAX_TARGETS as i64),
     );
-    rows.iter().map(detail).collect()
+    let mut out: Vec<_> = rows.iter().map(detail).collect();
+    decorate(s, out.iter_mut().collect());
+    out
+}
+
+/// 화면 한 판의 결과를 한꺼번에 읽는다. 결과 글의 유무는 성공 여부가 아니다.
+fn decorate(s: &Store, mut rows: Vec<&mut Value>) {
+    let keys: Vec<_> =
+        rows.iter().filter(|v| v["status"] == "done").flat_map(|v| ["verify", "landed", "left"].map(|k| format!("{}:{}", k, int(&v["job"])))).collect();
+    if keys.is_empty() {
+        return;
+    }
+    let got = super::page::kv_many(s, &keys);
+    for row in rows.iter_mut().filter(|v| v["status"] == "done") {
+        let id = int(&row["job"]);
+        if got.contains_key(&format!("left:{id}")) {
+            row["returnPending"] = json!(true);
+            row["text"] = json!("");
+            continue;
+        }
+        if let Some(v) = got.get(&format!("verify:{id}")) {
+            let d = crate::work::trial::decision(v);
+            if let Some(state) = d["state"].as_str() {
+                row["verification"] = json!(state);
+            }
+        }
+        if let Some(v) = got.get(&format!("landed:{id}")) {
+            row["application"] = v["state"].clone();
+        }
+    }
 }
 
 /// 그때 고른 폴더와 허락 단계(kv folder:entry, reqperm:entry)를 맡긴 줄에 붙인다.
 pub fn receipts(s: &Store, items: &mut [Value]) {
+    let rows = items.iter_mut().filter(|i| i["k"] == "sent").flat_map(|i| i.get_mut("results").and_then(Value::as_array_mut).into_iter().flatten()).collect();
+    decorate(s, rows);
     let entries: Vec<i64> = items.iter().filter(|i| i["k"] == "sent").filter_map(|i| i["entry"].as_i64()).collect();
     let keys: Vec<String> = entries.iter().flat_map(|e| [format!("folder:entry:{e}"), format!("reqperm:entry:{e}")]).collect();
     let got = super::page::kv_many(s, &keys);

@@ -336,6 +336,7 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
   return null;
 }
 function mediaListEl(list,opt){ if(!list||!list.length) return null; var box=h('div','md-list'+(opt&&opt.compact?' sm':''));
+  if(list.some(m=>/^\/done\/\d+\/(?:preview\.pdf\?|shot\/\d+[ab]\?)/.test(m.url)))box.classList.add('md-progress');
   list.forEach(function(m){ var el=mediaItemEl(m,opt); if(el) box.appendChild(el) }); groupPhotos(box); return box.children.length?box:null }
 function showListEl(d,show){ if(!show||!show.length) return null; var box=h('div','sh-show'), pairs=[];
   const seen=new Set(), counts=new Map(), order=new Map();

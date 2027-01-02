@@ -17,7 +17,7 @@ pub(super) fn capture(app: &A, rq: &Rq) -> Res {
 }
 
 /// 화면이 보낸 것과 같은 길로 맡긴다. 저장해 둔 말을 눌러 맡길 때도 쓴다.
-pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
+pub fn send(app: &A, rq: &Rq, mut body: Map<String, Value>) -> Res {
     let src = match (&rq.from, body.get("from").map(st).unwrap_or("")) {
         (Peer::Phone(_), _) => "phone",
         (_, "shortcut") => "shortcut",
@@ -28,7 +28,35 @@ pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
     if ours && for_someone(&body) {
         return bad(403, "맡긴 일은 새 부탁만 보낼 수 있어요. 다른 스레드에 물을 것은 plop 도구(plop_ask_thread)로 해 주세요.");
     }
-    Ok(Reply::Json(once::run(&app.store, &body, || receive(app, &body, src, job))?))
+    let origin = if job { "job".to_string() } else { source(rq) };
+    let pending = peers::delivery::number_legacy(&app.store, &mut body, &origin)?;
+    let result = once::scoped(&app.store, &body, &origin, || {
+        // 프리셋·첨부가 바뀌거나 기기 부하가 달라져도 처음 선택한 곳만 조회한다.
+        if let Some(out) = peers::delivery::resume(app, &body, &origin)? {
+            return Ok(out);
+        }
+        receive(app, &body, src, job)
+    });
+    if let Some((key, id)) = pending {
+        peers::delivery::release_legacy(&app.store, &key, &id, result.is_ok());
+    }
+    Ok(Reply::Json(result?))
+}
+
+fn source(rq: &Rq) -> String {
+    match &rq.from {
+        Peer::Phone(id) => sha256_hex(id.as_bytes()),
+        Peer::Local(_) => "here".into(),
+    }
+}
+
+/// 연결한 상대가 자기 요청의 접수 결과만 다시 읽는다. 본문, 기기 주소, 키는 주고받지 않는다.
+pub(super) fn receipt(app: &A, rq: &Rq) -> Res {
+    if !matches!(&rq.from, Peer::Phone(_)) || guard::sent_by_job(app, rq) || agents::keys::narrow(app, rq, "capture")? {
+        return bad(403, "연결한 기기에서 보낸 요청만 확인할 수 있어요.");
+    }
+    let d = Value::Object(rq.body()?);
+    Ok(Reply::Json(peers::delivery::receipt(&app.store, &source(rq), &d)?))
 }
 
 /// job: 맡긴 일이나 좁은 키를 가진 바깥 프로그램이 보냈다. 스스로 권한을 넓히는 길이 되지 않게 단계와 폴더는 고르지 못하고, 줄과 프로젝트의 넓은 단계도

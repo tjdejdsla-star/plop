@@ -32,7 +32,13 @@ const turnCard=(()=>{
   }
   let wide=null, restUntil=0, beating=0;
   const see=ref=>{ if(!at.has(ref))at.set(ref,{}); return at.get(ref) };
-  const sign=c=>JSON.stringify([c.kind,c.text,c.line,(c.acts||[]).map(a=>[a.id,a.label]),c.picks?.map(a=>[a.id,a.label,a.pic?.url,a.call?.body?.key])]);
+  // 새로 만든 A안도 같은 이름과 주소로 올 수 있다. 시안 판이 바뀌면 선택과 보낸 표시를 이어받지 않는다.
+  function draftRound(c){
+    if(c?.kind!=='pick'||!/^job:\d+$/.test(c.ref))return;
+    const call=(c.picks?.[0]||c.acts?.[0])?.call, round=call?.body?.round;
+    if(call?.path==='/jobs/'+c.ref.slice(4)+'/pick'&&Number.isSafeInteger(round)&&round>0)return round;
+  }
+  const sign=c=>JSON.stringify([c.kind,c.text,c.line,draftRound(c),(c.acts||[]).map(a=>[a.id,a.label]),c.picks?.map(a=>[a.id,a.label,a.pic?.url,a.call?.body?.key])]);
   const askNo=c=>c.kind==='missed'?0:Number(/^ask:([1-9]\d*)$/.exec(c.ref)?.[1])||0;
 
   /* ---- 화면마다 다른 것 ---- */
@@ -101,6 +107,10 @@ const turnCard=(()=>{
   }
   function list(){
     const rows=every(), here=new Set(rows.map(x=>x.card.ref));
+    for(const {card} of rows){
+      const s=at.get(card.ref);
+      if(s?.said&&draftRound(card)>draftRound(s.said.x.card))s.said=null;
+    }
     for(const [ref,s] of at)if(s.gone&&!here.has(ref))s.gone=0;   // 한 번 빠졌던 카드가 또 오면 새로 물은 것이다
     for(const {said} of [...at.values()].filter(s=>s.said).sort((a,b)=>a.said.n-b.said.n))if(!here.has(said.x.card.ref))rows.splice(said.n,0,said.x);
     return rows.filter(x=>see(x.card.ref).said||!gone(x.card));
@@ -149,6 +159,15 @@ const turnCard=(()=>{
   const picture=m=>safe(String(m.thumb||m.kind==='image'&&m.url||m.kind==='pair'&&m.after||''));
   /* 단추는 둘. 나아가는 것이 오른쪽 검정, 거절·미루기가 왼쪽. 나머지는 아래 작은 글로 */
   const pair=(no,go,more=[])=>(no||go?`<div class="tc-acts">${no}${go}</div>`:'')+(more.length?`<div class="tc-small">${more.join('')}</div>`:'');
+  // 서버가 대조한 일부만 보여 준다. 명령에서 파일이나 수신인을 추측하지 않는다.
+  function impact(v){
+    if(!v)return '';
+    const row=(k,t,plain=false)=>t?`<dt>${esc(k)}</dt><dd${plain?' data-i18n-keep':''}>${esc(t)}</dd>`:'';
+    const target=v.changed>0?'달라진 곳':v.total>1?'반영 예시':'반영 위치';
+    const fields=row(target,v.target,true)+row('변경 전',v.before,true)+row('변경 후',v.after,true)
+      +row('확인 필요',v.unchecked)+row('되돌리기',v.undo);
+    return fields?' <dl class="tc-impact">'+fields+'</dl>':'';
+  }
   function html(x,{here=false,keys=false}={}){
     const c=x.card, s=see(c.ref), hold=holding(c), ref=esc(c.ref), off=s.busy?' disabled':'';
     const b=(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-tc="${act}" data-focus="tc:${ref}:${act}" ${more}>${body}</button>`;
@@ -186,7 +205,7 @@ const turnCard=(()=>{
     /* 스레드 안에서는 상자와 이름 줄 없이 물음부터. 어느 스레드인지와 내 차례 표시는 화면 머리에 있다 */
     const ask=`<h4${String(c.text).length>64||comparing(c)?' class="long"':''}>${here&&!comparing(c)?heading(c.text):esc(c.text)}</h4>`, head=here?`<div class="tc-q">${ask}${tools}</div>`:`<div class="tc-head">${who}${tools}</div>
       ${ask}`;
-    return `<section class="tc${here?' flat':''}"${!here&&linked&&!s.busy&&!s.why?' data-tc-body':''} data-ref="${ref}" data-focus="tc:${ref}">${head}${says}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
+    return `<section class="tc${here?' flat':''}"${!here&&linked&&!s.busy&&!s.why?' data-tc-body':''} data-ref="${ref}" data-focus="tc:${ref}">${head}${says}${impact(c.impact)}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
       ${last&&c.self?.length?`<p class="tc-self"><b>직접 해 주세요</b>${c.self.map(t=>`<span>${esc(t)}</span>`).join('')}</p>`:''}
       ${shots?`<div class="tc-shots${whole?' tc-review':''}">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
       ${many?`<div class="tc-list"${here?'':' tabindex="0"'}>${listed(c,s,b,off)}</div>`:''}
@@ -291,6 +310,7 @@ const turnCard=(()=>{
     if(draftLength())return;
     if(!again&&n!==selectedDraft(c.picks,s))return syncEditor();
     const note=field.value.trim(),call=again?{path:c.picks[0].call.path,body:{again:true}}:c.picks[n].call;
+    if(again&&draftRound(c))call.body.round=draftRound(c);
     return send(x,call,again?'시안을 새로 만들어요':`${n+1}번으로 이어서 만들어요`,note?{note}:{});
   }
   /* 옆 창이 같은 시안을 크게 보일 때(넓은 화면의 검토 창): 보기들과 지금 고른 것, 고르기 */
@@ -728,6 +748,13 @@ const turnCard=(()=>{
     root.addEventListener('keydown',e=>{
       const el=e.target;
       if(e.isComposing||e.keyCode===229)return;
+      // 펼친 내용 또는 그 단추에서만 접는다. 답장 쓰기와 편집기의 Esc는 건드리지 않는다.
+      if(e.key==='Escape'&&!e.repeat&&el.matches?.('.tc [data-tc=detail],.tc .tc-more')){
+        const close=el.closest('.tc').querySelector('[data-tc=detail][aria-expanded=true]');
+        if(close){
+          e.preventDefault();e.stopImmediatePropagation();close.focus({preventScroll:true});close.click();return;
+        }
+      }
       if(el.closest?.('.tc-editor')){
         if(e.key==='Escape'){
           e.preventDefault();e.stopImmediatePropagation();finishEditor(el,false);

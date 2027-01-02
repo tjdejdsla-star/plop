@@ -38,6 +38,9 @@ fn a_job_that_works_at_once_is_made_looked_at_by_two_and_closed() {
     let (first, last) = (&makes[0], &makes[1]);
     assert_eq!((first.engine, first.model.as_str(), first.effort.as_str()), ("claude", "opus", "high"));
     assert!(first.prompt.contains("[완주]") && first.prompt.contains("담은 물건이 보인다"), "{}", first.prompt);
+    assert_eq!(first.tools, crate::engines::Tools::All);
+    assert_eq!(last.tools, crate::engines::Tools::None);
+    assert!(last.system.chars().count() < 300 && !last.system.contains("[일하는 법]"));
     assert!(!format!("{}{}", first.system, first.prompt).contains("더 알아둘 것"), "답의 꼴은 마지막에 준다");
     assert!(last.resume.is_some() && last.prompt.contains("요약:") && last.prompt.contains("모두 통과했다"), "{}", last.prompt);
 
@@ -181,11 +184,14 @@ fn what_only_a_person_can_see_is_left_to_the_person() {
     assert!(j.s("result_text").contains("\n확인할 것: 폰에서 눌러 보세요\n"), "{}", j.s("result_text"));
     let last = s.makes().last().unwrap().prompt.clone();
     assert!(last.contains("사용자만 볼 수 있는 것") && last.contains("폰에서 손맛이 좋다"), "{last}");
+    assert_eq!(s.looks().len(), 2, "같은 판을 두 대화가 직접 봤다. 확인 불가만으로 세 번째 대화에 또 맡기지 않는다");
     // 보고 좋다고 하시면 AI 를 더 부르지 않고 완주가 된다
     let calls = s.said.lock().len();
-    assert_eq!(card["acts"][0]["call"], json!({"path": format!("/jobs/{id}/finish"), "body": {"act": "fine"}}));
-    assert_eq!(s.post(id, "finish", json!({"act": "fine"})).0, 200);
-    fine(&s.d.app, id);
+    let call = &card["acts"][0]["call"];
+    assert_eq!(call["path"], format!("/jobs/{id}/finish"));
+    assert_eq!(call["body"], json!({"act":"fine","ver":card["ver"],"no":2,"rev":s.log(id).len()}));
+    assert_eq!(s.post(id, "finish", json!({"act": "fine"})).0, 200); // 예전 앱의 첫 판 단일 항목
+    fine(&s.d.app, id).unwrap();
     assert_eq!((s.state(id).as_str(), &s.card(id)["sum"], s.said.lock().len()), ("done", &json!("완주 · 2개 모두 통과"), calls));
 }
 
@@ -310,4 +316,125 @@ fn repeated_small_failures_are_checked_first_but_all_criteria_must_pass_on_the_l
     assert_eq!(asks[4].crits().len(), 1);
     assert_eq!(asks[4].crits()[&2], "합계가 바로 바뀐다");
     assert!(asks[5..].iter().all(|t| t.crits().len() == 4));
+}
+
+#[test]
+fn each_device_check_is_answered_once_and_only_the_one_that_failed_is_reopened() {
+    let look = |t: &mut Turn<'_>| t.judge(Eye { unsure: &[2, 3], ..Eye::default() });
+    let s = Stage::new(Cast { make: maker("phone"), look: Box::new(look), ..Cast::default() });
+    let id = s.run("폰에서 동작하는 저장 단추를 만들어 줘", &["누르면 짧게 울린다", "손으로 진동을 느낀다"]).i("id");
+    let a = s.card(id);
+    let button = |v: &Value, i: usize, n: usize| v["rows"][i]["acts"][n]["call"]["body"].clone();
+    let first = button(&a, 1, 0);
+    let old = button(&a, 2, 0);
+    assert_eq!((a["state"].as_str(), first["no"].as_u64(), old["no"].as_u64()), (Some("left"), Some(2), Some(3)), "{a}");
+    assert!(a["acts"].as_array().unwrap().is_empty());
+    let calls = s.said.lock().len();
+    assert_eq!(s.post(id, "finish", json!({"act":"fine"})).0, 409, "두 항목 모두를 통과시킬 수 없다");
+    let s = s.reboot();
+    let ack = s.post(id, "finish", first.clone());
+    assert_eq!(ack.0, 200, "{:?}", ack.1);
+    assert_eq!(s.post(id, "finish", first).0, 409);
+    assert_eq!(s.post(id, "finish", old.clone()).0, 409);
+    let b = s.card(id);
+    assert_eq!(b["rows"][1]["mark"], "pass", "{b}");
+    assert_eq!(b["rows"][2]["mark"], "human");
+    assert_eq!(s.said.lock().len(), calls);
+    assert_eq!(s.d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "human");
+    let repair = b["acts"][1]["call"]["body"].clone();
+    assert_eq!(repair["act"], "repair");
+    assert_eq!(s.post(id, "finish", repair.clone()).0, 200);
+    assert_eq!(s.post(id, "finish", repair).0, 409);
+    let s = s.reboot();
+    s.d.start();
+    assert_eq!(s.end(id).s("status"), "done", "{}", s.d.notes(id));
+    let c = s.card(id);
+    assert!(c["ver"] != b["ver"] && c["state"] == "left", "{c}");
+    assert_eq!(c["all"], 3, "원래 번호에 다시 답한다. 기준을 보태지 않는다. {c}");
+    assert_eq!((&c["rows"][1]["mark"], &c["rows"][2]["mark"]), (&json!("pass"), &json!("human")), "{c}");
+    assert_eq!(s.post(id, "finish", old).0, 409);
+    let messages = s.said.lock()[calls..].to_vec();
+    let maker = messages.iter().find(|s| s.kind == Kind::Make && !s.closing()).unwrap();
+    assert!(maker.prompt.contains("3번") && maker.prompt.contains("진동") && !maker.prompt.contains("2. 누르면 짧게 울린다"), "{}", maker.prompt);
+    assert!(messages.iter().any(|s| s.kind == Kind::Look), "바뀐 판을 다시 시험해야 한다");
+    assert_eq!(messages.iter().filter(|s| s.kind == Kind::Make && !s.closing()).count(), 1);
+    let n = s.said.lock().len();
+    let ack = c["acts"][0]["call"]["body"].clone();
+    assert_eq!(s.post(id, "finish", ack).0, 200);
+    assert_eq!(s.said.lock().len(), n, "사람의 확인에는 AI를 다시 부르지 않는다");
+    assert_eq!(s.d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "pass");
+    assert_eq!(s.state(id), "done");
+    assert_eq!(s.reboot().state(id), "done");
+}
+
+#[test]
+fn a_user_cannot_confirm_a_file_that_changed_since_it_was_reviewed() {
+    let look = |t: &mut Turn<'_>| t.judge(Eye { unsure: &[2], ..Eye::default() });
+    let s = Stage::new(Cast { make: maker("held"), look: Box::new(look), ..Cast::default() });
+    let id = s.run("움직임을 확인해 줘", &["폰 진동이 온다"]).i("id");
+    let b = s.card(id)["acts"][0]["call"]["body"].clone();
+    write("held", "사람이 바꾼 판");
+    let res = s.post(id, "finish", b);
+    assert_eq!(res.0, 409, "{:?}", res.1);
+    assert_eq!(s.state(id), "left");
+    assert_eq!(s.d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "human");
+    assert_eq!(read("held"), "사람이 바꾼 판");
+}
+
+#[test]
+fn a_failed_save_never_confirms_a_check_or_requeues_its_repair() {
+    let look = |t: &mut Turn<'_>| t.judge(Eye { unsure: &[2], ..Eye::default() });
+    let s = Stage::new(Cast { make: maker("pending"), look: Box::new(look), ..Cast::default() });
+    let id = s.run("폰에서 확인해 줘", &["손으로 진동을 느낀다"]).i("id");
+    let (app, db) = (&s.d.app, &s.d.app.store);
+    let kept = super::super::book::kept(app, id).unwrap();
+    let n = kept.lock().n;
+    let acts = s.card(id)["acts"].clone();
+    let fine = acts[0]["call"]["body"].clone();
+    let repair = acts[1]["call"]["body"].clone();
+    for (table, guard, act) in [("finish_log", format!("new.job_id={id}"), repair), ("kv", format!("new.k='verify:{id}'"), fine.clone())] {
+        db.lock()
+            .execute_batch(&format!("CREATE TEMP TRIGGER stop_write BEFORE INSERT ON {table} WHEN {guard} BEGIN SELECT RAISE(ABORT,'fixture'); END;"))
+            .unwrap();
+        let got = s.post(id, "finish", act);
+        db.lock().execute_batch("DROP TRIGGER stop_write").unwrap();
+        assert_eq!(got.0, 500, "{got:?}");
+        assert_eq!(db.n("SELECT MAX(n) FROM finish_log WHERE job_id=?", [id]), n);
+        assert_eq!(kept.lock().n, n, "화면에만 통과한 기록이 남으면 안 된다");
+        assert_eq!(s.job(id).s("status"), "done");
+        assert_eq!(s.state(id), "left");
+        assert_eq!(db.get(&format!("verify:{id}"))["decision"]["state"], "human");
+    }
+    assert_eq!(s.post(id, "finish", fine).0, 200);
+    assert_eq!(s.state(id), "done");
+}
+
+/// 도구가 없는 마지막 답 도중 다른 곳에서 고친 파일을 예전 판으로 덮으면 안 된다.
+#[test]
+fn an_edit_while_reporting_is_kept_and_checked_again_before_claiming_success() {
+    let make = |t: &mut Turn<'_>| {
+        if t.said.closing() {
+            assert!(matches!(t.said.tools, crate::engines::Tools::None));
+            write("outside", "사람이 고친 결과");
+            return done(&format!("처음 결과예요.{END}"));
+        }
+        t.write("outside", "처음 결과");
+        done("저장 단추를 만들었어요.")
+    };
+    let look = |t: &mut Turn<'_>| {
+        let new = read("outside") == "사람이 고친 결과";
+        t.judge(if new { Eye { unsure: &[2], ..Eye::default() } } else { Eye::default() })
+    };
+    let s = Stage::new(Cast { make: Box::new(make), look: Box::new(look), ..Cast::default() });
+    let id = s.run("저장 단추를 만들고 확인해 줘", &["터치하면 짧게 울린다"]).i("id");
+    assert_eq!(read("outside"), "사람이 고친 결과");
+    assert_eq!(s.state(id), "left");
+    let c = s.card(id);
+    assert_eq!(c["ver"], 2, "{c}");
+    assert_eq!(s.looks().len(), 4, "각 판을 독립적으로 두 번씩");
+    assert_eq!(s.makes().iter().filter(|m| !m.closing()).count(), 1);
+    assert_eq!(s.d.app.store.get(&format!("verify:{id}"))["decision"]["state"], "human");
+    let s = s.reboot();
+    assert_eq!(s.state(id), "left");
+    assert_eq!(s.card(id)["rows"][1]["mark"], "human");
 }

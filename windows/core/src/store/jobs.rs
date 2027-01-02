@@ -246,6 +246,10 @@ impl Store {
             if hit == 0 {
                 return false;
             }
+            // 자식이 끝났다고 보이기 전에 그 아래의 반환 대기도 함께 남겨야 한다.
+            if !crate::agents::left::stage(self, &j, f, at) {
+                return false;
+            }
             if !j.b("parent") {
                 self.insert_done(j.s("title"), j.s("cat"), f, Some(jid), j.os("topic"), at);
             }

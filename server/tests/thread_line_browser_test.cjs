@@ -29,6 +29,8 @@ async function stage(browser,width,{dark,asked=[],card,seen,height=844,steps=2,t
    const u=new URL(r.request().url()),k=u.pathname;
    if(u.origin!=='http://plop.test')return r.abort();
    if(k==='/')return r.fulfill({contentType:'text/html',body:html});
+   if(k==='/app.js'&&process.env.PLOP_JS)return r.fulfill({path:process.env.PLOP_JS,contentType:'text/javascript'});
+   if(k==='/late.png')return setTimeout(()=>r.fulfill({contentType:'image/png',body:photo}).catch(()=>{}),1300);
    if(tools&&k==='/health')return r.fulfill({json:{features:{workfolders:1}}});
    if(tools&&k==='/permissions')return r.fulfill({json:{level:'basic',levels:[{id:'basic',label:'기본'}]}});
    if(k==='/i18n/en.json')return r.fulfill({path:root+'/locales/en.json'});
@@ -81,7 +83,7 @@ async function stage(browser,width,{dark,asked=[],card,seen,height=844,steps=2,t
   assert(Math.abs(diff-16)<3,'도착 '+job+' '+n+' '+diff);
  };
  const close=async()=>{assert.deepEqual(errors,[]);await page.close()};
- return {page,wide,posts,sent,more,sync,visible,line,log,history,click,wait,geometry,top,below,scrollLog,land,close};
+ return {page,wide,posts,sent,more,sync,question:(id,body)=>asks.unshift({...ask(id),card:{...ask(id).card,...body}}),visible,line,log,history,click,wait,geometry,top,below,scrollLog,land,close};
 }
 const pdf={name:'꽃 시장 일정표.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n%%EOF')};
 async function attach(page,wide,files=pdf){
@@ -648,9 +650,107 @@ async function limitNotice(browser,width){
  await at.close();
  console.log('통과',width,'한도 알림과 작업 목록');
 }
+async function approvals(browser,width,dark){
+ const {page,wide,posts,sync,question,visible,wait,geometry,line,log,scrollLog,top,close}=await stage(browser,width,{seen:true,dark,hasTouch:width<800});
+ const field=visible(wide?'#entry':'.th-pg .comp textarea');
+ const text='보내기 전에 한 번 더 확인해 줘';
+ const name='기말전시_참가자별_자료와_작품_정보_발송_직전_확인본.pdf';
+ const ask={text:'안내장 이름을 바꿀까요?',until:Date.now()/1000+300,
+    impact:{target:'전시 안내 · main',before:'안내장.pdf',after:name,undo:'합친 뒤 결과에서 되돌릴 수 있어요.',unchecked:'iPhone에서 글씨가 잘리는지 확인해 주세요.'},
+    detail:'git mv /진단전용/안내장.pdf 이름.pdf',detail_label:'명령',
+    acts:[{id:'yes',label:'이름 바꾸기',call:{path:'/ask/41',body:{allow:true}}},{id:'no',label:'그대로 두기',call:{path:'/ask/41',body:{allow:false}}}]};
+ await field.fill(text);await field.focus();
+ await field.evaluate(e=>{e.setSelectionRange(5,5);e.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'기'}))});
+ await scrollLog(140);const y=await top();
+ question(41,ask);await sync();
+ const card=line.locator('.tc[data-ref="ask:41"]');
+ await card.waitFor();
+ if(width<=360)await card.evaluate(c=>c.style.setProperty('font-size','21px'));
+ await wait(350);
+ assert.equal(await line.locator('.tc-impact:visible').count(),1);
+ assert(await card.getByText(name,{exact:true}).isVisible());
+ assert.equal(await card.getByText('진단전용',{exact:false}).count(),0);
+ assert(await field.evaluate(e=>e===e.getRootNode().activeElement),'작성 초점');
+ assert.equal(await field.inputValue(),text);assert.equal(await field.evaluate(e=>e.selectionStart),5);
+ await field.evaluate(e=>{
+   e.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'Enter',keyCode:229,isComposing:true}));
+   e.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'기'}));
+ });
+ assert(!posts.includes('/ask/41')&&!posts.includes('/capture'));
+ await geometry();
+ assert(await card.evaluate(c=>Array.from(c.querySelectorAll('.tc-impact,.tc-impact dd')).every(el=>el.scrollWidth<=el.clientWidth+1)));
+ const shot=async label=>{if(process.env.PLOP_SHOTS)await page.screenshot({path:process.env.PLOP_SHOTS+'/approval-'+width+'-'+(dark?'dark':'light')+'-'+label+'.png'})};
+ await shot('change');
+ await card.locator('[data-tc="detail"]').click();
+ await card.getByText('진단전용',{exact:false}).waitFor();
+ await card.locator('[data-tc="detail"]').click();
+ await card.locator('.tc-no').click();await wait(400);await sync();await wait(800);
+ assert.equal(posts.filter(p=>p==='/ask/41').length,1);
+ assert.equal(await field.inputValue(),text);
+ assert(Math.abs(await top()-y)<5,'답한 뒤 위치 '+y+' → '+await top());
+ question(43,{...ask,text:'사진을 포함할까요?',show:[{kind:'image',url:'/late.png'}],impact:null,detail:null,
+      acts:[{id:'no',label:'닫기',call:{path:'/ask/43',body:{allow:false}}}]});
+ await sync();await line.locator('.tc[data-ref="ask:43"] img').waitFor();
+ const at=await top();await wait(1650);
+ assert(Math.abs(await top()-at)<5,'사진이 늦게 온 뒤에도 읽던 위치 유지');
+ await geometry();await close();
+ console.log('PASS approval',width,dark?'dark':'light','Korean composition, long filename, folded command, send once, reading position, delayed image');
+}
+
+
+async function finishRows(browser,width,dark){
+ const at=await stage(browser,width,{dark,seen:true,hasTouch:width<900});
+ const {more,sync,visible,wait,sent,posts}=at;
+ const path='/jobs/31/finish',act=(no,id)=>({id,label:id==='fine'?'잘 돼요':'다시 고치기',call:{path,body:{act:id,ver:3,rev:27,no}}});
+ const human=(text,no)=>({n:no,text,mark:'human',how:'휴대폰에서 저장을 한 번 눌러 확인해 주세요.',acts:[act(no,'fine'),act(no,'repair')]});
+ const fin={say:'3개 중 1개 통과 · 2개는 직접 봐 주세요',state:'left',ver:3,round:2,
+    rows:[{n:1,text:'두 번 눌러도 한 건만 저장돼요',mark:'pass',how:'저장 버튼을 두 번 눌러 목록에서 한 건을 확인했어요.'},
+      human('저장할 때 소리가 한 번만 나요',2),human('손으로 짧은 진동이 느껴져요',3)]};
+ const item={kind:'result',job:31,latest:true,round:1,at:1792039731,t:'저장 단추',head:'저장할 때 소리와 진동이 한 번씩 나게 고쳤어요.',fresh:true,fin};
+ more.push(item);await sync();
+ const card=visible('[data-card="result:31:1"]');
+ await card.waitFor();
+ await card.locator('[data-rc=fin]').click();
+ await card.locator('[data-rc="row:0"]').click();
+ await wait(400);
+ const body=card.locator('.rc-fin');
+ assert.equal(await body.locator('.rc-answers button').count(),4);
+ assert.match(await body.innerText(),/결과 3판 · 2회 수정/);
+ assert.match(await body.innerText(),/목록에서 한 건/);
+ const answer=body.locator('[data-rc="check:1:0"]');
+ await answer.scrollIntoViewIfNeeded();
+ assert(await body.evaluate(el=>[el,...el.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+2)),'완주 기록과 단추가 가로로 넘치면 안 된다');
+ if(process.env.PLOP_SHOTS)await body.screenshot({path:process.env.PLOP_SHOTS+'/finish-'+width+(dark?'-dark':'')+'.png'});
+ await answer.click();
+ await wait(150);
+ assert.deepEqual(sent[path],{act:'fine',no:2,ver:3,rev:27});
+ assert.equal(posts.filter(k=>k===path).length,1);
+ await body.locator('[data-rc="check:2:1"]').click();await wait(150);
+ assert.deepEqual(sent[path],{act:'repair',no:3,ver:3,rev:27});
+ assert.equal(posts.filter(k=>k===path).length,2);
+ await at.close();
+ console.log('PASS finish',width,dark?'dark':'light','checks, evidence, version and targeted actions');
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
+   if(process.env.LINE_FINISH){
+     for(const width of (process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[320,390,1440])){
+       await finishRows(browser,width,false);
+       await finishRows(browser,width,true);
+     }
+     return;
+   }
+   if(process.env.LINE_APPROVAL){
+     for(const width of (process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[320,390,1440])){
+       await approvals(browser,width,false);
+       await approvals(browser,width,true);
+       await mailFields(browser,width);
+     }
+     console.log('PASS mail attachments');
+     return;
+   }
    const widths=process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[390,1280];
    await Promise.all(widths.map(w=>noticeAndPaste(browser,w)));
    await Promise.all(widths.map(w=>mailFields(browser,w)));

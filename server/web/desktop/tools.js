@@ -137,10 +137,10 @@ async function receipt(entry){
   const data=await jget(roomPath(p)+'/requests/'+entry);
   if(X.popup!==sheet)return;
   setHtml('#dialog-body',requestContext(data.requestContext)+data.results.map(r=>`<section class="block">
-   <h3>${agent(r.engine)}${esc(r.title)}${mark(r.status)}</h3><p>${esc(r.request)}</p>
+   <h3>${agent(r.engine)}${esc(r.title)}${mark(r.status)}</h3><p>${esc(resultProgress(r))}</p><p>${esc(r.request)}</p>
    ${r.text||['failed','canceled'].includes(r.status)?`<b>${r.status==='failed'?'중단 사유':r.status==='canceled'?'취소됨':'결과'}</b><p>${esc(r.text||'')}</p>`:''}
    ${textBtn('look','옆에서 보기','soft',{id:r.line,job:r.job})} ${textBtn('thread','대화 열기','',{id:r.line})}</section>`).join(''));
-  setHtml('#dialog-actions',data.results.filter(r=>r.text).length>1?textBtn('combine','결과 모아 묻기','primary',{entry}):textBtn('dismiss','닫기','primary'))
+  setHtml('#dialog-actions',resultCounts(data.results).combine?textBtn('combine','결과 모아 묻기','primary',{entry}):textBtn('dismiss','닫기','primary'))
  }catch{if(X.popup===sheet)setHtml('#dialog-body',empty('보낸 말이 없어요'))}
 }
 function searchDialog(files=false){

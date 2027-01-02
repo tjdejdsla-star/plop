@@ -4,6 +4,7 @@
 //! 그 컴퓨터의 기기 목록에 이 컴퓨터가 보이고, 거기서 끊으면 바로 끊긴다. book 이 붙여 둔 것을 적고,
 //! road 가 그 컴퓨터로 가는 길을 쥐고, screen 이 그 컴퓨터의 화면을 이 컴퓨터에서 열어 주고, watch 가 창에서 쓰는 컴퓨터를 지켜본다.
 mod book;
+pub(crate) mod delivery;
 mod road;
 pub mod screen;
 #[cfg(test)]
@@ -102,6 +103,7 @@ fn tick(app: &A) {
     }
     let a = app.clone();
     app.rt.spawn(async move {
+        delivery::check_pending(&a).await;
         for name in book::all(&a.store).keys() {
             visit(&a, name).await;
         }
@@ -274,17 +276,7 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
         body.as_object_mut().map(|b| b.shift_remove(k)); // 저장해 둔 말의 값은 이미 채워져 있다
     }
     crate::taken::up::inline(&mut body["files"])?;
-    let pipe = app.rt.block_on(road::to(app, &name)).map_err(|why| Bad::new(502, format!("{name}: {}. 맡기지 않았어요.", said(&why))))?;
-    let got = app.rt.block_on(pipe.json("POST", "/capture", Some(&body)));
-    let lost = |_| Bad::new(502, format!("{name}에서 답이 오지 않았어요. 맡겨졌는지 그 컴퓨터에서 확인해 주세요."));
-    let (code, mut out) = got.map_err(lost)?;
-    if code >= 400 {
-        let why = Some(st(&out["error"])).filter(|e| !e.is_empty()).unwrap_or("그 컴퓨터가 받지 않았어요");
-        return Err(Bad::new(code, why.to_string()));
-    }
-    out["mac"] = json!(name);
-    follow(app, name);
-    Ok(Some(out))
+    delivery::send(app, &name, &body).map(Some)
 }
 
 pub const PIECE: Piece = Piece {

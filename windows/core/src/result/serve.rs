@@ -39,6 +39,14 @@ pub fn routes(r: &mut Router) {
     r.get("/done/{n}/log", log);
     r.get("/done/{n}/shots", sheet);
     r.get("/done/{n}/shot/{s}", shot);
+    r.get("/done/{n}/preview.pdf", |app, rq| {
+        let f = preview_file(app, rq)?;
+        files::send(&f, rq.q_on("download"))
+    });
+    r.get("/done/{n}/preview.pdf/thumb", |app, rq| {
+        let f = preview_file(app, rq)?;
+        small(&format!("preview-{}-{}", rq.n(0), rq.q("v").unwrap_or_default()), Some(&f))
+    });
     r.get("/done/{n}/doc", |app, rq| Src::main(app, rq)?.doc(rq));
     r.get("/done/{n}/doc/img/{n}", |app, rq| Src::main(app, rq)?.doc_image(rq, 1));
     r.get("/done/{n}/show/{n}", |app, rq| Src::extra(app, rq)?.open(rq));
@@ -51,6 +59,11 @@ pub fn routes(r: &mut Router) {
 
 fn job(app: &A, rq: &Rq) -> Result<Row, Bad> {
     app.store.job(rq.n(0)).ok_or_else(|| Bad::new(404, "그 일을 찾지 못했어요."))
+}
+
+fn preview_file(app: &A, rq: &Rq) -> Result<Found, Bad> {
+    super::preview::open(&app.store, &job(app, rq)?, rq.q("v").unwrap_or_default())
+        .ok_or_else(|| Bad::new(404, "중간본이 바뀌었어요. 대화에서 최신 파일을 열어 주세요."))
 }
 
 fn file(app: &A, rq: &Rq) -> Res {

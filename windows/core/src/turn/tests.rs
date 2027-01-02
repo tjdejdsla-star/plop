@@ -513,3 +513,17 @@ fn what_to_look_at_is_a_line_on_the_result() {
     let look = json!({"id": "look", "state": "doc", "text": "첫 문단을 봐 주세요", "line": "이름이 맞는지 봐 주세요.", "acts": []});
     assert_eq!(card["lines"], json!([look]));
 }
+
+#[test]
+fn a_file_confirmation_shows_only_sanitized_proposed_changes() {
+    let p = Plop::new();
+    let card = |input| shown(&p, NewAsk { input, ..tool("작업 진단", false, json!({})) });
+    let c = card(json!({"file_path":"src/label.swift","old_string":"이전 값","new_string":"token=demo_value_only"}));
+    assert_eq!(c["impact"]["before"], "이전 값");
+    assert_eq!(c["impact"]["after"], "token=[가림]");
+    assert!(!c.to_string().contains("demo_value_only"));
+    let hidden = card(json!({"file_path":".env.local","old_string":"a","new_string":"b"}));
+    assert!(hidden["impact"].is_null());
+    let renamed = card(json!({"old_path":"첫 이름.txt","new_path":"긴 ".repeat(30)+"새 이름.txt"}));
+    assert!(st(&renamed["impact"]["after"]).ends_with("새 이름.txt"));
+}

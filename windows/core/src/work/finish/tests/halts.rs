@@ -355,6 +355,10 @@ fn a_completed_witness_survives_only_the_same_question_and_same_output() {
         assert_ne!(ids[0], ids[1]);
         let original = &log.iter().find(|e| e["t"] == "witness").unwrap()["eye"]["who"];
         assert_eq!(ids.contains(original), !changed);
+        if change == "file" {
+            assert_eq!(read("witness"), "다른 사람이 바꾼 내용");
+            assert_eq!(s.card(id)["ver"], 2);
+        }
     }
 }
 
@@ -371,4 +375,42 @@ fn a_new_request_during_review_is_made_before_reviewing_the_old_version() {
     assert_eq!(steps, ["make", "look", "fix", "look", "finish"]);
     assert!(s.makes()[1].prompt.contains("합계도 보여 줘"));
     assert!(s.looks().last().unwrap().crits().values().any(|c| c.contains("합계도 보여 줘")));
+}
+
+/// 사용자가 '여기까지'로 멈춘 뒤의 마지막 답에도 파일이 바뀔 수 있다.
+#[test]
+fn stopping_during_repair_keeps_a_later_edit_without_reusing_a_pass_or_starting_again() {
+    let make = |t: &mut Turn<'_>| match t.said.n {
+        _ if t.said.closing() => {
+            assert!(matches!(t.said.tools, crate::engines::Tools::None));
+            write("stopped-edit", "사람이 고친 내용");
+            done(&format!("옛 판의 답이에요.{END}"))
+        }
+        1 => {
+            t.write("stopped-edit", "처음");
+            done("처음이에요.")
+        }
+        _ => t.hang(),
+    };
+    let look = |t: &mut Turn<'_>| t.judge(Eye { bad: &[(2, "안 돼요")], ..Eye::default() });
+    let s = Stage::new(Cast { make: Box::new(make), look: Box::new(look), ..Cast::default() });
+    let id = s.add(RAW, &CHECK);
+    s.d.start();
+    made(&s, 2);
+    assert_eq!(s.post(id, "finish", json!({"act":"enough"})).0, 200);
+    let j = s.end(id);
+    assert_eq!(j.s("status"), "done");
+    assert_eq!(read("stopped-edit"), "사람이 고친 내용");
+    assert_eq!(s.makes().len(), 3);
+    assert_eq!(s.looks().len(), 2);
+    let s = s.reboot();
+    let c = s.card(id);
+    assert_eq!(s.state(id), "enough");
+    assert_eq!(c["ver"], 2, "{c}");
+    assert_eq!(c["ok"], 0);
+    assert!(c["rows"].as_array().unwrap().iter().all(|r| r["mark"] == "unknown"), "{c}");
+    assert!(!j.s("result_text").contains("옛 판의 답"));
+    assert!(j.s("result_text").contains("확인하지 못했어요"), "{}", j.s("result_text"));
+    let b = super::super::book::kept(&s.d.app, id).unwrap();
+    assert!(b.lock().now().unwrap().snap.same(&super::super::snap::take(&s.d.app, id, "")));
 }

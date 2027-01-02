@@ -143,7 +143,8 @@ function wbHTML(){
     <button class="ib wb-reload" data-act="wbReload" title="새로고침" aria-label="작업실 새로고침">${ic('wbRefresh')}</button>
     <button class="ib wb-find" data-act="wbFind" aria-label="작업실에서 찾기">${ic('search','wb-lens')}${ic('x','wb-close')}</button>`;
   return `<div class="pg work-desk">${LH('작업실','',tools,true)}
-    <label class="wb-field">${ic('search')}<input type="search" data-in="wbQuery" aria-label="작업실 찾기" placeholder="대화, 프로젝트 찾기" autocomplete="off"></label>
+    <div class="wb-field"><label>${ic('search')}<input type="search" data-in="wbQuery" aria-label="작업실 찾기" placeholder="대화, 프로젝트 찾기" autocomplete="off"></label>
+      <button type="button" class="wb-clear" data-act="wbClear" aria-label="검색어 지우기">${ic('x')}</button></div>
     <div id="wb-tools"></div><div class="bd work-scroll wb-items" id="wb-list"></div></div>`;
 }
 // A phone shows the search line only on request. Wider pages always show it.
@@ -158,6 +159,13 @@ function wbFind(on){
   if(!on){WB.query='';delete DRAFT.wbQuery}
   renderMain();
   $(on?'[data-in=wbQuery]':'.wb-find')?.focus({preventScroll:true});
+}
+// 검색창을 닫거나 범위를 바꾸지 않고, 키보드와 지우기 버튼에 같은 경로를 쓴다.
+function wbClear(field){
+  if(!field)return;
+  field.value='';
+  field.focus({preventScroll:true});
+  field.dispatchEvent(new Event('input',{bubbles:true}));
 }
 // The search line, or the chosen filter while a phone keeps the line closed.
 const wbTop=()=>$$('.work-desk [data-in=wbQuery],.wb-tabs [aria-pressed=true]').find(b=>b.offsetWidth);
@@ -204,6 +212,7 @@ function wbAction(a,id,v,keys=false){
   if(a==='wbMore'||(a==='wbActions'&&t))return wbMenu(a,id,t);
   if(a==='wbReload') return wbLoad();
   if(a==='wbFind') return wbFind(!wbFinding());
+  if(a==='wbClear') return wbClear($('#mn .pane:not([data-gone]) [data-in=wbQuery]'));
   if(a==='wbFilter'){ WB.filter=v; wbReorder(a,v); return; }
   if(a==='wbFold'){ const f=WB.folded||=new Set; f.has(v)?f.delete(v):f.add(v); wbReorder(a,v); return; }
   if(a==='wbProject'){ WB.project=(v&&WB.project!==v)?v:null; WB.preview=null; wbReorder(a,v); return; }
@@ -329,8 +338,7 @@ function wbKeys(e,el){
   if(e.key==='Escape'){
     if(el.closest('.wb-row')){wbTop()?.focus(); return true}
     if(query&&field.value){
-      field.value='';
-      field.dispatchEvent(new Event('input',{bubbles:true}));
+      wbClear(field);
       return true;
     }
     if(query&&narOn()){wbFind(false); return true}

@@ -80,8 +80,12 @@ impl Table {
     }
 
     /// 판정은 있지만 지금 판의 증거가 모자란 기준.
+    pub(super) fn enough_proof(&self, k: &str, c: &Crit) -> bool {
+        c.ver == Some(self.ver) && (c.kind != "eye" || c.by.len() >= self.eyes(k))
+    }
+
     fn thin(&self) -> Vec<&str> {
-        let short = |k: &str, c: &Crit| c.ver != Some(self.ver) || (c.kind == "eye" && c.by.len() < self.eyes(k));
+        let short = |k: &str, c: &Crit| !self.enough_proof(k, c);
         let judged = self.crits.iter().filter(|(_, c)| c.claim.is_some() && !c.is(Claim::Human));
         judged.filter(|(k, c)| short(k, c)).map(|(k, _)| k.as_str()).collect()
     }

@@ -217,7 +217,14 @@ fn makers(app: &A, pid: i64) -> Vec<Row> {
 
 /// 사람에게 줄 결과를 내는 일인가: 나누지 않은 일이거나 앞의 것을 모으는 마지막 미션.
 pub fn brings_home(app: &A, j: &Row) -> bool {
-    !j.b("parent") || makers(app, j.i("parent")).last().is_some_and(|k| k.i("id") == j.i("id"))
+    integrator(app, j) == Some(j.i("id"))
+}
+
+pub(super) fn integrator(app: &A, j: &Row) -> Option<i64> {
+    if !j.b("parent") {
+        return Some(j.i("id"));
+    }
+    makers(app, j.i("parent")).last().map(|k| k.i("id"))
 }
 
 /// 프로젝트의 다음 걸음: 미션이 멈췄으면 함께 멈추고, 다 끝났으면 검토를 읽고 마무리한다.
@@ -289,7 +296,8 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
     }
     let who = engines::get(r.s("engine")).map(|e| e.label()).or(r.v("pick")["label"].as_str().map(String::from)).unwrap_or_else(|| "다른 AI".into());
     if r.s("status") == "failed" {
-        let line = format!("검토하던 {} 멈춰서 검토 없이 마무리했어요.", ga(&who));
+        trial::interrupted(s, p, &who);
+        let line = format!("검토하던 {} 멈춰서 결과를 확인하지 못했어요.", ga(&who));
         s.note_quiet(pid, &line);
         c["review"] = json!({"skipped": line});
         return true;
@@ -297,6 +305,8 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
     if !truthy(&c["review"]["by"]) {
         let mut review = trial::judged(s, p, r.s("result_text"));
         review.for_repair(last.s("result_text"));
+        trial::unmark(s, pid);
+        trial::record(s, pid, &review, &who, &[]);
         if review.waiting {
             trial::mark(s, pid, &review);
             c["review"] = json!({"by": who, "ok": false, "notes":head(&review.notes,1500)});
@@ -324,11 +334,22 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
             Some(false) => "고칠 것 없음",
         };
         s.note_quiet(pid, &format!("{who} 검토: {line}"));
-        if ok.is_some() {
+        if ok == Some(true) {
             s.mark_job(last.i("id"), "pass", None);
         }
     }
     if c["review"]["fix"] == "w" {
+        // 마지막 미션이 고친 뒤 실행 검토까지 통과한 때에만 이전 판의 실패를 거둔다.
+        let latest = trial::decision(&s.get(&format!("verify:{}", last.i("id"))));
+        if latest["state"] == "pass" {
+            trial::unmark(s, pid);
+            let mut data = s.get(&format!("verify:{pid}"));
+            if !data.is_object() {
+                data = json!({});
+            }
+            data["decision"] = latest;
+            s.set(&format!("verify:{pid}"), data);
+        }
         c["review"]["fix"] = json!("d");
     }
     true

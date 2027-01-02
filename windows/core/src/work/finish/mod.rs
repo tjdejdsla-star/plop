@@ -27,6 +27,31 @@ use crate::route::FINISH;
 use crate::store::Row;
 use crate::{lastask, ship};
 
+/// 다른 대화에 넘길 때도 증거가 나온 판과 지금 판을 구분한다.
+pub(super) fn evidence(app: &crate::app::A, id: i64) -> Option<(String, Vec<serde_json::Value>)> {
+    use table::Claim;
+    let saved = book::kept(app, id)?;
+    let b = saved.lock();
+    let v = b.t.ver;
+    let ver = if b.disk == Some(v) { format!("기록 {v}판") } else { format!("최근 {v}판, 수정 도중이라 현재 판 미확인") };
+    let checks = b
+        .rows()
+        .into_iter()
+        .map(|r| {
+            let state = match b.claim(&r) {
+                Some(Claim::Human) => "human",
+                _ if r.crit.ver != Some(v) || b.disk != Some(v) => "unknown",
+                Some(Claim::Pass) => "pass",
+                Some(Claim::Fail) => "fail",
+                None => "unknown",
+            };
+            let how = b.why.get(r.key).map_or("", |w| w.how.as_str());
+            serde_json::json!({"state":state,"what":format!("{}번 {}",r.no,if r.key=="0" {"사용자 요청"}else{r.text}),"how":how})
+        })
+        .collect();
+    Some((ver, checks))
+}
+
 /// 끝난 일의 담아 둔 판을 남겨 두는 날
 const KEEP_DAYS: f64 = 14.0;
 

@@ -2,7 +2,7 @@
 //! AI 프로그램에는 "plop" MCP 서버(mcp.rs)로 붙고, 그 서버가 여기의 /internal/plop/<도구> 를 부른다.
 //!
 //! 일마다 표를 하나씩 준다. 표는 기억에만 두고 그 일이 끝나면 거둔다. 새로 생기는 일은 맡긴 일과 같은 권한 단계로 돈다.
-use super::{made, over, project_tag};
+use super::{over, project_tag};
 use crate::permissions::levels::{self, Level};
 use crate::prelude::*;
 use crate::store;
@@ -113,6 +113,10 @@ fn trail(s: &Store, jid: i64) -> Value {
     }
 }
 
+pub(crate) fn assigned_by(s: &Store, jid: i64) -> Option<i64> {
+    trail(s, jid)["parent"].as_i64().filter(|id| *id > 0 && *id != jid)
+}
+
 /// 다른 일이 맡긴 일이면 맡긴 까닭. 적지 않았으면 빈 글.
 pub fn why(s: &Store, jid: i64) -> String {
     st(&trail(s, jid)["why"]).into()
@@ -173,6 +177,10 @@ impl Turn<'_> {
 
     /// 하위 일을 만든다. 깊이와 수에 한도가 있고, 맡긴 일보다 넓은 권한을 얻지 못한다.
     pub fn hand_down(&self, text: &str) -> Result<Vec<i64>, Bad> {
+        let _one = self.s().lock();
+        if !self.can_wait_for(0) {
+            return bad(409, "이전 위임 기록이 서로를 가리켜서 새 일을 맡길 수 없어요.");
+        }
         let mine = trail(self.s(), self.id());
         if int(&mine["depth"]) >= DEPTH {
             return bad(403, format!("하위 일은 {DEPTH}단계까지만 맡길 수 있어요. 이 일 안에서 끝내 주세요."));
@@ -192,16 +200,47 @@ impl Turn<'_> {
             here: json!({"thread": self.thread(), "perm": level.id(), "capped": true}),
             ..Line::default()
         };
-        let jobs = made(&talk::take(self.app, line)?);
-        for kid in &jobs {
-            self.mark(*kid, |t| (t["depth"], t["parent"], t["why"]) = (json!(int(&mine["depth"]) + 1), json!(self.id()), self.handed()["why"].take()));
+        // 새 번호와 계보를 같은 잠금 안에서 적는다. 부모가 이미 끝난 상태여도
+        // 스레드에 남은 마지막 일을 이어 쓰거나 카드에 대신 답할 수 없다.
+        let (entry, kid) = talk::delegated(self.app, &line)?;
+        if !self.can_wait_for(kid) {
+            return bad(409, "자기 자신이나 앞에서 맡긴 일에는 다시 맡길 수 없어요.");
         }
+        self.mark(kid, |t| (t["depth"], t["parent"], t["why"]) = (json!(int(&mine["depth"]) + 1), json!(self.id()), self.handed()["why"].take()));
         self.mark(self.id(), |t| {
             let mut kids = t["kids"].as_array().cloned().unwrap_or_default();
-            kids.extend(jobs.iter().map(|k| json!(k)));
+            kids.push(json!(kid));
             t["kids"] = json!(kids);
         });
-        Ok(jobs)
+        talk::start_delegated(self.app, entry, &line.here);
+        Ok(vec![kid])
+    }
+
+    /// 예전 기록에 순환이 있어도 더 잇지 않는다. 형제끼리 서로 물어보는 경우도 막는다.
+    pub(super) fn can_wait_for(&self, target: i64) -> bool {
+        let s = self.s();
+        let mut id = self.id();
+        let mut seen = std::collections::HashSet::new();
+        while id > 0 {
+            if target == id || !seen.insert(id) {
+                return false;
+            }
+            id = int(&trail(s, id)["parent"]);
+        }
+        let mut todo = vec![target];
+        seen.clear();
+        while let Some(id) = todo.pop() {
+            if self.id() == id {
+                return false;
+            }
+            if seen.insert(id) {
+                let rec = s.get(&format!("left:{id}"));
+                for (list, field) in [("waits", "to"), ("kids", "job")] {
+                    todo.extend(rec[list].as_array().into_iter().flatten().filter_map(|v| v[field].as_i64()));
+                }
+            }
+        }
+        true
     }
 
     fn asked(&self) -> i64 {

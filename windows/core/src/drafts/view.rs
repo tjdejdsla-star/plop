@@ -286,7 +286,7 @@ pub fn picks(id: i64, rec: &Value) -> Vec<Value> {
         if let Some(f) = files::look(&i.path) {
             act["pic"] = crate::choice::pics::one(&f, &format!("/jobs/{id}/draft/{}", i.key), &i.name);
         }
-        act["call"] = json!({"path": format!("/jobs/{id}/pick"), "body": {"key": i.key}});
+        act["call"] = json!({"path": format!("/jobs/{id}/pick"), "body": {"key": i.key, "round": rec.round.max(1)}});
         act
     };
     rec.current().iter().map(one).collect()

@@ -66,8 +66,11 @@ impl Run<'_> {
         }
         early::mark(&self.app.store, self.jid, early::CHECK);
         let round = self.round(&keys, &odd, order);
-        if again && n > 1 {
+        if again {
             self.restore_witnesses(&round, n);
+            if self.gone(round.at) {
+                return None;
+            }
         }
         self.sit_all(&round, n);
         if self.gone(round.at) {
@@ -122,19 +125,20 @@ impl Run<'_> {
 
     /// 재시작 때만 파일을 다시 대조한다. 바뀐 파일이 있거나 확인 근거가 없으면 보통처럼 새로 본다.
     fn restore_witnesses(&self, r: &Round, n: i64) {
-        if r.signature.is_empty() {
-            return;
-        }
         let (saved, snap) = {
             let b = self.b.lock();
-            let Some(made) = b.now().filter(|_| !b.witnesses.is_empty()) else { return };
+            let Some(made) = b.now() else { return };
             (b.witnesses.clone(), made.snap.clone())
         };
         if !snap.can_resume() {
             return;
         }
         let latest = snap::take(self.app, self.jid, &r.said);
-        if !latest.can_resume() || !snap.same(&latest) {
+        if snap != latest && !self.gone(r.at) {
+            self.changed(r.at, latest);
+            return;
+        }
+        if r.signature.is_empty() || saved.is_empty() || !latest.can_resume() || !snap.same(&latest) {
             return;
         }
         let mut eyes = r.eyes.lock();

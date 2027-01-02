@@ -471,3 +471,100 @@ fn a_question_between_threads_keeps_its_words_and_shows_plain_ones() {
     let context = crate::threads::card::context(s, to, &[]);
     assert!(context.contains("day3_end"), "{context}");
 }
+
+#[test]
+fn one_delegation_one_child_even_in_an_idle_thread_with_an_open_question() {
+    for (name, thread, sibling, asked) in [("alone", true, false, false), ("two", true, true, false), ("none", false, false, false), ("ask", true, true, true)]
+    {
+        let p = Open::new(name);
+        let s = p.s();
+        let id = p.job("큰 보고서", "app");
+        let mut question = None;
+        if thread {
+            let t = crate::threads::open(s, None, "작업");
+            crate::threads::attach(s, "job", id, t);
+            if sibling {
+                let n = p.job("다른 일", "app");
+                crate::threads::attach(s, "job", n, t);
+                if asked {
+                    ends(&p, n, "로그인: https://example.org | 자료 찾기");
+                    question = Some(card(&p, n).i("id"));
+                }
+            }
+        }
+        ends(&p, id, "맡기기: 자료 세 개를 모아 줘 | 검토");
+        let rec = s.get(&format!("left:{id}"));
+        let child = int(&rec["kids"][0]["job"]);
+        assert!(child > id, "{rec}");
+        assert_eq!(s.job(id).unwrap().s("status"), "done");
+        assert_eq!(s.get(&format!("plop_job:{child}"))["parent"], id);
+        if let Some(q) = question {
+            assert_eq!(s.ask(q).unwrap().s("status"), "pending");
+        }
+        ends(&p, child, "정리한 표");
+        (super::PIECE.tick)(&p.app);
+        assert!(s.job(id).unwrap().s("followup").contains("정리한 표"));
+    }
+}
+
+#[test]
+fn grandchildren_questions_cancel_and_replayed_notifications_do_not_duplicate_a_return() {
+    use crate::threads;
+    let p = Open::new("tree-resume");
+    let s = p.s();
+    let top = p.job("보고서", "app");
+    let t = threads::open(s, None, "보고서");
+    threads::attach(s, "job", top, t);
+    let pending = |id: i64| s.get(&format!("left:{id}"));
+    let child = |id| int(&pending(id)["kids"][0]["job"]);
+    let tick = || (super::PIECE.tick)(&p.app);
+    ends(&p, top, "맡기기: 표를 만들어 줘");
+    let sub = child(top);
+    ends(&p, sub, &format!("중간 답\n맡기기: 숫자를 세어 줘\n묻기: #{top} | 앞에서 맡긴 일을 다시 기다려도 될까?"));
+    let leaf = child(sub);
+    assert!(leaf > sub && pending(sub)["waits"] == json!([]));
+    tick();
+    assert_eq!(s.job(top).unwrap().s("status"), "done");
+    s.update_job(leaf, json!({"status":"canceled","result_text":"이전 답","error":"직접 취소"}));
+    tick();
+    let back = s.job(sub).unwrap();
+    assert!(back.s("followup").contains("취소됨") && back.s("followup").contains("직접 취소"));
+    assert!(!back.s("followup").contains("이전 답"));
+    ends(&p, sub, "최종 표");
+    let ask = s.add_ask(NewAsk { job: Some(sub), kind: "tool".into(), title: "열까요?".into(), ..Default::default() });
+    tick();
+    assert!(!pending(top).is_null());
+    s.expire_ask(ask);
+    s.set(&format!("later:{sub}"), json!(["고쳐 줘"]));
+    tick();
+    assert!(!pending(top).is_null());
+    s.del(&format!("later:{sub}"));
+    let replay = pending(top);
+    std::thread::scope(|scope| {
+        for _ in 0..6 {
+            scope.spawn(tick);
+        }
+    });
+    let got = s.job(top).unwrap();
+    assert_eq!(got.s("status"), "queued");
+    assert!(!got.s("followup").contains("중간 답"));
+    assert_eq!(got.s("followup").matches("최종 표").count(), 1);
+    assert!(!s.get(&format!("left_returned:{top}")).is_null());
+    ends(&p, top, "모두 끝");
+    s.set(&format!("left:{top}"), replay);
+    tick();
+    assert_eq!(s.job(top).unwrap().s("status"), "done");
+    assert!(pending(top).is_null());
+}
+
+#[test]
+fn old_self_reference_cannot_restart_a_job() {
+    let p = Open::new("old-self");
+    let id = p.job("자료 찾기", "app");
+    ends(&p, id, "마침");
+    let key = format!("left:{id}");
+    p.s().set(&key, json!({"kids":[{"job":id,"q":"과거 위임"}],"waits":[]}));
+    (super::PIECE.tick)(&p.app);
+    assert!(p.s().get(&key).is_null());
+    assert_eq!(p.s().job(id).unwrap().s("status"), "done");
+}

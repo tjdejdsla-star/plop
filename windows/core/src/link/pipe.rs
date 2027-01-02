@@ -42,6 +42,7 @@ struct Waiter {
 type Waiting = Mutex<HashMap<u32, Waiter>>;
 
 pub struct Pipe {
+    pub(crate) destination: [u8; 32],
     out: mpsc::Sender<Vec<u8>>,
     waiting: Arc<Waiting>,
     last: AtomicU32,
@@ -77,7 +78,16 @@ impl Pipe {
         let (sink, stream) = far.ws.split();
         let (out, queue) = mpsc::channel(QUEUE);
         let (waiting, open) = (Arc::<Waiting>::default(), Arc::new(Semaphore::new(0)));
-        let pipe = Pipe { out, waiting: waiting.clone(), last: AtomicU32::new(0), open: open.clone(), via: far.via, near: far.near, hello: far.hello };
+        let pipe = Pipe {
+            destination: to.key,
+            out,
+            waiting: waiting.clone(),
+            last: AtomicU32::new(0),
+            open: open.clone(),
+            via: far.via,
+            near: far.near,
+            hello: far.hello,
+        };
         tokio::spawn(async move {
             tokio::select! {
                 _ = write(sink, far.tx, queue) => {}

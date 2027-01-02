@@ -2,7 +2,9 @@
 //! 안 되는 것이 있으면 하던 대화로 돌려보내 고치게 하고 다시 돌려 본다. 같은 것이 또 안 되면 그만한다. 판정은 결과 글과 요약 끝에 남고, 끝내 안 된 것은 원본에 합치지 않는다.
 //! 돌려 보는 AI 는 상자(engines::cage) 안에서만 돌아 코드와 결과를 고치지 못한다. 가둘 수 없는 컴퓨터에서는 하지 않는다.
 //! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 1(많아야 몇 번 고치게 하나, 3까지), "timeout": 900(초)}
+mod record;
 mod sit;
+pub(crate) use record::{blocker, decision, interrupted, line, record};
 mod verdict;
 
 use super::choose::{choose, Choice};
@@ -33,7 +35,7 @@ const AFTER: &str = "\n\n[고친 뒤 다시 확인] 아래는 고치기 전의 �
 const FIX: &str = "가 네 결과를 직접 돌려 보고(시험·빌드·화면) 아래를 찾았다. 하나씩 직접 확인해서 맞는 것은 고치고, 틀린 지적은 고치지 않고 까닭을 적는다. 검토를 이유로 설치·업로드를 다시 실행하거나 전달 경로를 바꾸지 않는다. 기기 연결이나 앱 등록 등 외부 조건이 그대로면 앞선 확인을 사용한다. 고친 뒤 같은 것을 다시 돌려 통과를 확인한다. 짚은 곳만 고치지 말고 같은 종류의 잘못이 다른 곳에도 있는지 끝까지 찾아 함께 고친다. 끝맺는 형식은 처음과 똑같이 모두 다시 쓴다. 사용자는 이 답만 본다: 요약과 핵심에는 처음 맡긴 일 전체의 결과를 적고, 이번에 무엇을 고쳤는지는 근거에만 적는다.\n\n[직접 돌려 본 검토에서 나온 것]\n";
 
 // ---------------------------------------------------------------- 통과 기준
-fn key(job: i64) -> String {
+pub(super) fn key(job: i64) -> String {
     format!("verify:{job}")
 }
 
@@ -107,6 +109,16 @@ fn on(set: &Value) -> bool {
     !truthy(&set["off"]) && set["who"] != "off"
 }
 
+/// 미리 약속한 검사가 있으면 "바뀐 것"을 빠뜨려도 실제 변경을 찾는다.
+/// 기준이 없는 일은 기존의 검토 설정을 따른다. 충돌 처리 등에 검토를 끼워 넣지 않는다.
+fn edited(j: &Row) -> bool {
+    crate::site::tree::open_now(j).iter().any(|site| {
+        let git = crate::site::git::git(&site.dir);
+        !git.ok(&["diff", "--quiet", "--no-ext-diff", &site.base, "--"])
+            || git.text(&["ls-files", "--others", "--exclude-standard", "--directory"]).as_deref() != Some("")
+    })
+}
+
 /// 끝난 일을 직접 돌려 볼까. light 는 가벼운 모델이 한 일.
 fn wants(app: &A, j: &Row, text: &str, light: bool) -> bool {
     let (set, kind, code) = (set(), j.s("kind"), j.s("need") == "code");
@@ -116,6 +128,7 @@ fn wants(app: &A, j: &Row, text: &str, light: bool) -> bool {
     if !on(&set) || never || !(code || planned || light && did) || !missions::brings_home(app, j) {
         return false;
     }
+    let did = did || (planned && (code || light) && edited(j));
     if light {
         // 바꾼 것 없이 못 했다고 적은 것은 돌려 볼 것이 없다
         return did || handoff::lines_of(text, "못 한 것", 1).is_empty();
@@ -187,20 +200,37 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
         let _ = std::fs::remove_dir_all(place(jid)); // 큰 일의 검토가 스스로 돌려 본 자리
         return;
     }
-    unmark(s, jid);
-    let light = route::level(&call.c.engine, &call.c.pick.model) <= LIGHT;
-    if !took.out.ok() || !wants(app, j, &took.out.text, light) {
+    // 끊긴 차례에는 새 판정이 없다. 인계에서 직전 검토와 남은 조건을 읽어야 한다.
+    if !took.out.ok() {
         return;
     }
-    let Some(judge) = judge(app, j, light) else { return };
+    unmark(s, jid);
+    let light = route::level(&call.c.engine, &call.c.pick.model) <= LIGHT;
+    if !wants(app, j, &took.out.text, light) {
+        return;
+    }
+    let Some(judge) = judge(app, j, light) else {
+        interrupted(s, j, "");
+        s.note_quiet(jid, "검토를 맡을 수 있는 AI가 없어 결과를 확인하지 못했어요.");
+        return;
+    };
     let who = name(&judge);
     s.update_job_quiet(jid, json!({"step": 3}));
     s.note_quiet(jid, &format!("{} 결과를 실행해 보며 검토해요(테스트·빌드·화면).", ga(&who)));
     let most = set()["rounds"].as_i64().unwrap_or(ROUNDS).clamp(0, 3);
     let (mut attempts, mut before): (Vec<String>, String) = Default::default();
+    let mut retried = false;
     let seen = loop {
         early::now(s, jid, &took.out.text, early::CHECK);
-        let Some(mut v) = look(call, &judge, &took.out.text, light, &before) else { break None };
+        let mut v = match look(call, &judge, &took.out.text, light, &before) {
+            Ok(v) => v,
+            Err(true) if !retried && desk(app).halted(jid).is_none() && !wanted(s, j).is_empty() => {
+                retried = true;
+                s.note_quiet(jid, "검토가 끊겨서 작성한 결과는 그대로 두고 확인만 한 번 더 해요.");
+                continue;
+            }
+            Err(_) => break None,
+        };
         v.for_repair(&took.out.text);
         if v.ok != Some(false)
             || v.waiting
@@ -229,7 +259,11 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
     if desk(app).halted(jid).is_some() {
         return;
     }
-    let Some(v) = seen else { return s.note_quiet(jid, "실행 검토를 끝내지 못해 건너뛰었어요.") };
+    let Some(v) = seen else {
+        interrupted(s, j, &who);
+        return s.note_quiet(jid, "검토가 중단돼서 기준을 확인하지 못했어요.");
+    };
+    record(s, jid, &v, &who, &[]);
     s.note_quiet(jid, &format!("실행 검토({who}): {}", v.line()));
     let fixed = attempts.len();
     match v.ok {
@@ -263,10 +297,10 @@ fn mended(call: &Call<'_>, took: &mut Took, words: &str) -> bool {
 }
 
 /// 한 번 돌려 본다. before 는 고치기 전의 판정(처음이면 빈 글). 끝까지 못 갔으면 None.
-fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool, before: &str) -> Option<Verdict> {
+fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool, before: &str) -> Result<Verdict, bool> {
     let (app, j) = (call.app, call.j);
     let (at, pick) = (place(j.i("id")), &judge.pick);
-    std::fs::create_dir_all(&at).ok()?;
+    std::fs::create_dir_all(&at).map_err(|_| false)?;
     let mut ask = review::about(
         app,
         j,
@@ -281,11 +315,14 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool, before: &str) 
     }
     let (out, _) = sit(app, j, Ask { by: judge, model: &pick.model, effort: &pick.effort, at: &at, text: ask, times: 1.0 });
     let _ = std::fs::remove_dir_all(&at);
-    let mut v = out.ok().then(|| read(&out.text, &wanted(&app.store, j)))?;
+    if let Some(reason) = out.fail {
+        return Err(matches!(reason, engines::Fail::Timeout | engines::Fail::Down | engines::Fail::Other));
+    }
+    let mut v = read(&out.text, &wanted(&app.store, j));
     if v.checks.is_empty() && v.ok == Some(true) {
         v.ok = None; // 무엇을 돌려 봤는지 적지 않은 통과는 믿지 않는다
     }
-    Some(v)
+    Ok(v)
 }
 
 // ---------------------------------------------------------------- 끝내 안 된 것
@@ -301,8 +338,13 @@ pub fn mark(s: &Store, jid: i64, v: &Verdict) {
 
 pub fn unmark(s: &Store, jid: i64) {
     let mut d = s.get(&key(jid));
-    if d.as_object_mut().is_some_and(|d| d.shift_remove("bad").is_some()) {
-        s.set(&key(jid), d);
+    if let Some(obj) = d.as_object_mut() {
+        if ["bad", "miss", "decision"].iter().any(|k| obj.contains_key(*k)) {
+            for k in ["bad", "miss", "decision"] {
+                obj.shift_remove(k);
+            }
+            s.set(&key(jid), d);
+        }
     }
 }
 

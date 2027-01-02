@@ -32,6 +32,7 @@ pub mod page;
 pub(crate) mod passed;
 pub mod pics;
 pub mod plain;
+pub(crate) mod preview;
 mod rewrite;
 mod serve;
 mod shelf;

@@ -33,6 +33,12 @@
 .work-desk.finding .wb-close{display:block}
 .wb-field{display:flex;align-items:center;gap:10px;flex:none;min-height:44px;margin:10px var(--pad) 0;color:var(--ink3);border-bottom:1px solid var(--hair)}
 .wb-field:focus-within{border-color:var(--ink)}
+.wb-field label{display:flex;flex:1;align-items:center;min-width:0;gap:10px}
+.wb-field input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+.wb-clear{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;border-radius:50%;color:var(--ink2,var(--ink))}
+.wb-field:has(input:placeholder-shown) .wb-clear{display:none}
+.wb-clear:active{background:var(--pick)}
+@media(hover:hover){.wb-clear:hover{background:var(--pick);color:var(--ink)}}
 .app.nar .work-desk:not(.finding) .wb-field{display:none}
 .wb-field svg{width:17px;height:17px;flex:none}
 .wb-field input{flex:1;min-width:0;height:42px;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:var(--t-body);letter-spacing:-.012em}

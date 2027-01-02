@@ -145,10 +145,16 @@ impl Desk<'_> {
         let own = self.page.landed.get(&id).filter(|seen| self.need != format!("site:{id}") && !(seen["code"] == "last" && self.need == format!("job:{id}")));
         let mut out: Vec<Value> = own.and_then(|seen| landed::row(id, seen, busy)).into_iter().collect();
         out.extend(crate::gitpr::line(self.app, id, busy, self.need));
+        if j.json("handoff")["route"] == "fresh" {
+            out.push(json!({"id":"handoff","text":"같은 AI가 새 대화에서 이어받았어요","state":"doc","acts":[]}));
+        }
         if busy {
             return out;
         }
         if j.s("effort") != "finish" {
+            if j.s("status") == "done" {
+                out.extend(self.page.verification.get(&id).and_then(work::trial::line));
+            }
             out.extend(super::need::look(self.store(), self.page, j)); // 완주는 기준의 표가 직접 볼 것을 말한다
         }
         let rows: Vec<&Row> = self.page.family(&[j]).iter().filter_map(|i| self.page.missed.get(i)).flatten().collect();

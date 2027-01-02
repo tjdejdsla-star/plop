@@ -25,6 +25,7 @@ const LONG: usize = 2500;
 pub(crate) const BACK: &str = "[맡긴 하위 일과 물음의 결과]";
 
 /// 맡기기나 묻기 한 줄.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Hand {
     /// 물을 일. 맡기기면 없다
     to: Option<i64>,
@@ -47,6 +48,22 @@ pub fn finished(app: &A, j: &Row, f: &Finish) {
     for line in lines::all(text, "예약").iter().take(MOST) {
         book(&app.store, j, line, once);
     }
+    // 저장소가 종료와 함께 맡길 일을 적었다. 종료 훅을 직접 쓰는 호출부도 지원한다.
+    if text.contains("맡기기") || text.contains("묻기") {
+        if !j.b("finished") {
+            stage(&app.store, j, f, 0.0);
+        }
+        expand(app, j.i("id"));
+    }
+}
+
+/// 종료를 기록하는 같은 트랜잭션에서 보낼 내용을 보관한다. 종료 직후 꺼져도
+/// 다음 회수 주기가 읽고, 종료 알림이 여러 번 와도 한 번만 일을 만든다.
+pub(crate) fn stage(s: &Store, j: &Row, f: &Finish, at: f64) -> bool {
+    let Some(text) = f.text.as_deref().filter(|_| j.s("kind") != "review") else { return true };
+    if !text.contains("맡기기") && !text.contains("묻기") {
+        return true;
+    }
     let kids = lines::all(text, "맡기기").into_iter().map(|l| {
         let [q, why] = lines::columns::<2>(&l);
         Hand { to: None, q, why }
@@ -56,8 +73,35 @@ pub fn finished(app: &A, j: &Row, f: &Finish) {
         Some(Hand { to: Some(to.trim_start_matches('#').trim().parse().ok()?), q, why })
     });
     let all: Vec<Hand> = kids.chain(asks).filter(|h| h.q.chars().count() >= 4).collect();
-    if !all.is_empty() {
-        hand_out(app, j, all);
+    if all.is_empty() {
+        return true;
+    }
+    let id = j.i("id");
+    let mut rec = s.get(&key(id));
+    if !rec.is_object() {
+        rec = json!({"kids": [], "waits": []});
+    }
+    if rec["round"] == at {
+        return true;
+    }
+    let mut pending = rec["pending"].as_array().cloned().unwrap_or_default();
+    pending.extend(all.iter().take(MOST + 1).map(|h| json!(h)));
+    rec["pending"] = json!(pending);
+    rec["round"] = json!(at);
+    s.x("INSERT OR REPLACE INTO kv(k,v) VALUES(?,?)", (key(id), rec.to_string())) == 1
+}
+
+fn expand(app: &A, id: i64) {
+    let s = &app.store;
+    let c = s.lock();
+    let mut rec = s.get(&key(id));
+    let Some(pending) = rec.get_mut("pending").map(Value::take) else { return };
+    let Some(j) = s.job(id).filter(|j| j.s("status") != "canceled") else { return s.del(&key(id)) };
+    let Ok(all) = serde_json::from_value::<Vec<Hand>>(pending) else { return };
+    let Ok(tx) = c.unchecked_transaction() else { return };
+    hand_out(app, &j, all, rec);
+    if !s.lost() {
+        let _ = tx.commit();
     }
 }
 
@@ -140,11 +184,14 @@ pub fn picked(app: &A, card: &Row) -> Result<Value, Bad> {
 }
 
 // ---------------------------------------------------------------- 맡기기와 묻기
-fn hand_out(app: &A, j: &Row, all: Vec<Hand>) {
+fn hand_out(app: &A, j: &Row, all: Vec<Hand>, mut rec: Value) {
     let (s, id) = (&app.store, j.i("id"));
-    let (mut kids, mut waits, mut left) = (vec![], vec![], vec![]);
+    let mut kids = rec["kids"].as_array().cloned().unwrap_or_default();
+    let mut waits = rec["waits"].as_array().cloned().unwrap_or_default();
+    let mut left = vec![];
+    let turn = Turn { app, job: j, d: &Value::Null };
     for (n, Hand { to, q, why }) in all.into_iter().enumerate() {
-        let near = |t: i64| t != id && s.job(t).is_some() && threads::of(s, "job", t).is_some_and(|x| threads::of(s, "job", id) == Some(x));
+        let near = |t: i64| turn.can_wait_for(t) && s.job(t).is_some() && threads::of(s, "job", t).is_some_and(|x| threads::of(s, "job", id) == Some(x));
         match to {
             _ if n >= MOST => left.push(q),
             Some(t) if !near(t) => left.push(q),
@@ -159,7 +206,11 @@ fn hand_out(app: &A, j: &Row, all: Vec<Hand>) {
         s.note_quiet(id, &format!("더 나눠 맡기지 않았어요: {}", left.iter().map(|q| head(q, 60)).collect::<Vec<_>>().join(" / ")));
     }
     if !kids.is_empty() || !waits.is_empty() {
-        s.set(&key(id), json!({"kids": kids, "waits": waits}));
+        rec.as_object_mut().unwrap().shift_remove("pending");
+        (rec["kids"], rec["waits"]) = (json!(kids), json!(waits));
+        s.set(&key(id), rec);
+    } else {
+        s.del(&key(id));
     }
 }
 
@@ -177,7 +228,12 @@ fn kid(app: &A, j: &Row, text: &str, q: &str, why: &Value) -> Result<Value, Stri
 /// 물음은 그 일이 끝난 뒤에 보내고, 맡긴 것이 모두 끝나면 결과를 돌려준다. 실패하거나 취소한 것도 돌아가게 때마다 본다.
 pub fn tick(app: &A) {
     let open = app.store.q("SELECT substr(k,6) AS id FROM kv WHERE k>='left:' AND k<'left;'", []);
-    open.iter().filter_map(|r| r.s("id").parse().ok()).for_each(|id| look(app, id));
+    for id in open.iter().filter_map(|r| r.s("id").parse().ok()) {
+        if app.store.get(&key(id))["pending"].is_array() {
+            expand(app, id);
+        }
+        look(app, id);
+    }
 }
 
 /// 이 일(나눈 일이면 큰 일)이 맡긴 것의 결과를 아직 기다리나.
@@ -186,34 +242,84 @@ pub(crate) fn waits(s: &Store, root: i64) -> bool {
     open.iter().filter_map(|r| s.job(r.s("id").parse().ok()?)).any(|j| owner(&j) == root)
 }
 
+/// 종료와 반환 가능 시점은 다르다. 질문에 답하거나 하위 보고를 받아 다시
+/// 실행할 예정이면 아직은 중간 답이다. 취소와 최종 실패도 한 번은 보고한다.
+fn ready(s: &Store, id: i64) -> bool {
+    let Some(j) = s.job(id) else { return true };
+    if j.s("status") == "canceled" {
+        return true;
+    }
+    over(&j)
+        && !j.b("hold")
+        && s.get(&key(id)).is_null()
+        && !truthy(&s.get(&format!("later:{id}")))
+        && s.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='pending' AND (expires IS NULL OR expires>?)", (id, now())) == 0
+}
+
 fn look(app: &A, id: i64) {
     let s = &app.store;
+    let c = s.lock();
     let mut rec = s.get(&key(id));
-    let Some(j) = s.job(id) else { return s.del(&key(id)) };
-    let ready = |w: &Value| s.job(int(&w["to"])).is_none_or(|t| over(&t));
-    let (now, later): (Vec<Value>, Vec<Value>) = rec["waits"].as_array().cloned().unwrap_or_default().into_iter().partition(ready);
-    let mut kids = rec["kids"].as_array().cloned().unwrap_or_default();
+    if !rec.is_object() || rec["pending"].is_array() {
+        return;
+    }
+    let Some(j) = s.job(id).filter(|j| j.s("status") != "canceled") else { return s.del(&key(id)) };
+    let turn = Turn { app, job: &j, d: &Value::Null };
+    let allowed = |k: &Value, field: &str| k[field].as_i64().is_some_and(|n| n >= 0 && turn.can_wait_for(n));
+    let (now, later): (Vec<Value>, Vec<Value>) =
+        rec["waits"].as_array().into_iter().flatten().filter(|w| allowed(w, "to")).cloned().partition(|w| ready(s, int(&w["to"])));
+    let mut seen = std::collections::HashSet::new();
+    let mut kids: Vec<Value> = rec["kids"].as_array().into_iter().flatten().filter(|k| allowed(k, "job") && seen.insert(int(&k["job"]))).cloned().collect();
     if !now.is_empty() {
+        let Ok(tx) = c.unchecked_transaction() else { return };
         kids.extend(now.iter().filter_map(|w| kid(app, &j, &question(s, int(&w["to"]), st(&w["q"])), st(&w["q"]), w).ok()));
         (rec["kids"], rec["waits"]) = (json!(kids), json!(later));
         s.set(&key(id), rec);
-        return;
-    }
-    let ended = |k: &Value| s.job(int(&k["job"])).is_none_or(|k| over(&k));
-    if !later.is_empty() || !kids.iter().all(ended) {
-        return;
-    }
-    s.del(&key(id));
-    let got = format!("{BACK}\n{}", kids.iter().map(|k| told(s, k)).collect::<Vec<_>>().join("\n"));
-    let back = format!("{got}\n\n위 결과를 받아 원래 일을 이어서 마무리해 줘.");
-    if !kids.is_empty() && j.s("status") != "canceled" {
-        // 사람이 한 말이 아니라서 단계의 이름을 따로 준다. 도는 중이면 끝난 뒤에 잇는다
-        if work::carry_on(app, &j, &back, "맡긴 일의 결과를 받아 마무리하기") || work::say(app, id, &back).is_ok() {
-            return;
+        if !s.lost() {
+            let _ = tx.commit();
         }
-        tell(app, id, &got, Value::Null); // 이어 할 수 없으면 스레드에라도 남긴다
+        return;
     }
-    lastask::settle(app, owner(&j)); // 이어 할 것이 없으니 미뤄 둔 마지막 확인을 낸다
+    if !later.is_empty() || !kids.iter().all(|k| ready(s, int(&k["job"]))) {
+        return;
+    }
+    if kids.is_empty() {
+        s.del(&key(id));
+        drop(c);
+        lastask::settle(app, owner(&j));
+        return;
+    }
+    // 새 사용자 입력이나 정지를 덮지 않는다. 다음 주기에 다시 살핀다.
+    if !over(&j) || j.b("hold") || truthy(&s.get(&format!("later:{id}"))) {
+        return;
+    }
+    let versions: Vec<_> = kids
+        .iter()
+        .map(|k| {
+            let child = s.job(int(&k["job"])).unwrap_or_default();
+            json!({"job": k["job"], "finished": child.v("finished"), "status": child.s("status")})
+        })
+        .collect();
+    let receipt = json!({"round": rec["round"], "kids": versions});
+    let returned = format!("left_returned:{id}");
+    if s.get(&returned) == receipt {
+        s.del(&key(id));
+        return;
+    }
+    let got = kids.iter().map(|k| told(s, k)).collect::<Vec<_>>().join("\n");
+    let back = format!("{BACK}\n{got}\n\n위 결과를 받아 원래 일을 이어서 마무리해 줘.");
+    // 대기 삭제, 받은 판과 뒤이을 단계를 한꺼번에 확정한다. 중간에 꺼지면 모두 복구된다.
+    let Ok(tx) = c.unchecked_transaction() else { return };
+    if !s.requeue_followup(&j, &back, Some("맡긴 일의 결과를 받아 마무리하기"), json!({"error": null, "finished": null})) {
+        return;
+    }
+    s.set(&returned, receipt);
+    s.del(&key(id));
+    if s.lost() || tx.commit().is_err() {
+        return;
+    }
+    drop(c);
+    work::kick(app);
 }
 
 fn question(s: &Store, to: i64, q: &str) -> String {
@@ -226,7 +332,8 @@ fn question(s: &Store, to: i64, q: &str) -> String {
 }
 
 fn result(j: &Row) -> &str {
-    ["result_text", "summary", "error"].into_iter().map(|k| j.s(k)).find(|t| !t.is_empty()).unwrap_or("")
+    let fields = if matches!(j.s("status"), "failed" | "canceled") { ["error", "summary", "result_text"] } else { ["result_text", "summary", "error"] };
+    fields.into_iter().map(|k| j.s(k)).find(|t| !t.is_empty()).unwrap_or("")
 }
 
 fn told(s: &Store, kid: &Value) -> String {

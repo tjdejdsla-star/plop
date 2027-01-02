@@ -130,9 +130,20 @@ pub fn public(app: &A, j: &Row) -> Option<Value> {
         Some(Do::Fix) => b.fixing(),
         _ => vec![],
     };
-    let rows: Vec<Value> = b.rows().iter().map(|r| row(&b, r, doing.filter(|_| busy.contains(&r.key)))).collect();
+    let many = state == "left" && b.yours().len() > 1 && j.s("status") == "done";
+    let rows: Vec<Value> = b
+        .rows()
+        .iter()
+        .map(|r| {
+            let mut v = row(&b, r, doing.filter(|_| busy.contains(&r.key)));
+            if many && r.crit.claim == Some(Claim::Human) {
+                v["acts"] = json!(feedback(&b, j, r.no));
+            }
+            v
+        })
+        .collect();
     let (ok, all) = b.tally();
-    let sum = if b.why.is_empty() { String::new() } else { sum(state, all, ok) };
+    let sum = if b.why.is_empty() && state != "enough" { String::new() } else { sum(state, all, ok) };
     let say = hold::why(j).or_else(|| now_line(j).filter(|_| state == "working").map(String::from)).unwrap_or_else(|| sum.clone());
     let acts = acts(&b, j, state);
     Some(
@@ -143,7 +154,7 @@ pub fn public(app: &A, j: &Row) -> Option<Value> {
 /// 기준 한 줄. busy 는 지금 이 기준을 하고 있는 단계.
 fn row(b: &Book, r: &Line<'_>, busy: Option<Do>) -> Value {
     let got = b.why.get(r.key).cloned().unwrap_or_default();
-    let mark = match r.crit.claim {
+    let mark = match b.claim(r) {
         Some(Claim::Pass) => "pass",
         Some(Claim::Fail) => "fail",
         Some(Claim::Human) => "human",
@@ -200,9 +211,19 @@ fn read(how: &str, level: Level) -> String {
     fit(&level.line(told), 400)
 }
 
+fn feedback(b: &Book, j: &Row, no: usize) -> Vec<Value> {
+    [("fine", "잘 돼요"), ("repair", "다시 고치기")]
+        .into_iter()
+        .map(|(act, title)| hold::act(j, act, title, "finish", json!({"act":act,"ver":b.t.ver,"no":no,"rev":b.n})))
+        .collect()
+}
+
 fn acts(b: &Book, j: &Row, state: &str) -> Vec<Value> {
-    if state == "left" {
-        return vec![hold::act(j, "fine", "직접 봤어요, 잘 돼요", "finish", json!({"act": "fine"}))];
+    if state == "left" && j.s("status") == "done" {
+        return match b.yours().as_slice() {
+            [key] => feedback(b, j, b.no(key)),
+            _ => vec![],
+        };
     }
     let on = live(j) && b.t.end.is_none();
     let mut out = match Hold::of(j) {
@@ -236,7 +257,9 @@ pub fn card(app: &A, j: &Row) -> Option<Value> {
         _ if sum.is_empty() => ("아직 확인하기 전이에요", ""),
         _ => (sum, ""),
     };
-    Some(json!({"state": got["state"], "ok": got["ok"], "all": got["all"], "rows": got["rows"], "acts": got["acts"], "say": say, "sum": more}))
+    Some(
+        json!({"state": got["state"],"ver":got["ver"],"round":got["round"], "ok": got["ok"], "all": got["all"], "rows": got["rows"], "acts": got["acts"], "say": say, "sum": more}),
+    )
 }
 
 /// 확인하며 찍어 담아 둔 사진. 치웠으면 None.

@@ -131,9 +131,9 @@ function workRows(lines,entry=0,results=[],total=lines.length){
   return `<div class="work-row">${btn('thread',title+' 대화 열기',`<span class="grow"><b class="truncate">${t?displayName(t):esc(title)}</b>${hint?`<span class="truncate muted">${esc(hint)}</span>`:''}</span>${sign(phase)}`,'work'+tone(phase), {id:l.id,focus:'work'+entry+'-'+i})}
     ${icon('look',title+' 옆에서 보기','side',{id:l.id,job:r.job||t?.job||0},X.job&&(r.job||t?.job)===X.job?'chosen':'')}</div>`
  }).join('');
- const back=results.filter(r=>r.text).length;
- const head=entry&&total>1&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용',`<b>${total}개 스레드로 나눔</b><span class="meter" aria-hidden="true">${Array.from({length:total},(_,i)=>`<i class="${i<back?'full':''}"></i>`).join('')}</span><span>${back} / ${total}</span>${ic('fwd')}`,'text',{entry})}
-  <div class="grow"></div>${back>1?btn('combine','결과 모아 묻기',ic('gather')+'결과 모아 묻기','text',{entry}):''}</div>`:'';
+ const {summary,combine}=resultCounts(results);
+ const head=entry&&total>1&&results.length>0?`<div class="receipt">${btn('receipt','요청 #'+entry+' 세부 내용, '+summary,`<span>${esc(summary)}</span>${ic('fwd')}`,'text',{entry})}
+  <div class="grow"></div>${combine?btn('combine','결과 모아 묻기',ic('gather')+'결과 모아 묻기','text',{entry}):''}</div>`:'';
  return mapped||head?`<div class="worklist">${head}${mapped}</div>`:''
 }
 /* 프로젝트 대화. 스레드가 끝나거나 막히거나 물으면 plop 이 여기서 말로 전한다. 맡긴 줄에는 아직 전하지 않은 스레드만 남는다 */
@@ -429,7 +429,8 @@ function listen(){
 function desktopReply(){
  const d=draft(),field=q('#entry');
  if(!field||field.disabled||field.value||d.many||d.text||d.files.length||d.targets.length||d.reply||d.redo||d.whole||d.room||d.folder||d.perm||d.site||
-    X.busy||X.loading||X.loadError||X.tool||X.pending.has(currentKey())||ear||doing()||sayingHere()||q('#decision')?.childElementCount)return null;
+    X.busy||X.loading||X.loadError||X.tool||X.pending.has(currentKey())||ear||doing()||sayingHere()||
+    (X.thread?turnsHere().length:q('#decision')?.childElementCount))return null;
  if(X.thread)return +X.log?.id===+X.thread?followUp.thread(X.log):null;
  if(X.project)return followUp.room(X.room?.items,X.project);
  return isHome()&&sayId&&+sayId===+D.talk?.at(-1)?.id&&!q('#home-say')?.hidden?followUp.talk(D.talk):null
@@ -440,10 +441,12 @@ function renderNextReply(){
  if(next&&send.dataset.do==='send'){send.disabled=false;followUp.show(el,send,next,promptFor())}
  else if(send.dataset.phrase){followUp.show(el,send,null,promptFor())}
 }
-function sendDesktopReply(b){
+function insertDesktopReply(b){
  const next=desktopReply();
  if(!followUp.take(next,b))return false;
- draft().text=next.text;q('#entry').value=next.text;keepText();fitInput();renderControls();sendRequest();return true
+ const el=q('#entry');
+ draft().text=el.value=next.text;keepText();fitInput();renderControls();
+ el.focus({preventScroll:true});el.setSelectionRange(el.value.length,el.value.length);return true
 }
 function renderControls(){
  const lock=noAI(),field=q('#entry');field.disabled=lock;field.placeholder=promptFor();q('#composer').classList.toggle('locked',lock);

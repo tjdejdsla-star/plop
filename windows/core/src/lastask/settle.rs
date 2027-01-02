@@ -151,9 +151,9 @@ pub fn settle(app: &A, root: i64) {
         Rec { booked: rec.booked, ..Rec::default() }.save(s, root);
         return;
     }
-    rec.card = ask(s, &j, &rec, &lines);
-    rec.save(s, root);
-    s.note_quiet(root, "작업을 마치고 마지막 확인을 요청했어요.");
+    if ask(s, &j, &rec, &lines) > 0 {
+        s.note_quiet(root, "작업을 마치고 마지막 확인을 요청했어요.");
+    }
 }
 
 /// 시안을 고르는 동안 미뤄도 되는 것은 같은 일의 원본 반영만 묻는 카드뿐이다.
@@ -243,7 +243,8 @@ pub(super) fn ask(s: &Store, j: &Row, rec: &Rec, lines: &[Line]) -> i64 {
     let mut c = words::card(rec, lines, &chose, &hand);
     let (review, lead) = app_review(s, j, rec, lines.len() == 1 && hand.is_empty(), &mut c);
     let from = head(if j.b("title") { j.s("title") } else { "맡긴 일" }, 40);
-    let id = s.add_ask(NewAsk {
+    let approval = if rec.sites.is_empty() { Value::Null } else { site::preview::saved(s, j.i("id")) };
+    let card = NewAsk {
         kind: KIND.into(),
         title: c.ask,
         what: c.detail,
@@ -254,13 +255,32 @@ pub(super) fn ask(s: &Store, j: &Row, rec: &Rec, lines: &[Line]) -> i64 {
         quiet: true,
         why: Some(TIP.into()),
         more: json!({
+            "approval":approval["stamp"], "impact":approval["impact"],
             "say": c.say, "line": c.line, "lead": lead, "whole": c.full, "last": lines, "chose": chose, "self": hand,
             "out": rec.ship.is_some() || rec.items.iter().any(|x| x.out),
             "yes_label": c.yes, "no_label": c.no, "only": c.only, "fold": c.label, "stay": true,
             "parts": if review.is_null() { c.parts } else { vec![] }, "release": review,
         }),
         ..NewAsk::default()
-    });
+    };
+    // 카드가 먼저 보이면 그사이 고른 작업 위치를 뒤에 저장할 묶음이 덮을 수 있다.
+    // 둘 중 하나라도 저장하지 못하면 허락 단추도, 알림도 남기지 않는다.
+    let id = {
+        let root = j.i("id");
+        let conn = s.lock();
+        let Ok(tx) = conn.unchecked_transaction() else { return 0 };
+        let id = s.add_ask(card);
+        if id <= 0 {
+            return 0;
+        }
+        let mut linked = rec.clone();
+        linked.card = id;
+        linked.save(s, root);
+        if s.get(&super::key(root))["card"] != id || tx.commit().is_err() {
+            return 0;
+        }
+        id
+    };
     // 알림에는 메일 글이나 명령을 싣지 않는다
     if let Some(a) = s.ask(id) {
         if waiting_for_pick(s, &a) {
@@ -311,7 +331,9 @@ fn seats(app: &A, root: i64, was: &BTreeMap<String, String>) -> Vec<Seat> {
             let mut files = git(&s.origin).names(&["diff", "--name-only", "-z", &format!("{base}...{}", s.branch)]);
             let (n, tip) = (files.len(), tip(&s));
             files.truncate(FILES);
-            let missed = trial::missed(&app.store, root).map(|m| format!("검토를 통과하지 못했어요: {m}"));
+            let missed = trial::missed(&app.store, root)
+                .map(|m| format!("검토를 통과하지 못했어요: {m}"))
+                .or_else(|| trial::blocker(&app.store, root).map(|(_, line)| line));
             let mixed = was.get(&s.branch).is_some_and(|t| *t != tip).then(|| "중단한 작업의 변경 내용도 포함돼 있어요".to_string());
             let bad = missed.into_iter().chain(mixed).map(|b| dot(&b)).collect::<Vec<_>>().join(" ");
             Seat {
@@ -397,7 +419,7 @@ pub fn need_of(a: &Row) -> Value {
     let hand = if m["lead"].is_string() { list("self") } else { json!([]) };
     let mut out = json!({
         "kind": "ask", "form": "last", "text": a.s("title"), "note": line, "line": line, "detail": a.s("what"),
-        "detail_label": label,
+        "detail_label": label,"impact":m["impact"],
         "step": KIND, "items": items, "chose": list("chose"), "self": hand, "ref": format!("ask:{id}"), "job": a.v("job_id"), "acts": acts,
         "write": {"path": format!("/ask/{id}"), "body": {}, "key": "text", "hint": "고칠 곳 말하기"},
     });

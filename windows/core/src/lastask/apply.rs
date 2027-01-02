@@ -68,6 +68,7 @@ struct Chosen {
     skip: Vec<String>,
     later: Vec<String>,
     yes: String,
+    changed: bool,
 }
 
 /// 이대로 적용할 수 있나. 몇 초 뒤에 하는 허락은 기다리기 앞에 이것부터 본다.
@@ -93,6 +94,9 @@ fn chosen(app: &A, a: &Row, p: Press) -> Result<Chosen, No> {
     if ids.iter().all(|id| skip.contains(id)) {
         return Err(No::Stay("적용할 항목을 하나 이상 남겨 주세요.".into()));
     }
+    let selected = |x: &&Seat| !skip.contains(&x.id());
+    let changed = rec.sites.iter().any(|x| selected(&x))
+        && (!site::preview::matches(s, root, st(&more["approval"])) || rec.sites.iter().filter(selected).any(|x| x.changed()));
     let snapshot = &more["release"];
     if snapshot["ids"].as_array().into_iter().flatten().any(|x| !skip.iter().any(|id| id == x)) {
         let Some(j) = s.job(root) else { return Err(No::Stay(RUNNING.into())) };
@@ -105,7 +109,7 @@ fn chosen(app: &A, a: &Row, p: Press) -> Result<Chosen, No> {
             return Err(No::Closed(why.into()));
         }
     }
-    Ok(Chosen { rec, lines, skip, later, yes: st(&more["yes_label"]).into() })
+    Ok(Chosen { rec, lines, skip, later, changed, yes: st(&more["yes_label"]).into() })
 }
 
 pub(super) fn refuse(app: &A, a: &Row, p: Press) -> Option<No> {
@@ -116,10 +120,25 @@ pub(super) fn refuse(app: &A, a: &Row, p: Press) -> Option<No> {
 /// 적용하기. 화면에 보일 답을 준다.
 pub(super) fn apply(app: &A, a: &Row, p: Press) -> Result<String, No> {
     let (s, _one, id, root) = (&app.store, alone(), a.i("id"), a.i("job_id"));
-    let Chosen { rec, lines, skip, later, yes } = chosen(app, a, p)?;
+    let Chosen { rec, lines, skip, later, yes, changed } = chosen(app, a, p)?;
+    if changed {
+        if !s.close_last(id, "expired", "내용이 바뀌어서 카드를 새로 보냈어요") {
+            return Err(No::Closed("이미 답한 확인이에요.".into()));
+        }
+        site::preview::refresh(app, root);
+        // 원본과 같은 줄이 달라진 경우에는 작업 사본에서만 겹침을 풀고
+        // 다시 확인한다. 원본 반영, 예약, 외부 동작에는 이번 허락을 쓰지 않는다.
+        if rec.sites.len() == 1 && !site::overlapping(root).is_empty() && site::resolve_copy(app, root).is_ok() {
+            return Ok("충돌을 해결하고 있어요".into());
+        }
+        settle(app, root);
+        return Err(No::Closed("그사이 내용이 바뀌어서 카드를 새로 보냈어요. 다시 확인해 주세요.".into()));
+    }
     let kept: Vec<&str> = lines.iter().map(|l| l.id.as_str()).filter(|id| !skip.iter().any(|s| s == id)).collect();
     let n = lines.len() - kept.len();
-    s.close_last(id, "allowed", &if n > 0 { format!("{yes} · {n}개 제외") } else { yes.clone() });
+    if !s.close_last(id, "allowed", &if n > 0 { format!("{yes} · {n}개 제외") } else { yes.clone() }) {
+        return Err(No::Closed("이미 답한 확인이에요.".into()));
+    }
     let has = |id: &str| kept.contains(&id);
     let mut go = Go {
         aid: id,
@@ -214,14 +233,12 @@ fn again(s: &Store, root: i64, go: Go) {
 pub(super) fn finish(app: &A, root: i64, go: Go) -> String {
     let s = &app.store;
     let moved: Vec<&str> = go.sites.iter().filter(|x| x.changed()).map(|x| x.name.as_str()).collect();
-    if !moved.is_empty() {
-        s.note(root, &format!("{}: 카드를 낸 뒤에 내용이 바뀌어서 합치지 않았어요. 바뀐 내용으로 다시 확인할게요.", moved.join(", ")));
+    let outdated = !go.sites.is_empty() && s.ask(go.aid).is_some_and(|a| !site::preview::matches(s, root, st(&a.json("more")["approval"])));
+    if !moved.is_empty() || outdated {
+        let name = if moved.is_empty() { go.sites.iter().map(|x| x.name.as_str()).collect::<Vec<_>>().join(", ") } else { moved.join(", ") };
+        s.note(root, &format!("{}: 카드를 낸 뒤에 내용이 바뀌어서 합치지 않았어요. 바뀐 내용으로 다시 확인할게요.", name));
         // 저장 안 한 바뀜까지 담아 다시 보여 준다
-        site::each(app, root, |x| {
-            if go.sites.iter().any(|g| g.name == x.name) {
-                let _ = site::commit(x, root, &x.name);
-            }
-        });
+        site::preview::refresh(app, root);
         again(s, root, go);
         settle(app, root);
         return "내용이 바뀌어서 다시 확인할게요".into();

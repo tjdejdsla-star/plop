@@ -165,6 +165,12 @@ pub fn weigh(eyes: &[Eye], asked: &Asked, odd: &BTreeMap<String, Odd>, words: &B
         got[k] = json!(r);
         if r == "pass" {
             by[k] = json!([names(&ok), odd.get(k).map(|o| o.ok.clone()).unwrap_or_default()].concat());
+        } else if r == "unsure" {
+            // 두 대화가 실제로 시도하고 같은 기준에 확인 불가라고 답했나.
+            // 빈 답, 빠진 항목, 시도 없이 통과라고 한 답은 두 번째 시도로 세지 않는다.
+            let tried =
+                eyes.iter().filter(|e| !e.ran.is_empty() && !e.who.is_empty() && e.got.get(k).is_some_and(|(r, how)| *r == "unsure" && !how.trim().is_empty()));
+            by[k] = json!(tried.map(|e| &e.who).collect::<BTreeSet<_>>());
         }
     }
     json!({"got": got, "eyes": by, "why": why, "odd": split})

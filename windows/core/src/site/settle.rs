@@ -189,7 +189,7 @@ fn wait(app: &A, job: i64) -> Option<Why> {
     } else if app.store.job(job).is_some_and(|j| lastask::on(&app.store, &j)) {
         Some((LAST.0, LAST.1.into())) // 검토에서 안 된 것은 그 카드가 함께 말한다
     } else {
-        trial::failed(&app.store, job).then_some(("review", "실행 검토를 통과하지 못한 항목이 있어요".into()))
+        trial::blocker(&app.store, job)
     }
 }
 

@@ -14,7 +14,8 @@ fn held(id: i64, which: Which<'_>) -> Option<Site> {
 /// POST /site/N/both
 pub fn both(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    Ok(if put(app, &job(app, id)?, None)? {
+    let body = Value::Object(rq.body()?);
+    Ok(if super::preview::approve(app, id, st(&body["stamp"]), || put(app, &job(app, id)?, None))? {
         routes::said(app, id, json!({"ok": true}), "원본에 합쳤어요", "undo")
     } else {
         json!({"ok": true, "say": "둘 다 남겨서 합치고 있어요"}).into()

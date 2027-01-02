@@ -32,6 +32,9 @@ impl Run<'_> {
     // ---- 시키기
     /// 만드는 대화에 한 번 시킨다. 이 대화가 아직 일을 모르면 일 전체를 앞에 붙인다.
     pub fn ask(&mut self, text: &str, again: bool) -> Took {
+        self.request(text, again, false)
+    }
+    pub(super) fn request(&mut self, text: &str, again: bool, report: bool) -> Took {
         let s = &self.app.store;
         let mut said = text.to_string();
         if let Some(what) = self.circle.take() {
@@ -49,7 +52,7 @@ impl Run<'_> {
         let up = self.b.lock().up;
         let (model, effort) = if up { route::harder(&self.c.engine, &pick.model, pick.sent()) } else { (pick.model.clone(), pick.sent().into()) };
         let kind = if self.sid.is_some() { "followup" } else { "work" };
-        let took = self.call.go_as(said, self.sid.clone(), kind, (&model, &effort));
+        let took = self.call.go_as(said, self.sid.clone(), kind, (&model, &effort), report);
         self.unask();
         self.sid = s.job(self.jid).and_then(|j| j.os("session_id").map(String::from)).or(self.sid.take());
         if self.sid.is_some() {
@@ -134,11 +137,7 @@ impl Run<'_> {
         let (app, pick, e) = (self.app, &self.c.pick, &self.c.engine);
         let to_other = way == "ai" && self.more && !who::others(app, self.j, e.name()).is_empty();
         let said = self.b.lock().now().map(|m| m.said.clone()).unwrap_or_default();
-        handoff::leave(
-            app,
-            self.jid,
-            &Broken { label: &pick.label, model: &pick.model, fail: why, err: "", text: &said, began: self.call.began, dead: self.sid.as_deref() },
-        );
+        handoff::leave(app, self.jid, &Broken { label: &pick.label, model: &pick.model, fail: why, err: "", text: &said, dead: self.sid.as_deref() });
         app.store.update_job_quiet(self.jid, json!({"session_id": null, "followup": null}));
         if to_other {
             let (_, words, fail) = WHO.iter().find(|w| w.0 == why).unwrap_or(&WHO[1]);

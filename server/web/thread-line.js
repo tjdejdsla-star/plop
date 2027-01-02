@@ -13,6 +13,26 @@ function threadLine({pause,move,resize,log}){
   const key=r=>resultCard.keyOf(r);
   const jobs=()=>items.filter(it=>it.kind==='step'&&it.s!=='d'&&it.job);
   const pending=()=>turns.filter(turnCard.waits);
+  // 한 번에 한 장만 올리고 답하면 읽던 목록과 그 안의 위치를 되돌린다.
+  // 직접 다른 곳을 연 경우에는 사용자의 선택이 앞선다.
+  let prior=null,interrupted='';
+  function urgent(){
+    const next=pending().filter(x=>x.card.until>0).sort((a,b)=>a.card.until-b.card.until)[0]?.card.ref||'';
+    if(next===interrupted)return;
+    interrupted=next;
+    if(next){
+      const active=root.querySelector('.thread-line')?.getRootNode()?.activeElement;
+      if(active?.matches('input,textarea,[contenteditable]')&&active.closest('.tc')){interrupted='';return}
+      if(!prior)prior={panel,choice,top:root.querySelector('.thread-line .line-body')?.scrollTop||0};
+      panel='';choice=next;
+    }else if(prior){
+      const {top}=prior;
+      panel=prior.panel;choice=prior.choice;prior=null;
+      draw();
+      const body=root.querySelector('.thread-line .line-body');
+      if(body)body.scrollTop=top;
+    }
+  }
   // 실시간 소식은 화면 폭에 따라 줄여 오므로 원문과 줄인 말 모두 대화와 대조한다.
   function said(news){
     const clean=t=>(t||'').trim().replace(/\s+/g,' ');
@@ -86,6 +106,14 @@ function threadLine({pause,move,resize,log}){
       el.append(n);
     }
     const motion=el._fold=el.animate({height:[from+'px',to+'px']},{...timing,fill:'both'});
+    // Keep the actions inside the clipped drawer, including when a gesture reverses.
+    const controls=el.querySelector(':scope > .line-acts');
+    if(controls&&getComputedStyle(el).display==='flex'){
+      const folded={transform:'translateY(100%)',opacity:0},shown={transform:'none',opacity:1};
+      const row=controls.animate(leaving.length?[shown,folded]:[folded,shown],timing);
+      row.startTime=start;
+      motion.oncancel=()=>row.cancel()
+    }
     // 오래 멈춰 있던 화면의 마지막 프레임을 시작 시각으로 쓰지 않는다.
     motion.startTime=start;
     el._foldThread=id;
@@ -188,6 +216,7 @@ function threadLine({pause,move,resize,log}){
       if(w&&(stop?w.running&&!w.held:w.held))pause(+w.it.job,stop);
       return;
     }
+    prior=null;
     if(a.startsWith('question:')){
       choice=a.slice(9);panel='';
       if(turns.some(x=>x.card.ref===choice&&turnCard.comparing(x.card)))go=choice;
@@ -204,8 +233,9 @@ function threadLine({pause,move,resize,log}){
     }
   }
   function sync(host,thread,rows,asks,reader){
-    if(id!==thread){panel=choice='';order.clear();id=thread}
+    if(id!==thread){panel=choice=interrupted='';prior=null;order.clear();id=thread}
     root=host;items=rows;turns=asks;news=reader;
+    urgent();
     if(target?.id===+id&&asks.some(x=>x.card.ref===target.ref)){
       choice=target.ref;target=null;panel='';
     }

@@ -108,7 +108,12 @@ fn dispatch(app: &A) -> HashMap<i64, String> {
                 }
             }
             Ok(Go::Project) => {
-                app.store.update_job_quiet(jid, json!({"status": "running", "step": 2}));
+                {
+                    let _guard = app.store.lock();
+                    if paused(app) || !app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 2})) {
+                        continue;
+                    }
+                }
                 missions::step(app, jid);
                 lastask::settle(app, jid);
             }
@@ -317,7 +322,8 @@ impl Round<'_> {
         }
         let begun = {
             let _g = self.app.store.lock(); // 시작하려는 사이에 멈추기를 누를 수 있다
-            !crate::choice::waiting_for_reply(&self.app.store, jid)
+            !paused(self.app)
+                && !crate::choice::waiting_for_reply(&self.app.store, jid)
                 && !self.app.store.job(jid).is_some_and(|j| hold::yours(&j))
                 && self.app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 1, "started": now(), "error": null}))
         };
@@ -413,4 +419,20 @@ pub fn word(app: &A) -> &'static str {
         (_, false) => "busy",
         _ => "idle",
     }
+}
+
+#[test]
+fn a_pause_between_selecting_and_starting_also_stops_the_next_job() {
+    let d = super::tests::open(json!({}));
+    let id = d.add("허락을 받고 이어갈 일");
+    let j = d.app.store.job(id).unwrap();
+    let round = Round::new(&d.app);
+    let first = choose(&d.app, &j, &[]);
+    pause(&d.app, true);
+    assert!(!round.sit(&j, &first));
+    assert!(desk(&d.app).ids().is_empty());
+    assert_eq!(d.app.store.job(id).unwrap().s("status"), "queued");
+    pause(&d.app, false);
+    assert!(round.sit(&j, &first));
+    desk(&d.app).leave(id);
 }

@@ -36,6 +36,7 @@ pub fn ask(app: &A, job: i64, why: &str, files: &[String]) {
         more: json!({
             "say": "변경 내용을 아직 원본에 합치지 않았어요.",
             "does": shown,
+            "stamp": super::preview::saved(&app.store, job)["stamp"],
             "if_yes": yes,
             "if_no": "변경 내용은 그대로 보관하고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.",
             "yes_label": if clash { "다시 해결하기" } else { "그래도 합치기" }, "no_label": "나중에", "brief": true, "stay": true, "redo": clash,
@@ -67,7 +68,9 @@ pub fn answered(app: &A, kind: &str, _: &str, _: &str, extra: &Value) {
         let (app, job, redo) = (app.clone(), a.i("job_id"), a.json("more")["redo"] == true);
         App::thread("합치기", move || {
             if !redo {
-                routes::merge(&app, job);
+                if let Err(e) = super::preview::approve(&app, job, st(&a.json("more")["stamp"]), || Ok(routes::merge(&app, job))) {
+                    app.store.note(job, &e.msg);
+                }
             } else if let Err(why) = clash::redo(&app, job) {
                 app.store.note(job, &why);
             }

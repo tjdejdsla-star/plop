@@ -67,21 +67,80 @@ pub fn ending(app: &A, jid: i64) -> bool {
     kept(app, jid).is_some_and(|b| b.lock().t.end.is_some())
 }
 
-/// 직접 보실 것만 남은 일을 보고 좋다고 하셨다: 그것까지 통과로 적으면 완주다. AI 는 더 부르지 않는다.
-pub fn fine(app: &A, jid: i64) {
-    let Some(b) = kept(app, jid) else { return };
-    let yours = {
-        let b = b.lock();
-        if b.t.end.as_deref() == Some("left") {
-            b.yours()
-        } else {
-            vec![]
-        }
-    };
-    if !yours.is_empty() {
-        book::add(app, &b, &json!({"t": "say", "ok": yours}));
-        app.store.changed();
+const OLD: &str = "확인할 항목이나 결과가 달라졌어요. 최신 완주 기록을 열어 주세요.";
+const CHANGED: &str = "확인한 뒤 파일이 바뀌었거나 현재 상태를 대조할 수 없어요. 지금 결과를 다시 확인해 달라고 이어서 알려 주세요.";
+
+/// 확인할 것 목록에서 누르는 예전 단추. 한 건일 때만 대응시킨다.
+pub fn fine(app: &A, jid: i64) -> Result<(), Bad> {
+    let Some(saved) = kept(app, jid) else { return Ok(()) };
+    if saved.lock().t.end.as_deref() != Some("left") {
+        return Ok(());
     }
+    respond(app, jid, &json!({"act":"fine"}))
+}
+
+/// 기준 하나에 대한 당사자의 확인. 일 번호, 결과 판, 기록 순서, 기준 번호가 모두 맞아야 한다.
+/// 긴 파일 대조는 잠금 밖에서 하고, 기록과 차례를 바꾸는 순간에 다시 대조한다.
+fn respond(app: &A, jid: i64, req: &Value) -> Result<(), Bad> {
+    use crate::work::followup::{follow, Once};
+    let s = &app.store;
+    let old = || Bad::new(409, OLD);
+    let saved = kept(app, jid).ok_or_else(lost)?;
+    let repair = req["act"] == "repair";
+    let (key, no, step, snap) = {
+        let b = saved.lock();
+        if b.t.end.as_deref() != Some("left") || b.disk != Some(b.t.ver) {
+            return Err(old());
+        }
+        let yours = b.yours();
+        let key = if req.get("no").is_none() && req.get("rev").is_none() && req.get("ver").is_none() && !repair && b.t.says == 0 && b.t.ver == 1 {
+            let [one] = yours.as_slice() else { return Err(old()) };
+            one.clone()
+        } else {
+            if req["ver"] != b.t.ver || req["rev"] != b.n {
+                return Err(old());
+            }
+            yours.into_iter().find(|k| req["no"] == b.no(k)).ok_or_else(old)?
+        };
+        let no = b.no(&key);
+        (key, no, b.n, b.now().ok_or_else(old)?.snap.clone())
+    };
+    if !snap.intact() {
+        return Err(Bad::new(409, CHANGED));
+    }
+    let c = s.lock();
+    let j = s.job(jid).filter(|j| j.s("status") == "done" && j.s("effort") == crate::route::FINISH).ok_or_else(old)?;
+    if saved.lock().n != step || s.n("SELECT MAX(n) FROM finish_log WHERE job_id=?", [jid]) != step {
+        return Err(old());
+    }
+    let error = || Bad::new(500, "확인한 내용을 기록하지 못했어요. 다시 시도해 주세요.");
+    let tx = c.unchecked_transaction().map_err(|_| error())?;
+    let entry = if repair {
+        let text = format!("완주 기준 {no}번을 직접 확인했는데 잘 안 돼요. 이 항목을 다시 고치고 같은 조건에서 확인해 주세요. 이미 된 부분은 유지해 주세요.");
+        if !follow(app, &j, &text, &Once::default()) {
+            return Err(old());
+        }
+        // 새 요구를 한 줄 더 만들지 않고 같은 번호의 기준을 다시 연다.
+        let turn = crate::store::user_turn(&s.job(jid).ok_or_else(old)?);
+        json!({"t":"say","add":[[key,"human"]],"repair":key,"heard":[turn,text],"undone":true})
+    } else {
+        json!({"t":"say","ok":[key]})
+    };
+    let next = book::Book::answered(s, jid, step + 1, &entry).ok_or_else(error)?;
+    if !repair && !super::close::checked(s, &next) {
+        return Err(error());
+    }
+    if repair || next.yours().is_empty() {
+        let status = if repair { "dropped" } else { "done" };
+        s.x("UPDATE mine SET status=?,done_at=? WHERE kind='check' AND job_id=? AND status='open'", (status, now(), jid));
+    }
+    if s.lost() {
+        return Err(error());
+    }
+    tx.commit().map_err(|_| error())?;
+    *saved.lock() = next;
+    s.changed();
+    Ok(())
 }
 
 /// GET /jobs/N/finish
@@ -90,15 +149,17 @@ pub fn get(app: &A, rq: &Rq) -> Res {
     Ok(show::public(app, &j).ok_or_else(lost)?.into())
 }
 
-/// POST /jobs/N/finish {act: enough|fine}
+/// POST /jobs/N/finish {act: enough|fine|repair, ver, no, rev}
 pub fn post(app: &A, rq: &Rq) -> Res {
     let j = find(app, rq)?;
     let jid = j.i("id");
     kept(app, jid).ok_or_else(lost)?;
-    match st(&rq.body()?["act"]) {
-        "fine" => fine(app, jid),
+    let body = Value::Object(rq.body()?);
+    match st(&body["act"]) {
+        "fine" | "repair" => respond(app, jid, &body)?,
+
         "enough" => enough(app, jid).map_err(|why| Bad::new(400, why))?,
-        _ => return Err(Bad::new(400, "act 는 enough 나 fine 이에요.")),
+        _ => return Err(Bad::new(400, "act 는 enough, fine, repair 중 하나예요.")),
     }
     Ok(json!({"ok": true}).into())
 }

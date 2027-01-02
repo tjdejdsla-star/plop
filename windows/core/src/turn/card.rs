@@ -126,6 +126,9 @@ pub fn of(s: &Store, a: &Row) -> Value {
     if ship {
         with_ship(s, a, &c, &mut out);
     }
+    if let Some(v) = impact(s, a, &c) {
+        out["impact"] = v
+    }
     if c.grave {
         out["grave"] = json!(true);
     }
@@ -156,6 +159,42 @@ pub fn of(s: &Store, a: &Row) -> Value {
         out["hold"] = h;
     }
     out
+}
+
+// 카드를 위해 임의의 파일을 열지 않고 도구가 제시한 두 값만 쓴다.
+// 메일 주소와 첨부는 parts 안의 원래 줄을 그대로 둔다.
+fn impact(s: &Store, a: &Row, c: &Card) -> Option<Value> {
+    let mut v = json!({});
+    let input = a.json("tool_input");
+    let field = |names: &[&str]| names.iter().find_map(|key| input[*key].as_str()).unwrap_or_default();
+    let target = field(&["file_path", "path", "filePath", "source", "old_path"]);
+    if !target.is_empty() && a.b("tool_name") {
+        let (before, after) = match (input["old_string"].as_str(), input["new_string"].as_str()) {
+            (Some(b), Some(n)) => (b, n),
+            _ => (target, field(&["new_name", "newName", "new_path", "newPath", "destination", "destinationPath"])),
+        };
+        if !after.is_empty() && before != after {
+            let secret = [".env", ".pem", "password", "token", "id_rsa", "secret"].iter().any(|word| target.to_ascii_lowercase().contains(word));
+            if !secret {
+                let clean = |t: &str| crate::store::scrub(&one_line(t), 200);
+                if before != target {
+                    v["target"] = json!(clean(target))
+                }
+                v["before"] = json!(clean(before));
+                v["after"] = json!(clean(after));
+                v["undo"] = json!("되돌릴 수 있는지 확인하지 못했어요.");
+            }
+        }
+    }
+    if c.out || c.grave {
+        if let Some(id) = a.oi("job_id") {
+            let todo = site::preview::unchecked(s, id);
+            if !todo.is_empty() {
+                v["unchecked"] = json!(todo)
+            }
+        }
+    }
+    truthy(&v).then_some(v)
 }
 
 /// 무엇을 묻는지에 맞는 카드.

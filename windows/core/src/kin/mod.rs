@@ -3,6 +3,7 @@
 //! 같은 프로젝트에서 지금 하는 일은 겹치지 않아도 무엇을 하는지 짧게 알린다.
 //! 겹친 것을 합치는 것은 자리(site)가, 같은 곳을 고칠 일의 차례는 turns 가 맡는다.
 mod files;
+pub(crate) use files::in_site;
 pub mod joint;
 mod lines;
 #[cfg(test)]

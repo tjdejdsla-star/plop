@@ -145,8 +145,8 @@
 .work .muted{font-size:13px;font-weight:400}
 .work-row .icon{border-radius:8px}
 .work-row .icon svg{width:16px}
-.receipt{margin-top:6px}
-.receipt button{padding:0 3px;font-size:12px}
+.receipt{margin-top:8px;gap:4px;flex-wrap:wrap}
+.receipt button{padding:4px;font-size:13px;line-height:18px;min-height:32px;height:auto;max-width:100%;white-space:normal;text-align:left;font-variant-numeric:tabular-nums}
 .receipt button span{color:var(--faint)}
 .event-result{padding:12px 5px;white-space:normal;width:100%;line-height:1.55;margin-top:12px;border-top:1px solid var(--line);border-radius:0;align-items:flex-start}
 .event-result .grow>span{display:block;color:var(--mute);font-size:13px;margin-top:5px}
@@ -270,5 +270,7 @@
 @container pane (width < 420px){.inputActions :is([data-do=expand-entry],#engine .truncate:not(:empty)+small){display:none}#scope{max-width:120px}}
 
 #entry[data-idle-hint]::placeholder{color:var(--mute);opacity:1}
-#composer .send.follow-up{opacity:.68}
-#composer .send.follow-up:hover{opacity:1}
+#composer .send.follow-up{background:transparent;color:var(--mute);border-radius:9px;min-width:38px;padding:0}
+#composer .send.follow-up svg{display:none}
+#composer .send.follow-up::after{content:attr(data-accept);font-size:12px;font-weight:550;line-height:20px;border:1px solid var(--edge);border-radius:6px;padding:0 5px}
+#composer .send.follow-up:hover{color:var(--ink);background:var(--hover)}

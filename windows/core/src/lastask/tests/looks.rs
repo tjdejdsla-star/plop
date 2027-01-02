@@ -362,3 +362,26 @@ fn a_folder_named_like_a_recipient_is_not_shown_as_one() {
     let lines = words::lines(&of(vec![], vec![Item { why: "준비하려고 해요.".into(), ..s.bash(1, &cmd, "") }]));
     assert!(!lines[0].parts.is_empty() && lines[0].parts.iter().all(|p| p["as"] != "who"), "{:?}", lines[0].parts);
 }
+
+/// 대기 카드와 그 카드가 가리키는 선택을 한 번에 저장한다.
+#[test]
+fn a_last_card_and_its_actions_are_saved_together_before_anyone_can_answer() {
+    let s = crate::store::memory_store();
+    let root = s.add_job(crate::store::NewJob { title: "표 만들기".into(), ..Default::default() });
+    let j = s.job(root).unwrap();
+    let dir = shop();
+    let rec = of(vec![], vec![peek(&dir)]);
+    let present = || s.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='pending'", [root]);
+    s.script("CREATE TEMP TRIGGER failed_link BEFORE INSERT ON kv WHEN NEW.k LIKE 'lastask:%' BEGIN SELECT RAISE(ABORT,'link'); END;");
+    assert_eq!(settle::ask(&s, &j, &rec, &words::lines(&rec)), 0);
+    assert_eq!(present(), 0);
+    assert!(Rec::load(&s, root).items.is_empty());
+    s.script("DROP TRIGGER failed_link");
+    let id = settle::ask(&s, &j, &rec, &words::lines(&rec));
+    assert!(id > 0);
+    let stored = Rec::load(&s, root);
+    assert_eq!(stored.card, id);
+    assert_eq!(stored.items.len(), 1);
+    assert_eq!(stored.items[0].cwd, rec.items[0].cwd);
+    assert_eq!(present(), 1);
+}

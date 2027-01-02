@@ -141,19 +141,19 @@ button.rt-it:active{opacity:.72}
 .tk-missing{font-size:12px;line-height:18px;color:var(--s-mute)}
 .sent-with{display:block}.sent-with+.tx{display:block;margin-top:7px}
 /* 답에 적힌 스레드 이름: 글줄 사이에 놓이는 옅은 이름표. 줄 높이를 벌리지 않고, 긴 이름은 줄인다 */
-:is(.rt,.md) .rt-th[class]{display:inline-flex;align-items:baseline;gap:4px;max-width:min(100%,280px);height:22px;min-height:0;margin:0 1px;padding:0 7px 0 6px;border-radius:7px;background:color-mix(in srgb,var(--s-ink) 7%,transparent);color:var(--s-ink);font-size:.94em;font-weight:500;line-height:22px;vertical-align:baseline;white-space:nowrap}
+:is(.rt,.md) .rt-th[class]{box-sizing:border-box;display:inline-flex;align-items:baseline;gap:6px;max-width:min(calc(100% - 12px),280px);min-height:28px;margin:2px 6px;padding:3px 10px;border-radius:8px;background:color-mix(in srgb,var(--s-ink) 7%,transparent);color:var(--s-ink);font-size:.94em;font-weight:500;line-height:22px;vertical-align:baseline;white-space:nowrap}
 .rt-th svg{flex:none;align-self:center;width:14px;height:14px;fill:none;stroke:var(--s-mute);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .rt-th span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* 안내 줄: 말은 흐리게, 스레드 이름표만 또렷하게 */
 .rt-say,.md.has-lead>:first-child{font-size:13px;font-weight:400;line-height:24px;color:var(--s-mute);overflow-wrap:anywhere;text-wrap:pretty}
 .rt-say{min-width:0}
-:is(.rt-say,.md.has-lead>:first-child) .rt-th[class]{box-sizing:border-box;max-width:min(calc(100% - 2px),280px);font-size:13px}
+:is(.rt-say,.md.has-lead>:first-child) .rt-th[class]{font-size:13px}
 .md.has-lead>.md-p:first-child{margin-bottom:0;padding-block:2px;letter-spacing:-.01em;word-break:keep-all}
 .md.has-lead>.md-p:first-child+*{margin-top:8px}
 :is(.rt,.md) button.rt-th[class]:focus-visible{outline:2px solid var(--s-ink);outline-offset:2px}
 @media(pointer:coarse){
   .md.has-lead>.md-p:first-child button.rt-th[class]{position:relative;overflow:visible}
-  .md.has-lead>.md-p:first-child button.rt-th[class]::after{content:"";position:absolute;inset:-11px -1px}
+  .md.has-lead>.md-p:first-child button.rt-th[class]::after{content:"";position:absolute;inset:-8px -2px}
 }
 .th-reply-body.has-lead:has(>:only-child){padding:0;box-shadow:none!important}   /* 전할 말이 윗말뿐이면 옮겼다는 줄처럼 말풍선 없이 */
 @media(hover:hover){:is(.rt,.md) button.rt-th[class]:hover{background:color-mix(in srgb,var(--s-ink) 12%,transparent)}}

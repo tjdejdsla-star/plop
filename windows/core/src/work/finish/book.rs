@@ -62,6 +62,8 @@ pub struct Book {
     brief: String,
     pub text: BTreeMap<String, String>,
     pub why: BTreeMap<String, Seen>,
+    // 뒤로 돌아갈 때 판정만 남고 실패했던 새 판의 근거가 붙지 않게 한다.
+    proofs: BTreeMap<i64, BTreeMap<String, Seen>>,
     pub odd: BTreeMap<String, Odd>,
     pub made: BTreeMap<i64, Made>,
     /// 지금 파일들이 있는 판. 고치는 동안의 파일은 어느 판도 아니다
@@ -116,6 +118,7 @@ impl Book {
             brief: String::new(),
             text: BTreeMap::new(),
             why: BTreeMap::new(),
+            proofs: BTreeMap::new(),
             odd: BTreeMap::new(),
             made: BTreeMap::new(),
             disk: None,
@@ -143,6 +146,16 @@ impl Book {
         b
     }
 
+    /// 사용자 답은 기록과 재개, 판정이 모두 저장된 다음에만 화면의 표를 바꾼다.
+    pub(super) fn answered(s: &Store, jid: i64, n: i64, e: &Value) -> Option<Self> {
+        if s.x("INSERT INTO finish_log(job_id,n,at,data) VALUES(?,?,?,?)", (jid, n, now(), e.to_string())) != 1 {
+            return None;
+        }
+        let mut b = Self::open(s, jid);
+        b.brief = b.glance();
+        (b.n == n && s.x("UPDATE jobs SET finish=? WHERE id=?", (&b.brief, jid)) == 1).then_some(b)
+    }
+
     fn take(&mut self, n: i64, at: f64, e: &Value) {
         let (t, step) = (st(&e["t"]), self.t.step.as_ref().map(|s| s.job));
         self.n = n;
@@ -156,14 +169,27 @@ impl Book {
             return;
         }
         self.last = t.into();
-        if ["done", "fault"].contains(&t) && !self.t.waits_for(e) {
+        if ["done", "fault", "changed"].contains(&t) && !self.t.waits_for(e) {
             return; // 멈춘 뒤에 늦게 온 답
         }
         if !matches!(t, "start" | "go" | "hold" | "long") || (t == "hold" && e["why"] != "restart") || truthy(&e["touched"]) {
             self.witnesses.clear();
         }
         let had: BTreeSet<String> = self.t.crits.keys().cloned().collect();
+        let before = self.t.ver;
         self.t.apply(e);
+        if self.t.ver != before {
+            self.proofs.insert(before, self.why.clone());
+            if let Some(seen) = self.proofs.get(&self.t.ver) {
+                self.why = seen.clone();
+            } else {
+                for (k, c) in &self.t.crits {
+                    if c.claim == Some(Claim::Human) && self.why.get(k).is_some_and(|s| s.r == "fail") {
+                        self.why.insert(k.clone(), Seen { r: "unsure".into(), how: "고친 뒤 같은 동작을 다시 해 봐 주세요.".into(), ..Seen::default() });
+                    }
+                }
+            }
+        }
         for (k, x) in e["text"].as_object().into_iter().flatten() {
             if self.t.crits.contains_key(k) && (t == "say" || !had.contains(k)) {
                 self.text.insert(k.clone(), st(x).into());
@@ -204,8 +230,20 @@ impl Book {
                 self.better.clear();
                 for k in e["add"].as_array().into_iter().flatten().map(|p| st(&p[0])) {
                     self.words.insert(k.into());
-                    self.why.remove(k);
+                    if e["repair"] == k {
+                        let how = format!("사용자가 {}번을 직접 확인했는데 잘 안 된다고 했어요.", self.no(k));
+                        self.why.insert(k.into(), Seen { r: "fail".into(), how, who: vec!["사용자".into()], ..Seen::default() });
+                    } else {
+                        self.why.remove(k);
+                    }
                 }
+            }
+            "changed" | "final" if e["snap"].is_object() => {
+                self.maker.clear();
+                self.last_words.clear();
+                self.better.clear();
+                self.why.clear();
+                self.odd.clear();
             }
             "open" => self.last_words.clear(),
             "long" => self.long = true,
@@ -248,10 +286,18 @@ impl Book {
         keys.into_iter().enumerate().map(|(i, (key, crit))| Line { no: i + 1, key, text: self.text.get(key).map_or("", |t| t), crit }).collect()
     }
 
+    /// 마지막 판의 근거가 아직 모자라면 이전 통과를 완료로 표시하지 않는다.
+    pub fn claim(&self, r: &Line<'_>) -> Option<Claim> {
+        match r.crit.claim {
+            Some(Claim::Pass) if !self.t.enough_proof(r.key, r.crit) => None,
+            other => other,
+        }
+    }
+
     /// (통과한 기준의 수, 모두 몇 개)
     pub fn tally(&self) -> (usize, usize) {
         let rows = self.rows();
-        (rows.iter().filter(|r| r.crit.claim == Some(Claim::Pass)).count(), rows.len())
+        (rows.iter().filter(|r| self.claim(r) == Some(Claim::Pass)).count(), rows.len())
     }
 
     pub fn new_key(&self, more: usize) -> String {
