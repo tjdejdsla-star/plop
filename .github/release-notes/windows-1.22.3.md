@@ -14,6 +14,8 @@
 - 긴 답에서 내 질문으로 돌아가거나, 맨 아래로 내리거나, 진행 단계를 접고 펼칠 때 읽던 위치가 튀는 문제를 고쳤어요.
 
 **하던 일을 이어 갈 때**
+- 답을 기다리는 중에 결과 화면을 열어도 새 답이 도착하면 최신 내용으로 바뀌어요. 긴 답에 내 말이 가려지면 돌아가는 단추를 누를 시간을 남겨요.
+- 다른 컴퓨터에 연결한 상태에서 한 줄 창으로 보낸 부탁이 전달되지 않던 문제를 고쳤어요. 답을 받지 못한 채 같은 부탁을 다시 보내면 먼저 접수 여부를 확인해요.
 - 검토 중에 부탁을 바꾸면 새 요청부터 반영해요. 고칠 곳이 남으면 그 부분을 먼저 보고, 마지막에 전체를 확인해요.
 - 검토가 끊기면 요청과 결과물이 같은지 대조해요. 둘 다 그대로면 확인한 항목을 건너뛰고 남은 일부터 이어 가요.
 - 자동화에서 ‘실패한 테스트 확인하기’를 고르면 평일 오전 9시로 예약돼요. 첫 작업이 1초 안에 끝나도 아이폰 연결 안내가 보여요.
@@ -50,7 +52,9 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 - The × clears the search text and keeps your filters. Opening a memo or terminal during a refresh keeps that view on screen.
 - Your place now holds when you return to a question, scroll to the end or expand and collapse progress.
 
-**Resume a review**
+**Pick up where you left off**
+- Results refresh even if a follow-up finishes while the page is loading. If a long reply moves your message out of view, the shortcut back stays visible long enough to tap.
+- Fixed quick entry when connected to another computer. If a reply is lost, retrying the same request checks its receipt before creating any more work.
 - New instructions take priority. When fixes remain, plop checks those parts first and finishes with a full review.
 - After an interruption, plop compares the request and the files. If both are unchanged, it resumes at the remaining checks.
 - The failed test example in Automations schedules a check for 9 a.m. on weekdays. The iPhone connection tip appears even if your first task takes less than a second.

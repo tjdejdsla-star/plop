@@ -60,7 +60,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 
 pub use attach::{bring_in, save as save_files, MARK as ATT_MARK};
-pub use capture::send;
+pub use capture::{send, send_remote_line};
 pub use doing::thing;
 pub use marks::{cut, is_ack};
 pub use reply::aid;

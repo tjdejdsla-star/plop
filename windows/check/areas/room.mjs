@@ -65,7 +65,11 @@ async function starting(t) {
     await t.gone(layer('set-scope'));
     await t.heard('간판 글 써 줘');
     await t.heard('장부 맞춰 줘');
-    await t.sees('#messages >> text=2 / 2', 30);
+    const receipt = '#messages .receipt ' + does('receipt');
+    await t.sees(receipt + ' >> text=완료 2', 30);
+    await t.same(() => t.text(receipt), '완료 2', '두 작업 모두 끝나지 않았어요');
+    await t.sees('#messages .receipt ' + does('combine'));
+    await t.until(async () => (await t.count('#messages .heard article')) === 2, '완료한 두 결과가 각각 한 번씩 보이지 않아요');
   });
   await t.check('대화 맨 위의 새 스레드: 이름을 적는 창이 나오고, 취소하면 아무것도 생기지 않음', async () => {
     const had = (await t.threads()).length;

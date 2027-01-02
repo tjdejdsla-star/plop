@@ -96,9 +96,11 @@ Check '집 PC 를 쓰는 동안 한 줄 창으로 보내면: 집 컴퓨터가 �
     $here, $there = @(Threads).Count, (Far-Threads).Count
     Show-Line
     [Win]::Write('집에서 할 일 둘')
+    $null = Until { (Written) -eq '집에서 할 일 둘' } '한 줄 창에 글이 들어오지 않았어요' 3
     Press-Keys 0x0D
     $null = Until { (Far-Threads).Count -gt $there } '집 컴퓨터에 생기지 않아요' 30
     $null = Until { -not (Line-Shown) } '보낸 뒤에도 숨지 않아요' 5
+    Must (@(Far-Threads).Count -eq ($there + 1)) '집 컴퓨터에 여러 건이 생겼어요'
     Must (@(Threads).Count -eq $here) '이 PC 에도 스레드가 생겼어요'
 }
 Check '집 컴퓨터가 꺼져 있으면: 창에 닿지 않는다고 나오고, 단추로 이 PC 에 돌아올 수 있음' {

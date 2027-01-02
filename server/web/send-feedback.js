@@ -110,7 +110,8 @@ const sendTok = (() => {
     const s = active.get(pane);
     if (!s || owner !== s.owner || s.confirmed) return;
     s.confirmed = true;
-    s.expire = setTimeout(() => cancel(pane, owner), ttl);
+    // 아직 말풍선이 그려지지 않은 경우에도 화면을 영구히 붙들지 않는다.
+    s.expire = setTimeout(() => cancel(pane, owner), ttl * 2);
     s.wake = setTimeout(() => {
       if (active.get(pane) !== s) return;
       s.ready = true;
@@ -149,6 +150,15 @@ const sendTok = (() => {
     const above = r.bottom < bottom;
     const mode = visible ? 'mark' : above ? 'up' : 'down';
     if (!s.notice || s.mode !== mode) {
+      // 접수 시점이 아니라 처음 보인 시점부터 센다. 긴 답이 내 말을 밀어 내면
+      // 이동 단추를 한 번은 누를 시간만큼 남긴다. 다시 스크롤해도 늘어나지 않는다.
+      const now = performance.now();
+      if (!s.until || (!visible && !s.findShown)) {
+        s.until = Math.max(s.until || now + ttl, now + 1800);
+        if (!visible) s.findShown = true;
+        clearTimeout(s.expire);
+        s.expire = setTimeout(() => cancel(pane, s.owner), s.until - now);
+      }
       const keepFocus = s.notice && document.activeElement === s.notice;
       s.notice?.remove();
       const n = document.createElement(visible ? 'span' : 'button');

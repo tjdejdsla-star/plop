@@ -35,19 +35,29 @@ function openHash(first){
   /* 목록에는 프로젝트마다 요즘 스레드 몇 개뿐이다. 거기 없으면 그 스레드 하나를 받아 둔다. 컴퓨터가 바빠 못 받으면 2초 뒤에 세 번까지 */
   const fetchOne=async(kind,id)=>{
     tries++;busy=true;
-    try{ const r=await jget(kind==='thread'?'/threads/'+id:'/threads?job='+id);for(const t of kind==='thread'?[r]:r?.threads||[])if(+t?.id)TC[t.id]=t;tries=3 }catch(_){}
+    try{
+      const r=await jget(kind==='thread'?'/threads/'+id:'/threads?job='+id);
+      if(serial===hashRequest&&revision===S.navRevision){
+        for(const t of kind==='thread'?[r]:r?.threads||[])if(+t?.id)TC[t.id]=t;
+        tries=3;
+      }
+    }catch(_){}
     busy=false;
   };
   const tryIt=()=>{
     if(serial!==hashRequest||(location.hash&&location.hash!==hash&&!(restore&&threadRoute(location.hash))))return;
     if(revision!==S.navRevision){consume();return}
     const [kind,id]=key.split(':');
+    // 완료 목록이 대화 목록보다 먼저 올 수 있다. 연결한 대화가 없다고
+    // 확인되기 전에는 단독 결과 화면으로 넘어가지 않는다.
+    const byJob=kind==='job'||kind==='done';
+    const finished=byJob&&S.on&&(D.done||[]).some(x=>String(x.id)===id);
     const ready=S.on && (kind==='msg'?(D.msgs||[]).some(x=>x.id===id)||n>8:   // 목록에는 요즘 글뿐이다. 거기 없으면 그 글만 받는다
       kind==='memo'?S.digAt>=since||n>20:
       kind==='ask'?(D.asks||[]).some(x=>String(x.id)===id)||pendingRows().some(x=>x.need?.ref===key)||n>8:   // 벌써 답한 것이면 목록에 없다
       kind==='thread'?!!findT(+id)[1]:
-      kind==='job'||kind==='done'?(D.done||[]).some(x=>String(x.id)===id)||!!threadOfJob(id):true);
-    if(!ready&&S.on&&n%8===2&&!busy&&tries<3&&/^(thread|job|done)$/.test(kind)&&/^\d+$/.test(id))fetchOne(kind,id);
+      byJob?!!threadOfJob(id)||(finished&&tries===3&&!busy):true);
+    if(!ready&&S.on&&(n%8===2||finished&&!tries)&&!busy&&tries<3&&/^(thread|job|done)$/.test(kind)&&/^\d+$/.test(id))fetchOne(kind,id);
     const wide=ready&&deskOpen(kind,id);   // 넓은 화면이 열었으면 true, 목록이 아직이면 null, 좁은 화면의 일이면 false
     if((!ready||wide===null)&&++n<60){ setTimeout(tryIt,250);return }
     consume();

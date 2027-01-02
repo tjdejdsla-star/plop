@@ -17,7 +17,7 @@ pub(super) fn capture(app: &A, rq: &Rq) -> Res {
 }
 
 /// 화면이 보낸 것과 같은 길로 맡긴다. 저장해 둔 말을 눌러 맡길 때도 쓴다.
-pub fn send(app: &A, rq: &Rq, mut body: Map<String, Value>) -> Res {
+pub fn send(app: &A, rq: &Rq, body: Map<String, Value>) -> Res {
     let src = match (&rq.from, body.get("from").map(st).unwrap_or("")) {
         (Peer::Phone(_), _) => "phone",
         (_, "shortcut") => "shortcut",
@@ -29,18 +29,37 @@ pub fn send(app: &A, rq: &Rq, mut body: Map<String, Value>) -> Res {
         return bad(403, "맡긴 일은 새 부탁만 보낼 수 있어요. 다른 스레드에 물을 것은 plop 도구(plop_ask_thread)로 해 주세요.");
     }
     let origin = if job { "job".to_string() } else { source(rq) };
-    let pending = peers::delivery::number_legacy(&app.store, &mut body, &origin)?;
-    let result = once::scoped(&app.store, &body, &origin, || {
+    with_receipt(app, body, &origin, |d| receive(app, d, src, job)).map(Reply::Json)
+}
+
+/// Windows 한 줄 창은 웹 화면을 열지 않는다. 선택한 컴퓨터로만 보내며,
+/// 접수 후 응답이 유실되면 같은 글을 다시 보내는 대신 접수증만 확인한다.
+pub fn send_remote_line(app: &A, name: String, text: String) -> Result<(), Bad> {
+    let body = Map::from_iter([("mac".into(), Value::String(name)), ("text".into(), Value::String(text)), ("from".into(), json!("windows"))]);
+    with_receipt(app, body, "here", |d| {
+        peers::hand(app, &Value::Object(d.clone()))?.ok_or_else(|| Bad::new(409, "연결한 컴퓨터가 바뀌었어요. 다시 골라 주세요."))
+    })
+    .map(|_| ())
+}
+
+fn with_receipt(
+    app: &A,
+    mut body: Map<String, Value>,
+    origin: &str,
+    receive_once: impl FnOnce(&Map<String, Value>) -> Result<Value, Bad>,
+) -> Result<Value, Bad> {
+    let pending = peers::delivery::number_legacy(&app.store, &mut body, origin)?;
+    let result = once::scoped(&app.store, &body, origin, || {
         // 프리셋·첨부가 바뀌거나 기기 부하가 달라져도 처음 선택한 곳만 조회한다.
-        if let Some(out) = peers::delivery::resume(app, &body, &origin)? {
+        if let Some(out) = peers::delivery::resume(app, &body, origin)? {
             return Ok(out);
         }
-        receive(app, &body, src, job)
+        receive_once(&body)
     });
     if let Some((key, id)) = pending {
         peers::delivery::release_legacy(&app.store, &key, &id, result.is_ok());
     }
-    Ok(Reply::Json(result?))
+    result
 }
 
 fn source(rq: &Rq) -> String {

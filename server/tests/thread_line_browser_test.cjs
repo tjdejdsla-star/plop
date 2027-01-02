@@ -6,7 +6,7 @@ const html=fs.readFileSync(process.env.PLOP_HTML||root+'/web/index.html','utf8')
 const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8WQAAAAASUVORK5CYII=','base64');
 const said=i=>({kind:'talk',who:i%2?'me':'plop',id:i,done:true,at:1792039500+i,text:'일정 '+i+'번에 맞춰 사진과 안내 문구를 정리했어요.'});
 /* 스레드 하나를 연 화면. more 에 넣고 sync 하면 새 소식이 온 것과 같다 */
-async function stage(browser,width,{dark,asked=[],card,seen,height=844,steps=2,to='thread:7',lang='ko',hasTouch=false,waiting,now,tools=false}){
+async function stage(browser,width,{dark,asked=[],card,seen,height=844,steps=2,to='thread:7',lang='ko',hasTouch=false,waiting,now,tools=false,unlisted=false}){
  const page=await browser.newPage({viewport:{width,height},hasTouch,colorScheme:dark?'dark':'light',reducedMotion:dark?'reduce':'no-preference',serviceWorkers:'block'});
  page.setDefaultTimeout(6000);
  const errors=[],posts=[],sent={},wide=width>900;
@@ -29,6 +29,8 @@ async function stage(browser,width,{dark,asked=[],card,seen,height=844,steps=2,t
    const u=new URL(r.request().url()),k=u.pathname;
    if(u.origin!=='http://plop.test')return r.abort();
    if(k==='/')return r.fulfill({contentType:'text/html',body:html});
+   // 완료 소식이 먼저 오고 최근 목록에는 없는 대화. 일 번호로 찾을 때만 돌려준다.
+   if(unlisted&&k==='/threads')return r.fulfill({json:{threads:u.searchParams.get('job')==='20'?[row()]:[]}});
    if(k==='/app.js'&&process.env.PLOP_JS)return r.fulfill({path:process.env.PLOP_JS,contentType:'text/javascript'});
    if(k==='/late.png')return setTimeout(()=>r.fulfill({contentType:'image/png',body:photo}).catch(()=>{}),1300);
    if(tools&&k==='/health')return r.fulfill({json:{features:{workfolders:1}}});
@@ -393,8 +395,8 @@ async function enter(browser,width){
  console.log('통과',width,'물음이 있는 스레드 열기');
 }
 /* 완료 알림에는 일 번호만 온다. 그 일의 마지막 결과를 열고, 앞서 온 새 결과는 남겨 둔다. */
-async function notified(browser,width){
- const at=await stage(browser,width,{to:'done:20'});
+async function notified(browser,width,unlisted=false){
+ const at=await stage(browser,width,{to:'done:20',unlisted});
  await at.land(3);
  await at.line.getByText('새 결과 1개').waitFor();
  await at.click('result:20:2');await at.land(2);
@@ -408,7 +410,7 @@ async function notified(browser,width){
  await at.visible(at.wide?'#messages':'.wd-th').getByText('일정 103번').waitFor();await at.wait(300);
  assert(Math.abs(await at.top()-90)<3,'알림을 본 뒤에도 결과로 끌려갔어요');
  await at.close();
- console.log('통과',width,'완료 알림과 남은 새 결과');
+ console.log('통과',width,unlisted?'최근 목록에 없는 완료 알림':'완료 알림과 남은 새 결과');
 }
 /* 보기가 여럿인 물음: 창이 낮거나 자판이 올라와도 정하는 단추는 칸 안에 다 보이고, 대화와 작성칸도 남는다 */
 const pick={form:'choose',text:'어느 차로 예약할까요?',note:'부모님이 타고 내리기 가장 편해요',
@@ -766,6 +768,7 @@ async function finishRows(browser,width,dark){
      ]);
      for(const r of runs)if(r.status==='rejected'){console.error(w,r.reason);process.exitCode=1}
    }
+   for(const w of widths)if(w<=900)await notified(browser,w,true);
    for(const w of widths)if(w>900)await limitNotice(browser,w);
    await Promise.all(widths.map(w=>folding(browser,w)));
    for(const w of [320,390,760,1440])await Promise.all(['ko','en'].map(lang=>design(browser,w,lang)));

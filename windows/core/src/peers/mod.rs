@@ -262,7 +262,7 @@ fn bound(d: &Value) -> bool {
 }
 
 /// POST /capture 의 mac: 고른 컴퓨터의 plop 에 넘긴다. 여기서 할 것이면 None.
-pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
+pub(crate) fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
     let Some(name) = pick(app, st(&d["mac"]).trim())? else { return Ok(None) };
     if bound(d) {
         return if d["mac"] == "auto" {

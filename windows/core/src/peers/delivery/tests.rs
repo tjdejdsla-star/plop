@@ -197,3 +197,45 @@ fn a_shortcut_without_an_id_recovers_the_pending_delivery_after_restart() {
     }));
     assert_eq!(post(&s, "phone", "/capture", &req).1["parts"][0]["id"], 8);
 }
+
+#[test]
+fn windows_line_queries_a_lost_ack_without_resending_or_creating_a_local_job() {
+    let dir = crate::temp::data("windows-line-lost-ack");
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+    let (s, r) = (open(&rt, &dir.join("sender.db")), open(&rt, &dir.join("receiver.db")));
+    pair(&s, 17);
+    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (seen, remote) = (calls.clone(), r.clone());
+    let text = "방문자 수를 표로 만들어 줘";
+    *s.of::<Fixture>().0.lock() = Some(Arc::new(move |path, v| {
+        let mut calls = seen.lock();
+        calls.push(path.into());
+        assert!(once::valid(st(&v["rid"])));
+        if path == "/capture" {
+            assert_eq!(v["text"], text);
+            assert_eq!(v["from"], "windows");
+            assert!(v["mac"].is_null());
+            let (code, reply) = post(&remote, "pc", path, v);
+            assert_eq!(code, 200, "{reply}");
+            return None;
+        }
+        assert_eq!(path, CHECK);
+        assert!(v.get("text").is_none());
+        (calls.len() > 2).then(|| post(&remote, "pc", path, v))
+    }));
+    let send = || crate::talk::send_remote_line(&s, "서재".into(), text.into());
+    assert_eq!(send().unwrap_err().code, 503);
+    send().unwrap();
+    assert_eq!(*calls.lock(), ["/capture", CHECK, CHECK]);
+    // 자동 분류를 기다릴 때도 수신한 부탁과 접수증은 하나다.
+    let replies = r.store.q("SELECT rid,reply FROM capture_receipts", []);
+    assert_eq!(replies.len(), 1);
+    assert!(valid(&replies[0].json("reply")));
+    assert_eq!(s.store.one("SELECT rid FROM capture_routes", []).unwrap().s("rid"), replies[0].s("rid"));
+    assert_eq!(r.store.n("SELECT COUNT(*) FROM talk WHERE role='me'", []), 1);
+    assert_eq!(r.store.one("SELECT text FROM talk WHERE role='me'", []).unwrap().s("text"), text);
+    assert_eq!(s.store.n("SELECT COUNT(*) FROM talk WHERE role='me'", []), 0);
+    assert_eq!(s.store.n("SELECT COUNT(*) FROM jobs", []), 0);
+    assert_eq!(s.store.n("SELECT COUNT(*) FROM kv WHERE k LIKE 'capture_pending:%'", []), 0);
+    assert_eq!(s.store.n("SELECT COUNT(*) FROM capture_routes WHERE state='received' AND origin='here'", []), 1);
+}

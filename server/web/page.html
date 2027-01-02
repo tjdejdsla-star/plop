@@ -10765,6 +10765,7 @@ function doneOf(id){
 }
 function openJobResult(id){
   if(!Number.isSafeInteger(+id)||+id<=0) return;
+  DN.request=+id;
   push({t:'done',id:'job:'+(+id)});
 }
 function doneHTML(id,m){ const {p,t,d,jid}=doneOf(id); const title=(t&&t.t)||(d&&d.title)||XC[jid]?.job?.title||'결과';
@@ -11031,11 +11032,15 @@ try{ if(typeof thRender==='function'){ const _tr=thRender; thRender=function(){ 
 function lgThread(id){ const [p,t]=findT(id); if(!(SW.cur&&SW.cur.v==='th'&&+SW.cur.id===+id)) swGo({v:'th',id:+id,p:(t&&t.raw&&t.raw.project)||''}); }
 /* 결과 화면: 맨 위에 결과 카드, 그 아래 글 전체. 자세히에서는 그 사이에 바뀐 파일·가지·차례·권한, 맨 아래에 AI 가 남긴 말 */
 function doneFill(id){
-  const {jid,d}=doneOf(id), news=JSON.stringify([d?.summary,d?.next,d?.report?.execution,d?.super]), changed=DN.id===id&&DN.news!==news;
+  const {jid,d}=doneOf(id), active=(D.jobs||[]).find(j=>+j.id===+jid);
+  const news=JSON.stringify([jid,active?.status,active?.followup,d?.day,d?.at,d?.took,d?.summary,d?.next,d?.report?.head,d?.report?.execution,d?.super]);
+  // 같은 번호로 이어서 맡긴 결과도 다시 열 때와 작업 상태가 바뀔 때는 새로 읽는다.
+  const changed=DN.request===+jid||DN.id!==id||DN.news!==news;
+  DN.request=null;
   if(DN.id!==id)hostDn.textContent='';
   Object.assign(DN,{id,news});
   if(!jid){ hostDn.textContent='연결된 결과가 없어요. 대화에서 최근 작업을 확인해 주세요.';return }
-  const draw=()=>{ if(DN.id===id)donePaint(jid,d) };
+  const draw=()=>{ if(DN.id===id&&DN.news===news)donePaint(jid,d) };
   const named=d||XC[jid]?.job;   // 줄에도 목록에도 없는 일은 불러온 뒤에야 제목을 안다
   if(XC[jid]?.at)draw();
   else if(!hostDn.firstChild)hostDn.innerHTML='<div class="th-dots"><i></i><i></i><i></i></div>';
@@ -11083,9 +11088,13 @@ const XV=()=>{ try{ return localStorage.getItem('plopView')==='expert' }catch(_)
 const XC={}; let FEAT=null;
 function featLoad(){ jget('/health').then(r=>{ FEAT=(r&&r.features)||{}; HP.mine=(r&&r.mine)||[]; try{ HP.v=String((r&&r.version)||''); HP.at=String((r&&r.computer&&r.computer.name)||''); }catch(_){} kick() }).catch(()=>{ FEAT={} }); }
 const XOK=()=>!!(FEAT&&+FEAT.expert>=1);
-function xLoad(jid,cb,force){ const c=XC[jid]||(XC[jid]={}); if(c.busy){ (c.wait||(c.wait=[])).push(cb); return; } if(!force&&c.at&&c.view===XV()&&Date.now()-c.at<15000){ cb(c); return; } c.busy=true; c.view=XV();
+function xLoad(jid,cb,force){ const c=XC[jid]||(XC[jid]={}); if(c.busy){ if(force||c.view!==XV())c.refetch=true; (c.wait||(c.wait=[])).push(cb); return; } if(!force&&c.at&&c.view===XV()&&Date.now()-c.at<15000){ cb(c); return; } c.busy=true; c.view=XV();
   const g=p=>fetch(API+p).then(r=>r.status===404?{none:1}:r.ok?r.json():null).catch(()=>null);
-  const xo=XV()&&XOK(); Promise.all([g('/jobs/'+jid+'?cards=3'),g('/site/'+jid),xo?g('/jobs/'+jid+'/trace'):null,xo?g('/jobs/'+jid+'/diff'):null,XV()?g('/permissions/log?job='+jid):null]).then(([j,s,t,d,pl])=>{ c.plog=pl&&!pl.none&&pl.counts?pl:null; c.busy=false; c.at=Date.now();
+  const xo=XV()&&XOK(); Promise.all([g('/jobs/'+jid+'?cards=3'),g('/site/'+jid),xo?g('/jobs/'+jid+'/trace'):null,xo?g('/jobs/'+jid+'/diff'):null,XV()?g('/permissions/log?job='+jid):null]).then(([j,s,t,d,pl])=>{
+    c.busy=false;
+    // 읽는 중에 다음 소식이 왔다. 늦게 끝난 이전 답으로 덮지 않고 한 번 더 읽어 모인 요청에 답한다.
+    if(c.refetch){ c.refetch=false; xLoad(jid,cb,true); return }
+    c.plog=pl&&!pl.none&&pl.counts?pl:null; c.at=Date.now();
     c.job=(j&&j.job)||c.job||null; c.gone=!!(j&&!j.job); c.site=s&&!s.none&&Array.isArray(s.sites)?s:null; c.trace=t&&!t.none?t:null; c.diff=d&&!d.none&&Array.isArray(d.files)?d:null; c.x=!!(t&&!t.none);
     const w=c.wait||[]; c.wait=null; [cb,...w].forEach(f=>{ try{ f(c) }catch(e){ console.warn('wx',e) } }); }); }
 const fmtN=n=>{ n=+n||0; return n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?Math.round(n/1e3)+'k':String(n); };
@@ -11708,7 +11717,7 @@ function onClick(e){
     case 'pjmade': go('made',v); break;
     case 'pjmsg': inboxVisit(id); break;
     case 'pjmine': sheetMine((D.mine||[]).find(m=>String(m.id)===String(id))); break;
-    case 'retrydone': DN.sig=''; doneFill(DN.id); break; case 'done': openThread(id); break; case 'dopen': { const t=threadOfJob(id); t?openThread(t.id):openJobResult(id); break }
+    case 'retrydone': DN.news=''; doneFill(DN.id); break; case 'done': openThread(id); break; case 'dopen': { const t=threadOfJob(id); t?openThread(t.id):openJobResult(id); break }
     case 'back': back(); break;
     case 'xdf': { e.preventDefault(); const s_=$('#xd-'+v); if(s_) s_.scrollIntoView({behavior:'smooth',block:'start'}); break; }
     case 'spine': S.stack=S.stack.slice(0,isSplit(S.page)?+t.dataset.i:+t.dataset.i+1); render(true); lgFor(); break;

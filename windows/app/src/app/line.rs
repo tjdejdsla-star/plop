@@ -6,9 +6,8 @@ use super::say;
 use super::win::{self, Face, Place};
 use super::window::scale;
 use plop_core::app::A;
-use plop_core::peers::{self, watch};
+use plop_core::peers::watch;
 use plop_core::{i18n, talk};
-use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -276,7 +275,7 @@ impl Line {
         let (core, door) = (self.core.clone(), self.door.clone());
         self.core.rt.spawn_blocking(move || {
             let sent = match watch::shown(&core) {
-                Some(name) => peers::hand(&core, &json!({"mac": name, "text": text, "from": "windows"})).map(|_| ()),
+                Some(name) => talk::send_remote_line(&core, name, text),
                 None => talk::take(&core, talk::Line { text, src: "windows".into(), mode: "auto".into(), ..Default::default() }).map(|_| ()),
             };
             door.send(Word::Sent(sent.map_err(|e| e.msg)));

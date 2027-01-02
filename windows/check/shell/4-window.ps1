@@ -73,16 +73,19 @@ function Film($x, $y, $side, $n) {
     $clock, $end = [Diagnostics.Stopwatch]::StartNew(), 60000
     while ($clock.ElapsedMilliseconds -lt $end) {
         if ($end -eq 60000 -and (Drawn).Count -gt $n) { $end = $clock.ElapsedMilliseconds + 1000 }
+        $at = $clock.ElapsedMilliseconds
         $one = Grab $x $y $side
         foreach ($again in 1..4) {
+            # 연달아 바로 읽으면 같은 덜 그려진 가로 띠가 두 번 찍힌다. 다음 화면과 대조한다.
+            Start-Sleep -Milliseconds 16
             $next = Grab $x $y $side
             $same = [Win]::Apart($one.dots, $next.dots, 24) -lt 0.01
             $one.picture.Dispose()
             $one = $next
             if ($same) { break }
         }
-        [pscustomobject]@{ at = $clock.ElapsedMilliseconds; dots = $one.dots; picture = $one.picture }
-        Start-Sleep -Milliseconds 25
+        [pscustomobject]@{ at = $at; stable = $same; dots = $one.dots; picture = $one.picture }
+        Start-Sleep -Milliseconds 9
     }
 }
 # 찍은 것에서 고르게 열둘을 뽑아 한 장으로 남긴다
@@ -108,7 +111,10 @@ Check '창을 열 때: 처음 맺힌 물방울이 홈의 물방울과 같은 자
         }
         Film-Strip $film 200 'window-열기'
         $last, $grown = $film[-1], ($film[0].at + 700)   # 맺혀서 다 자라기까지
-        $far = @($film | Where-Object at -gt $grown | ForEach-Object { [math]::Round([Win]::Apart($_.dots, $last.dots, 24), 3) })
+        $settled = @($film | Where-Object at -gt $grown)
+        Must ($settled.Count -ge 2) '물방울이 다 자란 뒤에 견줄 화면이 모자라요'
+        Must (@($settled | Where-Object { -not $_.stable }).Count -eq 0) '물방울이 다 자란 뒤에도 화면이 계속 달라요'
+        $far = @($settled | ForEach-Object { [math]::Round([Win]::Apart($_.dots, $last.dots, 24), 3) })
         Write-Host "     $($film.Count)장, 마지막과 다른 몫: $far"
         Must (($far | Measure-Object -Maximum).Maximum -lt 0.06) "물방울이 바뀌거나 비는 때가 있어요: $far"
     } finally { Set-Dark $false }
