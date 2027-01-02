@@ -154,7 +154,7 @@ pub fn go(app: &A, id: i64) -> Option<Value> {
         Ok(out) => out,
         Err(e) => {
             s.x("UPDATE signals SET state='new' WHERE id=?", [id]);
-            note!("바깥 신호를 맡기지 못했어요: {}", e.msg);
+            note!("외부 알림을 처리하지 못했어요: {}", e.msg);
             return None;
         }
     };
@@ -180,7 +180,7 @@ pub fn skip(app: &A, id: i64) -> Option<Value> {
 /// 시험 알림의 카드를 닫는다 → 그 스레드.
 pub fn close_trial(s: &Store, id: i64) -> Option<i64> {
     let thread = take(s, id, "skip")?.i("thread");
-    say(s, thread, "시험이라 할 일은 없어요.", id);
+    say(s, thread, "테스트라 할 일은 없어요.", id);
     s.changed();
     Some(thread)
 }
@@ -231,9 +231,9 @@ fn need(r: &Row) -> Value {
         "ref": format!("signal:{id}"), "step": "맡길지 고르기", "source": r.s("source"),
     });
     if !r.b("trusted") {
-        out["note"] = json!("처음 보는 곳에서 온 신호라 묻기만 해요. '늘 맡기기'를 누르면 다음부터 이 곳은 믿어요.");
+        out["note"] = json!("처음 보는 곳에서 온 알림이라 먼저 물어봐요. '항상 맡기기'를 누르면 다음부터 묻지 않아요.");
         if let Some(acts) = out["acts"].as_array_mut().filter(|_| r.b("who")) {
-            let mut trust = act("trust", "늘 맡기기");
+            let mut trust = act("trust", "항상 맡기기");
             trust["place"] = json!("more");
             acts.push(trust);
         }

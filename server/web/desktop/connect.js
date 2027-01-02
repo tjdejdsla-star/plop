@@ -1,4 +1,4 @@
-/* 설정 › AI 의 "바깥 연결": 캘린더, 메일, 드라이브. 로그인은 사람이 claude.ai 의 커넥터 화면에서 하고, plop 은 연결됐는지만 본다.
+/* 설정 › AI 의 "외부 연결": 캘린더, 메일, 드라이브. 로그인은 사람이 claude.ai 의 커넥터 화면에서 하고, plop 은 연결됐는지만 본다.
    연결하고 이 창으로 돌아오면 저절로 다시 확인한다 */
 const OUTER_AT='https://claude.ai/settings/connectors';
 const OUTER_NAME={calendar:'Google 캘린더',mail:'Gmail',drive:'Google 드라이브'};
@@ -61,11 +61,11 @@ function gitRow(){
 function outerBox(){
  if(Date.now()-outer.read>15000)outerLoad();
  const git=gitRow();
- if(!outer.items?.length)return git&&s3box('바깥 연결',[git]);
- return s3box('바깥 연결',[...outer.items.map(outerRow),git].filter(Boolean))
+ if(!outer.items?.length)return git&&s3box('외부 연결',[git]);
+ return s3box('외부 연결',[...outer.items.map(outerRow),git].filter(Boolean))
 }
 /* 연결하고 이 창으로 돌아오면 저절로 확인하므로, 손으로 다시 확인하는 것은 더 보기에 둔다 */
-const outerAgain=()=>outer.items?.length?s3r('바깥 연결 상태',`<button type="button" class="s3b" data-s3="linklook"${outerLooking()?' disabled':''}>다시 확인</button>`):'';
+const outerAgain=()=>outer.items?.length?s3r('외부 연결 상태',`<button type="button" class="s3b" data-s3="linklook"${outerLooking()?' disabled':''}>다시 확인</button>`):'';
 doc.addEventListener('click',e=>{
  const b=e.target.closest?.('#wdS [data-s3^=link]');if(!b)return;
  e.stopPropagation();

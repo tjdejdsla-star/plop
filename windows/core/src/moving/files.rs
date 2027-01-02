@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// 통째로 옮기는 폴더와 화면의 말
 const FOLDERS: [(&str, &str); 5] =
-    [("memory", "기억 파일"), ("addons", "내 기능의 파일"), ("daily", "하루 정리"), ("prompts", "내가 고친 지시문"), ("locales", "내가 더한 말")];
+    [("memory", "기억 파일"), ("addons", "내 기능의 파일"), ("daily", "하루 정리"), ("prompts", "내가 고친 지시문"), ("locales", "내가 추가한 단어")];
 const ALONE: [&str; 4] = ["i18n.json", "project_rules.json", "auto-allow.txt", "newapp.env"];
 /// 새 plop 이 아는 자리의 상태(site/rec.rs). 다른 낱말이 하나라도 있으면 기록이 통째로 읽히지 않는다
 const PLACES: [&str; 7] = ["open", "held", "merged", "empty", "dropped", "undone", "left"];
@@ -54,7 +54,7 @@ impl Ledger {
         if self.dry || same {
             return Ok(1);
         }
-        write_file(&at, body).map(|_| 1).map_err(|e| format!("{rel} 파일을 새 자료 폴더에 적지 못했어요: {e}"))
+        write_file(&at, body).map(|_| 1).map_err(|e| format!("{rel} 파일을 새 자료 폴더에 저장하지 못했어요: {e}"))
     }
 
     fn file(&mut self, from: &Path, rel: &str) -> Result<usize, String> {
@@ -95,7 +95,7 @@ impl Aside {
     pub fn take(shelf: Option<&Path>) -> Result<Aside, String> {
         let mut out = Aside::default();
         let Some(shelf) = shelf else { return Ok(out) };
-        let why = |e| format!("여기서 하던 일의 파일을 backups 폴더로 치우지 못했어요: {e}. plop 을 끄고 명령 창에서 다시 해 주세요.");
+        let why = |e| format!("여기서 진행하던 작업의 파일을 backups 폴더로 옮기지 못했어요: {e}. plop 을 종료하고 명령 창에서 다시 해 주세요.");
         fs::create_dir_all(shelf).map_err(why)?;
         for (at, to) in NUMBERED.map(|dir| (conf::data().join(dir), shelf.join(dir))) {
             if at.is_dir() {
@@ -147,7 +147,7 @@ pub fn bring(old: &Old, seen: &Seen, to: &mut Ledger) -> Result<Vec<Line>, Strin
         rec["job"] = json!(job);
         places += to.put(&format!("site/{job}.json"), rec.to_string().as_bytes())?;
     }
-    out.push(Line::new("코드 일의 작업 자리 기록", places, "가지와 원본은 있던 자리에 그대로 있어요."));
+    out.push(Line::new("코드 작업의 폴더 기록", places, "브랜치와 원본은 원래 위치에 그대로 있어요."));
     Ok(out)
 }
 

@@ -7,6 +7,8 @@ use crate::result::light;
 use crate::taken::{self, clean, docs, ext_of, up};
 use base64::Engine;
 use regex::Regex;
+use std::collections::BTreeSet;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -103,7 +105,7 @@ fn check(f: &Value) -> Result<File, Bad> {
             return bad(400, "첨부 파일이 비어 있어요.");
         }
         if raw.len() as u64 > up::AT_ONCE {
-            return bad(413, "이 화면에서는 파일 하나를 70MB까지 보낼 수 있어요. 더 큰 파일은 plop 을 새로 고친 뒤 다시 붙여 주세요.");
+            return bad(413, "이 화면에서는 파일 하나를 70MB까지 보낼 수 있어요. 더 큰 파일은 plop 을 새로 고친 뒤 다시 첨부해 주세요.");
         }
         (From::Sent(raw), clean(st(&f["name"]), 120), st(&f["type"]).to_string())
     };
@@ -125,15 +127,11 @@ pub fn save(files: &Value) -> Result<(String, usize), Bad> {
     let stamp = fmt("%H%M%S", at);
     let mut lines = vec![];
     for (i, f) in got.iter().enumerate() {
-        let path = free_name(&dir, &format!("{stamp}-{}", i + 1), &f.ext);
-        let kept = match &f.from {
-            From::Sent(raw) => write_file(&path, raw),
-            From::Up(at) => std::fs::create_dir_all(&dir).and_then(|()| up::place(at, &path)),
-        };
-        if let Err(e) = kept {
-            note!("첨부를 저장하지 못했어요: {e}");
-            return bad(500, "첨부를 저장하지 못했어요. 작업 폴더에 쓸 수 있는지 확인해 주세요.");
-        }
+        let path = keep_at(&dir, &format!("{stamp}-{}", i + 1), &f.ext, |path| match &f.from {
+            From::Sent(raw) => write_file(path, raw),
+            From::Up(at) => up::place(at, path),
+        })
+        .map_err(could_not_keep)?;
         lines.push(line(f, &path));
     }
     Ok((format!("{MARK}{}{LOOK}", lines.join("\n")), got.len()))
@@ -156,11 +154,7 @@ pub(super) fn pictures(sent: Vec<&str>) -> Result<Vec<Option<Pic>>, Bad> {
     let (dir, stamp) = (conf::attach_dir().join(day(at)), fmt("%H%M%S", at));
     let keep = |(i, raw): (usize, Option<Vec<u8>>)| {
         let Some(raw) = raw else { return Ok(None) };
-        let path = free_name(&dir, &format!("{stamp}-{}", i + 1), "jpg");
-        if let Err(e) = write_file(&path, &raw) {
-            note!("표시한 곳의 그림을 저장하지 못했어요: {e}");
-            return bad(500, "첨부를 저장하지 못했어요. 작업 폴더에 쓸 수 있는지 확인해 주세요.");
-        }
+        let path = keep_at(&dir, &format!("{stamp}-{}", i + 1), "jpg", |path| write_file(path, &raw)).map_err(could_not_keep)?;
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         Ok(Some(Pic { url: format!("/att/{}/{name}", day(at)), path }))
     };
@@ -172,18 +166,47 @@ pub fn bring_in(found: &[(PathBuf, String)]) -> Option<String> {
     let at = now();
     let (dir, stamp) = (conf::attach_dir().join(day(at)), fmt("%H%M%S", at));
     let copy = |(i, (from, say)): (usize, &(PathBuf, String))| {
-        let to = free_name(&dir, &format!("{stamp}-{}", i + 1), &ext(from));
-        std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(from, &to)).ok()?;
+        let to = keep_at(&dir, &format!("{stamp}-{}", i + 1), &ext(from), |to| std::fs::copy(from, to).map(drop)).ok()?;
         Some(format!("- 사진: {}\n  {say}", to.display()))
     };
     let lines: Vec<String> = found.iter().enumerate().filter_map(copy).collect();
     (!lines.is_empty()).then(|| format!("{MARK}{}{LOOK}\n(사용자가 말한 최근 그림을 plop 이 찾아 붙인 것이다.)", lines.join("\n")))
 }
 
-fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
-    let taken = |s: &str| std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with(&format!("{s}.")));
-    let name = std::iter::once(stem.to_string()).chain((2..).map(|k| format!("{stem}-{k}"))).find(|s| !taken(s)).unwrap_or_default();
-    dir.join(if ext.is_empty() { name } else { format!("{name}.{ext}") })
+fn could_not_keep(e: io::Error) -> Bad {
+    note!("첨부를 저장하지 못했어요: {e}");
+    Bad::new(500, "첨부를 저장하지 못했어요. 작업 폴더에 쓸 수 있는지 확인해 주세요.")
+}
+
+/// 같은 초에 여러 대화가 파일을 보내도 먼저 고른 이름은 쓰는 도중에 다시 내주지 않는다.
+/// 이름을 정할 때만 잠근다. 큰 파일을 옮기거나 사진을 적는 동안에는 다른 첨부도 받을 수 있다.
+fn keep_at(dir: &Path, stem: &str, ext: &str, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<PathBuf> {
+    static WRITING: parking_lot::Mutex<BTreeSet<PathBuf>> = parking_lot::Mutex::new(BTreeSet::new());
+    struct Slot(PathBuf);
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            WRITING.lock().remove(&self.0);
+        }
+    }
+
+    std::fs::create_dir_all(dir)?;
+    let slot = {
+        let mut pending = WRITING.lock();
+        let mut used = BTreeSet::new();
+        for entry in std::fs::read_dir(dir)? {
+            let file = entry?.file_name();
+            let name = file.to_string_lossy();
+            if name.starts_with(stem) {
+                used.insert(name.split('.').next().unwrap_or_default().to_owned());
+            }
+        }
+        let choices = std::iter::once(stem.to_owned()).chain((2..).map(|n| format!("{stem}-{n}")));
+        let base = choices.filter(|s| !used.contains(s)).map(|s| dir.join(s)).find(|p| pending.insert(p.clone()));
+        Slot(base.ok_or_else(|| io::Error::other("첨부 이름이 부족해요."))?)
+    };
+    let path = slot.0.with_extension(ext);
+    write(&path)?;
+    Ok(path)
 }
 
 fn line(f: &File, path: &Path) -> String {
@@ -268,5 +291,51 @@ mod tests {
         for (day, name) in [(r"\\evil\share", "101112-1.png"), ("2026-01-02", r"\\evil\a.png"), ("..", "101112-1.png"), ("2026-01-02", "101112-1.png:x")] {
             assert_eq!(place(day, name), None, "{day} {name}");
         }
+    }
+
+    #[test]
+    fn simultaneous_marks_keep_their_own_photos() {
+        let _dir = crate::temp::data("simultaneous-marks");
+        let together = std::sync::Barrier::new(12);
+        let sent = std::thread::scope(|scope| {
+            let requests: Vec<_> = (0..12u8)
+                .map(|n| {
+                    let start = &together;
+                    scope.spawn(move || {
+                        let bytes = [0xff, 0xd8, 0xff, n, 0xff, 0xd9];
+                        let pic = format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+                        start.wait();
+                        let kept = pictures(vec![&pic]).unwrap().pop().unwrap().unwrap();
+                        (kept, bytes)
+                    })
+                })
+                .collect();
+            requests.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>()
+        });
+        let urls = sent.iter().map(|(pic, _)| &pic.url).collect::<std::collections::HashSet<_>>();
+        assert_eq!(urls.len(), sent.len());
+        for (pic, bytes) in sent {
+            assert_eq!(std::fs::read(pic.path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_reserved_name_survives_other_writes_and_is_released_on_failure() {
+        let dir = crate::temp::folder("attachment-names");
+        let put = |ext, bytes: &[u8]| keep_at(&dir, "120001-1", ext, |path| write_file(path, bytes)).unwrap();
+        let first = put("", b"first");
+        let other = put("tar.gz", b"other");
+        let failed = keep_at(&dir, "120001-1", "png", |path| {
+            assert_eq!(path, dir.join("120001-1-3.png"));
+            let nested = put("jpg", b"nested");
+            assert_eq!(nested, dir.join("120001-1-4.jpg"));
+            Err(io::Error::other("시험"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(put("webp", b"retry"), dir.join("120001-1-3.webp"));
+        assert_eq!(first, dir.join("120001-1"));
+        assert_eq!(other, dir.join("120001-1-2.tar.gz"));
+        assert_eq!(std::fs::read(first).unwrap(), b"first");
+        assert_eq!(std::fs::read(other).unwrap(), b"other");
     }
 }

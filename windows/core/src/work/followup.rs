@@ -8,7 +8,7 @@ use crate::permissions::{levels::Level, round};
 use crate::store::{Row, Store, RECOVER_AGAIN};
 use crate::threads::{self, stopped};
 use crate::util::*;
-use crate::{engines, lastask, models};
+use crate::{drafts, engines, lastask, models};
 use serde_json::{json, Value};
 
 pub const AMEND_HEAD: &str = "\n\n[뒤에 들어온 요청으로 바뀐 점 - 앞의 지시와 다르면 이것을 따른다]\n";
@@ -101,6 +101,7 @@ pub fn follow(app: &A, j: &Row, text: &str, once: &Once<'_>) -> bool {
         let level = once.level(s, j);
         let hit = s.requeue_followup(j, text, None, f);
         if hit {
+            drafts::told(s, j, text);
             round::open(s, j.i("id"), level);
             if !once.lead.is_empty() {
                 s.update_job_quiet(j.i("id"), json!({"followup": format!("{}{text}", once.lead)}));
@@ -132,7 +133,7 @@ pub fn say(app: &A, jid: i64, text: &str) -> Result<(), String> {
             app.store.note(jid, "지금 하는 것을 끝낸 뒤 이어서 할게요.");
         }
         // "B안으로 해 줘" 는 새로 시키는 말이 아니라 시안을 고른 말이다
-        _ if crate::drafts::heard(app, jid, text).is_some() => {}
+        _ if drafts::heard(app, jid, text).is_some() => {}
         _ => {
             lastask::heard(&app.store, &j, text);
             if !app.store.requeue_followup(&j, text, None, json!({"error": null, "finished": null})) {
@@ -181,6 +182,7 @@ pub fn amend(app: &A, jid: i64, text: &str, once: &Once<'_>) -> Result<(), Strin
         return if follow(app, &j, text, once) { Ok(()) } else { Err("그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.".into()) };
     }
     once.change(&app.store, &j);
+    drafts::told(&app.store, &j, text);
     if j.s("status") == "running" && desk(app).at(jid, |_| ()).is_some() {
         let key = format!("amend:{jid}");
         // 멈추는 사이에 또 바꾸면 두 말을 모두 전한다
@@ -270,7 +272,9 @@ pub fn hand_down(app: &A, jid: i64) {
             app.store.del(&later_key(jid));
             let words = words.join("\n\n");
             lastask::heard(&app.store, &j, &words);
-            app.store.requeue_followup(&j, &words, None, Value::Null);
+            if app.store.requeue_followup(&j, &words, None, Value::Null) {
+                drafts::told(&app.store, &j, &words);
+            }
             return;
         }
         "canceled" => app.store.del(&later_key(jid)),
@@ -362,7 +366,7 @@ fn can_take(app: &A, c: &Chosen) -> Result<(), (u16, String)> {
         return Err((409, "이 AI 는 지금 쓸 수 없어요. 설정 > AI 에서 확인해 주세요.".into()));
     }
     match rests(app, c) {
-        Some(until) => Err((409, format!("{} 사용량을 다 써서 {}까지 쉬어요. 그 전에는 다른 AI 가 맡아요.", ga(&e.label()), engines::when_ko(until)))),
+        Some(until) => Err((409, format!("{} 사용량을 모두 써서 {}까지 쓸 수 없어요. 그때까지는 다른 AI가 맡아요.", ga(&e.label()), engines::when_ko(until)))),
         None => Ok(()),
     }
 }

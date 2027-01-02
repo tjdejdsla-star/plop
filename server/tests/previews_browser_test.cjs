@@ -56,7 +56,7 @@ for(const width of [1440,390,980]){
    if(k==='/threads/7')return r.fulfill({json:{...threads[0],delivery:[{job:625,events:[
       {stage:'wait',text:'수정 요청을 저장했어요.',at:1764000000},
       {stage:'test',text:'기기별 동작을 확인하고 있어요.',at:1764000100}
-    ]}],items:[{kind:'job',id:625,title:'플롭 방울 디자인 개선하기',status:'running',summary:'하는 중',engine:'codex',model:'gpt-5.4'},{
+    ]}],items:[{kind:'step',job:625,round:1,t:'플롭 방울 디자인 개선하기',s:'r',now:'하는 중',ai:'codex',model:'gpt-5.4'},{
      kind:'talk',who:'hub',id:85,done:true,text:'전시 사진 두 장과 웹 시안, 소개글입니다.',at:Date.now()/1000,
      media:[{kind:'image',url:'/samples/1',caption:'해안선'},{kind:'image',url:'/samples/2',caption:'저녁빛'},
        {kind:'page',url:'/sample-site',thumb:'/samples/0',caption:'사진전 웹 시안'},
@@ -86,7 +86,7 @@ for(const width of [1440,390,980]){
  await button('talk').click();
  await page.locator('#talk.on #tkLog .tk-plop').last().waitFor();
  await page.waitForTimeout(1800);
- const gaps=await page.locator('#tkLog [data-id]').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()).slice(1).map((r,i)=>r.top-nodes[i].getBoundingClientRect().bottom));
+ const gaps=await page.locator('#tkLog > [data-id]').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect()).slice(1).map((r,i)=>r.top-nodes[i].getBoundingClientRect().bottom));
  assert(gaps.length===5&&gaps[0]>=28&&gaps[1]>=(width>900?24:20)&&gaps[2]>=(width>900?24:20),JSON.stringify(gaps));
  if(width===980)assert((await page.locator('#tkLog').boundingBox()).width>540);
  assert.equal(await page.locator('#wd .stg-tools [data-act="talk"]:visible').count(),0);
@@ -132,7 +132,8 @@ for(const width of [1440,390,980]){
  assert((await card.boundingBox()).width<=width);
  assert.equal(await page.locator('.md-excerpt script').count(),0);
  assert.equal(await page.locator('.wd-th .md-doc:visible').first().innerText().then(s=>s.includes('전시 순서')),true);
- const job=page.locator('.wd-th .th-job:visible').first();
+ await page.locator('.thread-line [data-line^="step:"]:visible').click();   // 하는 일의 상세는 입력창 위 한 줄에서 연다
+ const job=page.locator('.thread-line .rc-step [data-rc="job"]:visible').first();
  const pane=page.locator('#wd #mn .pane:not([data-gone])').last();
  const boundsBefore=await pane.boundingBox();
  await job.focus();
@@ -162,7 +163,7 @@ for(const width of [1440,390,980]){
  await page.locator('#sheet.on').waitFor({state:'hidden'});
  assert.equal(await pane.evaluate(el=>el.inert),false);
  assert(await job.isVisible());
- assert(await job.evaluate(el=>el===document.activeElement));
+ assert(await job.evaluate(el=>el===el.getRootNode().activeElement));
  await job.click();
  await page.locator('#sheet.on').waitFor();
  const complete={...state,done:[{id:625,title:'플롭 방울 디자인 개선하기',summary:'시안을 정리했습니다.',file:{kind:'text',name:'결과',url:'/jobs/625/file'},

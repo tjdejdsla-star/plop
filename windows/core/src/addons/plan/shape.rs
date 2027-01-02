@@ -93,16 +93,16 @@ impl Plan {
         let (text, acts) = match st(&p["fit"]) {
             "same" => (
                 format!("이미 있는 {} 하는 일이 같아요. 그 기능을 이 말대로 고칠까요?", quoted(st(&v["same"]["name"]), "과", "와")),
-                json!([go("고치기"), act("new", "따로 붙이기", "attach", json!({"as_new": true})), drop]),
+                json!([go("고치기"), act("new", "따로 추가하기", "attach", json!({"as_new": true})), drop]),
             ),
             BUILD => (
-                format!("{} {} 에서 명령을 만들어야 해요. plop 이 만들어 붙일까요?", quoted(st(&p["name"]), "은", "는"), pc!("PC")),
-                json!([go("만들어 붙이기"), drop]),
+                format!("{} {} 에서 명령을 만들어야 해요. plop 이 만들어 추가할까요?", quoted(st(&p["name"]), "은", "는"), pc!("PC")),
+                json!([go("만들어 추가하기"), drop]),
             ),
-            "not" => (format!("이건 기능으로 붙이기보다 그냥 맡기는 게 맞아 보여요. {}", st(&p["not_why"])), json!([go("그냥 맡기기"), drop])),
+            "not" => (format!("이건 기능으로 추가하기보다 그냥 맡기는 편이 나아 보여요. {}", st(&p["not_why"])), json!([go("그냥 맡기기"), drop])),
             _ => (
-                format!("{} 짜 봤어요. {} {}에 돌아요. 붙일까요?", quoted(st(&p["name"]), "을", "를"), st(&p["about"]), st(&v["when_label"])),
-                json!([go("붙이기"), drop]),
+                format!("{} 만들어 봤어요. {} {}에 실행돼요. 추가할까요?", quoted(st(&p["name"]), "을", "를"), st(&p["about"]), st(&v["when_label"])),
+                json!([go("추가하기"), drop]),
             ),
         };
         (head(&one_line(&text), 300), acts)
@@ -128,7 +128,7 @@ impl Plan {
             lines.push(format!("{}예요.", more.join(", ")));
         }
         if truthy(&v["needs"]) {
-            lines.push(format!("돌리려면 {}이 필요해요.", list(&v["needs"], "")));
+            lines.push(format!("실행하려면 {}이 필요해요.", list(&v["needs"], "")));
         }
         if truthy(&p["check"]) {
             lines.push(st(&p["check"]).into());
@@ -145,7 +145,7 @@ impl Plan {
         let note = [st(&v["when_label"]).to_string(), if own { perms.join(", ") } else { String::new() }];
         json!({
             "kind": "addon_plan", "text": text, "sub": if truthy(&v["about"]) { v["about"].clone() } else { json!(text) }, "acts": acts,
-            "ref": format!("addon_plan:{}", self.id), "step": "붙일지 고르기", "plan": self.id,
+            "ref": format!("addon_plan:{}", self.id), "step": "추가할지 고르기", "plan": self.id,
             "note": head(&note.into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "), 160),
         })
     }

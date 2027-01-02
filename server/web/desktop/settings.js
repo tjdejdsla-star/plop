@@ -44,7 +44,7 @@ s3Eng=function(){
  const single=s3More?all.filter(x=>!x.main&&x.auth!=='api_key'&&!many(x.provider)&&x.state==='ready'&&u.confirm!==x.name).map(x=>s3r(esc((accountTitles[x.provider]||x.provider)+' 계정'),act('ask','빼기',x.name,'q'))):[];
  const more=s3More?s3box('',[s3r('계정 상태',act('refresh','다시 확인')),outerAgain(),...(tools?[...tools.children].map(e=>e.outerHTML):[]),...single])+boxes.filter(b=>b!==use&&b!==tools).map(b=>(b.previousElementSibling?.matches('.s3t')?b.previousElementSibling.outerHTML:'')+b.outerHTML).join(''):'';
  return (use?s3box('쓸 AI',[use.innerHTML]):'<p class="s3e">불러오는 중이에요</p>')+
-  `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 더하기')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
+  `<section class="account-panel" aria-label="계정">${s3box('계정',[...rows,...ga,plusRow(`data-account="add"${off}`,'계정 추가')])}${u.receipt?`<p class="acct-feedback" role="status" tabindex="-1">${esc(u.receipt)}</p>`:''}${!u.adding&&(u.saving||u.message)?`<p role="status">${esc(u.saving?'바꾸는 중이에요':u.message)}</p>`:''}${u.adding?accountSheet():''}</section>`+
   outerBox()+s3moreB()+more
 };
 
@@ -66,7 +66,7 @@ function macpRows(){
   if(macpOn(k))return s3r(macpName(k),'<span class="s3q s3on">'+ic('check')+'켜짐</span>',why);
   if(k==='automation'&&!macpApps(false))return s3r(macpName(k),'<span class="s3q">쓸 때 물어요</span>',why);
   const far=k==='accessibility'&&macp.st.control?.quick===false,dark=next?' dk':'';next=false;   // macOS 27.3 부터는 켜기 한 번으로 안 된다
-  return s3r(macpName(k),`<button type="button" class="s3b${dark}" data-s3="macopen" data-v="${k}">${far?'열기':'켜기'}</button>`,far?'시스템 설정에서 + 로 plop 을 더하고, 다룰 앱을 골라요':why)}))
+  return s3r(macpName(k),`<button type="button" class="s3b${dark}" data-s3="macopen" data-v="${k}">${far?'열기':'켜기'}</button>`,far?'시스템 설정에서 + 를 눌러 plop 을 추가하고, 조작할 앱을 선택해요':why)}))
 }
 /* 보통 일에는 없어도 되는 권한이라 더 보기에 */
 const macpDisk=()=>macp.st?s3r('전체 디스크 접근',macpOn('disk')?'<span class="s3q s3on">'+ic('check')+'켜짐</span>':'<button type="button" class="s3b" data-s3="macopen" data-v="disk">설정 열기</button>','메일과 메시지처럼 잠긴 자료도 읽어요. 보통은 없어도 돼요'):'';
@@ -90,7 +90,7 @@ s3Mac=function(){
  const parts=pieces(oldMac()),own=[...parts.querySelectorAll('.s3x')].find(b=>b.querySelector('[data-s3=directopen]'));
  if(own){own.querySelector('small')?.remove();own.querySelector('.two')?.classList.remove('two');own.remove()}
  const box=doc.createElement('div');box.append(parts);
- const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 더하기'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
+ const key=box.querySelector('[data-s3=ka]');if(key){key.classList.add('s3new');key.querySelector('b').innerHTML=ic('plus')+'키 추가'}const dot=box.querySelector('[data-s3=hpdev] .s3dot');if(dot)dot.outerHTML='<span class="s3q">연결하기</span>';const more=box.querySelector('.s3mo');
  if(macHere()){box.querySelector('[data-s3=hpdev]')?.insertAdjacentHTML('afterend',webpRow());if(own)own.insertAdjacentHTML('beforeend',macpDisk())}
  return (macHere()?macpRows():'')+(more&&own&&s3More?(more.insertAdjacentElement('afterend',own),box.innerHTML):box.innerHTML)
 };
@@ -122,7 +122,7 @@ ntBoxHTML=function(){
  const ready=live&&n.push?.can_test;
  return s3box('알림 종류',[row('done','끝난 일',when),row('problem','멈춘 일',when),row('news','새 소식',when),row('outside','외부 AI 작업')].filter(Boolean))+
   s3box('받는 방식',[row('quiet','조용한 시간',times),row('sound','알림 소리',[['all','모두'],['ask','내 차례만'],['off','끔']]),row('hide','잠금 화면에서 내용 가리기')].filter(Boolean))+
-  s3box('',[s3r('시험 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')])
+  s3box('',[s3r('테스트 알림',`<button type="button" class="s3b" data-s3="testPush" aria-disabled="${!ready||P.testing}">${P.testing?'보내는 중':'보내기'}</button>`,P.receipt||(ready?'':'아이폰을 연결하면 보낼 수 있어요'),'nt-test').replace('<div ','<div aria-live="polite" ')])
 };
 
 /* 설정에서 누른 것 가운데 데스크탑이 받을 것 */

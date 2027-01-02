@@ -222,7 +222,12 @@ impl Codex {
                 p["excludeTurns"] = json!(true);
                 (if req.fork { "thread/fork" } else { "thread/resume" }, p)
             }
-            None => ("thread/start", p),
+            None => {
+                if matches!(req.history, ThreadHistory::TemporaryReview) && req.role == Role::Work && !req.fork {
+                    p["ephemeral"] = json!(true);
+                }
+                ("thread/start", p)
+            }
         }
     }
 
@@ -237,6 +242,17 @@ impl Codex {
         text
     }
 
+    /// 새 작업으로 열고 이름이 비어 있을 때만 붙인다.
+    fn new_name<'a>(req: &'a Req, opened: &Value) -> Option<&'a str> {
+        if req.role != Role::Work || req.resume.is_some() || req.fork || !st(&opened["thread"]["name"]).trim().is_empty() {
+            return None;
+        }
+        match &req.history {
+            ThreadHistory::Named(name) if !name.is_empty() => Some(name),
+            _ => None,
+        }
+    }
+
     /// 한 차례를 끝까지 듣는다. 도중에 끊기면 까닭.
     fn play(&self, app: &A, req: &Req, rpc: &mut Rpc, read: &mut Reader, on: &mut dyn FnMut(Event), stop: &Stop) -> Result<(), (Fail, String)> {
         let lost = |why: String| (fault::classify(&why), why);
@@ -249,16 +265,20 @@ impl Codex {
         }
         let opened = rpc.call(method, params, START).map_err(lost)?;
         let id = st(&opened["thread"]["id"]).to_string();
-        read.opened(&id, st(&opened["model"]), on);
-        let text = json!({"type": "text", "text": Codex::prompt(req), "text_elements": []});
-        let input: Vec<Value> = std::iter::once(text).chain(req.pics.iter().map(|p| json!({"type": "localImage", "path": p}))).collect();
-        let mut turn = json!({"threadId": id, "input": input});
-        if !req.effort.is_empty() {
-            turn["effort"] = json!(req.effort);
+        // 이름을 지원하지 않는 이전 Codex도 첫 차례는 그대로 실행한다. 이어 가거나 가져온 대화는 건드리지 않는다.
+        if let Some(name) = Self::new_name(req, &opened).filter(|_| !id.is_empty()) {
+            rpc.ask("thread/name/set", json!({"threadId":id,"name":name}));
         }
-        let mine = rpc.ask("turn/start", turn);
+        let session = (opened["thread"]["ephemeral"] != true && !id.is_empty()).then_some(id.as_str());
+        read.opened(session, st(&opened["model"]), on);
+        let mine = rpc.ask("turn/start", first(req, &id));
         let start = Instant::now();
+        let mut looked = start;
         loop {
+            if looked.elapsed() > NEWS_EVERY {
+                looked = Instant::now();
+                pass_news(app, req, rpc, &id, read);
+            }
             if stop.is() {
                 return Err((Fail::Stopped, String::new()));
             }
@@ -275,7 +295,8 @@ impl Codex {
                     let answer = permit(app, req, &method, &params, read, &mut why);
                     if !why.is_empty() {
                         // 답에는 까닭을 실을 칸이 없다. 거절보다 먼저 보내야 AI 가 거절과 함께 읽는다
-                        rpc.ask("turn/steer", steer(&params, &why));
+                        let text = format!("방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: {}", head(&why, 1500));
+                        rpc.ask("turn/steer", steer(&params["threadId"], &params["turnId"], &text));
                     }
                     match answer {
                         Some(a) => rpc.answer(&id, a),
@@ -302,7 +323,7 @@ fn linked(set: &Value) -> Result<Vec<String>, String> {
         if simple(n) {
             Ok(format!("mcp_servers.{n}.enabled"))
         } else {
-            Err(format!("Codex 에 이어 둔 '{n}' 을 끌 수 없어 파일을 맡기지 않았어요."))
+            Err(format!("Codex 에 연결된 '{n}' 을 끌 수 없어 파일을 전달하지 않았어요."))
         }
     })
     .collect()
@@ -310,10 +331,30 @@ fn linked(set: &Value) -> Result<Vec<String>, String> {
 
 const LOOK_ONLY: &str = "묻고 답하는 중에는 읽고 찾기만 할 수 있다. 읽은 것만으로 답하고, 고치거나 돌려 봐야 하는 것은 그렇다고 말한다.";
 
-/// 왜 안 되는지 도는 차례에 덧붙이는 말.
-fn steer(asked: &Value, why: &str) -> Value {
-    let text = format!("방금 하려던 동작은 plop 이 허락하지 않았다. 까닭: {}", head(why, 1500));
-    json!({"threadId": asked["threadId"], "expectedTurnId": asked["turnId"], "input": [{"type": "text", "text": text, "text_elements": []}]})
+/// 차례를 여는 말: 부탁과 붙인 사진.
+fn first(req: &Req, thread: &str) -> Value {
+    let text = json!({"type": "text", "text": Codex::prompt(req), "text_elements": []});
+    let input: Vec<Value> = std::iter::once(text).chain(req.pics.iter().map(|p| json!({"type": "localImage", "path": p}))).collect();
+    let mut turn = json!({"threadId": thread, "input": input});
+    if !req.effort.is_empty() {
+        turn["effort"] = json!(req.effort);
+    }
+    turn
+}
+
+/// 도는 차례에 덧붙이는 말.
+fn steer(thread: &Value, turn: &Value, text: &str) -> Value {
+    json!({"threadId": thread, "expectedTurnId": turn, "input": [{"type": "text", "text": text, "text_elements": []}]})
+}
+
+/// 함께 맞출 다른 스레드의 새 소식을 보는 사이
+const NEWS_EVERY: Duration = Duration::from_secs(20);
+
+fn pass_news(app: &A, req: &Req, rpc: &mut Rpc, thread: &str, read: &Reader) {
+    let (Role::Work, Some(job), Some(turn)) = (req.role, req.job, read.turn()) else { return };
+    if let Some(text) = crate::kin::news(app, job) {
+        rpc.ask("turn/steer", steer(&json!(thread), &json!(turn), &text));
+    }
 }
 
 /// Codex 가 하려는 것을 plop 의 허용 규칙에 묻는다. 모르는 부탁이면 None. 거절이면 까닭을 why 에 담는다.
@@ -476,6 +517,47 @@ pub fn windows(limits: &Value) -> Vec<Window> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_history_only_marks_new_automatic_reviews_and_keeps_the_normal_job() {
+        let c = Codex::new("codex", json!({"model":"one"}));
+        let mut r = Req::new(Role::Work, "이 글은 목록에 붙이지 않는다");
+        r.cwd = PathBuf::from("plop-trial-example");
+        let new = json!({"thread":{"id":"first","name":null}});
+        let unchanged = c.thread(&r).1;
+        assert_eq!(Codex::new_name(&r, &new), None);
+        assert!(unchanged.get("ephemeral").is_none());
+        r.history = ThreadHistory::TemporaryReview;
+        let (method, mut p) = c.thread(&r);
+        assert_eq!(method, "thread/start");
+        assert_eq!(p.as_object_mut().unwrap().remove("ephemeral"), Some(json!(true)));
+        assert_eq!(p, unchanged);
+        assert_eq!(Codex::new_name(&r, &new), None);
+        let mut reader = Reader::new(&r);
+        let mut session = None;
+        reader.opened(None, "one", &mut |ev| {
+            if let Event::Session(id) = ev {
+                session = Some(id)
+            }
+        });
+        assert!(session.is_none());
+        assert!(reader.finish(&r, Ok(()), Duration::ZERO).session.is_none());
+        r.history = ThreadHistory::Named("플롭 · 버튼 진동".into());
+        assert_eq!(c.thread(&r).1, unchanged);
+        assert_eq!(Codex::new_name(&r, &new), Some("플롭 · 버튼 진동"));
+        assert_eq!(Codex::new_name(&r, &json!({"thread":{"name":"직접 쓴 이름"}})), None);
+        for fork in [false, true] {
+            r.fork = fork;
+            r.resume = Some("old".into());
+            for h in [ThreadHistory::Named("새 이름".into()), ThreadHistory::TemporaryReview] {
+                r.history = h;
+                let (method, p) = c.thread(&r);
+                assert_eq!(method, if fork { "thread/fork" } else { "thread/resume" });
+                assert!(p.get("ephemeral").is_none() && p["threadId"] == "old");
+                assert_eq!(Codex::new_name(&r, &new), None);
+            }
+        }
+    }
 
     #[test]
     fn the_command_inside_a_shell_is_what_gets_judged() {

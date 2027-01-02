@@ -6,8 +6,8 @@
 {"text":"[단계 1] 자료 읽기\n읽었어요.\n[단계 2] 쓰기\n다 썼습니다. 결과는 `/home/kim/plop/작업실/drafts/글.md` 에 있습니다.\n\n요약: 글을 다 썼습니다.\n바뀐 것: 없음","level":"pro","gold":{"said":"[단계 1] 자료 읽기\n읽었어요.\n[단계 2] 쓰기\n다 썼어요. 결과는 /home/kim/plop/작업실/drafts/글.md 에 있어요."}},
 {"text":"요약: plop 의 설정 화면에서 '허락 설정' 이름을 바꿨음.\n바뀐 것: '허락 설정' → '권한 설정'\n바뀐 것: config.json 의 report_level 이 easy 로\n내가 할 일: 아이폰에서 앱 새로 받기 | 앱 스토어에서 업데이트를 눌러 주세요 | 오늘\n내가 할 일: 결과 확인하기","level":"easy","gold":{"head":"plop 의 설정 화면에서 '허락 설정' 이름을 바꿨어요.","changes":[{"before":"'허락 설정'","after":"'권한 설정'"},{"before":"","after":"설정의 report_level 이 easy 로"}]}},
 {"text":"요약: plop 의 설정 화면에서 '허락 설정' 이름을 바꿨음.\n바뀐 것: '허락 설정' → '권한 설정'\n바뀐 것: config.json 의 report_level 이 easy 로\n내가 할 일: 아이폰에서 앱 새로 받기 | 앱 스토어에서 업데이트를 눌러 주세요 | 오늘\n내가 할 일: 결과 확인하기","level":"pro","gold":{"changes":[{"before":"'허락 설정'","after":"'권한 설정'"},{"before":"","after":"설정의 report_level 이 easy 로"}]}},
-{"text":"Quota reached. Try again later.","level":"easy","gold":{"head":"사용량 한도에 닿아 결과를 받지 못했어요.","said":"사용량 한도에 닿아 결과를 받지 못했어요."}},
-{"text":"You've hit your usage limit. Your limit resets in 3 hours.","level":"easy","gold":{"head":"사용량 한도에 닿아 결과를 받지 못했어요.","said":"사용량 한도에 닿아 결과를 받지 못했어요."}},
+{"text":"Quota reached. Try again later.","level":"easy","gold":{"head":"사용 한도에 도달해 결과를 받지 못했어요.","said":"사용 한도에 도달해 결과를 받지 못했어요."}},
+{"text":"You've hit your usage limit. Your limit resets in 3 hours.","level":"easy","gold":{"head":"사용 한도에 도달해 결과를 받지 못했어요.","said":"사용 한도에 도달해 결과를 받지 못했어요."}},
 {"text":"요약: 아주 긴 요약이에요. 첫째로 자료를 모아서 정리했고 둘째로 표를 만들었으며 셋째로 그 표를 보고 글을 썼어요. 그리고 넷째로 글을 다듬었고 다섯째로 그림을 붙였어요. 마지막으로 맞춤법을 두 번 확인하고 파일로 저장해 두었어요.\n바뀐 것: 흩어져 있던 자료 스물세 개를 하나하나 읽어서 겹치는 것을 빼고 정리한 상태 → 표 하나와 글 하나로 모여 있어서 한눈에 볼 수 있게 된 상태예요 정말로요 진짜로","level":"easy","gold":{"head":"아주 긴 요약이에요. 첫째로 자료를 모아서 정리했고 둘째로 표를 만들었으며 셋째로 그 표를 보고 글을 썼어요. 그리고 넷째로 글을 다듬었고 다섯째로 그림을 붙였어요.","changes":[{"before":"흩어져 있던 자료 스물세 개를 하나하나 읽어서 겹치는 것을 빼고 정리한 상태","after":"표 하나와 글 하나로 모여 있어서 한눈에 볼 수 있게 된 상태예요 정말로요 진짜로"}]}},
 {"text":"플롭 앱의 Flop 이름을 고쳤어요.\n\n요약: 플롭 서버가 다시 켜져도 대화가 남게 했어요.\n바뀐 것: 플롭이 꺼지면 대화가 사라짐 -> 남아 있음\n근거: 서버를 두 번 껐다 켜 봤어요","level":"easy","gold":{"head":"plop 서버가 다시 켜져도 대화가 남게 했어요.","changes":[{"before":"plop 이 꺼지면 대화가 사라짐","after":"남아 있음"}],"evidence":["서버를 두 번 껐다 켜 봤어요"],"said":"plop 앱의 plop 이름을 고쳤어요."}},
 {"text":"요약: `npm run build` 와 `git commit` 까지 했고 PR 을 올릴 준비가 됐어요\n바뀐 것: src/components/Button.tsx 의 onClick 이 두 번 불림 → 한 번만 불림\n근거: http://localhost:3000 에서 눌러 봤어요\n근거: tests/button.test.tsx 통과","level":"easy","gold":{"evidence":["에서 눌러 봤어요","코드 통과"]}},
@@ -23,6 +23,6 @@
 {"text":"결과가 없네요","level":"easy","gold":{"head":"끝났어요.","said":"결과가 없네요"}},
 {"text":"","level":"easy","gold":{"head":"끝났어요."}},
 {"text":"요약: 끝\n판단: 더 나은 길 | 이미 있는 표 기능을 쓰면 더 빨라요\n판단: 없음","level":"easy","gold":{"head":"끝"}},
-{"text":"요약: Mac 에서 화면을 찍어 Claude 와 Gemini 의 답을 견줬어요. ChatGPT 가 가장 빨랐어요.\n근거: 같은 물음을 세 번씩 했어요\n다시 켜기: 필요 없음","level":"easy","gold":{"head":"Mac 에서 화면을 찍어 Claude 와 Gemini 의 답을 견줬어요. ChatGPT 가 가장 빨랐어요.","evidence":["같은 물음을 세 번씩 했어요"]}},
+{"text":"요약: Mac 에서 화면을 찍어 Claude 와 Gemini 의 답을 비교했어요. ChatGPT 가 가장 빨랐어요.\n근거: 같은 질문을 세 번씩 했어요\n다시 켜기: 필요 없음","level":"easy","gold":{"head":"Mac 에서 화면을 찍어 Claude 와 Gemini 의 답을 비교했어요. ChatGPT 가 가장 빨랐어요.","evidence":["같은 질문을 세 번씩 했어요"]}},
 {"text":"요약: DB 마이그레이션을 끝냈어요 (users, orders 테이블)\n바뀐 것: 컬럼 user_name → name\n바뀐 것: 인덱스 없음 → idx_orders_created\n바뀐 것: 타임아웃 30s → 60s\n바뀐 것: 네 번째\n근거: SELECT COUNT(*) 결과가 같아요","level":"easy","gold":{"head":"DB 마이그레이션을 끝냈어요 (users, orders 테이블)","changes":[{"before":"컬럼 user_name","after":"name"},{"before":"인덱스 없음","after":"idx_orders_created"},{"before":"타임아웃 30s","after":"60s"}],"evidence":["SELECT COUNT(*) 결과가 같아요"]}}
 ]

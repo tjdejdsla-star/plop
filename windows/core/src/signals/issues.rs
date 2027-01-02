@@ -80,9 +80,9 @@ fn fire(app: &A, kind: &'static str, full: &str, it: &Value, ask_only: bool) {
     let brief = head(&title, 60);
     let thing = if is_pr(it) { "PR" } else { "이슈" };
     let (tail, ask) = match kind {
-        "issue" => ("새 이슈", format!("{name} 저장소에 새 이슈 #{n} '{brief}'가 올라왔어요. 살펴보고 처리해 볼까요?")),
-        "assigned" => ("내게 배정", format!("{name} 저장소의 {thing} #{n} '{brief}'가 내게 배정됐어요. 살펴보고 처리해 볼까요?")),
-        _ => ("리뷰 요청", format!("{name} 저장소의 PR #{n} '{brief}' 리뷰를 부탁받았어요. 살펴볼까요?")),
+        "issue" => ("새 이슈", format!("{name} 저장소에 새 이슈 #{n} '{brief}'가 올라왔어요. 확인하고 처리해 볼까요?")),
+        "assigned" => ("내게 배정", format!("{name} 저장소의 {thing} #{n} '{brief}'가 내게 배정됐어요. 확인하고 처리해 볼까요?")),
+        _ => ("리뷰 요청", format!("{name} 저장소의 PR #{n} '{brief}' 리뷰를 요청받았어요. 확인할까요?")),
     };
     let task = if kind == "review" || is_pr(it) {
         format!("GitHub {full} 저장소의 PR #{n}({url})에서 바뀐 곳을 gh 로 읽고 리뷰 의견 초안을 써 주세요. 댓글·승인은 올리지 말고 초안까지만 해요.")

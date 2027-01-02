@@ -74,7 +74,7 @@ pub fn attach(s: &Store, id: i64, new: &[Value]) {
     if new.is_empty() || !keep(s, id, new, |_| true) {
         return;
     }
-    table::log(s, id, &format!("{} 붙였어요.", label(new)));
+    table::log(s, id, &format!("{} 첨부했어요.", label(new)));
 }
 
 /// 있던 것 가운데 고른 것만 남기고 새것을 뒤에 둔다.

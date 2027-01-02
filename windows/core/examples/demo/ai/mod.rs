@@ -9,6 +9,7 @@ mod forms;
 mod gh;
 mod plop;
 mod sort;
+mod verdict;
 mod work;
 
 use crate::place::MARK;
@@ -168,7 +169,8 @@ pub fn asked(t: &Tool, system: &str, prompt: &str, schema: Option<Value>) -> Ask
     match () {
         _ if of("[검토 맡은 일]") => Asked::Work(work::review(t)),
         _ if of("[맡은 일]") || of("[이어서 시키는 말]") => Asked::Work(work::play(t, prompt)),
-        _ if of("[받은 말]\n") => Asked::Talk(chat::answer(t, chat::heard(prompt))),
+        _ if of("[받은 말]\n") => Asked::Talk(verdict::of(prompt, chat::heard(prompt)).unwrap_or_else(|| chat::answer(t, chat::heard(prompt)))),
+        _ if of("첫 대꾸를 쓴다") => Asked::Form(verdict::greet(prompt)),
         _ if of("<<<") && of(">>>") && !of("<<<REPORT") && !of("<<<PLAN") => Asked::Form(sort::answer(t, prompt)),
         _ => Asked::Form(forms::answer(t, system, prompt, schema.as_ref())),
     }

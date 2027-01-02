@@ -43,7 +43,7 @@ pub fn told(last: &Value) -> String {
     let n = &last["count"];
     let jobs = match st(&last["checks"]) {
         "fail" => format!("검사 {}개 실패", int(&n["fail"]).max(1)),
-        "running" => format!("검사 {}개 도는 중", int(&n["running"]).max(1)),
+        "running" => format!("검사 {}개 진행 중", int(&n["running"]).max(1)),
         "pass" if int(&n["pass"]) > 0 => format!("검사 {}개 통과", int(&n["pass"])),
         _ => String::new(),
     };

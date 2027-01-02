@@ -95,9 +95,9 @@ fn r_log(app: &A, _: &Rq) -> Res {
     let why = |state: &str| match state {
         "new" => "답을 기다려요",
         "go" => "맡겼어요",
-        "skip" => "넘겼어요",
-        "gone" => "저절로 풀렸어요",
-        _ => "거르는 말에 걸려 알리지 않았어요",
+        "skip" => "건너뛰었어요",
+        "gone" => "자동으로 해결됐어요",
+        _ => "제외 조건에 해당해 알리지 않았어요",
     };
     let rows = app.store.q("SELECT source, title, state, at FROM signals ORDER BY id DESC LIMIT 200", []);
     let items: Vec<Value> = rows.iter().map(|r| json!({"at": r.v("at"), "source": r.s("source"), "what": r.s("title"), "why": why(r.s("state"))})).collect();

@@ -124,7 +124,7 @@ fn pack_items(app: &A) -> Vec<Item> {
     out.extend(packs.iter().map(|p| {
         let whole = pack::untouched(p);
         let mut i = one(&p.name, &p.note, if p.note["kind"] == "skills" { "skills" } else { "plugin" }, if whole { "ready" } else { "broken" });
-        i.last_fail = (!whole).then(|| "받은 뒤에 내용이 바뀌어 붙이지 않아요. 지우고 다시 받아 주세요.".into());
+        i.last_fail = (!whole).then(|| "다운로드한 뒤에 내용이 바뀌어 추가하지 않아요. 삭제하고 다시 다운로드해 주세요.".into());
         i
     }));
     out.extend(pack::servers().iter().map(|s| one(&s.name, &s.note, "mcp", servers::state_of(app, &s.name).unwrap_or("ready"))));
@@ -184,10 +184,10 @@ fn server_items(app: &A) -> Vec<Item> {
     };
     for m in servers::of_claude() {
         let place = m.folder.map(|f| f.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("").to_string());
-        let about = place.map_or("일에 맞으면 붙여요".into(), |p| format!("프로젝트 {} 에서 쓰는 MCP", head(&p, 30)));
+        let about = place.map_or("작업에 맞으면 연결해요".into(), |p| format!("프로젝트 {} 에서 쓰는 MCP", head(&p, 30)));
         add(one(&m.name, about, servers::state_of(app, &m.name).unwrap_or("ready")));
     }
-    servers::of_codex().iter().for_each(|n| add(one(n, "Codex 에 달아 둔 MCP".into(), "ready")));
+    servers::of_codex().iter().for_each(|n| add(one(n, "Codex 에 연결된 MCP".into(), "ready")));
     let rows = app.of::<Live>().servers.lock().rows.clone().unwrap_or_default();
     rows.into_iter().filter_map(|(n, s)| from_account(&n, s)).for_each(add);
     out
@@ -200,7 +200,7 @@ fn from_account(name: &str, state: &'static str) -> Option<Item> {
         let open = if ["login", "install"].contains(&state) { json!(connect::LOGIN) } else { Value::Null };
         return Some(Item {
             name: short.into(),
-            about: "claude.ai 커넥터(바깥 연결 일에서 켜요)".into(),
+            about: "claude.ai 커넥터(외부 연결 작업에서 켜요)".into(),
             on: conf::get()["job_kit"]["claudeai"] != "off",
             last_fail: text((state == "login").then_some(LOGGED_OUT)),
             more: Map::from_iter([("open".to_string(), open)]),
@@ -222,7 +222,7 @@ fn language_items() -> Vec<Item> {
         kind: "lang".into(),
         id: format!("lang:{code}"),
         name,
-        about: if base && own(&code) { "언어 사전 (내가 더한 말 포함)".into() } else { "언어 사전".into() },
+        about: if base && own(&code) { "언어 사전 (내가 추가한 단어 포함)".into() } else { "언어 사전".into() },
         from: if base { "plop" } else { "내 것" },
         on: true,
         state: "ready",
@@ -321,7 +321,7 @@ fn ai_on(name: &str, on: bool) -> Result<(), Bad> {
 pub fn delete(app: &A, id: &str) -> Result<Value, Bad> {
     let item = must(app, id)?;
     if !item.delete {
-        return bad(403, "plop 에 딸린 것이라 지울 수 없어요. 끄면 쓰지 않아요.");
+        return bad(403, "plop 에 기본으로 포함된 항목이라 삭제할 수 없어요. 끄면 사용하지 않아요.");
     }
     let (kind, name) = parts(id)?;
     let broke = |e: String| Bad::new(500, format!("지우지 못했어요: {e}"));
@@ -329,7 +329,9 @@ pub fn delete(app: &A, id: &str) -> Result<Value, Bad> {
         "addon" => addons::delete(app, name).map(|()| "최근 삭제된 항목")?,
         "bundle" if pack::root().join(name).is_dir() => os::trash(&pack::root().join(name)).map(|()| "휴지통").map_err(broke)?,
         "bundle" => pack::drop_server(name).map(|()| "휴지통").map_err(broke)?,
-        "skill" => pack::use_skill(&item.name, false).map(|()| "일에 붙이던 것만 뺐어요(원래 스킬 폴더는 그대로)").map_err(|e| broke(e.to_string()))?,
+        "skill" => {
+            pack::use_skill(&item.name, false).map(|()| "작업에 연결하던 것만 해제했어요(원래 스킬 폴더는 그대로예요)").map_err(|e| broke(e.to_string()))?
+        }
         "lang" => os::trash(&conf::data().join("locales").join(format!("{name}.json"))).map(|()| "휴지통").map_err(broke)?,
         _ => forget_ai(name)?,
     };

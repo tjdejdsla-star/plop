@@ -1299,13 +1299,17 @@ fn tests_and_saved_commands_run_without_a_file_name_are_read() {
     good.caught(&["cd sub && echo \"require('child_process').execSync('agent-desktop click PAY')\" > z.test.js; node --test"]);
     // 시험과 화면 찍기를 한 번에 돌리는 것. 화면 찍는 도구는 plop 이 빌려준 것이라 다시 읽지 않는다
     let Some(tool) = crate::web::text("tools/appshot.mjs") else { return }; // 윈도우판에는 이 도구가 없다
+                                                                            // 작업 폴더와 달리 도구의 자리는 자료 폴더를 빌려야 다른 시험이 정리하지 않는다.
+    let data = crate::temp::data("pressgate-shot");
     let shot = crate::toolkit::root().join("tools/appshot.mjs");
+    assert!(shot.starts_with(&data));
     crate::util::write_file(&shot, tool.as_bytes()).unwrap();
     let look = format!(
         "cd sub; T={}; O=$(mktemp -d); node --test > $O/1 2>&1 & node $T 보기 index.html --steps \"click #pay\" > $O/2 & wait; cat $O/1",
         shot.display()
     );
     good.all("", &[look.as_str()]);
+    assert!(crate::toolkit::ours(&shot));
 }
 
 #[test]

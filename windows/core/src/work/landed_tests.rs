@@ -65,13 +65,13 @@ fn both_edits_can_be_kept_even_if_mine_was_not_committed() {
     let (id, t) = beside_my_edit(&d, &home);
     let n = need(&d, t);
     assert_eq!((&n["kind"], &n["text"], &n["ref"]), (&json!("merge"), &json!("원본에 아직 못 합쳤어요"), &json!(format!("site:{id}"))), "{n}");
-    assert_eq!((&n["line"], &n["step"]), (&json!("원본의 README.md에 저장하지 않은 바뀜이 있어요."), &json!("둘 다 살려 합치기")));
+    assert_eq!((&n["line"], &n["step"]), (&json!("원본의 README.md에 저장하지 않은 변경 내용이 있어요."), &json!("둘 다 남겨서 합치기")));
     assert_eq!(n["acts"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["both", "drop"]);
     let (_, inbox) = d.ask("GET", "/inbox", Value::Null);
-    assert_eq!((&inbox["count"], &inbox["me_more"]), (&json!(1), &json!([])), "옛 화면의 물음과 겹쳐 세지 않는다: {inbox}");
+    assert_eq!((&inbox["count"], &inbox["me_more"]), (&json!(1), &json!([])), "옛 화면의 질문과 겹쳐 세지 않는다: {inbox}");
 
     let (code, v) = press(&d, &n["acts"][0]["call"]);
-    assert_eq!((code, v), (200, json!({"ok": true, "say": "둘 다 살려서 합치고 있어요"})));
+    assert_eq!((code, v), (200, json!({"ok": true, "say": "둘 다 남겨서 합치고 있어요"})));
     d.app.store.wait_for(10.0, || home.read("README.md").contains("둘 다 살린 줄").then_some(())).expect("풀고 나면 저절로 합친다");
     idle(&d);
     assert_eq!(home.read("note.txt"), "딴 데서 고치던 메모\n", "걸리지 않은 것은 고치던 그대로다");
@@ -105,12 +105,12 @@ fn what_went_in_comes_out_and_goes_in_again() {
     d.until(id, "done");
     idle(&d);
     let seen = || place::landed::row(id, &d.app.store.get(&format!("landed:{id}")), false).unwrap();
-    assert_eq!((&seen()["state"], &seen()["text"], &seen()["acts"][0]["id"]), (&json!("in"), &json!("원본에 들어갔어요"), &json!("undo")));
+    assert_eq!((&seen()["state"], &seen()["text"], &seen()["acts"][0]["id"]), (&json!("in"), &json!("원본에 합쳤어요"), &json!("undo")));
     let (_, v) = press(&d, &seen()["acts"][0]["call"]);
     assert_eq!((&v["ok"], &v["say"], &v["undo"]["path"]), (&json!(true), &json!("원본에서 되돌렸어요"), &json!(format!("/site/{id}/redo"))));
     assert_eq!((home.read("README.md"), &seen()["state"], &seen()["acts"][0]["id"]), (README.into(), &json!("off"), &json!("redo")));
     let (_, v) = press(&d, &v["undo"]);
-    assert_eq!((&v["ok"], &v["say"], &v["undo"]["path"]), (&json!(true), &json!("원본에 다시 넣었어요"), &json!(format!("/site/{id}/undo"))), "{v}");
+    assert_eq!((&v["ok"], &v["say"], &v["undo"]["path"]), (&json!(true), &json!("원본에 다시 합쳤어요"), &json!(format!("/site/{id}/undo"))), "{v}");
     assert!(home.read("README.md").contains("AI 가 고친 줄"));
     let (_, v) = press(&d, &v["undo"]);
     assert_eq!((&v["ok"], home.read("README.md")), (&json!(true), README.into()), "몇 번이고 오간다: {v}");

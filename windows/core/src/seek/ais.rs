@@ -35,7 +35,7 @@ fn model(key: &str, other: &str) -> String {
 }
 
 fn nothing(out: &Outcome) -> String {
-    if out.fail == Some(Fail::Limit) { "사용 한도에 닿았어요" } else { "답을 받지 못했어요" }.into()
+    if out.fail == Some(Fail::Limit) { "사용 한도에 도달했어요" } else { "답을 받지 못했어요" }.into()
 }
 
 /// 옮겨 적은 줄에서 찾은 것들.

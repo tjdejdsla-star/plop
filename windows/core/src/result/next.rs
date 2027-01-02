@@ -50,6 +50,108 @@ pub fn clean(items: impl IntoIterator<Item = Value>) -> Vec<Value> {
     out
 }
 
+/// 검토기가 붙인 포괄적인 재시도만 식별한다. 사람이 쓴 후속 지시와 원본 충돌의 /more는 별개다.
+pub(crate) const CHECK_AGAIN: &str = "확인에서 맞지 않다고 한 곳을 마저 고치고, 같은 잘못이 더 없는지 전체를 다시 확인해 주세요.";
+
+fn automatic(b: &Value) -> bool {
+    b["label"] == "마저 고치기" && st(&b["text"]).trim() == CHECK_AGAIN
+}
+
+// 설치·승인·다른 담당의 반영은 같은 AI에게 다시 시켜 해결할 수 없다.
+// 고칠 점과 검토 도장은 그대로 두고, 반복해서 누르게 되는 추천만 거른다.
+fn waiting(report: &Value) -> bool {
+    let missed = st(&report["missed"]).trim();
+    if missed.is_empty() || matches!(missed, "없음" | "-" | "없어요") {
+        return true;
+    }
+    let pending = |s: &str| {
+        let s = s.split_whitespace().collect::<String>();
+        [
+            "전담작업에서",
+            "담당작업에서만",
+            "전담배포",
+            "배포권한이없",
+            "승인이필요",
+            "승인을기다",
+            "허락을기다",
+            "허용을기다",
+            "반영대기",
+            "설치대기",
+            "심사대기",
+            "배포대기",
+            "시험판에아직",
+            "미반영",
+            "아직반영되지",
+            "아직배포되지",
+            "실기기에서만확인",
+            "로그인이필요",
+            "잠금을풀어",
+        ]
+        .iter()
+        .any(|w| s.contains(w))
+    };
+    let delegated = |p: &Value| {
+        let text = st(&p["text"]).split_whitespace().collect::<String>();
+        // 실제 지적과 별개로 적용 담당이 따로 있는 경우가 있다.
+        let assigned = ["별도앱담당", "전담작업", "앱전담", "담당작업에서만"].iter().any(|w| text.contains(w));
+        // 검증을 마친 뒤 자동 반영만 기다리는 안내가 요약 대신 세부 항목에 올 수도 있다.
+        // 화면 자체에 대기 문구가 있거나 검증 중인 경우와 구분한다.
+        let rollout = ["자동반영", "자동적용"].iter().any(|step| {
+            let Some((before, after)) = text.split_once(step) else { return false };
+            ["을기다리고있", "을기다려", "만남"].iter().any(|w| after.starts_with(w))
+                && ["검증을마쳤", "검증완료", "검사를통과", "시험을마쳤"].iter().any(|w| before.contains(w))
+        });
+        pending(st(&p["name"])) || rollout || (assigned && ["반영해야", "넣어야", "기다", "이어", "전달했"].iter().any(|w| text.contains(w)))
+    };
+    crate::ship::prerequisite::waiting_for(missed, missed)
+        || pending(missed)
+        || pending(st(&report["head"]))
+        || report["points"].as_array().into_iter().flatten().any(delegated)
+}
+
+/// 설치·전송을 실제로 다시 시키는 추천만 본다. 등록 방법, 연결 확인, 미리보기는 그대로 둔다.
+fn needs_prerequisite(button: &Value, missed: &str) -> bool {
+    let label = crate::threads::text::key(st(&button["label"]));
+    if !["올리기", "전송하기", "제출하기", "보내기", "배포하기", "설치하기", "업로드", "업로드하기", "설치", "배포", "전송"]
+        .iter()
+        .any(|verb| label.ends_with(verb))
+    {
+        return false;
+    }
+    let task = format!("{label} {}", st(&button["text"]));
+    crate::ship::prerequisite::waiting_for(&task, missed)
+}
+
+/// 새 보고와 저장된 앞 판의 보고에 같은 규칙을 쓴다. 빈 배열을 남겨 다시 추천을 만들지 않는다.
+pub(crate) fn filter_retry(job: &crate::store::Row, report: &mut Value) {
+    let missed = st(&report["missed"]).trim();
+    if !missed.is_empty() {
+        let missed = missed.to_owned();
+        if let Some(buttons) = report.get_mut("next").and_then(Value::as_array_mut) {
+            buttons.retain(|b| !needs_prerequisite(b, &missed));
+        }
+    }
+    if !report["next"].as_array().is_some_and(|a| a.iter().any(automatic)) {
+        return;
+    }
+    let repeated = || {
+        job.s("followup").contains(CHECK_AGAIN)
+            || job
+                .json("plan")
+                .as_array()
+                .into_iter()
+                .flatten()
+                .rev()
+                .take_while(|p| truthy(&p["followup"]))
+                .any(|p| st(&p["t"]).starts_with("확인에서 맞지 않다고 한 곳을 마저 고치고"))
+    };
+    if waiting(report) || repeated() {
+        if let Some(buttons) = report["next"].as_array_mut() {
+            buttons.retain(|b| !automatic(b));
+        }
+    }
+}
+
 /// 끝난 일 하나에서 단추를 고르는 데 쓰는 것.
 #[derive(Clone, Debug, Default)]
 pub struct Done<'a> {
@@ -211,6 +313,84 @@ mod tests {
 
     fn ids(b: &[Value]) -> Vec<String> {
         b.iter().map(|x| format!("{}:{}", st(&x["id"]), st(&x["place"]))).collect()
+    }
+
+    #[test]
+    fn review_retry_preserves_help_and_removes_impossible_transfer() {
+        let job = crate::store::Row::default();
+        let upload =
+            json!({"label":"시험판 올리기","text":"신규 앱 등록을 마쳤으니 확인 카드를 별도 시험판으로 올리고 아이폰 설치 가능 여부까지 확인해 주세요."});
+        let help = json!({"label":"앱 등록 방법 보기","text":"App Store Connect에 올리기 전 등록 절차를 알려 주세요."});
+        let install = json!({"label":"아이폰에 설치","text":"연결된 아이폰에 직접 설치해 주세요."});
+        let mut report = json!({"missed":"애플에 신규 앱 등록이 완료되지 않아 시험판 배포와 실제 진동 확인을 마치지 못했어요.","next":[upload, help, install]});
+        filter_retry(&job, &mut report);
+        assert_eq!(report["next"], json!([help, install]));
+        let flight = json!({"label":"TestFlight에 올리기","text":"시험판을 올려 주세요."});
+        let mut report = json!({"missed":"아이폰에 연결할 수 없어요.","next":[install, flight]});
+        filter_retry(&job, &mut report);
+        assert_eq!(report["next"], json!([flight]));
+        let mut ready = json!({"missed":"앱에서 소리가 겹쳐요.","next":[upload]});
+        filter_retry(&job, &mut ready);
+        assert_eq!(ready["next"], json!([upload]));
+    }
+
+    #[test]
+    fn review_retry_is_not_a_release_button_or_a_loop() {
+        let mut job = crate::store::Row::default();
+        let retry = json!({"label":"마저 고치기","text": CHECK_AGAIN});
+        let own = json!({"label":"고칠 곳 말하기","text":"사진을 넓혀 줘"});
+        for (head, missed) in [
+            ("허용을 물어보도록 고쳤어요.", ""),
+            ("시험용 앱을 만들었어요.", "아이폰이 연결되지 않아 설치와 실제 진동 확인을 마치지 못했어요."),
+            ("파일이 준비됐어요.", "App Store Connect에 앱 등록이 필요해요."),
+            ("앱에는 아직 반영되지 않았어요.", "앱에서 단계가 달라 보일 수 있어요."),
+            ("시안은 준비됐어요.", "앱 원본은 담당 작업에서만 고칠 수 있어요."),
+        ] {
+            let mut report = json!({"head":head,"missed":missed,"next":[retry,own]});
+            filter_retry(&job, &mut report);
+            assert_eq!(report["next"], json!([own]));
+            assert_eq!(report["missed"], missed);
+        }
+        let mut delegated = json!({"missed":"앱에서는 첫 결과만 보일 수 있어요.",
+            "points":[{"name":"앱 반영", "text":"맥과 아이폰은 별도 앱 담당에서 같은 내용을 반영해야 보여요."}],"next":[retry]});
+        filter_retry(&job, &mut delegated);
+        assert_eq!(delegated["next"], json!([]));
+        let mut real = json!({"head":"버튼을 만들었어요.","missed":"두 번 누르면 둘이 생겨요.","next":[retry]});
+        filter_retry(&job, &mut real);
+        assert_eq!(real["next"], json!([retry]));
+        job.0.insert("followup".into(), json!(CHECK_AGAIN));
+        filter_retry(&job, &mut real);
+        assert_eq!(real["next"], json!([]));
+        let mut own = json!({"next":[{"label":"마저 고치기", "text":"표의 날짜도 고쳐 줘"}]});
+        filter_retry(&job, &mut own);
+        assert_eq!(own["next"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn verified_rollout_in_a_detail_does_not_request_the_same_work_again() {
+        let job = crate::store::Row::default();
+        let retry = json!({"label":"마저 고치기", "text":CHECK_AGAIN});
+        let own = json!({"label":"마저 고치기", "text":"다른 화면의 글자도 고쳐 줘"});
+        let report = json!({
+            "head":"겹쳐 보이던 단추를 고쳤어요.",
+            "points":[{"name":"적용 시점","text":"수정본 검증을 마쳤고 자동 반영을 기다리고 있어요."}],
+            "missed":"단추가 계속 겹쳐 보일 수 있어요.", "next":[retry,own]
+        });
+        let mut ready = report.clone();
+        filter_retry(&job, &mut ready);
+        assert_eq!(ready["next"], json!([own]));
+        assert_eq!(ready["missed"], report["missed"]);
+        for text in [
+            "자동 반영을 기다리는 동안 검증을 진행하고 있어요.",
+            "자동 반영을 기다리는 화면의 글자를 고쳤어요.",
+            "검증을 마쳤지만 자동 반영을 기다리는 화면에 줄이 남아요.",
+            "수정본 검증을 마쳤지만 자동 반영에 실패했어요.",
+        ] {
+            let mut other = report.clone();
+            other["points"][0]["text"] = json!(text);
+            filter_retry(&job, &mut other);
+            assert_eq!(other["next"], report["next"]);
+        }
     }
 
     #[test]

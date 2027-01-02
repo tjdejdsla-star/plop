@@ -181,7 +181,7 @@ fn run(app: &A, cmd: &Cmd) -> String {
         },
         Cmd::ForgetAll => match book::change(app, |b| (b.forget(|_| true), true)).len() {
             0 => "지울 기억이 없어요.".into(),
-            n => format!("기억해 둔 {n}가지를 모두 지웠어요. 7일 안에는 \"기억 되돌려 줘\"로 되살릴 수 있어요."),
+            n => format!("저장된 기억 {n}개를 모두 지웠어요. 7일 안에는 \"기억 되돌려 줘\"라고 하면 복원할 수 있어요."),
         },
         Cmd::ForgetLast => match book::change(app, |b| (forget_last(b), true)) {
             gone if gone.is_empty() => "지울 기억이 없어요.".into(),
@@ -212,7 +212,7 @@ pub(super) fn told(put: &Put) -> String {
 
 fn list(b: &Book) -> String {
     if b.items.is_empty() {
-        return "아직 기억해 둔 것이 없어요. \"기억해 줘: 날씨는 서울 기준\"처럼 말해 주면 적어 둘게요.".into();
+        return "아직 기억해 둔 것이 없어요. \"기억해 줘: 날씨는 서울 기준\"처럼 말해 주면 기억할게요.".into();
     }
     let mut items: Vec<&Item> = b.items.iter().collect();
     items.sort_by(|a, b| b.pin.cmp(&a.pin).then(b.at.total_cmp(&a.at)));

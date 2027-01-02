@@ -1,6 +1,7 @@
 //! 그만두거나 다른 말을 했을 때: 떠 있던 카드를 거두고, 허락하고 아직 안 한 것은 도로 적어 둔다.
 use super::settle::pending;
 use super::{alone, clear, go_key, going, granted, has, leaves, ok_key, Rec};
+use crate::agents::left;
 use crate::prelude::*;
 use crate::ship;
 use crate::site::{self, rec::owner};
@@ -13,6 +14,16 @@ pub fn heard(s: &Store, j: &Row, text: &str) {
     }
     unsay(s, root, false);
     withdraw(s, root, "이어서 말씀하신 것을 먼저 해요");
+    // 맡긴 하위 일의 결과를 돌려받은 것은 사람의 말이 아니라, 이미 답한 예약을 다시 여쭙지 않는다
+    if text.starts_with(left::BACK) {
+        return;
+    }
+    let _one = alone();
+    let mut rec = Rec::load(s, root);
+    if !rec.booked.is_empty() {
+        rec.booked.clear();
+        rec.save(s, root);
+    }
 }
 
 /// 적어 둔 동작을 카드와 함께 거둔다. 아직 필요하면 AI 가 다시 시도한다.
@@ -21,9 +32,15 @@ fn withdraw(s: &Store, root: i64, note: &str) {
     let Some(a) = pending(s, root) else { return };
     let rec = Rec::load(s, root);
     s.close_last(a.i("id"), "expired", note);
-    let withdrawn = rec.items.iter().map(|x| x.title.clone()).chain(rec.holds.iter().map(|h| h.q.clone())).collect();
+    let withdrawn = rec
+        .items
+        .iter()
+        .map(|x| x.title.clone())
+        .chain(rec.holds.iter().map(|h| h.q.clone()))
+        .chain(rec.books.iter().map(|b| format!("예약: {}", b.text)))
+        .collect();
     let was = rec.sites.iter().map(|x| (x.branch.clone(), x.tip.clone())).collect();
-    let back = Rec { seq: 0, items: rec.items, holds: rec.holds, ship: rec.ship, chose: rec.chose, own: rec.own, was, ..Rec::default() };
+    let back = Rec { seq: 0, items: rec.items, holds: rec.holds, ship: rec.ship, chose: rec.chose, own: rec.own, books: rec.books, was, ..Rec::default() };
     Rec { seq: rec.seq, back: Some(Box::new(back)), withdrawn, ..Rec::default() }.save(s, root);
 }
 
@@ -49,6 +66,11 @@ pub fn unsay(s: &Store, root: i64, back: bool) {
             rec.holds.push(x);
         }
     }
+    for x in old.books {
+        if !rec.books.iter().any(|y| y.same(&x)) {
+            rec.books.push(x);
+        }
+    }
     for x in old.chose {
         if !rec.chose.iter().any(|y| y.q == x.q) {
             rec.chose.push(x);
@@ -69,10 +91,14 @@ pub fn unsay(s: &Store, root: i64, back: bool) {
 /// 그만두거나 지운 일: 카드와 적어 둔 것을 모두 거둔다. 고친 가지는 남아 결과 카드에서 원본에 넣을 수 있다.
 pub fn forget(app: &A, j: &Row, note: &str) {
     let (s, root) = (&app.store, j.i("id"));
-    if j.b("parent") || !has(s, root) {
+    if j.b("parent") {
         return;
     }
     let _one = alone();
+    s.del(&super::install::used_key(root));
+    if !has(s, root) {
+        return;
+    }
     if let Some(a) = pending(s, root) {
         s.close_last(a.i("id"), "expired", note);
     }

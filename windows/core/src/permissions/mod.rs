@@ -4,12 +4,14 @@
 //! 모르는 것은 늘 묻는 쪽으로 기운다.
 pub mod again;
 mod aim;
+mod apple;
 pub mod caged;
 mod card;
 pub mod chrome;
 mod classify;
 mod code;
 mod command;
+pub(crate) use apple::{apple_upload, installation, installation_in, local_mac_install};
 mod doing;
 mod flow;
 pub mod glob;
@@ -28,10 +30,12 @@ mod mac;
 pub mod memory;
 mod outbox;
 mod overview;
+mod own;
 mod place;
 pub mod plain;
 mod pressgate;
 mod reach;
+mod records;
 mod review;
 pub mod round;
 mod routes;
@@ -42,6 +46,7 @@ mod settled;
 mod shell;
 mod strong;
 mod touch;
+mod trial;
 mod tweak;
 mod web;
 pub mod words;
@@ -55,6 +60,7 @@ pub fn keeps_diary(shell: Shell, text: &str) -> bool {
 mod tests;
 
 pub use classify::shell_of;
+pub(crate) use doing::{recorded_tool, step_for};
 pub use judge::{EXPIRED, REFUSED};
 pub use overview::wait_min;
 pub use place::real;

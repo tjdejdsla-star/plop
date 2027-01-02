@@ -39,7 +39,7 @@ pub fn say(app: &A, j: &Row, text: &str, end: End) {
 /// 한도가 풀리기를 기다린다고 말풍선에 적는다.
 pub fn waiting(app: &A, j: &Row, until: f64) {
     if let Some(t) = bubble(j) {
-        let text = format!("사용 한도에 닿아 기다리는 중이에요. {}쯤 풀리면 자동으로 이어서 할게요.", fmt("%m월 %d일 %H:%M", until));
+        let text = format!("사용 한도에 도달해 대기 중이에요. {}쯤 풀리면 자동으로 이어서 할게요.", fmt("%m월 %d일 %H:%M", until));
         app.store.set_talk(t, &text, false, false, Some(json!({"quick": {"state": "doing", "job": j.i("id")}})));
     }
 }

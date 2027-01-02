@@ -57,7 +57,7 @@ pub fn attach(text: &str) -> Option<(String, String)> {
         );
         return Some((told, format!("말씀하신 최근 {name}을 찾지 못했어요. {places}")));
     };
-    let note = format!("최근 {name} {}장을 찾아 붙였어요 (가장 최근: {}).", found.len(), day_text(*newest));
+    let note = format!("최근 {name} {}장을 찾아 첨부했어요 (가장 최근: {}).", found.len(), day_text(*newest));
     let pictures: Vec<_> = found.into_iter().map(|(p, at)| (p, format!("{}에 찍음", day_text(at)))).collect();
     Some((crate::talk::bring_in(&pictures)?, note))
 }
@@ -98,7 +98,7 @@ mod tests {
             write_file(&p, b"x").unwrap();
         }
         let (said, note) = attach("방금 찍은 스크린샷 참고해서 고쳐 줘").unwrap();
-        assert!(note.starts_with("최근 스크린샷 2장을 찾아 붙였어요"), "{note}");
+        assert!(note.starts_with("최근 스크린샷 2장을 찾아 첨부했어요"), "{note}");
         assert_eq!(crate::store::talk_pics(&said).len(), 2, "AI 가 만든 것과 화면이 아닌 것은 뺀다: {said}");
         let (said, note) = attach("어제 캡처한 거 보고 고쳐 줘").unwrap();
         assert!(note.contains("찾지 못했어요") && said.contains("못 한 것"));

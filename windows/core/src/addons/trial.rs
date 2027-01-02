@@ -6,10 +6,10 @@ use crate::prelude::*;
 pub fn trial(app: &A, id: &str, from_phone: bool) -> Result<Value, Bad> {
     let a = desk::must(&app.store, id)?;
     if a.tool() {
-        return Ok(json!({"ok": null, "note": "도구는 plop 이 일하다 맞을 때 꺼내 써요. 검사만 했어요."}));
+        return Ok(json!({"ok": null, "note": "도구는 plop 이 필요할 때 사용해요. 검사만 했어요."}));
     }
     if from_phone && a.commands() {
-        return Ok(json!({"ok": null, "note": pc!("명령이 있는 기능은 PC 에서만 시험해요. 검사만 했어요.")}));
+        return Ok(json!({"ok": null, "note": pc!("명령이 있는 기능은 PC 에서만 테스트할 수 있어요. 검사만 했어요.")}));
     }
     let live = app.of::<Live>();
     if !live.busy.lock().insert(a.id.clone()) {
@@ -27,7 +27,7 @@ fn once(app: &A, a: &book::Addon, ask: run::Ask) -> Result<Value, String> {
         return Ok(json!({"ok": true, "note": format!("가져올 것이 없어요.{word}"), "items": 0}));
     };
     let result = run::object(&ask(a, &run::prompt(a, item))?).ok_or("AI 의 답에서 JSON 을 찾지 못했어요")?;
-    let note = truthy(&a.conf["apply"]).then_some("반영 명령(apply)은 시험에서 돌리지 않았어요. 실제로 돌면 위 결과가 그 명령에 넘어가요.");
+    let note = truthy(&a.conf["apply"]).then_some("적용 명령(apply)은 테스트에서 실행하지 않았어요. 실제로 실행하면 위 결과가 그 명령에 전달돼요.");
     Ok(json!({"ok": true, "note": note, "items": items.len(), "tried": head(st(&item["title"]), 80), "say": result["say"],
         "card": card::clean(&result["card"]), "result": result}))
 }

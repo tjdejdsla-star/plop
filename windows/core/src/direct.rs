@@ -43,9 +43,9 @@ pub fn sheet(rq: &Rq, name: &str) -> Res {
 }
 
 /// 이 PC 가 plop 에 열어 둔 권한. 윈도우에는 켜 줄 권한이 없어 알릴 것이 없다.
-pub fn access() -> Value {
+pub fn access(_app: &A) -> Value {
     #[cfg(target_os = "macos")]
-    return mac::status();
+    return mac::status(_app);
     #[cfg(not(target_os = "macos"))]
     json!({})
 }
@@ -56,8 +56,8 @@ fn act(app: &A, rq: &Rq) -> Res {
     let v = rq.json()?;
     #[cfg(target_os = "macos")]
     match st(&v["action"]) {
-        "settings" => return mac::open(&v),
-        "mac_all" => return mac::ask_all(),
+        "settings" => return mac::open(app, &v),
+        "mac_all" => return mac::ask_all(app),
         _ => {}
     }
     google::told(app, &v)
@@ -68,7 +68,7 @@ pub const PIECE: Piece = Piece {
     routes: |r| {
         r.get("/internal/direct", |_, rq| sheet(rq, "direct.html"));
         // 처음 안내는 이 답이 오는지로 이 PC 앞인지를 안다
-        r.get("/internal/direct/access", |_, rq| here(rq, false).map(|()| access().into()));
+        r.get("/internal/direct/access", |app, rq| here(rq, false).map(|()| access(app).into()));
         r.post("/internal/direct", act);
     },
     ..Piece::NONE

@@ -83,7 +83,7 @@ pub(super) fn hear(app: &A, text: &str, from: From) -> Option<Done> {
         return (ADD.is_match(&t) && !from.ai).then(|| not_found(&name));
     };
     if !from.outside && !found::is_local(&url) {
-        return Some(ask(pc!("이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요.").into()));
+        return Some(ask(pc!("외부 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 추가해 주세요.").into()));
     }
     Some(match server::add(app, &name, &url, None) {
         Err(e) => ask(e.msg),

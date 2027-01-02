@@ -97,7 +97,7 @@ impl Table {
     }
 
     /// 안 되는 것이 있다: 되돌리거나, 고치거나, 막혔다고 한다.
-    fn repair(&self) -> (Do, Value) {
+    pub(super) fn repair(&self) -> (Do, Value) {
         if let Some(p) = self.passed.as_ref().filter(|p| p.ver != self.ver) {
             return (Do::Back, json!(p.ver)); // 다듬다가 깨졌으면 모두 통과했던 판으로 되돌려 끝낸다
         }

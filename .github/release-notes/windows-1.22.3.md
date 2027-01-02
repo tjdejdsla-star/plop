@@ -1,0 +1,51 @@
+## plop 1.22.3 (Windows)
+
+**달라진 점**
+- 검토 중에 부탁을 바꾸면 새 내용을 먼저 반영해요. 여러 번 고친 일은 문제가 남은 부분을 먼저 살피고 마지막에 전체를 확인해요.
+- 검토가 끊겼을 때 같은 요청과 같은 결과물인지 대조해요. 앞선 확인 기록이 남아 있으면 남은 확인부터 이어가요.
+- 사진을 붙여 넣을 때 입력칸에 파일 주소가 따라오던 문제를 고쳤어요.
+- 대화 속 스레드 이름을 누르면 해당 작업이 열려요. 이름이 길어도 안내와 본문이 겹치지 않아요.
+- 과정에서 지금 어느 부분을 다시 확인하는지 보여 줘요. 항목을 펼쳤다가 접어도 읽던 줄을 따라갈 수 있어요.
+- 메일을 보내기 전에 받을 사람과 제목, 내용을 한곳에서 확인할 수 있어요.
+
+**설치**
+1. 아래 Assets에서 `plop-1.22.3-setup.exe`를 받으세요. 1.22.2를 쓰고 있다면 설정에서 업데이트할 수 있어요.
+2. 설치 파일을 열기 전에 이 페이지의 `SHA256SUMS.txt`와 파일의 확인값이 같은지 확인하세요.
+3. 이 설치 파일에는 아직 Windows용 서명이 없어요. Windows가 경고를 띄우거나 스마트 앱 컨트롤이 설치를 막을 수 있어요.
+
+**아직 확인하지 못한 것과 제한**
+- 자동 시험은 예시 답을 사용해요. 실제 AI 계정이나 Google, GitHub, 로그인한 Chrome에서의 동작은 아직 모두 확인하지 못했어요.
+- 한국어 입력기, 실제 iPhone 연결, 재시작 뒤 자동 실행, 일반 사용자 계정과 학교나 회사 인터넷에서의 연결도 확인이 필요해요.
+- 다른 컴퓨터와 연결하려면 상대가 Mac이면 1.21.0 이상, PC이면 1.19.0 이상이어야 해요.
+- Windows에서는 AI가 iPhone 사진(HEIC)과 영상 안의 장면을 열어 보지 못해요. 파일은 보관해요.
+
+Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해요.
+
+[홈페이지](https://plop.sungdong.app/) · [문제 알리기](https://github.com/tjdejdsla-star/plop/issues)
+
+---
+
+## plop 1.22.3 for Windows
+
+**What's new**
+- New instructions take priority during a review. After repeated fixes, plop checks the remaining issues first, then verifies the full result.
+- When a review is interrupted, plop can resume with the remaining checks if the request, output, and supporting records still match.
+- Pasting photos no longer leaves their file paths in the message.
+- Open the related task by selecting its name in a conversation. Longer names stay separate from the reply.
+- See which review step is active. Expanding or collapsing a step keeps your place.
+- Review the recipients, subject, and message together before sending mail.
+
+**Install**
+1. Download `plop-1.22.3-setup.exe` from Assets below. If you’re on 1.22.2, you can also update in Settings.
+2. Before opening the installer, compare its SHA-256 checksum with the entry in `SHA256SUMS.txt` on this page.
+3. The installer is unsigned. Windows may show a warning or Smart App Control may block installation.
+
+**Limitations and remaining checks**
+- Automated checks use sample replies. We still need to verify real AI, Google and GitHub accounts, and signed-in Chrome sessions.
+- Korean text input, a real iPhone connection, starting after a restart, standard user accounts, and connections from office or school networks still need testing.
+- The other computer needs plop 1.21.0 or later on Mac or 1.19.0 or later on Windows.
+- On Windows, plop saves HEIC photos and videos, but the AI can’t inspect HEIC photos or video frames.
+
+Requires Windows 11 and an account for an AI tool such as Claude Code or Codex.
+
+[Website](https://plop.sungdong.app/) · [Report an issue](https://github.com/tjdejdsla-star/plop/issues)

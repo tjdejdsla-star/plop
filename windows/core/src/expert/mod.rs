@@ -80,15 +80,15 @@ impl Seen {
         self.said.push((int(&call["id"]), said.into()));
     }
 
-    /// 쉬운 한 줄: "파일 5개 살펴봄 · 명령 3번 돌림".
+    /// 쉬운 한 줄: "파일 5개 확인 · 명령 3번 실행".
     fn say(&self) -> String {
         let n = |k: &str| self.counts.get(k).map_or(0, int);
         let bits = [
-            (self.reads.iter().filter(|r| !r.is_empty()).count() as i64, "파일 ", "개 살펴봄"),
-            (n("run"), "명령 ", "번 돌림"),
-            (self.files.len() as i64, "파일 ", "개 고침"),
-            (n("web"), "웹 ", "번 찾아봄"),
-            (n("agent"), "도우미 ", "번 부름"),
+            (self.reads.iter().filter(|r| !r.is_empty()).count() as i64, "파일 ", "개 확인"),
+            (n("run"), "명령 ", "번 실행"),
+            (self.files.len() as i64, "파일 ", "개 수정"),
+            (n("web"), "웹 ", "번 검색"),
+            (n("agent"), "도우미 ", "번 사용"),
         ];
         bits.iter().filter(|(n, ..)| *n > 0).map(|(n, a, b)| format!("{a}{n}{b}")).collect::<Vec<_>>().join(" · ")
     }
@@ -200,7 +200,7 @@ mod tests {
         ] {
             seen.add(&json!({"tool": tool, "input": input, "file_path": file, "result": "가".repeat(700), "ok": true, "duration_ms": 1240}));
         }
-        assert_eq!(seen.say(), "파일 1개 살펴봄 · 명령 1번 돌림 · 파일 1개 고침 · 웹 1번 찾아봄");
+        assert_eq!(seen.say(), "파일 1개 확인 · 명령 1번 실행 · 파일 1개 수정 · 웹 1번 검색");
         assert_eq!(seen.cmds.len(), 5, "할 일 목록은 명령이 아니다");
         assert_eq!((&seen.cmds[2]["cmd"], &seen.cmds[2]["secs"], &seen.cmds[2]["more"]), (&json!("npm test"), &json!(1.2), &json!(700)));
     }

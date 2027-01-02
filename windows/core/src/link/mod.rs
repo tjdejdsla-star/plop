@@ -143,7 +143,7 @@ impl Link {
                 // 자료만 다른 PC 로 옮겨 온 때다. 폰은 앞의 열쇠로만 이 PC 를 알아봐서 남겨 두어도 붙지 못한다
                 devices.list.clear();
                 devices.save();
-                self.log.note(pc!("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요"), "");
+                self.log.note(pc!("이 PC 의 연결 키가 바뀌어 폰을 다시 연결해야 해요"), "");
             }
             if self.is_copy(&home) {
                 self.log.note("다른 plop 의 키를 복사해 온 사본이라 폰 연결을 켜지 않음", "");
@@ -189,10 +189,11 @@ impl Link {
         relay::may_dial() && self.needed()
     }
 
-    /// 문을 여는 순간 윈도우 방화벽이 "이 앱을 허용할까요" 하고 화면을 덮는다. QR 을 보기만 했는데 그러지 않게,
-    /// 중계로 이을 수 있으면 폰이 이어진 뒤에야 연다.
+    /// 폰 QR 만 봐도 윈도우 방화벽이 묻지 않게 중계를 쓸 수 있으면 첫 연결 뒤에 연다.
+    /// Mac 에서 컴퓨터용 주소를 복사할 때는 상대가 중계를 꺼도 Wi-Fi·Tailscale 로 닿아야 한다.
     fn lan_needed(&self) -> bool {
-        conf::get()["link"]["lan"] != false && self.needed() && (self.paired() || !relay::may_dial())
+        let computer = || cfg!(target_os = "macos") && self.ticket.lock().as_ref().is_some_and(Ticket::awaits_computer);
+        conf::get()["link"]["lan"] != false && self.needed() && (self.paired() || !relay::may_dial() || computer())
     }
 
     /// 이을 까닭이 바뀌었다. 문을 열거나 닫고 중계에도 알린다.
@@ -246,6 +247,7 @@ impl Link {
     fn admit(self: &Arc<Self>, app: &A, key: &Raw, said: &Map<String, Value>, via: &str) -> Result<Device, &'static str> {
         let word = |k: &str, n: usize| head(said.get(k).and_then(Value::as_str).unwrap_or(""), n);
         let (id, name, at) = (noise::device(key), word("name", 60), now() as i64);
+        let pair = said.get("pair").and_then(Value::as_str);
         let mut all = self.kept().devices.lock();
         if let Some(d) = all.get(&id) {
             if !noise::raw32(&d.key).is_some_and(|k| noise::same(&k, key)) {
@@ -258,13 +260,20 @@ impl Link {
                 self.turned(app);
                 return Err("unknown-device");
             }
+            // 이미 허용한 Mac도 새 주소를 붙여 넣었다면 그 대기는 끝낸다. 자동 접속이나 예전 주소는 건드리지 않는다.
+            if let Some(code) = pair {
+                let mut ticket = self.ticket.lock();
+                if ticket.as_ref().is_some_and(|t| t.awaits_computer() && t.fits(code)) {
+                    *ticket = None;
+                }
+            }
             (d.seen, d.via) = (at, via.into());
             if !name.is_empty() {
                 d.name = name;
             }
             return Ok(d.clone());
         }
-        let pair = said.get("pair").and_then(Value::as_str).ok_or("unknown-device")?;
+        let pair = pair.ok_or("unknown-device")?;
         let is_mine = self.kept().family.lock().as_ref().is_some_and(|w| w.fits(pair));
         {
             let mut ticket = self.ticket.lock();
@@ -428,7 +437,7 @@ impl Link {
     /// 밖에서도 연결(중계) 켜기·끄기. 바로 바뀌고 설정에 남는다.
     fn set_relay(self: &Arc<Self>, app: &A, on: bool) -> Result<(), String> {
         conf::patch("link", json!({"relay_on": on}))?;
-        self.log.note(if on { "밖에서도 연결(중계)을 켰어요" } else { "밖에서도 연결(중계)을 껐어요" }, "");
+        self.log.note(if on { "외부 연결(중계)을 켰어요" } else { "외부 연결(중계)을 껐어요" }, "");
         self.turned(app);
         Ok(())
     }

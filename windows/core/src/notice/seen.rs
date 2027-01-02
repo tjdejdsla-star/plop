@@ -128,7 +128,7 @@ fn r_seen(app: &A, rq: &Rq) -> Res {
     let at = match &b["at"] {
         Value::Null => None,
         Value::String(s) if AT.is_match(s.trim()) => Some(s.clone()),
-        _ => return bad(400, "at 은 'YYYY-MM-DD HH:MM:SS' 꼴이어야 해요."),
+        _ => return bad(400, "at 은 'YYYY-MM-DD HH:MM:SS' 형식이어야 해요."),
     };
     let writing = app.of::<Writing>();
     let _one = writing.0.lock();
@@ -154,7 +154,7 @@ fn r_unseen(app: &A, rq: &Rq) -> Res {
     let b = rq.json()?;
     let key = st(&b["key"]).trim().to_string();
     if !NAME.is_match(&key) {
-        return bad(400, "key 는 'done:123' 같은 꼴이어야 해요.");
+        return bad(400, "key 는 'done:123' 같은 형식이어야 해요.");
     }
     let writing = app.of::<Writing>();
     let _one = writing.0.lock();

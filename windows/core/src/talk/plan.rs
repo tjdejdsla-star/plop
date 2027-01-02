@@ -8,37 +8,55 @@ use crate::store::NewJob;
 use crate::work::before;
 use crate::work::missions;
 use crate::work::trial;
-use crate::{own, route, rules, threads, work};
+use crate::{kin, own, pieces, route, rules, threads, work};
 use regex::Regex;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-/// 한꺼번에 나누는 글의 수.
+/// 한꺼번에 나누는 말의 수.
 const MOST: usize = 2;
 const ITEMS: usize = 8;
 
 /// 나누기 줄에 세운다. here 는 보고 있던 자리.
 pub(super) fn queue(app: &A, entry: i64, here: Value) {
+    queue_all(app, vec![(entry, here)]);
+}
+
+/// 한 말에서 나온 글들을 나누기 줄에 세운다.
+pub(super) fn queue_all(app: &A, plans: Vec<(i64, Value)>) {
     let a = app.clone();
-    app.of::<Talks>().plan.push("나누기", MOST, move || {
-        // 나누다 잘못되어도 올린 일은 줄에 선다
-        let _end = LineUp { app: &a, entry, here: &here };
-        // 시험에서는 진짜 AI 를 부르지 않는다
-        let list = if cfg!(test) { vec![] } else { route::small(&a, Role::Plan) };
-        run(&a, entry, list);
+    // 시험에서는 진짜 AI 를 부르지 않는다
+    app.of::<Talks>().plan.push("나누기", MOST, move || run_all(&a, &plans, &|| if cfg!(test) { vec![] } else { route::small(&a, Role::Plan) }));
+}
+
+/// 나누기는 함께 하고 스레드에는 차례로 넣는다. 앞 글의 일이 다른 스레드로 갔는지 알아야 다음 글의 남은 일이 있을 곳을 정한다.
+pub(super) fn run_all(app: &A, plans: &[(i64, Value)], ask: &(dyn Fn() -> Vec<(E, String)> + Sync)) {
+    let split = |entry: i64| {
+        let mut went = vec![];
+        pieces::safely("talk", "나누기", || went = run(app, entry, ask())); // 나누다 잘못되어도 올린 일은 줄에 선다
+        went
+    };
+    std::thread::scope(|on| {
+        let split = &split;
+        let asked: Vec<_> = plans.iter().map(|(entry, _)| on.spawn(move || split(*entry))).collect();
+        let mut left = false;
+        for ((entry, here), asked) in plans.iter().zip(asked) {
+            let went = asked.join().unwrap_or_default();
+            let mut here = here.clone();
+            here["left"] = json!(left || went.iter().any(|t| gone(&here, Some(*t))));
+            left = line_up(app, *entry, &here);
+        }
     });
 }
 
-struct LineUp<'a> {
-    app: &'a A,
-    entry: i64,
-    here: &'a Value,
+/// 부탁한 스레드.
+fn asked_in(here: &Value) -> Option<i64> {
+    ["thread", "from", "asked_in"].iter().find_map(|k| here[*k].as_i64())
 }
 
-impl Drop for LineUp<'_> {
-    fn drop(&mut self) {
-        line_up(self.app, self.entry, self.here);
-    }
+/// 부탁한 스레드를 떠나 있던 다른 스레드로 갔나.
+fn gone(here: &Value, to: Option<i64>) -> bool {
+    asked_in(here).zip(to).is_some_and(|(from, to)| from != to)
 }
 
 /// 켜질 때: 나누던 중에 꺼진 글은 규칙으로 나눈 그대로 줄에 세운다.
@@ -52,13 +70,20 @@ fn planning(s: &Store, entry: i64) -> Vec<i64> {
     s.q("SELECT id FROM jobs WHERE IFNULL(entry_id,0)=? AND status='planning' ORDER BY pos, id", [entry]).iter().map(|r| r.i("id")).collect()
 }
 
-/// 나누기가 끝난 일들을 스레드에 넣고 줄에 세운다.
-pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
+/// 나누기가 끝난 일들을 스레드에 넣고 줄에 세운다 → 한 말의 일부가 부탁한 스레드를 떠났나(here 의 left 는 이미 떠났다는 표시).
+pub(super) fn line_up(app: &A, entry: i64, here: &Value) -> bool {
     let s = &app.store;
     let ids = planning(s, entry);
+    let to = |j: &Row| {
+        let given = s.get(&format!("plan_place:{}", j.i("id")));
+        given["seat"].as_i64().or_else(|| aim(s, j, &given, here)["thread"].as_i64())
+    };
+    let left = here["left"] == true || ids.iter().filter_map(|id| s.job(*id)).any(|j| gone(here, to(&j)));
+    let mut here = here.clone();
+    here["left"] = json!(left);
     for id in &ids {
         let Some(j) = s.job(*id) else { continue };
-        let thread = seat(s, &j, here);
+        let thread = seat(s, &j, &here);
         attach_talk(s, *id, thread);
         if !council::begin(app, *id) {
             stand(app, &j);
@@ -68,17 +93,21 @@ pub(super) fn line_up(app: &A, entry: i64, here: &Value) {
     if !ids.is_empty() {
         work::kick(app);
     }
+    left
 }
 
 /// 나누기를 마친 일을 줄에 세운다. 자리를 잡는 사이에 그만둔 일은 그만둔 채로 둔다.
 pub(super) fn stand(app: &A, j: &Row) {
     let id = j.i("id");
+    kin::joint::seated(&app.store, j);
     let body = j.os("body").unwrap_or(j.s("raw"));
-    let next = if j.s("kind") == "project" {
+    let next = if j.s("kind") == "project" && missions::after_done(app, j) {
         // 미션을 거느린 일은 스스로 돌지 않는다. 미션이 도는 동안 "하는 중"이다
         json!({"status": "running", "step": 2, "body": body, "started": now()})
     } else {
-        tasks::prepick(app, id);
+        if j.s("kind") != "project" {
+            tasks::prepick(app, id);
+        }
         json!({"status": "queued", "step": 1, "body": body})
     };
     app.store.update_job_if(id, "planning", next);
@@ -89,7 +118,39 @@ pub(super) fn keep_seat(s: &Store, job: i64, thread: i64) {
     s.set(&format!("plan_place:{job}"), json!({"seat": thread}));
 }
 
-/// 일이 들어갈 스레드: 보고 있던 자리, 나누는 AI 가 이어진다고 적은 줄, 아니면 새 줄.
+/// 일이 갈 곳: 기다릴 앞 일의 스레드, 보고 있던 자리, 나누는 AI 가 이어진다고 적은 줄. thread 가 비면 새로 연다.
+fn aim(s: &Store, j: &Row, given: &Value, here: &Value) -> Value {
+    let mut at = here.clone();
+    if at["thread"].is_null() {
+        at["thread"] = json!(threads::of(s, "job", j.i("id"))); // 나누던 중에 꺼졌다 켜져도 들어 있던 스레드에 남는다
+    }
+    let asked = asked_in(&at);
+    // 아직 안 끝난 일의 결과에서 이어지는 일은 어디서 부탁했든 그 일의 스레드에서 한다
+    let prior = missions::before(j).first().copied();
+    if let Some(t) = prior.and_then(|p| threads::of(s, "job", p)) {
+        let over = prior.and_then(|p| s.job(p)).is_some_and(|p| p.s("status") == "done");
+        return json!({"thread": t, "from": asked, "waits": true, "over": over});
+    }
+    // plop 을 고치는 일로 드러났으면 다른 것을 하던 자리를 떠난다
+    let leaves = |at: &Value| own::marked(j) && own::elsewhere(s, at);
+    if leaves(&at) {
+        at = json!({"from": at["thread"]});
+    }
+    if !at["thread"].is_null() {
+        return at;
+    }
+    let line = given["line"].as_i64().or_else(|| st(&given["line"]).trim_start_matches('#').parse().ok());
+    let open = line.filter(|n| at["from"] != json!(n)).and_then(|n| s.one("SELECT project FROM threads WHERE id=? AND state='open'", [n]));
+    let topic = j.os("topic").and_then(|t| threads::project(s, t, false));
+    if open.is_some_and(|t| topic.is_none() || t.os("project") == topic.as_deref()) {
+        return json!({"thread": line, "from": at["from"]});
+    }
+    // 한 말의 일부가 다른 스레드의 일로 갔으면 나머지는 부탁한 스레드에 남는다
+    let stays = asked.map(|t| json!({"thread": t, "stays": true})).filter(|b| here["left"] == true && !leaves(b));
+    stays.unwrap_or(at)
+}
+
+/// 일을 스레드에 넣는다. 새로 연 스레드면 나누는 AI 가 지은 제목을 단다.
 fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
     let id = j.i("id");
     let key = format!("plan_place:{id}");
@@ -98,19 +159,15 @@ fn seat(s: &Store, j: &Row, here: &Value) -> i64 {
     if let Some(t) = given["seat"].as_i64() {
         return t;
     }
-    let mut at = here.clone();
-    if at["thread"].is_null() {
-        let line = given["line"].as_i64().or_else(|| st(&given["line"]).trim_start_matches('#').parse().ok());
-        let open = line.and_then(|n| s.one("SELECT project FROM threads WHERE id=? AND state='open'", [n]));
-        let topic = j.os("topic").and_then(|t| threads::project(s, t, false));
-        if open.is_some_and(|t| topic.is_none() || t.os("project") == topic.as_deref()) {
-            at = json!({"thread": line});
-        }
+    let at = aim(s, j, &given, here);
+    // 시작할 때 읽을 앞 결과. 그 스레드의 이야기와 대상이 다른데 남은 일은 0 으로 적어 아무 결과도 물려받지 않는다
+    if let Some(p) = missions::before(j).first().copied().or((at["stays"] == true).then_some(0)) {
+        s.set(&format!("carry:{id}"), json!({"job": p}));
     }
     let new = at["thread"].is_null();
     let thread = threads::place(s, id, &at);
     let title = head(&one_line(st(&given["line_title"])), 40);
-    let new = new || here["new"] == "opened";
+    let new = new || (here["new"] == "opened" && here["thread"] == json!(thread));
     if new && !title.is_empty() {
         s.x("UPDATE threads SET title=? WHERE id=?", (title, thread));
     }
@@ -134,13 +191,13 @@ pub(super) fn attach_talk(s: &Store, job: i64, thread: i64) {
 /// 내 기능이 만드는 법까지 적어 맡긴 글.
 const AS_WRITTEN: [&str; 2] = ["signal", "addon"];
 
-/// 차례대로 물어보고, 쓸 만한 답이 오면 카드를 그대로 고친다.
-pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
+/// 차례대로 물어보고, 쓸 만한 답이 오면 카드를 그대로 고친다 → 앞 일에 합쳐진 것들이 있는 스레드.
+pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) -> Vec<i64> {
     let s = &app.store;
-    let Some(e) = s.entry(entry) else { return };
+    let Some(e) = s.entry(entry) else { return vec![] };
     let cards = planning(s, entry);
     if cards.is_empty() || AS_WRITTEN.contains(&e.s("src")) {
-        return;
+        return vec![];
     }
     for id in &cards {
         s.note_quiet(*id, "계획을 세우는 중");
@@ -151,12 +208,13 @@ pub(super) fn run(app: &A, entry: i64, list: Vec<(E, String)>) {
     for (eng, model) in list {
         let got = ask(app, &e, &eng, &model);
         if planning(s, entry) != cards || words(&cards) != said {
-            return; // 나누는 사이에 사람이 거두거나 글을 고쳤다
+            return vec![]; // 나누는 사이에 사람이 거두거나 글을 고쳤다
         }
         if let Some((items, earlier)) = got {
             return Plan { app, entry: &e, cards, earlier, who: eng.label(), planner: (eng, model) }.apply(items);
         }
     }
+    vec![]
 }
 
 /// 받은 글을 대화가 읽는 동안, 나눌 AI 를 미리 켜 둔다. 넘길 일이 나오면 켜지기를 기다리지 않는다.
@@ -203,10 +261,11 @@ struct Plan<'a> {
 }
 
 impl Plan<'_> {
-    fn apply(self, mut items: Vec<Value>) {
+    fn apply(self, mut items: Vec<Value>) -> Vec<i64> {
         let s = &self.app.store;
         let said = self.entry.s("text").split(ATT_MARK).next().unwrap_or("");
         named::mark(&mut items, said);
+        let all: Vec<String> = items.iter().map(|i| words(i).to_string()).collect();
         let own = own::on(s);
         // 메모의 버튼으로 맡긴 것은 plop 이야기여도 해 볼 일이다. 의견으로 옮기면 눌러도 아무것도 오지 않는다
         let pressed = said.contains("\n[참고 메모 ");
@@ -231,13 +290,24 @@ impl Plan<'_> {
         for id in self.cards.iter().skip(items.len()) {
             s.update_job_quiet(*id, json!({"status": "canceled", "error": why}));
         }
-        for (id, it) in ids.iter().zip(&items) {
-            self.relate(*id, it);
-        }
+        ids.iter().zip(&items).filter_map(|(id, it)| self.relate(*id, it, &all)).collect()
     }
 
-    /// 앞 일을 바꾸는 말이면 앞 일을 고치고, 급하면 줄을 옮기고, 큰 일이면 미션으로 나눈다.
-    fn relate(&self, id: i64, it: &Value) {
+    /// 이 일의 몫과, 같은 글에서 따로 나눈 일들(함께 올린 다른 줄까지).
+    fn share(&self, it: &Value, all: &[String]) -> council::Share {
+        let lines = |e: &Row| e.s("sense").lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect::<Vec<_>>();
+        let (mine, raw) = (lines(self.entry), words(it));
+        let near = "SELECT sense FROM entries WHERE text=? AND id!=? AND ABS(created-?)<5 ORDER BY id";
+        let beside = self.app.store.q(near, (self.entry.s("text"), self.entry.i("id"), self.entry.f("created")));
+        let apart = beside.iter().flat_map(lines).filter(|l| !mine.contains(l));
+        let others = all.iter().filter(|w| *w != raw).cloned().chain(apart).collect();
+        // 줄 하나가 일 하나면 대화가 풀어 쓴 그 줄이 받은 글의 토막보다 또렷하다
+        let own = if all.len() == 1 && !mine.is_empty() { mine.join("\n") } else { raw.into() };
+        council::Share { text: self.said().into(), own, others }
+    }
+
+    /// 앞 일을 바꾸는 말이면 앞 일을 고치고, 급하면 줄을 옮기고, 큰 일이면 미션으로 나눈다 → 앞 일에 합쳐졌으면 그 일의 스레드.
+    fn relate(&self, id: i64, it: &Value, all: &[String]) -> Option<i64> {
         let s = &self.app.store;
         let old = it["amends"].as_i64().filter(|n| self.earlier.contains(n));
         if let Some(old) = old {
@@ -247,6 +317,11 @@ impl Plan<'_> {
             amend::apply(self.app, &Amend { old, new: id, text, same: yes("same"), correct: yes("correct"), redo: yes("redo") });
         }
         let alone = s.job(id).is_some_and(|j| j.s("status") == "planning");
+        if let Some(prior) = it["after"].as_i64().filter(|n| alone && old.is_none() && self.waits_for(*n)) {
+            s.update_job_quiet(id, json!({"after": prior.to_string()}));
+        } else if alone && old.is_none() {
+            kin::joint::plan(s, id, it, &self.earlier);
+        }
         if let Some(to) = Order::read(&it["order"], &self.earlier) {
             // 앞 일에 합쳐졌으면 합쳐진 그 일을 옮긴다
             let who = if alone { Some(id) } else { old };
@@ -259,11 +334,19 @@ impl Plan<'_> {
             let own = s.job(id).is_some_and(|j| j.b("want") || work::finish::on(&j) || own::marked(&j));
             let split = !own && self.splits(it);
             if !own && council::wanted(self.app, it, self.said()) {
-                let talk = council::Talk { it: it.clone(), text: self.said().into(), split, planner: self.planner.clone() };
-                return council::put(self.app, id, talk);
+                let talk = council::Talk { it: it.clone(), share: self.share(it, all), split, planner: self.planner.clone() };
+                council::put(self.app, id, talk);
+            } else {
+                shape(self.app, id, it, split, false);
             }
-            shape(self.app, id, it, split, false);
         }
+        old.filter(|_| !alone).and_then(|old| threads::of(s, "job", old))
+    }
+
+    /// 결과를 기다릴 앞 일인가. 부탁하기 전에 끝난 일은 기다릴 것이 없고, 나누는 사이에 막 끝난 일은 그 뒤를 바로 잇는다.
+    fn waits_for(&self, prior: i64) -> bool {
+        let live = |j: Row| kin::turns::live(&j) || j.s("status") == "done" && j.f("finished") > self.entry.f("created");
+        self.earlier.contains(&prior) && self.app.store.job(prior).is_some_and(live)
     }
 
     /// 사람이 쓴 글. 첨부의 목록은 뺀다.
@@ -326,9 +409,8 @@ impl Plan<'_> {
         crate::drafts::plan(s, id, st(&f["raw"]), &drafts);
         let fix = own::on(s) && (it["feedback"] == true || s.job(id).is_some_and(|j| own::marked(&j)));
         s.update_job_quiet(id, f);
-        if fix {
-            own::mark(s, id);
-        }
+        fix.then(|| own::mark(s, id));
+        threads::telling::remember(s, id, &it["say"]);
         let place: Map<String, Value> =
             ["line", "line_title", "topic_about"].iter().filter(|k| truthy(&it[**k]) && it[**k] != "null").map(|k| (k.to_string(), it[*k].clone())).collect();
         if !place.is_empty() {
@@ -340,7 +422,7 @@ impl Plan<'_> {
 
 /// 통과 기준을 적고, 시작해도 되는지 물을 것은 묻고, 미션으로 나눈다.
 pub(super) fn shape(app: &A, id: i64, it: &Value, split: bool, review: bool) {
-    let list = if split { missions::read(&it["missions"]) } else { vec![] };
+    let list = kin::joint::parts(&app.store, id).unwrap_or_else(|| if split { missions::read(&it["missions"]) } else { vec![] });
     trial::plan(&app.store, id, it);
     before::ask(app, id, it, &list, review);
     if !list.is_empty() || review {
@@ -351,14 +433,22 @@ pub(super) fn shape(app: &A, id: i64, it: &Value, split: bool, review: bool) {
 /// 나누는 AI 가 적은 것을 jobs 의 칸으로.
 pub(super) fn fields(app: &A, who: &str, it: &Value) -> Value {
     let raw = words(it);
+    let said = |v: &Value, n: usize| head(crate::voice::polish(st(v), false).trim(), n);
     let one = |k: &str, of: &[&str]| Some(st(&it[k])).filter(|v| of.contains(v)).map(String::from);
-    let steps: Vec<String> = it["plan"].as_array().into_iter().flatten().map(|p| head(st(p).trim(), 30)).filter(|p| !p.is_empty()).take(4).collect();
+    let steps: Vec<String> = it["plan"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| crate::store::step_title(&crate::voice::polish(st(p), false)))
+        .filter(|p| !p.is_empty())
+        .take(4)
+        .collect();
     let plan = if steps.len() >= 2 { json!(steps.iter().map(|t| json!({"t": t, "who": who, "s": "w"})).collect::<Vec<_>>()) } else { rules::default_plan(who) };
     let cat = Some(st(&it["cat"])).filter(|c| rules::cat_names().iter().any(|n| n == c)).map(String::from).unwrap_or_else(|| rules::cat(raw));
     let topic = topic(&app.store, st(&it["topic"]));
     let body = Some(st(&it["body"]).trim()).filter(|b| !b.is_empty()).unwrap_or(raw);
     json!({
-        "raw": raw, "title": head(st(&it["title"]).trim(), 40), "cat": cat, "body": body, "plan": plan,
+        "raw": raw, "title": said(&it["title"], 40), "cat": cat, "body": body, "plan": plan,
         "size": one("size", &["light", "heavy"]), "need": one("need", &NEEDS), "lvl": one("level", &["easy", "normal", "hard"]),
         "uses": uses(it), "topic": topic,
     })

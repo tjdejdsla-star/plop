@@ -71,7 +71,7 @@ fn base(conf: &Value) -> String {
 fn refused(code: u16, error: &str) -> String {
     match error {
         "invalid_auth" | "not_authed" | "account_inactive" | "token_revoked" | "token_expired" => "봇 키가 맞지 않아요".into(),
-        "missing_scope" => "봇에 필요한 권한이 없어요. Slack 앱 설정에서 권한을 더하고 다시 설치해 주세요".into(),
+        "missing_scope" => "봇에 필요한 권한이 없어요. Slack 앱 설정에서 권한을 추가하고 다시 설치해 주세요".into(),
         "channel_not_found" | "not_in_channel" => "봇이 그 채널에 들어 있지 않아요".into(),
         "user_not_found" | "users_not_found" => "받을 사람(user)을 찾지 못했어요".into(),
         "ratelimited" => "너무 자주 물어 잠시 막혔어요".into(),
@@ -204,7 +204,7 @@ pub fn link(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let (key, user, room) = (st(&d["token"]).trim(), st(&d["user"]).trim(), st(&d["channel"]).trim());
     if !TOKEN.is_match(key) {
-        return bad(400, "Slack 봇 키 모양이 아니에요(xoxb- 로 시작).");
+        return bad(400, "Slack 봇 키 형식이 아니에요(xoxb- 로 시작).");
     }
     if !user.is_empty() && !PERSON.is_match(user) {
         return bad(400, "user 는 Slack 사용자 아이디(U로 시작)예요.");
@@ -216,7 +216,7 @@ pub fn link(app: &A, rq: &Rq) -> Res {
     let mut c = Channel::of("slack").unwrap_or(Channel { name: "slack".into(), conf: json!({"off": true}) });
     let bot = Bot { base: base(&c.conf), key: key.into() };
     let me = bot.call("auth.test", &[]).map_err(|t| match t.code {
-        0 => Bad::new(409, format!("Slack 에 닿지 못했어요({}).", t.say)),
+        0 => Bad::new(409, format!("Slack 에 연결하지 못했어요({}).", t.say)),
         _ => Bad::new(400, format!("{}.", t.say)),
     })?;
     keybox::put(&app.store, &json!({"name": KEY, "value": key, "hosts": ["slack.com"]}))?;
@@ -233,7 +233,7 @@ pub fn link(app: &A, rq: &Rq) -> Res {
     save(&c)?;
     let (on, known) = (!truthy(&c.conf["off"]), !st(&c.conf["user"]).is_empty());
     let note = match (on, known) {
-        (true, _) => "이어 뒀어요. 내 DM 과 멘션을 몇 초마다 읽어요.",
+        (true, _) => "연결했어요. 내 DM 과 멘션을 몇 초마다 확인해요.",
         (_, true) => "꺼진 채로 넣었어요. 켜면 내 DM 과 멘션을 몇 초마다 읽어요.",
         _ => "꺼진 채로 넣었어요. 받을 사람(user)을 정하고 켜면 그 사람의 DM 과 멘션을 몇 초마다 읽어요.",
     };

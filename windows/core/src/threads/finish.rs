@@ -142,7 +142,7 @@ impl Desk<'_> {
     /// 결과 아래 한 줄들: 원본에 들어갔는지, PR, 봐 주세요, 답이 없어 건너뛴 일.
     fn lines(&self, j: &Row, busy: bool) -> Vec<Value> {
         let id = j.i("id");
-        let own = self.page.landed.get(&id).filter(|_| self.need != format!("site:{id}"));
+        let own = self.page.landed.get(&id).filter(|seen| self.need != format!("site:{id}") && !(seen["code"] == "last" && self.need == format!("job:{id}")));
         let mut out: Vec<Value> = own.and_then(|seen| landed::row(id, seen, busy)).into_iter().collect();
         out.extend(crate::gitpr::line(self.app, id, busy, self.need));
         if busy {
@@ -237,6 +237,19 @@ impl Desk<'_> {
             self.say(j, card);
         }
         let (mut now, mut more) = if busy { (vec![], vec![]) } else { split(&next) };
+        if card.get("drafts").is_some_and(|d| d["resume"] == true || (d["state"] == "closed" && d["picked"].is_null())) {
+            // 고르기 전에는 계획서의 ‘이대로 만들기’가 선택지를 건너뛰지 않도록 한다.
+            now.retain(|b| b["id"] != "build");
+            more.retain(|b| b["id"] != "build");
+            if let Some(d) = card.get("drafts").filter(|d| d["resume"] == true) {
+                let shown: Vec<_> = d["items"].as_array().into_iter().flatten().map(|item| &item["key"]).collect();
+                now.insert(
+                    0,
+                    json!({"id":"resume_drafts","label":"시안 다시 고르기","do":"post","place":"dock","primary":true,
+                    "url":format!("/jobs/{}/pick",j.i("id")),"body":{"skip":false,"round":d["round"],"shown":shown}}),
+                );
+            }
+        }
         if !busy && self.count(j, &mut lines) {
             more.splice(0..0, crate::gitpr::button(self.app, j.i("id")));
         }
@@ -260,14 +273,16 @@ impl Desk<'_> {
     /// 일한 AI 의 글과 볼 것.
     fn say(&self, j: &Row, card: &mut Map<String, Value>) {
         let rep = report(j);
-        saying::tell(j, card, &crate::result::show::list(self.store(), j, &rep), &rep);
+        let mut list = crate::result::show::list(self.store(), j, &rep);
+        crate::drafts::attach(self.store(), j, card, &mut list);
+        saying::tell(j, card, &list, &rep);
     }
 
     /// 차례마다의 결과(results::items) 하나를 카드로.
     pub fn result(&self, it: &Value) -> Value {
-        const KEEP: [&str; 19] = [
+        const KEEP: [&str; 20] = [
             "kind", "job", "round", "at", "born", "latest", "fresh", "t", "head", "points", "missed", "show", "preview", "files", "next", "process", "ai",
-            "model", "effort",
+            "model", "effort", "drafts",
         ];
         let mut out: Map<String, Value> = KEEP.iter().filter(|k| !it[**k].is_null()).map(|k| (k.to_string(), it[*k].clone())).collect();
         let latest = it["latest"] == true;
@@ -387,6 +402,11 @@ pub fn for_job(app: &A, j: &Row, d: &mut Value, three: bool) {
             d["process"]["log"]["url"] = json!(format!("/done/{id}/log"));
         }
     } else {
+        if d["drafts"].is_object() {
+            let mut shown = d["show"].as_array().cloned().unwrap_or_default();
+            crate::drafts::attach(&app.store, j, &mut card, &mut shown);
+            card.insert("show".into(), Value::Array(shown));
+        }
         let lines = desk.lines(j, false);
         if !lines.is_empty() {
             card.insert("lines".into(), json!(lines));
@@ -415,5 +435,37 @@ mod tests {
         assert_eq!(kept(json!({"files": [log, page], "preview": lines})), (json!([page]), false));
         assert_eq!(kept(json!({"files": [log], "show": [{"kind": "doc", "url": "/done/1/show/0/doc"}]})), (Value::Null, false));
         assert_eq!(kept(json!({"files": [log], "preview": lines})), (json!([log]), true), "그것뿐이면 둔다");
+    }
+
+    #[test]
+    fn a_pdf_result_card_keeps_its_file_url_for_immediate_display() {
+        use crate::http::{handle, Peer, Reply, Rq};
+
+        let dir = files::tests::room();
+        let plop = crate::testing::Plop::new();
+        let s = plop.store();
+        let rel = "작업실/drafts/플롭-109-도시계획-기본서.pdf";
+        std::fs::write(dir.join(rel), b"%PDF-1.4\n").unwrap();
+        let report = json!({
+            "head": "도시계획 기본서 141쪽을 가져왔어요.",
+            "said": "도시계획 기본서 141쪽도 가져왔어요. 아래에서 폰으로 바로 열어 볼 수 있어요.",
+            "show_files": [{"path": rel, "caption": "도시계획 기본서 141쪽"}],
+        });
+        let j = s.ins(
+            "INSERT INTO jobs(title,raw,status,path,summary,result_text,report,created,finished) VALUES('기본서 가져오기','기본서 가져와','done',?,?,?,?,10,20)",
+            (rel, "도시계획 기본서 141쪽을 가져왔어요.", "[보고]\n도시계획 기본서 141쪽도 가져왔어요. 아래에서 폰으로 바로 열어 볼 수 있어요.", report.to_string()),
+        );
+        s.x("INSERT INTO done(job_id,title,summary,path,at) VALUES(?,'기본서 가져오기','도시계획 기본서 141쪽을 가져왔어요.',?,20)", (j, rel));
+        let t = s.ins("INSERT INTO threads(title,state,created,updated) VALUES('기본서','open',10,20)", ());
+        s.x("INSERT INTO thread_items(kind,ref,thread,at) VALUES('job',?,?,10)", (j, t));
+        let view = plop.call("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).unwrap();
+        let card = view["items"].as_array().unwrap().iter().find(|it| it["kind"] == "result").unwrap();
+        assert_eq!(card["files"][0]["name"], "플롭-109-도시계획-기본서.pdf");
+        assert_eq!(card["files"][0]["kind"], "PDF");
+        assert_eq!(card["files"][0]["url"], format!("/done/{j}/show/0"));
+        assert_eq!(card["show"][0]["kind"], "pdf");
+        assert_eq!(card["show"][0]["url"], format!("/done/{j}/show/0"));
+        let rq = Rq::new("GET", st(&card["files"][0]["url"]), Default::default(), Default::default(), Peer::Phone("시험".into()));
+        assert!(matches!(handle(&plop.app, rq), Reply::File(f) if f.path == files::real(&dir.join(rel)).unwrap()));
     }
 }

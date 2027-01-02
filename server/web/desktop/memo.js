@@ -100,8 +100,11 @@ async function memoSave(){
 }
 async function memoSay(){
  const box=q('#auto-ask'),text=box?.value.trim(),d=digOf(X.pick?.id);if(!text||!d||box.disabled)return;
+ const origin=sendTok.sourceBox(box.closest('form')?.querySelector('button'));
  box.disabled=true;
- try{await digPost(d.key,'note',{text});box.value='';d.talk=asList(d.talk).concat({me:text,re:''});d.wait=true;ME.open={id:d.key,k:'talk'};renderTool();DIG.again()}
+ try{await digPost(d.key,'note',{text});box.value='';d.talk=asList(d.talk).concat({me:text,re:''});d.wait=true;ME.open={id:d.key,k:'talk'};renderTool();
+  sendTok.appended(q('.dig-text'),origin,'.dig-me',text,()=>X.on&&X.pick?.id===d.key);
+  DIG.again()}
  catch(e){message(failure(e,'보내지 못했어요. 적은 글은 그대로 있어요'))}
  finally{box.disabled=false;box.focus()}
 }
@@ -111,6 +114,7 @@ function memoMore(d){
 }
 async function memoDo(a,d){
  const it=digOf(d.id||X.pick?.id);
+ if(a==='layout'){digSwitchKept();renderTool();return}
  if(a==='tab')memoShow(nook(d.k));
  if(a==='sub')memoShow(nook(X.pick.tab,'',d.k));
  if(a==='up')memoShow(nook(X.pick.tab,'',X.pick.id?X.pick.sub:''));
@@ -132,8 +136,9 @@ async function memoDo(a,d){
 /* 위아래로 넘기고, Enter 로 담고, 지우기 키로 버린다. 처리했으면 true */
 function memoKey(e,el){
  const p=X.pick,k=e.key,typing=el?.matches('input,textarea,select');
- if((e.metaKey||e.ctrlKey)&&k.toLowerCase()==='z'&&!typing&&!e.shiftKey){const b=q('#toast:not([hidden]) [data-do=undo]'),d=digOf(ME.stay);if(b)b.click();else if(digStay(d,ME.stay)&&!digWorked(d))memoUnkeep(d);else return false;return true}
+ if((e.metaKey||e.ctrlKey)&&k.toLowerCase()==='z'&&!typing&&!e.shiftKey){const b=q('#toast[data-note=undo]:not([hidden]) [data-do=undo]'),d=digOf(ME.stay);if(b)b.click();else if(digStay(d,ME.stay)&&!digWorked(d))memoUnkeep(d);else return false;return true}
  if(e.metaKey||e.ctrlKey||e.altKey||!p||!S.dig)return false;
+ if(el?.id==='auto-ask'&&k==='Enter'&&!e.shiftKey){el.form.requestSubmit();return true}
  if(k==='Escape'){
   if(typing){el.blur();return true}
   if(ME.edit){ME.edit=null;renderTool();return true}

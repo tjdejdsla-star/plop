@@ -5,25 +5,31 @@ use super::tasks::From;
 use super::ATT_MARK;
 use crate::prelude::*;
 use crate::site::git;
-use crate::{choice, rules, threads, work, workfolders};
+use crate::{choice, drafts, rules, threads, work, workfolders};
+use regex::Regex;
+use std::sync::LazyLock;
 
 /// 지금 놓고 이야기하는 결과 {job, title, at}
 const NOW: &str = "talk_about";
 const APART: &str = "[따로]";
+/// 기다리는 시안을 짚은 표시(drafts::question)
+static DRAFTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\[시안\s*#?\s*(\d+)\]").unwrap());
 const LIVE: [&str; 3] = ["planning", "queued", "running"];
 
 const GUIDE: &str =
     "넘길 일의 대상이 {here}과 다르면(다른 앱·다른 프로젝트·다른 주제를 만들거나 고치는 일, 붙인 사진·글이 가리키는 대상이 {here}과 다른 경우도) \
     사용자가 보낼 자리를 잘못 골랐을 수 있다. 되묻거나 {here}에 끼워 맞추지 말고 `[일로 넘김] [따로]` 를 쓴다(맡길 내용은 그 뒤에 적는다). \
-    그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. 가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 {here}의 대상과 같은지를 본다.";
-const IN_JOB: &str = "이 결과에 대한 물음은 위 내용으로 바로 답하고, 이 결과와 상관없는 이야기에도 여느 때처럼 답한다. \
+    그러면 plop 이 맞는 프로젝트를 찾아 옮겨 처리한다. 가를 때는 낱말이 아니라 '무엇을 바꾸거나 만들어 달라는가'가 {here}의 대상과 같은지를 본다. \
+    다만 plop 앱 자체 이야기(이 스레드나 화면이 늦게 열린다, 단추가 안 눌린다, 말이 엉뚱한 스레드로 간다)는 어디서 했든 {here}의 일이 아니니 `[플롭 피드백]` 으로 넘긴다. \
+    plop 으로 만든 파일·사이트·앱이 느리거나 틀렸다는 말은 plop 이 아니라 그것을 만든 일의 몫이다.";
+const IN_JOB: &str = "이 결과에 대한 질문은 위 내용으로 바로 답하고, 이 결과와 상관없는 이야기에도 여느 때처럼 답한다. \
     이 결과를 고치거나 더하거나 다시 만들어 달라는 말이면(표로 바꿔 줘, 더 짧게, 영어로도) [가르기]대로 넘긴다. 그러면 이 일에 이어서 시킨다. \
     이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
 const IN_LINE: &str =
-    "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 물음은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
+    "사용자가 이 줄의 입력창에서 말을 걸었다. 이 줄의 일과 결과에 대한 질문은 위 맥락으로 답하고, 앞선 일과 상관없는 이야기에도 여느 때처럼 답한다. \
     고치거나 새로 만들거나 실행해 달라는 말이면 [가르기]대로 넘긴다. 이미 그렇게 되어 있는 것이 분명하면 넘기지 않고 근거를 알려 준다. ";
 const PASSING: &str = "받은 말이 이 결과와 상관없는 이야기면 이 맥락은 신경 쓰지 않는다. \
-    이 결과와 상관없는 작업을 일로 넘길 때는 `[일로 넘김]` 대신 `[일로 넘김] [따로]` 를 쓴다.";
+    이 결과와 상관없는 작업을 일로 넘길 때는 `[일로 넘김]` 대신 `[일로 넘김] [따로]` 를, plop 앱 자체가 불편하다는 말이면 `[플롭 피드백]` 을 쓴다.";
 
 /// with 는 조사까지 붙인 말("이 결과와").
 fn guide(here: &str, with: &str) -> String {
@@ -48,19 +54,22 @@ pub(super) fn look(s: &Store, j: &Row) {
 
 /// 화면에서 짚은 자리(결과나 스레드)에서 시키는 말을 이어 줄 끝난 일. 스레드에 하는 일이 남아 있으면 없다(그때는 같은 스레드의 새 일이 된다).
 pub(super) fn target(s: &Store, here: &Value) -> Option<Row> {
-    let id = match (here["job"].as_i64(), here["thread"].as_i64()) {
-        (Some(j), _) => j,
-        (None, Some(t)) => s
-            .one(
-                "SELECT j.id FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' AND j.parent IS NULL
-                   AND NOT (j.status='canceled' AND j.summary IS NULL AND j.path IS NULL)
-                 ORDER BY (j.status IN ('planning','queued','running')) DESC, j.id DESC LIMIT 1",
-                [t],
-            )?
-            .i("id"),
-        (None, None) => return None,
+    let job = match here["job"].as_i64() {
+        Some(j) => s.job(j),
+        None => newest(s, here["thread"].as_i64()?),
     };
-    s.job(id).filter(has_result)
+    job.filter(has_result)
+}
+
+/// 스레드에서 하고 있는 일, 없으면 마지막에 끝난 일.
+fn newest(s: &Store, thread: i64) -> Option<Row> {
+    s.one(
+        "SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' AND j.parent IS NULL
+           AND NOT (j.status='canceled' AND j.summary IS NULL AND j.path IS NULL)
+         ORDER BY (j.status IN ('planning','queued','running')) DESC, j.finished DESC, j.id DESC LIMIT 1",
+        [thread],
+    )
+    .map(crate::store::decode_job)
 }
 
 /// 짚은 자리가 없으면 첫 화면에서 지금 놓고 이야기하는 결과까지. 대화 AI 가 앞뒤를 읽고 넘긴 말에만 쓴다.
@@ -73,11 +82,51 @@ pub(super) fn nearby(s: &Store, here: &Value) -> Option<Row> {
     }
 }
 
-/// 넘김 줄이 다른 대상의 일이라고 적혀 있나 → (따로인가, 맡길 내용).
-pub(super) fn apart(line: &str) -> (bool, &str) {
-    match line.strip_prefix(APART) {
-        Some(rest) => (true, rest.trim_matches([' ', ':', '·', '-'])),
-        None => (false, line),
+/// 사람이 스레드에 한 말만 기다리는 시안에 잇는다. 직접 짚은 결과와 다른 일이 보낸 말은 제외한다.
+fn open_line(s: &Store, here: &Value) -> Option<i64> {
+    if truthy(&here["capped"]) || !here["job"].is_null() && here["latest"] != true {
+        return None;
+    }
+    here["thread"].as_i64().or_else(|| threads::of(s, "job", nearby(s, here)?.i("id")))
+}
+
+/// 이 말이 그 스레드에서 고르기를 기다리는 시안을 두고 한 말이면 시안을 낸 일. 그 뒤에 다른 일이 끝났어도 그렇다.
+pub(super) fn meant(s: &Store, here: &Value, text: &str) -> Option<Row> {
+    let thread = open_line(s, here)?;
+    drafts::meant(s, thread, text, || if here["thread"].is_null() { nearby(s, here) } else { newest(s, thread) })
+}
+
+/// 넘김 줄의 표시를 뗀 것.
+pub(super) struct Marked<'a> {
+    /// 다른 대상의 일이다
+    pub apart: bool,
+    /// 이 번호의 일이 낸 시안을 두고 한 말이다
+    drafts: Option<i64>,
+    /// 맡길 내용
+    pub line: &'a str,
+}
+
+impl Marked<'_> {
+    pub fn read(mut line: &str) -> Marked<'_> {
+        let (mut apart, mut drafts) = (false, None);
+        loop {
+            let rest = if let Some(rest) = line.strip_prefix(APART) {
+                apart = true;
+                rest
+            } else if let Some(c) = DRAFTS.captures(line) {
+                drafts = c[1].parse().ok();
+                &line[c[0].len()..]
+            } else {
+                return Marked { apart, drafts, line };
+            };
+            line = rest.trim_matches([' ', ':', '·', '-']);
+        }
+    }
+
+    /// 짚은 시안을 낸 일. 이 스레드의 시안이 아니면 None.
+    pub fn drafts(&self, s: &Store, here: &Value) -> Option<Row> {
+        let id = self.drafts?;
+        drafts::of_thread(s, open_line(s, here)?, id).filter(has_result)
     }
 }
 
@@ -90,6 +139,7 @@ pub(super) fn leaves(app: &A, job: &Row, folder: &Value) -> bool {
 /// 글에는 대화 AI 가 풀어 쓴 줄과 사용자가 쓴 그대로의 말, 붙인 것이 함께 간다.
 pub(super) fn follow(app: &A, job: &Row, line: &str, from: &From) -> Option<Value> {
     if leaves(app, job, &from.here["folder"]) {
+        drafts::passed(&app.store, job.i("id"));
         return None;
     }
     let (s, text) = (&app.store, from.text.as_str());
@@ -139,6 +189,9 @@ pub(super) fn context(s: &Store, here: &Value, said: &[i64]) -> String {
         }
     } else if let Some(room) = here["room"].as_str() {
         out.push_str(&threads::room::context(s, room, said.first().copied()));
+    }
+    if let Some(t) = open_line(s, here) {
+        out.push_str(&drafts::question(s, t, job.map(|j| j.i("id"))));
     }
     out
 }
@@ -275,6 +328,32 @@ mod tests {
         }
         let t = context(&s, &json!({"job": a}), &[]);
         assert!(t.contains("막히거나 거절된 것: 그림 그리기 (까닭: 누르는 코드가 있음, 2번)"), "{t}");
-        assert_eq!(apart("[따로] 명함 만들기"), (true, "명함 만들기"));
+    }
+
+    #[test]
+    fn a_line_says_which_drafts_or_that_it_is_another_matter() {
+        for (line, apart, drafts, rest) in [
+            ("[따로] 명함 만들기", true, None, "명함 만들기"),
+            ("[시안 #12] 글씨를 키우기", false, Some(12), "글씨를 키우기"),
+            ("[시안 12]: 글씨를 키우기", false, Some(12), "글씨를 키우기"),
+            ("[따로] [시안 #12] 글씨를 키우기", true, Some(12), "글씨를 키우기"),
+            ("[시안] 글씨를 키우기", false, None, "[시안] 글씨를 키우기"),
+            ("시안 글씨를 키우기", false, None, "시안 글씨를 키우기"),
+        ] {
+            let m = Marked::read(line);
+            assert_eq!((m.apart, m.drafts, m.line), (apart, drafts, rest), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_thread_goes_on_from_the_result_that_came_last_not_the_job_made_last() {
+        let s = memory_store();
+        let t = threads::open(&s, None, "표지");
+        let [first, second] = ["표지 시안", "목차"].map(|title| job(&s, title, "done"));
+        for (id, finished) in [(first, 20.0), (second, 10.0)] {
+            threads::attach(&s, "job", id, t);
+            s.update_job_quiet(id, json!({"finished": finished}));
+        }
+        assert_eq!(target(&s, &json!({"thread": t})).map(|j| j.i("id")), Some(first));
     }
 }

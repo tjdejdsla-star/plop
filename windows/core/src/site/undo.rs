@@ -20,7 +20,7 @@ pub fn undo(app: &A, rec: &mut Rec) -> Undone {
         app.of::<Sites>().on_repo(s.origin.clone(), || one(s, rec.job, &mut out));
     }
     if out.done.is_empty() && out.failed.is_empty() {
-        out.failed.push("이 일이 원본에 넣은 것이 없어서 되돌릴 게 없어요".into());
+        out.failed.push("원본에 합친 내용이 없어서 되돌릴 것이 없어요".into());
     }
     out
 }
@@ -32,7 +32,7 @@ fn one(s: &mut Site, job: i64, out: &mut Undone) {
             return;
         }
         s.state = State::Dropped;
-        out.done.push(format!("{}: 합치기 전이던 자리를 치웠어요", s.name));
+        out.done.push(format!("{}: 합치기 전이던 작업 폴더를 정리했어요", s.name));
     }
     for r in s.rounds.iter_mut().rev().filter(|r| r.reverted.is_none()) {
         match back(&s.origin, r, job) {
@@ -53,7 +53,7 @@ fn one(s: &mut Site, job: i64, out: &mut Undone) {
 fn stands(origin: &Path, branch: &str) -> Result<(), String> {
     let cur = git(origin).word(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
     if cur.as_deref() != Some(branch) {
-        return Err(format!("원본 폴더가 다른 가지({})에 있어서", cur.unwrap_or_else(|| "가지 없음".into())));
+        return Err(format!("원본이 다른 브랜치({})에 있어서", cur.unwrap_or_else(|| "브랜치 없음".into())));
     }
     if safe::busy(origin) {
         return Err("원본 폴더에서 하던 합치기가 끝나지 않아서".into());
@@ -93,10 +93,10 @@ fn again(s: &mut Site, job: i64, out: &mut Undone) {
         match ready.and_then(|()| revert(&s.origin, job, &[&gone])) {
             Ok(_) => {
                 (r.reverted, r.reverted_at) = (None, None);
-                out.done.push(format!("{}: 되돌린 것을 다시 넣었어요(파일 {}개)", s.name, r.files.len()));
+                out.done.push(format!("{}: 되돌린 내용을 다시 합쳤어요(파일 {}개)", s.name, r.files.len()));
             }
             Err(why) => {
-                out.failed.push(format!("{}: {why} 다시 넣지 못했어요", s.name));
+                out.failed.push(format!("{}: {why} 다시 합치지 못했어요", s.name));
                 break;
             }
         }
@@ -121,9 +121,9 @@ pub(super) fn revert(origin: &Path, job: i64, what: &[&str]) -> Result<Option<St
         }
         let all = format!("{}{}", said.err, said.out);
         return Err(match () {
-            _ if all.contains("local changes") || all.contains("untracked working tree") => "원본 폴더에 저장 안 한 바뀜이 같은 파일에 있어서",
+            _ if all.contains("local changes") || all.contains("untracked working tree") => "원본의 같은 파일에 저장하지 않은 변경 내용이 있어서",
             _ if all.to_lowercase().contains("conflict") => "뒤에 다른 작업이 같은 곳을 또 바꿔서",
-            _ => "git 이 거절해서",
+            _ => "Git이 거절해서",
         }
         .into());
     }

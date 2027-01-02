@@ -41,7 +41,7 @@ fn text(v: &Value, max: usize) -> Result<String, Bad> {
 fn targets(app: &A, d: &Value) -> Result<(String, Vec<Target>), Bad> {
     let mut common = text(&d["text"], MAX_TEXT)?;
     if common.is_empty() && truthy(&d["files"]) {
-        common = "붙인 파일을 확인해 주세요.".into();
+        common = "첨부한 파일을 확인해 주세요.".into();
     }
     let list = d["targets"].as_array().filter(|l| (1..=MAX_TARGETS).contains(&l.len()));
     let Some(list) = list else { return bad(400, format!("한 번에 1~{MAX_TARGETS}개 스레드를 선택해 주세요.")) };
@@ -55,7 +55,7 @@ fn targets(app: &A, d: &Value) -> Result<(String, Vec<Target>), Bad> {
         let id = it["id"].as_i64().filter(|i| *i > 0);
         if it.get("id").is_some() {
             if !title.is_empty() || !id.is_some_and(|i| chosen.insert(i)) {
-                return bad(400, "스레드 선택이 겹치거나 번호가 올바르지 않아요.");
+                return bad(400, "스레드 선택이 중복되거나 번호가 올바르지 않아요.");
             }
         } else if title.is_empty() || title.contains(['\n', '\r']) {
             return bad(400, "새 스레드의 이름을 입력해 주세요.");
@@ -271,7 +271,7 @@ mod tests {
     fn what_was_chosen_must_make_sense() {
         let p = Plop::new();
         assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": []}))), "한 번에 1~12개 스레드를 선택해 주세요.");
-        assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": [{"id": 1}, {"id": 1}]}))), "스레드 선택이 겹치거나 번호가 올바르지 않아요.");
+        assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": [{"id": 1}, {"id": 1}]}))), "스레드 선택이 중복되거나 번호가 올바르지 않아요.");
         assert_eq!(msg(targets(&p.app, &json!({"text": "해 줘", "targets": [{"title": ""}]}))), "새 스레드의 이름을 입력해 주세요.");
         assert_eq!(msg(targets(&p.app, &json!({"targets": [{"id": 1}]}))), "선택한 스레드에 맡길 내용을 입력해 주세요.");
         let (_, got) = targets(&p.app, &json!({"text": "함께", "targets": [{"title": "표지", "instruction": "파랗게"}]})).unwrap();

@@ -31,9 +31,9 @@ pub const RECOVER_AGAIN: &str = "서버가 다시 켜져서 멈췄던 일이다.
 fn check_status(s: &str) -> bool {
     let ok = JOB_STATUSES.contains(&s);
     if !ok {
-        crate::note!("모르는 일 상태 낱말: {s}");
+        crate::note!("알 수 없는 작업 상태: {s}");
     }
-    debug_assert!(ok, "모르는 일 상태 낱말: {s}");
+    debug_assert!(ok, "알 수 없는 작업 상태: {s}");
     ok
 }
 
@@ -142,9 +142,18 @@ impl Store {
     }
 
     pub fn note_quiet(&self, jid: i64, text: &str) {
+        self.note_as(jid, json!({"at": now(), "t": crate::voice::polish(text, true)}));
+    }
+
+    /// 일하는 AI 가 스스로 한 말. 스레드의 대화가 plop 의 말로 이어 보인다.
+    pub fn note_said(&self, jid: i64, text: &str) {
+        self.note_as(jid, json!({"at": now(), "t": crate::voice::polish(text, true), "ai": true}));
+        self.changed();
+    }
+
+    fn note_as(&self, jid: i64, mut entry: Value) {
         let _g = self.lock(); // 읽고-붙이고-쓰기를 한 번에
         let Some(j) = self.job(jid) else { return };
-        let mut entry = json!({"at": now(), "t": crate::voice::polish(text, true)});
         let plan = j.v("plan").as_array().cloned().unwrap_or_default();
         let at = plan.iter().position(|p| p["s"] == "c").or_else(|| plan.iter().rposition(|p| p["s"] == "d"));
         if let Some(i) = at {
@@ -152,8 +161,12 @@ impl Store {
         }
         let mut notes = j.v("notes").as_array().cloned().unwrap_or_default();
         notes.push(entry);
-        let cut = notes.len().saturating_sub(150);
-        self.x("UPDATE jobs SET notes=? WHERE id=?", (json!(notes[cut..]).to_string(), jid));
+        // 넘치면 대화에 보이는 말보다 과정 기록을 먼저 버린다
+        while notes.len() > 150 {
+            let old = notes[..75].iter().position(|n| n["ai"] != true).unwrap_or(0);
+            notes.remove(old);
+        }
+        self.x("UPDATE jobs SET notes=? WHERE id=?", (json!(notes).to_string(), jid));
     }
 
     /// 줄에 선 일 번호들(앞에서부터).
@@ -299,7 +312,7 @@ impl Store {
             if !r.b("hold") {
                 self.note_quiet(r.i("id"), &format!("서버가 다시 켜져서 이 일을 {how} 합니다."));
             }
-            if let Some(report) = crate::work::early::again(&r) {
+            if let Some(report) = crate::work::early::recovered(self, &r) {
                 self.x("UPDATE jobs SET report=? WHERE id=?", (report.to_string(), r.i("id")));
             }
             if keep {

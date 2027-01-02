@@ -19,7 +19,7 @@ const FILES: usize = 3000;
 const TEXT: usize = 200_000;
 const PACKED: [&str; 2] = [".zip", ".plop-addon"];
 const CLONE: Duration = Duration::from_secs(180);
-const NO_GIT: &str = "git 이 없어 받지 못했어요. git-scm.com 에서 깔고 다시 해 주세요.";
+const NO_GIT: &str = "git 이 없어 다운로드하지 못했어요. git-scm.com 에서 설치한 뒤 다시 시도해 주세요.";
 
 rx!(TREE, r"^/([^/]+/[^/]+?)(?:\.git)?/tree/([^/]+)/(.+?)/*$");
 rx!(REF, r"^[A-Za-z0-9_][A-Za-z0-9_./\-]{0,100}$");
@@ -43,7 +43,7 @@ impl Got {
 }
 
 fn no(e: std::io::Error) -> Bad {
-    Bad::new(500, format!("받은 것을 적지 못했어요: {e}"))
+    Bad::new(500, format!("추가한 항목을 저장하지 못했어요: {e}"))
 }
 
 /// {"url"} 이나 {"path"} 나 {"text"} 를 받아 to 에 펼친다.
@@ -94,7 +94,7 @@ fn download(url: &str) -> Result<Vec<u8>, Bad> {
     let mut data = vec![];
     r.body_mut().as_reader().take(ZIP + 1).read_to_end(&mut data).map_err(|_| Bad::new(409, "받다가 끊겼어요. 다시 해 주세요."))?;
     if data.len() as u64 > ZIP {
-        return bad(400, "20MB 넘는 묶음은 받지 않아요.");
+        return bad(400, "20MB가 넘는 압축 파일은 다운로드하지 않아요.");
     }
     Ok(data)
 }
@@ -163,7 +163,7 @@ fn from_path(path: &str, to: &Path) -> Result<Got, Bad> {
     if paths::away(path) {
         return bad(400, "다른 컴퓨터의 폴더는 받지 않아요.");
     }
-    let at = real(&conf::expand(path)).ok_or(Bad::new(400, "그 자리에 없어요. 자리를 다시 확인해 주세요."))?;
+    let at = real(&conf::expand(path)).ok_or(Bad::new(400, "그 위치에 없어요. 위치를 다시 확인해 주세요."))?;
     let from = |ver| Got { from: at.to_string_lossy().into(), ver, ..Got::default() };
     if at.is_dir() {
         let is = |p: PathBuf| real(&p).unwrap_or(p);
@@ -181,7 +181,7 @@ fn from_path(path: &str, to: &Path) -> Result<Got, Bad> {
         return bad(400, ONLY);
     }
     if at.metadata().map_err(no)?.len() > ZIP {
-        return bad(400, "20MB 넘는 묶음은 받지 않아요.");
+        return bad(400, "20MB가 넘는 압축 파일은 다운로드하지 않아요.");
     }
     let data = fs::read(&at).map_err(no)?;
     unpack(&data, to)?;
@@ -198,14 +198,14 @@ fn gather(from: &Path, to: &Path) -> Result<(), Bad> {
 }
 
 fn unpack(data: &[u8], to: &Path) -> Result<(), Bad> {
-    const ODD: &str = "이상한 경로가 든 묶음이라 받지 않았어요.";
-    let mut zip = zip::ZipArchive::new(Cursor::new(data)).or(bad(400, "묶음 파일을 열지 못했어요."))?;
+    const ODD: &str = "압축 파일에 잘못된 경로가 있어 다운로드하지 않았어요.";
+    let mut zip = zip::ZipArchive::new(Cursor::new(data)).or(bad(400, "압축 파일을 열지 못했어요."))?;
     if zip.len() > FILES {
         return bad(400, "파일이 너무 많거나 커요.");
     }
     let mut left = OPEN;
     for i in 0..zip.len() {
-        let mut f = zip.by_index(i).or(bad(400, "묶음 파일을 열지 못했어요."))?;
+        let mut f = zip.by_index(i).or(bad(400, "압축 파일을 열지 못했어요."))?;
         let inside = f.name().or(bad(400, ODD))?.replace('\\', "/");
         if f.is_symlink() || inside.starts_with('/') || !paths::plain(&inside) || inside.split('/').any(|s| s == "..") || inside.contains(':') {
             return bad(400, ODD);
@@ -217,7 +217,7 @@ fn unpack(data: &[u8], to: &Path) -> Result<(), Bad> {
         at.parent().map_or(Ok(()), fs::create_dir_all).map_err(no)?;
         // 적힌 크기는 거짓일 수 있어 풀리는 만큼 센다
         let mut out = fs::File::create(&at).map_err(no)?;
-        let n = std::io::copy(&mut f.by_ref().take(left + 1), &mut out).or(bad(400, "묶음 파일을 열지 못했어요."))?;
+        let n = std::io::copy(&mut f.by_ref().take(left + 1), &mut out).or(bad(400, "압축 파일을 열지 못했어요."))?;
         out.flush().map_err(no)?;
         left = match left.checked_sub(n) {
             Some(left) => left,
@@ -241,7 +241,7 @@ fn from_text(text: &str, to: &Path) -> Result<Got, Bad> {
             } else if d.contains_key("name") {
                 "addon.json"
             } else {
-                return bad(400, "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요.");
+                return bad(400, "알아볼 수 없는 내용이에요. 주소나 제작자가 안내한 설정 내용을 붙여 넣어 주세요.");
             };
             put(name, text.as_bytes())?;
         }
@@ -249,7 +249,7 @@ fn from_text(text: &str, to: &Path) -> Result<Got, Bad> {
             let name = SKILL_NAME.captures(text).map_or("skill".into(), |c| pack::safe_name(&c[1], |_| false));
             put(&format!("skills/{name}/SKILL.md"), format!("{text}\n").as_bytes())?;
         }
-        _ => return bad(400, "알아볼 수 없는 글이에요. 주소나, 만든 곳에서 알려 준 설정 글을 붙여 넣어 주세요."),
+        _ => return bad(400, "알아볼 수 없는 내용이에요. 주소나 제작자가 안내한 설정 내용을 붙여 넣어 주세요."),
     }
     Ok(Got { from: "붙여 넣은 글".into(), ver: short(&sha256_hex(text.as_bytes())), ..Got::default() })
 }

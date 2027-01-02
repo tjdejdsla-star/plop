@@ -93,7 +93,15 @@ pub fn play(t: &Tool, prompt: &str) -> Play {
             .push(Beat::Fail(t.t("파일이 다른 프로그램에서 열려 있어 저장하지 못했어요.", "The file is open in another program, so it could not be saved.")));
         return p;
     }
-    p.step(1, t.t("필요한 것을 살펴보고 있어요.", "Looking at what is needed."));
+    let writing = any(&o.text, &["초대장", "안내문", "invitation", "notice"]);
+    p.step(
+        1,
+        if writing {
+            t.t("처음 읽는 분도 바로 준비할 수 있게 꼭 필요한 내용을 추리고 있어요.", "I'm picking out what a first-time reader needs to prepare.")
+        } else {
+            t.t("필요한 것을 살펴보고 있어요.", "Looking at what is needed.")
+        },
+    );
     p.beats.push(Beat::Use("Glob", json!({"pattern": "**/*"}), t.t("파일 12개", "12 files")));
     if any(&o.text, &["한도", "limit"]) && !o.again {
         p.beats.push(Beat::Limit);
@@ -104,10 +112,17 @@ pub fn play(t: &Tool, prompt: &str) -> Play {
     }
     let long = if any(&o.text, &["오래", "천천히", "long", "slow"]) { 12.0 } else { 1.0 };
     for n in 2..=o.steps {
-        p.step(
-            n,
-            t.t("하나씩 만들고 있어요. 앞에서 정한 것과 어긋나지 않는지 보면서 가요.", "Building it piece by piece, checking it against what was decided."),
-        );
+        let line = match (writing, n) {
+            (true, 2) => t.t(
+                "언제 어디로 와야 하는지가 가장 중요해요. 날짜와 장소를 맨 앞에 두고 초안을 쓰고 있어요.",
+                "Time and place come first. I'm drafting the opening around them.",
+            ),
+            (true, 3) => t.t("초안을 다 썼어요. 읽다가 막히는 곳이 없는지 한 문장씩 다듬고 있어요.", "The draft is ready. I'm smoothing out each sentence."),
+            _ => {
+                t.t("하나씩 만들고 있어요. 앞에서 정한 것과 어긋나지 않는지 보면서 가요.", "Building it piece by piece, checking it against what was decided.")
+            }
+        };
+        p.step(n, line);
         p.beats.push(Beat::Rest(2.0 * long));
     }
     if any(&o.text, &["골라", "고르", "어느 쪽", "choose", "which"]) {
@@ -158,6 +173,7 @@ impl Play {
         }
         let lines = match () {
             _ if repo => self.code(t, o, here),
+            _ if any(&o.text, &["시안", "draft"]) => self.drafts(t, o),
             _ if any(&o.text, &["그림", "사진", "포스터", "표지", "이미지", "picture", "photo", "poster", "cover"]) => self.picture(t, o),
             _ if any(&o.text, &["페이지", "화면", "웹", "page", "screen", "web"]) => self.page(t, o),
             _ => self.paper(t, o),
@@ -196,6 +212,23 @@ impl Play {
             "요약: One picture is ready.\n바뀐 것: There was no picture → Now there is one\n파일: ",
         );
         format!("{}\n\n{ends}{}", t.t("밝은 색 셋만 써서 멀리서도 눈에 띄게 했어요.", "Only three bright colours, so it stands out from afar."), o.shown("png"))
+    }
+
+    /// 고를 시안 셋. 다시 시켜도 같은 이름에 새로 그려, 앞 시안이 덮이는 것까지 흉내 낸다.
+    fn drafts(&mut self, t: &Tool, o: &Order) -> String {
+        let seed = u64::from_str_radix(&sha256_hex(o.text.as_bytes())[..8], 16).unwrap_or(1);
+        let names = [t.t("넓은 풍경", "Wide view"), t.t("가까운 모습", "Close up"), t.t("밤 분위기", "Night mood")];
+        let mut lines = t.t(
+            "세 가지로 그렸어요.\n\n요약: 시안 세 가지를 새로 그렸어요.\n바뀐 것: 없음\n파일: 없음",
+            "I drew three.\n\n요약: Three new drafts are ready.\n바뀐 것: 없음\n파일: 없음",
+        );
+        for (i, (key, name)) in ["A", "B", "C"].into_iter().zip(names).enumerate() {
+            let file = conf::drafts_dir().join(format!("플롭-{}-시안-{key}.png", o.job));
+            let shown = file.strip_prefix(conf::work_dir()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            self.beats.push(Beat::Write(file, paint::poster(seed + i as u64)));
+            lines += &format!("\n시안: {key} | {name} | {} | {shown}", t.t("색과 자리를 다르게 잡았어요", "Different colours and layout"));
+        }
+        lines
     }
 
     fn page(&mut self, t: &Tool, o: &Order) -> String {

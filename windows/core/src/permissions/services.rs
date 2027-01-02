@@ -26,7 +26,12 @@ pat!(SEND, r"(^|_)send(_|$)");
 pat!(SPEAK, r"(^|_)(reply|respond|dm)(_|$)|(^|_)(send|post|forward|schedule)_([a-z0-9]+_)*(message|msg|e?mail|dm|sms|imessage)s?(_|$)|(^|_)add_message(_|$)");
 pat!(READ, r"^(list|get|search|read|find|query|fetch|download|suggest|view|check|count|show|lookup|export|describe|freebusy|whoami)(_|$)");
 
-const PEOPLE: &[&str] = &["attendees", "attendee", "guests", "invitees", "participants", "to", "cc", "bcc", "recipients", "emails", "users"];
+// 받는 사람을 적는 칸. 이름은 소문자로 붙여 견준다(attendeeEmails, attendee_emails)
+pat!(PEOPLE, r"^(?:to|cc|bcc|emails|users|(?:add(?:ed)?)?(?:attendee|guest|invitee|participant|recipient)s?(?:emails?|list)?)$");
+
+pat!(ADDRESS, r"^\s*(?:[^<>@]*<)?(?:mailto:)?[\w.+-]+@[\w-]+(?:\.[\w-]+)+>?\s*$");
+// 메일 주소 꼴이지만 사람을 부르는 칸이 아니다: 어느 캘린더인지, 누가 여는지
+pat!(PLACES, r"(?i)^(?:calendar|organi[sz]er|creator)");
 
 /// mcp__서버__도구 → (서버, 도구). sendMessage 도 send_message 로 읽는다.
 fn split(tool: &str) -> (String, String) {
@@ -73,14 +78,27 @@ pub fn writes(tool: &str) -> bool {
     level(tool, &Value::Null) == Level::Write
 }
 
-fn has_people(v: &Value) -> bool {
-    PEOPLE.iter().any(|k| crate::util::truthy(&v[*k]))
-        || ["event", "resource", "body", "message", "draft"].iter().any(|k| v[*k].is_object() && has_people(&v[*k]))
+/// 받는 사람을 적은 칸의 값. 칸 이름을 몰라도 메일 주소만 적혀 있으면 받는 사람이다.
+fn people(v: &Value) -> Option<&Value> {
+    let named = |k: &str| PEOPLE.is_match(&k.replace(['_', '-'], "").to_lowercase());
+    let mails = |v: &Value| match v {
+        Value::Array(a) => a.iter().any(|x| ADDRESS.is_match(crate::util::st(if x.is_object() { &x["email"] } else { x }))),
+        _ => ADDRESS.is_match(crate::util::st(v)),
+    };
+    let all = v.as_object()?;
+    let found = all.iter().find(|(k, v)| crate::util::truthy(v) && (named(k) || !PLACES.is_match(k) && mails(v))).map(|x| x.1);
+    found.or_else(|| ["event", "resource", "body", "message", "draft"].iter().find_map(|k| people(&v[*k])))
+}
+
+/// 도구가 하는 일의 이름(create_event).
+pub fn act(tool: &str) -> String {
+    let act: String = split(tool).1.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    act.trim_matches('_').into()
 }
 
 fn level(tool: &str, input: &Value) -> Level {
-    let act: String = split(tool).1.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    let act = act.trim_matches('_');
+    let act = act(tool);
+    let act = act.as_str();
     if REMOVE.is_match(act) {
         return Level::Remove;
     }
@@ -94,7 +112,7 @@ fn level(tool: &str, input: &Value) -> Level {
         return Level::Read;
     }
     // 다른 사람을 넣은 일정은 그 사람에게 초대 메일이 간다
-    if service(tool) == Some("캘린더") && has_people(input) {
+    if service(tool) == Some("캘린더") && people(input).is_some() {
         Level::Out
     } else {
         Level::Write
@@ -132,17 +150,19 @@ pub fn describe(tool: &str, input: &Value) -> Option<String> {
     let lv = level(tool, input);
     let first = |keys: &[&str]| keys.iter().map(|k| crate::util::st(&input[*k])).find(|s| !s.trim().is_empty()).unwrap_or_default();
     let what: String = first(&["summary", "subject", "title", "name", "query", "q"]).trim().chars().take(60).collect();
-    let who = ["to", "attendees", "emails"].into_iter().map(|k| &input[k]).find(|v| crate::util::truthy(v)).cloned().unwrap_or_default();
+    let who =
+        ["to", "attendees", "emails"].into_iter().map(|k| &input[k]).find(|v| crate::util::truthy(v)).or_else(|| people(input)).cloned().unwrap_or_default();
     let who: String = match who.as_array() {
         Some(a) => a.iter().take(3).map(|x| crate::util::st(if x.is_object() { &x["email"] } else { x })).collect::<Vec<_>>().join(", "),
         None => crate::util::st(&who).to_string(),
     };
     let who: String = who.chars().take(80).collect();
-    let mut out = match lv {
-        Level::Read => format!("{name} 보기"),
-        Level::Write => format!("{name}에 적기"),
-        Level::Out => format!("{name}에서 다른 사람에게 보내기"),
-        Level::Remove => format!("{name}에서 지우기"),
+    let mut out = match (super::doing::service_step(tool, input), lv) {
+        (Some(step), _) => step.to_string(),
+        (_, Level::Read) => format!("{name} 보기"),
+        (_, Level::Write) => format!("{name}에 적기"),
+        (_, Level::Out) => format!("{name}에서 다른 사람에게 보내기"),
+        (_, Level::Remove) => format!("{name}에서 지우기"),
     };
     if !what.is_empty() {
         out += &format!(": {what}");

@@ -27,8 +27,16 @@ pub fn need(s: &Store, page: &Page, jobs: &[&Row]) -> Value {
     let last = || jobs.last().filter(|_| !live);
     ask(&asks, jobs)
         .or_else(|| asks.iter().find(|a| a.s("kind") == lastask::KIND))
+        .or_else(|| asks.iter().find(|a| a.s("kind") == choice::KIND && choice::required(&a.json("more"))))
         .or_else(|| asks.iter().find(|a| a.s("kind") == choice::KIND))
-        .map(|a| card(s, a))
+        .map(|a| {
+            if lastask::merge_only(a) {
+                if let Some(pick) = jobs.iter().find(|j| j.i("id") == a.i("job_id")).and_then(|j| draft(page, std::slice::from_ref(j))) {
+                    return pick;
+                }
+            }
+            card(s, a)
+        })
         .or_else(|| draft(page, jobs))
         .or_else(|| ship(&asks, jobs).map(|a| card(s, a)))
         .or_else(|| page.family(jobs).iter().find_map(|j| page.phone.get(j)?.first()).map(crate::phone::need))
@@ -68,17 +76,33 @@ fn ask<'a, 'b>(asks: &'b [&'a Row], jobs: &[&Row]) -> Option<&'b &'a Row> {
 
 /// 시안 여럿 가운데 고르기.
 fn draft(page: &Page, jobs: &[&Row]) -> Option<Value> {
-    jobs.iter().rev().find_map(|j| {
+    // 이어 하는 동안에는 고를 수 없으니 앞 시안을 내린다
+    jobs.iter().rev().filter(|j| !ACTIVE.contains(&j.s("status"))).find_map(|j| {
         let rec = page.drafts.get(&j.i("id")).filter(|r| r["state"] == "open")?;
         if page.closed.has(&format!("job:{}", j.i("id")), j.f("finished")) {
             return None;
         }
-        let n = rec["items"].as_array().map(Vec::len).filter(|n| *n > 0)?;
         let picks = drafts::picks(j.i("id"), rec);
-        let mut need =
-            json!({"kind": "pick", "text": drafts::ask_text(n), "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": PICK_TITLE});
+        let first = picks.first()?;
+        let mut text = drafts::ask_text(picks.len());
+        if let Some(group) = first["group"].as_str() {
+            text = format!("{group} · {text}");
+        }
+        let mut need = json!({"kind": "pick", "text": text, "acts": [], "open": "drafts", "ref": format!("job:{}", j.i("id")), "step": PICK_TITLE});
+        if rec["items"].as_array().is_some_and(|v| v.len() > picks.len()) {
+            need["grouped"] = json!(true);
+        }
         if let Some(look) = choice::pics::look(&picks) {
             need["look"] = json!(look);
+        }
+        // 하나뿐이면 견줄 것이 없으니 그림과 단추 하나로 여쭙는다
+        if let [one] = picks.as_slice() {
+            let line: Vec<&str> = ["label", "sub"].iter().filter_map(|k| one[k].as_str()).collect();
+            need["line"] = json!(line.join(" · "));
+            need["acts"] = json!([{"id": one["id"], "label": "이걸로 하기", "call": one["call"]}]);
+            if truthy(&one["pic"]) {
+                need["show"] = json!([one["pic"]]);
+            }
         }
         need["picks"] = json!(picks);
         Some(need)

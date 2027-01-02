@@ -18,6 +18,7 @@
 //!   offline   연결이 끊겨 시작도 못 한 일을 저절로 다시 하기(rest: 한도가 풀릴 때까지 쉬기)
 //!   prompt    AI 에게 줄 글(lean: 일에 맞는 안내만, fit: 본체에 없는 도구 바꾸기)
 pub mod again;
+mod aloud;
 pub mod before;
 #[cfg(test)]
 mod before_tests;
@@ -43,11 +44,15 @@ pub mod fake;
 pub mod finish;
 mod fit;
 mod folders;
+#[cfg(test)]
+mod follows_tests;
 mod followup;
 mod handoff;
 pub mod hold;
 #[cfg(test)]
 mod hold_tests;
+#[cfg(test)]
+mod kin_tests;
 #[cfg(test)]
 mod landed_tests;
 #[cfg(all(test, unix))]
@@ -81,7 +86,9 @@ mod ship_tests;
 mod shots;
 #[cfg(test)]
 mod site_tests;
-mod steps;
+#[cfg(test)]
+mod stale_tests;
+pub mod steps;
 #[cfg(test)]
 mod tests;
 pub mod trial;
@@ -94,14 +101,14 @@ pub use choose::{based, front, second, BIG};
 pub use chosen::Chosen;
 pub use desk::{checking, owner};
 pub use folders::{folder_of, home_of};
-pub(crate) use followup::renames;
 pub use followup::{amend, carry_on, configure, follow, say, Once};
+pub(crate) use followup::{is_auto, renames};
 
 use crate::app::A;
 use crate::lastask;
 use crate::pieces::Piece;
 use crate::site::rec;
-use crate::store::Row;
+use crate::store::{Row, Store};
 use crate::util::*;
 use desk::{desk, Halt};
 use serde_json::json;
@@ -164,6 +171,16 @@ pub fn retry(app: &A, jid: i64) -> Result<(), String> {
 /// 끊긴 차례를 이어 적은 글(data/handoff/<일>.md). 없으면 None.
 pub fn handoff_note(jid: i64) -> Option<std::path::PathBuf> {
     Some(handoff::file(jid)).filter(|p| p.is_file())
+}
+
+/// 다른 일에 알려 줄 것: 앞 차례의 바통과 사용자가 답한 것.
+pub fn learned(app: &A, jid: i64) -> Vec<String> {
+    handoff::learned(app, jid)
+}
+
+/// 이 일이 고친 파일(AI 가 부른 도구에서 본 것).
+pub fn wrote(s: &Store, jid: i64) -> Vec<String> {
+    handoff::edited(s, jid)
 }
 
 /// 지금 도는 일 번호.

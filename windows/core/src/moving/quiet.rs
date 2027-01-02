@@ -22,7 +22,7 @@ pub fn all(old: &Old, new: &Store, set: &Settings, seen: &Seen) -> Vec<Line> {
 /// 메신저는 자리를 이어받을 때도 꺼 둔다. 봇 키는 옮기지 않아 다시 넣어야 한다.
 pub fn bots(set: &Settings) -> Vec<Line> {
     let mut out = vec![];
-    let say = "두 plop 이 함께 켜져 있으면 봇에게 온 말을 나눠 갖게 돼요. 옛 plop 을 끈 뒤 봇 키를 다시 넣어 이어 주세요.";
+    let say = "두 plop 이 동시에 실행되면 봇에게 온 메시지가 나뉘어 전달돼요. 이전 plop 을 종료한 뒤 봇 키를 다시 입력해 연결해 주세요.";
     add(&mut out, Line::named("메신저", set.bots.clone(), say));
     out
 }

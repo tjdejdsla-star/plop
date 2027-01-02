@@ -68,7 +68,7 @@ fn index() -> Index {
 /// (찍은 일, 화면 이름)마다 앞과 뒤
 type Sets<'a> = BTreeMap<(i64, &'a str), (Option<Found>, Option<Found>)>;
 
-/// 일마다의 전후 화면. 나눠 한 일에는 딸린 미션이 찍은 것도 든다.
+/// 폴더에 남은 모든 판. 화면에 내보낼 때는 current로 이번 판만 고른다.
 pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
     let index = index();
     if index.is_empty() || ids.is_empty() {
@@ -83,13 +83,62 @@ pub fn of(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
             *(if shot.after { &mut pair.1 } else { &mut pair.0 }) = Some(f);
         }
     }
-    let pairs = |sets: Sets| {
-        let mut out: Vec<Pair> = sets.into_iter().filter_map(|((_, name), (before, after))| Some(Pair { name: name.into(), before, after: after? })).collect();
-        out.sort_by_key(|p| p.before.as_ref().unwrap_or(&p.after).path.metadata().and_then(|m| m.modified()).ok()); // 찍은 차례(1초 안에 여럿을 찍기도 한다)
-        out.truncate(MAX);
-        out
+    let pairs = |sets: Sets| -> Vec<Pair> {
+        sets.into_iter().filter_map(|((_, name), (before, after))| Some(Pair { name: name.into(), before, after: after? })).collect()
     };
     found.into_iter().map(|(id, sets)| (id, pairs(sets))).filter(|(_, p)| !p.is_empty()).collect()
+}
+
+/// 시안이 있는 일은 이어 시킨 뒤 찍은 사진만 쓴다. 오래되어 이어 시킨 말이 없으면 지난 끝냄을 기준으로 삼는다.
+fn trim_drafts(s: &Store, all: &mut HashMap<i64, Vec<Pair>>) {
+    if all.is_empty() {
+        return;
+    }
+    let list = all.keys().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let sql = format!(
+        r#"SELECT j.id, j.path, k.v AS drafts, coalesce(json_extract(r.v, '$."' || j.id || '"[#-1].at'),
+                  (SELECT at FROM done WHERE job_id=j.id ORDER BY at DESC, id DESC LIMIT 1 OFFSET 1)) AS since
+           FROM jobs j JOIN kv k ON k.k='drafts:' || j.id LEFT JOIN kv r ON r.k=? WHERE j.id IN ({list})"#
+    );
+    for r in s.q(&sql, [crate::state::ROUNDS]) {
+        let id = r.i("id");
+        if crate::drafts::drafts_only(r.json("drafts"), r.s("path")) {
+            all.remove(&id);
+        } else if let (Some(start), Some(pairs)) = (r.of("since"), all.get_mut(&id)) {
+            let fresh = |f: &Found| time(f).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).is_some_and(|t| t.as_secs_f64() >= start);
+            pairs.retain_mut(|p| {
+                p.before = p.before.take().filter(fresh);
+                fresh(&p.after)
+            });
+        }
+    }
+}
+
+fn time(f: &Found) -> Option<SystemTime> {
+    f.path.metadata().and_then(|m| m.modified()).ok()
+}
+
+/// 목록과 사진 주소가 같은 순번을 쓰도록, 이전 차례의 사진을 뺀 다음에 정렬하고 수를 제한한다.
+pub fn current(s: &Store, ids: &[i64]) -> HashMap<i64, Vec<Pair>> {
+    let mut all = of(s, ids);
+    trim_drafts(s, &mut all);
+    all.retain(|_, pairs| {
+        pairs.sort_by_key(|p| time(p.before.as_ref().unwrap_or(&p.after)));
+        pairs.truncate(MAX);
+        !pairs.is_empty()
+    });
+    all
+}
+
+/// 화면을 열 때와 지난 카드의 사본을 남길 때 같은 사진을 찾는다.
+pub fn find(pairs: &[Pair], at: &str) -> Option<Found> {
+    let (n, side) = at.split_at_checked(at.len().checked_sub(1)?)?;
+    let pair = pairs.get(n.parse::<usize>().ok()?)?;
+    match side {
+        "a" => Some(pair.after.clone()),
+        "b" => pair.before.clone(),
+        _ => None,
+    }
 }
 
 fn owners(s: &Store, ids: &[i64]) -> Vec<(i64, i64)> {
@@ -203,13 +252,38 @@ mod tests {
         save(format!("플롭-{id}-후-설정.png"), 40, 80);
         save(format!("플롭-{kid}-후-새 화면.png"), 80, 40);
         save(format!("플롭-{id}-전-짝없음.png"), 40, 80);
-        let got = &of(&app.store, &[id])[&id];
+        let got = &current(&app.store, &[id])[&id];
         assert_eq!(got.len(), 2);
         let seen = public(id, got);
         assert!(seen.iter().any(|s| s["name"] == "새 화면" && s["before"].is_null()));
         assert!(seen.iter().any(|s| s["name"] == "설정" && s["before"].as_str().unwrap().contains("b?v=")));
         let svg = sheet(got).unwrap();
         assert!(svg.contains("새로 생긴 화면") && svg.contains("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn old_screens_do_not_take_the_new_rounds_places() {
+        let work = room();
+        let app = work.app();
+        let s = &app.store;
+        let id = s.ins("INSERT INTO jobs(title,status) VALUES('시안','done')", []);
+        s.set(&format!("drafts:{id}"), json!({"round":2}));
+        let save = |name: &str| {
+            let file = work.join(format!("작업실/drafts/플롭-{id}-후-{name}.png"));
+            image::RgbImage::new(80, 40).save(&file).unwrap();
+            file
+        };
+        let start = crate::util::now() - 5.0;
+        s.set(crate::state::ROUNDS, json!({id.to_string():[{"at":start}]}));
+        for n in 0..MAX {
+            let old = std::fs::File::options().write(true).open(save(&n.to_string())).unwrap();
+            old.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(start - 60.0)).unwrap();
+        }
+        let new = save("새 사진");
+        let got = &current(s, &[id])[&id];
+        assert_eq!(got.len(), 1);
+        assert_eq!(find(got, "0a").unwrap().path.canonicalize().unwrap(), new.canonicalize().unwrap());
+        assert!(find(got, "0b").is_none() && find(got, "1a").is_none());
     }
 
     #[test]

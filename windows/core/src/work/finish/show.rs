@@ -10,10 +10,13 @@ use crate::work::hold::{self, Hold, Why};
 use crate::work::steps;
 use std::path::PathBuf;
 
-const DOING: [(&str, &str); 7] = [
+const DOING: [(&str, &str); 10] = [
     ("make", "만들고 있어요"),
     ("plan", "끝의 기준을 정하고 있어요"),
     ("look", "다른 AI 가 직접 해 보고 있어요"),
+    ("retry", "고친 부분부터 다시 확인하고 있어요"),
+    ("regression", "다른 곳도 잘 작동하는지 확인하고 있어요"),
+    ("split", "결과가 달랐던 부분을 다시 확인하고 있어요"),
     ("fix", "안 되는 것을 고치고 있어요"),
     ("words", "새로 말씀하신 것을 하고 있어요"),
     ("polish", "조금 더 다듬고 있어요"),
@@ -74,7 +77,10 @@ pub fn now_line(j: &Row) -> Option<&'static str> {
     if j.s("status") == "queued" {
         return Some("차례를 기다려요");
     }
-    let doing = j.json("finish")["do"].as_str().and_then(|d| DOING.iter().find(|x| x.0 == d));
+    let finish = j.json("finish");
+    let doing = |d: &str| DOING.iter().find(|x| x.0 == d);
+    let stage = finish["do"].as_str().unwrap_or_default();
+    let doing = if stage == "look" { finish["phase"].as_str().and_then(doing).or_else(|| doing(stage)) } else { doing(stage) };
     Some(doing.map_or("마무리하고 있어요", |x| x.1))
 }
 
@@ -153,9 +159,30 @@ fn row(b: &Book, r: &Line<'_>, busy: Option<Do>) -> Value {
         _ if b.t.end.is_some() => "확인 못 함",
         _ => "",
     };
-    let text = if r.key == "0" { "하신 말씀 그대로".into() } else { head(&one_line(r.text), 300) };
+    let text = if r.key == "0" { "하신 말씀 그대로".into() } else { one_line(r.text) };
     let shot = if pic(&got.shot).is_some() { format!("/jobs/{}/finish/shot/{}", b.jid, r.no) } else { String::new() };
-    json!({"n": r.no, "text": text, "mark": mark, "note": note, "how": read(&got.how, Level::now()), "by": got.who, "shot": shot})
+    json!({"n": r.no, "label": check_label(&text), "text": text, "mark": mark, "note": note, "how": read(&got.how, Level::now()), "by": got.who, "shot": shot})
+}
+
+/// 목록에는 확인할 동작만. 원문과 판정 기준은 바꾸지 않고 펼쳐서 읽을 수 있게 한다.
+fn check_label(text: &str) -> String {
+    static INTRO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?ix)^(?:\[(?:plop|플롭)\s*고치기\]\s*|(?:첨부한|붙은)\s*사진(?:\([^)]*\))?을\s*읽고,?\s*|앞\s*일에\s*다음을\s*더하세요\.\s*|진행\s*중인\s*[^.]{1,22}?\s*작업에(?:서)?\s*|이번\s*증상을\s*함께\s*반영해\s*주세요\.\s*|먼저\s+)+"
+        ).expect("확인 항목 앞말")
+    });
+    let title = INTRO.replace(text, "");
+    let cut = ["(원문:", "(원문：", " (원문 ", " 원문: "].iter().filter_map(|s| title.find(s)).min().unwrap_or(title.len());
+    let title = title[..cut].trim();
+    let title = title.split(". ").next().unwrap_or(title).trim_end_matches(['.', ' ']);
+    let title = if title.is_empty() { text } else { title };
+    if title.chars().count() <= 34 {
+        return title.into();
+    }
+    // 잘린 낱말을 제목처럼 보이지 않게 한다. 띄어쓰기가 없는 이름도 제한한다.
+    let prefix: String = title.chars().take(33).collect();
+    let label = prefix.rsplit_once(' ').map(|(s, _)| s).filter(|s| s.chars().count() >= 18).unwrap_or(&prefix);
+    format!("{}…", label.trim_end_matches([',', ' ', '·', '.']))
 }
 
 /// 해 본 것을 사람이 읽을 글로. 끝의 괄호에는 다음 AI 가 따라 할 명령과 위치가 들어(prompts/finish.md 의 look) 쉬운 말로 볼 때는 뺀다.
@@ -230,6 +257,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn check_labels_keep_the_action_and_leave_the_evidence_alone() {
+        for (text, label) in [
+            ("[plop 고치기] 붙은 사진(맥 화면)을 읽고, 저장 버튼이 보여요. (원문: 화면을 고쳐줘)", "저장 버튼이 보여요"),
+            ("[플롭 고치기] 진행 중인 목록 작업에서 돌아오면 위치가 같아요. 자세한 설명", "돌아오면 위치가 같아요"),
+            ("종이 크기 3.5배", "종이 크기 3.5배"),
+            ("[수업 2] 학습지 파일 열기", "[수업 2] 학습지 파일 열기"),
+            ("하신 말씀 그대로", "하신 말씀 그대로"),
+        ] {
+            assert_eq!(check_label(text), label);
+        }
+        let long = "아주긴자료이름".repeat(20);
+        let label = check_label(&long);
+        assert!(label.ends_with('…') && label.chars().count() <= 34);
+    }
+
+    #[test]
     fn what_was_tried_reads_without_marks_or_places() {
         let how = "빈칸으로 눌러 보니 `안내 글`이 나와요 (node t.mjs, [1-빈칸.png](file:///var/folders/x/T/1-빈칸.png), `add(\"가\", 0)`).";
         assert_eq!(read(how, Level::Easy), "빈칸으로 눌러 보니 안내 글이 나와요");
@@ -248,6 +291,10 @@ mod tests {
         let marks = ["확인하는 중", "하는 중", "고치는 중", "안 됨", "직접 보실 것", "확인 못 함", "하신 말씀 그대로", "직접 봤어요, 잘 돼요"];
         let rest = ["차례를 기다려요", "마무리하고 있어요", "멈추기", "지금 결과로 마치기", "아직 확인하기 전이에요", "다른 AI"];
         let news = [
+            "Claude가 살펴봤지만 1개는 아직 확인하지 못했어요.",
+            "Claude가 확인한 결과예요. 1개는 고치고 2개는 더 확인할게요.",
+            "Claude가 확인한 결과예요. 1개 통과 · 2개는 더 확인이 필요해요.",
+            "Claude가 확인한 결과예요. 1개 통과 · 3개 수정 · 2개는 더 확인이 필요해요.",
             "Claude가 기준 3개를 직접 해 봤어요: 3개 통과.",
             "Claude · Gemini가 기준 3개를 직접 해 봤어요: 1개 통과, 2개는 고쳐요.",
             "Claude · Gemini가 기준 3개를 직접 해 봤어요: 2개 통과, 1개는 판정이 갈려 한 번 더 봐요.",

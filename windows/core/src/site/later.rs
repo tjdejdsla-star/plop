@@ -2,7 +2,7 @@
 //! 1분마다 보지만 git 은 원본이 그사이 바뀐 때만 부른다.
 use super::merge::{put, Put};
 use super::rec::{self, Site, State};
-use super::{card, landed, routes, settle, tidy, Sites};
+use super::{card, landed, routes, settle, stale, tidy, Sites};
 use crate::prelude::*;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -10,7 +10,7 @@ use std::time::SystemTime;
 /// 원본이 그대로여도 이만큼 지나면 한 번 더 본다
 const AGAIN: f64 = 1800.0;
 /// 사람이 정하기로 한 것. 다른 길로 이미 들어갔는지만 본다
-const DECIDE: [&str; 9] = ["race", "alone", "left", "review", "start", "torn", "inner", "loose", "nobase"];
+const DECIDE: [&str; 10] = ["race", "alone", "left", "review", "start", "torn", "inner", "loose", "nobase", stale::CODE];
 
 /// 원본의 모습(고친 때들)
 pub type Sign = Vec<Option<SystemTime>>;
@@ -33,7 +33,13 @@ pub fn tick(app: &A) {
         if seen.is_some_and(|(was, at)| was == now_is && now() - at < AGAIN) {
             continue;
         }
-        look(app, id);
+        // 마지막 확인은 허락이나 합치기로 대신할 수 없다. 다른 곳에서 끝낸 한 건만 대조한다.
+        if crate::lastask::already_in(app, id) {
+            routes::recount(app, id);
+            app.store.changed();
+        } else {
+            look(app, id);
+        }
         sites.tried.lock().insert(id, (signs(id), now()));
     }
 }
@@ -73,7 +79,7 @@ fn one(s: &mut Site, id: i64, title: &str) -> Option<&'static str> {
         }
         Put::Empty
     } else {
-        put(s, id, if title.is_empty() { "고친 것" } else { title }, false)
+        put(s, id, if title.is_empty() { "변경 내용" } else { title }, false)
     };
     match got {
         Put::Merged(_) | Put::Empty => {
@@ -81,10 +87,14 @@ fn one(s: &mut Site, id: i64, title: &str) -> Option<&'static str> {
             let empty = got == Put::Empty;
             s.settled(State::Merged);
             s.merged_at = Some(now());
-            Some(if empty { "고친 것이 다른 길로 이미 원본에 들어가 있어요" } else { "막던 것이 없어져서 원본에 합쳤어요" })
+            Some(if empty { "변경 내용이 이미 원본에 들어가 있어요" } else { "문제가 해결돼서 원본에 합쳤어요" })
         }
         Put::Clash(files) => {
             s.stopped("clash", super::settle::FIRST, files);
+            None
+        }
+        Put::Stale(files) => {
+            s.stopped(stale::CODE, stale::WHY, files);
             None
         }
         Put::Held(code, why, files) => {

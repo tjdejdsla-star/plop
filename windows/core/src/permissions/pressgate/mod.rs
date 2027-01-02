@@ -66,7 +66,7 @@ enum Hit {
     Mine { name: String, line: String },
 }
 
-/// 지금 단계에서 하지 않거나 물어야 하면 그 까닭. Chrome 의 문을 먼저 본다. Super 는 사용자 몫으로 남기고(by_hand), 그 아래는 by_hand 를 적어 카드로 묻는다.
+/// 지금 단계에서 하지 않거나 물어야 하면 그 까닭. Chrome 의 문을 먼저 본다. 대상이 확인된 동작은 by_hand 를 적어 카드로 묻는다.
 /// Auto 는 이름으로 다시 찾으면 되는 것을 묻지 않고 돌려준다.
 pub fn door(app: &A, g: &Ground, call: &Call<'_>, cwd: &str, level: Level) -> Option<No> {
     if let Some(no) = chrome::door(app, call, level) {
@@ -85,7 +85,8 @@ pub fn outside(app: &A, g: &Ground, call: &Call<'_>, cwd: &str) -> bool {
 /// 이 도구 부르기에 걸리는 누르기가 있나. 여럿이면 모르는 것이 하나라도 있을 때는 모르는 것, 아니면 모두 적는다.
 pub fn stop(g: &Ground, tool: &str, input: &Value, cwd: &Spot) -> Option<No> {
     let hits = Reader { g, at: cwd.clone(), deep: 0, hits: vec![], seen: BTreeMap::new(), been: BTreeSet::new(), dirs: BTreeSet::new() }.all(tool, input);
-    let no = |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand });
+    let no =
+        |note, say: &str, by_hand| Some(No { note, say: say.into(), by_hand, personal: hits.iter().filter(|h| matches!(h, Hit::Mine { .. })).count() > 1 });
     if hits.contains(&Hit::Own) {
         return no(chrome::OWN, BY_SELF, String::new());
     }

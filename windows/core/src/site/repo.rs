@@ -5,7 +5,8 @@ use super::root;
 use crate::{conf, os};
 use std::path::{Path, PathBuf};
 
-const NO_COMMIT: &str = "이 저장소에는 커밋이 아직 없어 원래 폴더에서 바로 해요. 첫 커밋을 해 두면 다음부터는 따로 난 자리에서 하고, 한 번에 되돌릴 수 있어요.";
+const NO_COMMIT: &str =
+    "이 저장소에는 아직 커밋이 없어 원래 폴더에서 바로 작업해요. 첫 커밋을 하면 다음부터는 별도 폴더에서 작업하고, 한 번에 되돌릴 수 있어요.";
 const NESTED: &str = "이 저장소에는 다른 저장소(서브모듈)가 들어 있어 원래 폴더에서 바로 해요.";
 const BIG: &str = "저장소가 커서 원래 폴더에서 바로 해요.";
 const NO_ROOM: &str = "디스크에 남은 곳이 적어 원래 폴더에서 바로 해요.";

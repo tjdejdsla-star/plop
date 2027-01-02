@@ -151,10 +151,6 @@ fn go(p: &Plop, j: &Row, page: &Page, site: &str) -> (Result<Value, (u16, String
     (got.map_err(|b| (b.code, b.msg)), pressed)
 }
 
-fn by_hand(p: &Plop, j: &Row) -> Vec<Value> {
-    p.store().get(&format!("lastask:{}", j.i("id")))["self"].as_array().cloned().unwrap_or_default()
-}
-
 #[test]
 fn the_one_saved_account_is_filled_and_the_button_pressed() {
     let p = plop("signin-fill");
@@ -191,11 +187,14 @@ fn what_a_person_should_do_is_left_and_written_down() {
         ("저장된 계정 없음", LOGIN, "example.com"),
     ] {
         let j = job(&p);
+        p.store().update_job(j.i("id"), json!({"status": "running"}));
+        let j = p.store().job(j.i("id")).unwrap();
         let (got, pressed) = go(&p, &j, &page, site);
         assert_eq!(got.as_ref().map_err(|e| e.0), Err(403), "{name}: {got:?}");
         assert!(!pressed.iter().any(|b| ["로그인", "계속"].contains(&b.as_str())), "{name}: {pressed:?}");
-        assert_eq!(without_english(by_hand(&p, &j).iter().map(|w| st(w).to_string())), Vec::<String>::new());
-        assert_eq!((by_hand(&p, &j).len(), p.store().n("SELECT count(*) FROM asks WHERE job_id=?", [j.i("id")])), (1, 0), "{name}");
+        let own = p.store().get(&format!("lastask:{}", j.i("id")))["self"].clone();
+        assert!(own.as_array().is_some_and(|o| o.len() == 1) && !own.to_string().contains("계정0"), "{name}: {own}");
+        assert_eq!(p.store().n("SELECT COUNT(*) FROM asks WHERE job_id=?", [j.i("id")]), 0, "{name}: 묻느라 멈추지 않는다");
     }
 }
 

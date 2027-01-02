@@ -137,16 +137,16 @@ impl Digest {
                 out.push(format!("- {name} {}개: {}{more}", list.len(), list[..list.len().min(3)].join(", ")));
             }
             if w.agents > 0 {
-                out.push(format!("- 에이전트가 답을 기다리는 물음 {}개", w.agents));
+                out.push(format!("- 에이전트가 답을 기다리는 질문 {}개", w.agents));
             }
             if w.open > 0 {
-                out.push(format!("- 아직 하는 중이거나 차례를 기다리는 일 {}개", w.open));
+                out.push(format!("- 진행 중이거나 대기 중인 일 {}개", w.open));
             }
         }
         let left = |l: &Left| format!("{} {}", l.name, l.pct.map_or("아직 모름".into(), |p| format!("{p}%")));
         out.extend([String::new(), "남은 한도".into(), format!("- {}, {}", left(&self.left[0]), left(&self.left[1]))]);
         if !self.shares.is_empty() {
-            out.push(format!("- 오늘 한 몫: {}", self.share_line()));
+            out.push(format!("- 오늘 AI별 작업 횟수: {}", self.share_line()));
         }
         if !self.ahead.is_empty() {
             out.extend([String::new(), "내일까지 예약".into()]);

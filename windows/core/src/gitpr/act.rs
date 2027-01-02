@@ -11,7 +11,7 @@ const ACTS: [(&str, &str, &str); 7] = [
     ("comment", "댓글 달기", "에 댓글을 달았어요"),
     ("ready", "", "검토 받을 준비로 바꿨어요"),
     ("edit", "", "고쳤어요"),
-    ("rerun", "", "실패한 검사를 다시 돌려요"),
+    ("rerun", "", "실패한 검사를 다시 실행해요"),
 ];
 /// 합치기 앞에 사람이 알아야 하는 것. GitHub 에서 합치면 커밋에 그 계정의 메일이 남는다.
 pub const MAIL: &str = pc!(pc!(
@@ -138,6 +138,6 @@ pub fn send(app: &A, number: i64, repo: &str, d: &Value) -> Result<Result<(), St
 }
 
 fn rerun(app: &A, s: &Site) -> Result<(), String> {
-    let run = look::failed_run(app, s).ok_or("다시 돌릴 실패한 실행이 없어요.")?;
+    let run = look::failed_run(app, s).ok_or("다시 실행할 실패한 검사가 없어요.")?;
     call(app, &["run", "rerun", &run.to_string(), "--repo", s.pr_repo.as_deref().unwrap_or(""), "--failed"].map(String::from))
 }

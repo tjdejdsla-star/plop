@@ -38,15 +38,15 @@ function buildFrame(){
       <div id="home-doing" role="status"></div>
       <div id="home-say" role="status" hidden></div></div><div id="home-flow"></div></div>
     </section>
-    <div class="strip"><div id="tabs" aria-label="열린 대화"></div>${icon('new','새 스레드','plus')}<div class="grow"></div>${icon('options','대화 메뉴','more')}</div>
-    <div id="reading"><div id="log"><div id="messages"></div></div>
+    <div class="strip"><div id="tabs" aria-label="열린 대화"></div>${icon('new','새 스레드','plus')}<div class="grow"></div><span class="thread-results"></span>${icon('options','대화 메뉴','more')}</div>
+    <div id="reading"><nav class="thread-strip"></nav><div id="log"><div id="messages"></div></div>
      ${icon('bottom','최신 대화로 이동','down',{},'jump','hidden')}
     </div>
     <div id="dock"><div id="decision"></div>
      <div id="composer">
       <div id="attached"></div><textarea id="entry" rows="1" spellcheck="true" aria-label="요청 입력"></textarea>
       <div class="inputActions">
-       ${icon('attach','더하기','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
+       ${icon('attach','추가','plus')}<div id="engine"></div><div id="working-folder"></div><div id="scope"></div><div class="grow"></div>
        ${icon('expand-entry','크게 쓰기','widen',{},'widen','hidden')}<div id="request-mode"></div>
        <div id="mic"></div>${icon('send','보내기','up',{},'send','disabled')}
       </div><input type="file" id="upload" multiple hidden>
@@ -60,7 +60,7 @@ function buildFrame(){
    <aside id="inspect" class="pane" aria-label="검토 창">
     <div id="beside"><div id="beside-head" class="strip"></div><div id="beside-body"></div>
      <div id="beside-dock" hidden><textarea id="beside-entry" rows="1" placeholder="답장" aria-label="이 스레드에 답장"></textarea>${icon('beside-send','보내기','up',{},'send','disabled')}</div></div>
-    <div id="inspect-tabs" class="strip"></div><div id="inspect-bar"></div>
+    <div id="inspect-tabs" class="strip"></div><div id="inspect-now" hidden></div><div id="inspect-bar"></div>
     <div id="evidence"><div id="output"></div></div>
     <div id="inspect-footer"></div>
    </aside>
@@ -90,14 +90,17 @@ function layout(){
  const box=q('#shell');
  box.style.setProperty('--west',(side?west:0)+'px');
  box.style.setProperty('--east',east+'px');
+ box.style.setProperty('--seen',h+'px');   // 화면 자판이 뜨면 그 위로 보이는 높이
  for(const [k,v] of Object.entries({'no-tree':!side||X.aux==='page'&&!host.hasAttribute('data-aux-one'),'no-inspector':!full,'is-easy':simple,'no-activity':simple||!work||X.tool||!X.activity||X.subtle||h<585,'is-home':pane==='home','is-tool':!!X.tool,'is-aux':pane==='aux','is-page':X.aux==='page','is-blank':pane==='blank','is-alone':alone,'is-made':made,
-  compact:w<1230,small:h<750}))box.classList.toggle(k,!!v);
+  compact:w<1230,small:h<750,low:h<420,slim:h<228}))box.classList.toggle(k,!!v);
  const show={sidebar:work&&!X.tool,activity:work&&!X.tool&&!simple,inspector:work&&!made};
  for(const k in show)q('[data-do='+k+']').hidden=!show[k];
  q('#west').setAttribute('aria-valuenow',west);q('#east').setAttribute('aria-valuenow',east);
  q('[data-do=activity]').setAttribute('aria-pressed',String(!box.classList.contains('no-activity')));
  q('[data-do=inspector]').setAttribute('aria-pressed',String(full));q('[data-do=sidebar]').setAttribute('aria-pressed',String(side));
- placeAux();wakeGlass();fitDevices()
+ placeAux();wakeGlass();fitDevices();
+ // 작성칸 너비가 그대로여도 홈에서 대화로 가거나 옆 칸을 접으면 중심이 바뀐다.
+ noteSpot()
 }
 function resizeGrip(grip,x){
  const box=id=>q(id).getBoundingClientRect(),end=box('#inspect').right;
@@ -187,7 +190,7 @@ function step(to){
  const at=X.trail[X.at];if(at&&JSON.stringify(at)===JSON.stringify(to))return;
  X.trail=X.trail.slice(0,X.at+1).concat(to).slice(-60);X.at=X.trail.length-1
 }
-function visit(p='',id=0,mode='push',tool=''){
+function visit(p='',id=0,mode='push',tool='',resultJob=0){
  const t=item(id);if(id&&!t){message('새로 고쳐 주세요');return}
  if(t)p=t.project;
  if(p&&!projectExists(p)){message('프로젝트를 다시 골라 주세요');return}
@@ -196,7 +199,7 @@ function visit(p='',id=0,mode='push',tool=''){
  if(mode==='push')step({p,id,tool,of:X.of});
  rememberPosition();
  X.tool=tool;X.pick=null;X.beside=0;X.besideLog=null;X.deep=false;if(p||id)FRESH.clear();sayAtHome('');
- X.project=p;X.thread=id;X.limit=80;X.room=X.log=null;X.loading=true;X.loadError='';
+ X.project=p;X.thread=id;X.resultJob=resultJob;X.limit=80;X.room=X.log=null;X.loading=true;X.loadError='';
  if(id&&(!tool||tool==='inbox')&&!X.tabs.includes(id))X.tabs.push(id);
  if(tool==='inbox'&&turnCard.comparing(t?.need)&&!X.pin&&X.tab==='preview')X.peek=null;
  if(!tool&&(p||id))X.folded.delete(p);
@@ -230,6 +233,7 @@ function move(delta){
 /* 바깥에서 부른 자리(알림, 트레이, 이어 주는 주소)를 넓은 화면에서 연다. 여기서 열 것이 아니면 false, 목록이 아직 안 왔으면 null.
    막 시작한 일은 목록에 아직 없을 수 있어, 없으면 새 목록을 한 번 받아 보고 정한다 */
 let sought='';
+deskThread=()=>X.on?(!X.tool&&!X.aux?X.thread:0):null;
 deskOpen=function(kind,id){
  if(root.hasAttribute('data-studio-wait'))return null;
  if(!X.on)return false;
@@ -245,9 +249,10 @@ deskOpen=function(kind,id){
  if(kind==='set'||kind==='keys'){if(kind==='keys')s3More=true;preferences(kind==='keys'?'mac':id&&(SETG[id]||'mac'));return true}
  if(kind==='plop'||kind==='talk'){goHome(false);return true}
  if(!['thread','ask','job','done'].includes(kind))return false;
- const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id):item(id);
+ const job=kind==='job'||kind==='done'?+id:0,t=job?ids().find(t=>t.job===job)||item(threadOfJob(job)?.id):kind==='ask'?ids().find(t=>t.need?.ref==='ask:'+id)||item(turnCard.find('ask:'+id)?.id):item(id);
  if(t){
-  visit(t.project,t.id);if(job)chooseJob(job);
+  if(kind==='ask')taskLine.focus(t.id,'ask:'+id);
+  visit(t.project,t.id,'push','',kind==='done'?job:0);if(job)chooseJob(job);
   if(kind==='ask'){X.going={key:currentKey(),till:Date.now()+2500};towardTurn()}   // 스레드의 끝이 아니라 묻는 그 자리로
   return true
  }

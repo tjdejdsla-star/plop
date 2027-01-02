@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 const NAME: &str = "plopgate";
 pub(crate) const HOOK: &str = "--hook";
+pub(crate) const NEWS: &str = "--news";
 /// 한 번에 이만큼씩 답을 기다린다.
 const POLL: u64 = 25;
 /// plop 이 다시 켜지는 동안에는 닿지 않는다. 이만큼은 다시 물어본다.
@@ -129,10 +130,7 @@ impl Plop {
             self.call("/internal/choice", Some(&body), 40).map(|mut r| {
                 // 묻지 않고 바로 정해진 답(Super)에는 어떻게 할지가 함께 온다
                 if r["say"].is_null() && args["hold"] == true {
-                    r["say"] = json!(format!(
-                        "지금 사용자에게 물었어요. 답이 오기 전에는 이 단계는 실행하지 마세요. choice_answer(id={}) 로 답을 확인하세요.",
-                        r["id"]
-                    ));
+                    r["say"] = json!(format!("지금 사용자에게 물었어요. 답이 오기 전에는 이 단계를 실행하지 마세요. 끝맺기 전에 choice_answer(id={}) 로 답을 확인하고, 아직이면 어디까지 했고 무엇을 확인하면 이어지는지 알려 주세요.", r["id"]));
                 } else if r["say"].is_null() {
                     r["say"] =
                         json!(format!("카드를 냈어요. 기다리지 말고 추천안대로 이어서 하세요. 끝맺기 전에 choice_answer(id={}) 로 답을 보세요.", r["id"]));
@@ -190,6 +188,16 @@ impl Plop {
         };
         said.err()
     }
+
+    /// 도구를 쓴 뒤의 훅: 함께 맞출 다른 스레드의 새 소식. 없거나 물어볼 수 없으면 조용히 지나간다.
+    fn news(&self, m: &Value) -> Option<Value> {
+        if !m["agent_id"].is_null() {
+            return None; // 나눠 맡은 AI 가 받으면 일을 이끄는 AI 는 모른다
+        }
+        let got = self.call(&format!("/internal/kin/{}", self.job?), Some(&json!({})), 10).ok()?;
+        let text = got["news"].as_str()?;
+        Some(json!({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+    }
 }
 
 /// 하려는 동작 하나.
@@ -203,7 +211,7 @@ struct Act<'a> {
 
 fn short(e: &ureq::Error) -> String {
     match e {
-        ureq::Error::Timeout(_) => "시간 넘김".into(),
+        ureq::Error::Timeout(_) => "시간 초과".into(),
         ureq::Error::ConnectionFailed | ureq::Error::Io(_) => "연결 안 됨".into(),
         _ => "연결 오류".into(),
     }
@@ -214,17 +222,17 @@ fn tools(with_job: bool) -> Vec<Value> {
         "inputSchema": {"type": "object", "properties": {"tool_name": {"type": "string"}, "input": {"type": "object"}, "tool_use_id": {"type": "string"}},
             "required": ["tool_name", "input"]}});
     let ask = json!({"name": "ask_choice",
-        "description": "사용자에게 고르는 카드를 낸다. 답을 기다리지 않고 곧바로 돌아온다. 사용자의 목표가 갈리는 선택(어느 쪽이냐에 따라 결과물이 크게 달라짐)이나 되돌릴 수 없는 단계 앞에서만, 한 일에 한두 번만 쓴다. 내고 나면 멈추지 말고 추천안대로 할 수 있는 것을 계속한다. 되돌릴 수 없는 단계는 hold=true 로 내고 그 단계만 하지 않는다. 끝맺기 전에 choice_answer 로 답을 보고, 답이 왔으면 그대로 맞춘다. 답이 아직 없으면 추천대로 마무리하고 요약에 그렇게 했다고 적는다. 답이 곧바로 함께 오면(Super) 그대로 끝까지 한다.",
+        "description": "목표가 갈리거나 사용자 확인이 꼭 필요한 단계에서 고르는 카드를 낸다. 한 일에 한두 번만 쓴다. 되돌릴 수 없거나 사용자가 직접 확인해야 할 때는 hold=true 로 내고 답에 달린 일은 기다린다. 그 외에는 추천대로 진행한다. 끝맺기 전에 choice_answer 로 답을 보고 그대로 맞춘다. 답이 없으면 기다리는 부분과 그 까닭을 알린다. Super에서는 도구가 돌려준 안내를 따른다.",
         "inputSchema": {"type": "object", "properties": {
             "q": {"type": "string", "description": "묻는 말 한 줄, 해요체, 40자 안팎. 예: 설정에 남은 '나를 기억하기'를 어디로 옮길까요?"},
             "options": {"type": "array", "minItems": 2, "maxItems": 4, "items": {"type": "object", "properties": {
                 "label": {"type": "string", "description": "보기 이름, 20자 안팎. 누르면 무엇이 되는지 이것만 읽고도 알 수 있는 일상 말"},
                 "does": {"type": "string", "description": "고르면 어떻게 되는지 한 문장, 해요체, 60자 안팎"},
-                "pic": {"type": "string", "description": "이 보기를 보여 주는 그림이나 HTML 파일의 경로. 모양을 고르는 물음이면 보기마다 한 파일씩 꼭 넣는다(여럿을 한 그림에 모으지 않는다). 볼 것이 없는 물음이면 넣지 않는다"}},
+                "pic": {"type": "string", "description": "이 보기를 보여 주는 그림이나 HTML 파일의 경로. 모양을 고르는 질문이면 보기마다 한 파일씩 꼭 넣는다(여럿을 한 그림에 모으지 않는다). 볼 것이 없는 질문이면 넣지 않는다"}},
                 "required": ["label", "does"]}},
             "rec": {"type": "integer", "description": "추천하는 보기 번호(0부터). 지금 추천대로 하고 있는 것. 화면에서 가장 눈에 띄니 부탁한 일을 곧바로 나아가게 하는 보기로 한다. 미루기나 그만두기는 추천하지 않는다"},
             "why": {"type": "string", "description": "추천하는 까닭 한 줄(없어도 됨)"},
-            "hold": {"type": "boolean", "description": "되돌릴 수 없어 답을 받은 뒤에만 할 단계가 있으면 true"}},
+            "hold": {"type": "boolean", "description": "되돌릴 수 없거나 사용자가 직접 확인해야 이어 갈 수 있으면 true"}},
             "required": ["q", "options", "rec"]}});
     let look = json!({"name": "choice_answer",
         "description": "ask_choice 로 낸 카드의 답을 본다. 기다리지 않는다. status: pending(아직)·answered(pick·label 또는 사용자가 쓴 words)·expired.",
@@ -240,8 +248,16 @@ fn tools(with_job: bool) -> Vec<Value> {
 /// 표준 출력에 거절을 적으면 다른 글이 한 줄만 섞여도 읽지 못하고 지나간다.
 const SHUT: i32 = 2;
 
-/// `gate` 는 허용 도구, `gate --hook <plop 의 주소> <일 번호>` 는 도구를 쓰기 앞마다 한 번씩 불리는 훅.
+/// `gate` 는 허용 도구, `gate --hook <plop 의 주소> <일 번호>` 는 도구를 쓰기 앞마다, `--news` 는 쓴 뒤마다 불리는 훅.
 pub fn main(args: &[String]) -> i32 {
+    if args.first().is_some_and(|a| a == NEWS) {
+        let job = args.get(2).and_then(|j| j.parse().ok());
+        let used = serde_json::from_reader(std::io::stdin().lock()).unwrap_or(Value::Null);
+        if let Some(said) = args.get(1).and_then(|url| Plop::new(url, job).news(&used)) {
+            println!("{said}");
+        }
+        return 0;
+    }
     if args.first().is_some_and(|a| a == HOOK) {
         let job = args.get(2).and_then(|j| j.parse().ok());
         let (Some(url), Some(job)) = (args.get(1), job) else { return SHUT };

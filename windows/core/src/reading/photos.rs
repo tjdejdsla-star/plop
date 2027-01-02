@@ -162,7 +162,7 @@ pub fn gather(web: &Web, subjects: &[String], most: usize, choose: Choose) -> Fo
     let subjects = &subjects[..subjects.len().min(SHOWN)];
     let count = subjects.len().max(1);
     let most = most.min(SHOWN / count).max(1);
-    let some = 5.max(14 - 2 * count); // 대상 하나에 견줘 보는 수
+    let some = 5.max(14 - 2 * count); // 대상 하나에 비교해 보는 수
     let look = |skip: usize| -> Vec<Group> {
         let wiki = skip == 0 && count < 3; // 위키는 한꺼번에 여럿을 물으면 막는다
         std::thread::scope(|on| {
@@ -215,11 +215,11 @@ fn told(subjects: &[String], groups: Vec<Group>, picked: Option<Vec<Vec<usize>>>
     }
     if !none.is_empty() {
         let why = if blind {
-            "지금은 사진을 직접 보고 확인할 수 없어서 붙이지 않았어요"
+            "지금은 사진을 직접 보고 확인할 수 없어서 넣지 않았어요"
         } else {
-            "맞는 사진을 찾지 못해서 붙이지 않았어요"
+            "맞는 사진을 찾지 못해서 넣지 않았어요"
         };
-        say.push(format!("{why}. 검색 결과로 이어 뒀어요: {}", none.join(" · ")));
+        say.push(format!("{why}. 검색 결과 링크를 넣었어요: {}", none.join(" · ")));
     }
     Found { say: say.join("\n\n"), files }
 }
@@ -291,7 +291,7 @@ pub(crate) mod tests {
         let two = told(&names(&["달새", "별새"]), vec![group("달새", 2), group("별새", 2)], Some(vec![vec![0, 1], vec![]]));
         assert!(
             two.say.starts_with(
-                "사진 출처: [달새](https://a.kr/달새0)\n\n맞는 사진을 찾지 못해서 붙이지 않았어요. 검색 결과로 이어 뒀어요: [별새](https://search."
+                "사진 출처: [달새](https://a.kr/달새0)\n\n맞는 사진을 찾지 못해서 넣지 않았어요. 검색 결과 링크를 넣었어요: [별새](https://search."
             ),
             "{}",
             two.say

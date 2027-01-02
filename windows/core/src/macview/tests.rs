@@ -118,6 +118,14 @@ fn only_paired_phones_that_may_watch_get_in() {
 }
 
 #[test]
+fn the_viewer_learns_which_keys_this_computer_hears_as_command_and_option() {
+    let d = Desk::new();
+    let keys = d.call("phone-a", "lan", "GET", "/macview/status", Value::Null).1["keys"].clone();
+    let option = if cfg!(target_os = "macos") { "meta" } else { "alt" };
+    assert_eq!(keys, json!({"cmd": "super", "opt": option}));
+}
+
+#[test]
 fn this_mac_can_cut_everyone_and_opening_again_and_again_is_stopped() {
     let d = Desk::new();
     let sids: Vec<String> = (0..3).map(|_| st(&d.open("phone-a", "lan")["sid"]).to_string()).collect();

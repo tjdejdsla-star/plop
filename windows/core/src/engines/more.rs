@@ -140,8 +140,8 @@ fn list() -> Vec<Value> {
         }
         k.find()?;
         Some(match k.acp {
-            Some(_) => row(k.id, k.name, "can", "깔려 있어요. 붙이면 plop 이 일을 맡길 수 있어요."),
-            None => row(k.id, k.name, "found", "깔려 있어요. 아직 plop 이 직접 일을 맡기지는 못해요."),
+            Some(_) => row(k.id, k.name, "can", "설치돼 있어요. 연결하면 plop 이 일을 맡길 수 있어요."),
+            None => row(k.id, k.name, "found", "설치되어 있어요. 아직 plop 이 직접 일을 맡기지는 못해요."),
         })
     };
     // 열쇠로 쓰는 Gemini 는 계정 목록에 있다
@@ -162,7 +162,7 @@ fn roles_with(name: &str, add: bool) -> Result<Value, Bad> {
         let mut rows: Vec<Value> = refs.as_array().into_iter().flatten().filter(|r| r["engine"] != name).cloned().collect();
         rows.extend(add.then(|| json!({"engine": name, "model": ""})));
         if rows.is_empty() && refs.as_array().is_some_and(|r| !r.is_empty()) {
-            return bad(400, "이 AI 만 맡는 일이 있어요. 다른 AI 를 먼저 더해 주세요.");
+            return bad(400, "이 AI 만 맡는 일이 있어요. 다른 AI 를 먼저 추가해 주세요.");
         }
         *refs = json!(rows);
     }
@@ -181,13 +181,13 @@ fn keep(app: &A, name: &str, roles: Value, change: impl FnOnce(&mut Value)) -> R
 }
 
 fn tool(app: &A, k: &Kind) -> Result<Value, Bad> {
-    let Some(args) = k.acp else { return bad(400, "붙일 수 없는 AI 예요.") };
+    let Some(args) = k.acp else { return bad(400, "연결할 수 없는 AI예요.") };
     find::forget();
-    let Some(p) = k.find() else { return bad(400, pc!("이 PC 에 깔려 있지 않아요.")) };
+    let Some(p) = k.find() else { return bad(400, pc!("이 PC 에 설치되어 있지 않아요.")) };
     let mut cmd = p.command();
     cmd.args(args).current_dir(conf::home());
     if let Err(why) = acp::greet(cmd, GREET) {
-        return bad(400, format!("{} 시험에서 {}. 그 AI 에 먼저 로그인했는지 봐 주세요.", k.name, head(why.trim_end_matches('.'), 120)));
+        return bad(400, format!("{} 테스트에서 {}. 그 AI에 먼저 로그인했는지 확인해 주세요.", k.name, head(why.trim_end_matches('.'), 120)));
     }
     let words: Vec<String> = [p.place.to_string_lossy().into_owned()].into_iter().chain(args.iter().map(|a| a.to_string())).collect();
     keep(app, k.id, roles_with(k.id, true)?, |e| *e = json!({"type": "acp", "cmd": words, "label": k.name, "added": today()}))?;
@@ -236,9 +236,9 @@ fn attach(app: &A, rq: &Rq) -> Res {
     let item = match Kind::of(st(&d["id"])) {
         Some(k) => tool(app, k)?,
         None if d["base_url"].is_string() => server(app, &d)?,
-        None => return bad(400, "붙일 수 없는 AI 예요."),
+        None => return bad(400, "연결할 수 없는 AI예요."),
     };
-    let say = format!("{} 를 붙였어요. 맡을 일 맨 뒤에 넣었어요.", st(&item["name"]));
+    let say = format!("{} 를 연결했어요. AI 순서의 맨 뒤에 추가했어요.", st(&item["name"]));
     Ok(json!({"ok": true, "item": item, "say": say}).into())
 }
 

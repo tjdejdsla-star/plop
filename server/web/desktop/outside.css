@@ -1,4 +1,4 @@
-.sb-menu[data-gi]{min-width:210px;border-radius:14px;font-weight:500;letter-spacing:-.017em}.sb-menu[data-gi] button{height:36px!important;gap:10px;font-size:13px}.sb-menu[data-gi] svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.sb-menu[data-gi] svg path{vector-effect:non-scaling-stroke}.sb-menu .nogi{width:16px}
+.sb-menu[data-gi]{min-width:210px;border-radius:14px;font-weight:500;letter-spacing:-.017em}.sb-menu[data-gi] button{height:36px!important;gap:10px;font-size:13px}.sb-menu[data-gi] svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.sb-menu[data-gi] svg path{vector-effect:non-scaling-stroke}.sb-menu[data-gi] [aria-checked=true] svg{margin-left:auto}.sb-menu .nogi{width:16px}
 #wdS .s3b{border-radius:14px;padding:0 13px}#wdS .account-row .s3dot{width:9px;height:9px;margin:0 3px 0 1px}
 .settings-rail svg{stroke-width:1.4px!important}.settings-rail svg path{vector-effect:non-scaling-stroke}
 html[data-studio] .th-mbadge:has(>.aidot:only-child){display:none}

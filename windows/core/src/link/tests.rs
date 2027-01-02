@@ -231,7 +231,7 @@ async fn phones_must_pair_again_when_the_key_did_not_move_along() {
     crate::os::secret_del(&d.link.home().secret);
     let moved = again();
     assert!(moved.device_list().is_empty() && !moved.needed());
-    assert_eq!(st(&moved.log.last(1)[0]["text"]), pc!("이 PC 의 열쇠가 바뀌어 폰을 다시 연결해야 해요"));
+    assert_eq!(st(&moved.log.last(1)[0]["text"]), pc!("이 PC 의 연결 키가 바뀌어 폰을 다시 연결해야 해요"));
     assert!(again().home().public == moved.home().public);
 }
 
@@ -339,10 +339,66 @@ async fn push_requires_a_saved_ticket_and_a_late_error_cannot_remove_its_replace
     assert!(d.link.listening().is_empty());
 }
 
-/// 같은 Wi-Fi 의 문까지 연 다른 plop 하나와 그 연결 글.
-async fn other_computer() -> (Desk, String) {
+fn far_desk() -> Desk {
     let mut far = desk();
     far.link = Arc::new(Link::new(crate::temp::folder("link-far"))); // 자료 폴더가 하나뿐인 시험에서도 열쇠는 서로 다르게
+    far
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_mac_can_join_directly_even_when_the_host_uses_a_relay() {
+    let far = far_desk();
+    conf::patch("link", json!({"relay": "http://127.0.0.1:9", "lan_bind": "127.0.0.1", "lan_port": 8968, "bonjour": false})).unwrap();
+    assert!(relay::may_dial() && !far.link.paired());
+    let issue = |computer| far.link.start_pairing(&far.app, computer);
+    let direct = |p: &Value| st(&p["qr"]).contains("&l=127.0.0.1:");
+    let phone = issue(false);
+    assert!(!direct(&phone) && !st(&phone["qr"]).contains("&until="), "폰 QR 은 전과 같다");
+    let first = issue(true);
+    assert!(direct(&first));
+    far.link.cancel_pairing(&far.app);
+    assert!(far.link.door.lock().port.is_none());
+    conf::patch("link", json!({"lan": false})).unwrap();
+    assert!(!direct(&issue(true)), "직접 연결을 끈 설정을 지킨다");
+    conf::patch("link", json!({"lan": true})).unwrap();
+    let app = App::with(tokio::runtime::Handle::current(), crate::store::memory_store());
+    let join = |ticket: Value| {
+        let a = app.clone();
+        tokio::task::spawn_blocking(move || crate::http::test_call(&a, "POST", "/peers", json!({"qr": ticket["qr"]})))
+    };
+    let hours_ago = |hours: f64| {
+        clock::stand_at(now() - hours * 3600.0);
+        let p = issue(true);
+        clock::back();
+        p
+    };
+    let expired = hours_ago(25.0);
+    assert!(far.link.pairing().is_null());
+    assert_eq!(join(expired).await.unwrap().0, 410);
+    let next = hours_ago(4.0);
+    let shown = far.link.pairing();
+    assert!((int(&shown["expires_in"]) - 72000).abs() < 3);
+    assert!(shown["qr"] == next["qr"], "다시 봐도 같은 기한이다");
+    assert!(matches!(join(first).await.unwrap().0, 403 | 502), "거둔 주소는 다시 쓸 수 없다");
+    assert!(!far.link.paired());
+    let (code, reply) = join(next.clone()).await.unwrap();
+    assert_eq!(code, 200);
+    assert_eq!(reply["peer"]["via"], "lan");
+    assert!(far.link.pairing().is_null());
+
+    let fresh = issue(true);
+    assert_eq!(join(next).await.unwrap().0, 200, "이미 허용한 컴퓨터는 다시 연결된다");
+    assert!(far.link.pairing()["qr"] == fresh["qr"], "예전 주소로 다시 연결해도 새 대기는 그대로다");
+    let used = word(&fresh["qr"]);
+    assert_eq!(join(fresh).await.unwrap().0, 200);
+    assert!(far.link.pairing().is_null(), "이미 허용한 컴퓨터도 새 주소를 쓰면 대기가 끝난다");
+    assert_eq!(far.call([6; 32], json!({"v": 1, "pair": used})).await.hello["why"], "pair-expired");
+}
+
+/// 같은 Wi-Fi 의 문까지 연 다른 plop 하나와 그 연결 글.
+async fn other_computer() -> (Desk, String) {
+    let far = far_desk();
     let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = door.local_addr().unwrap();
     far.link.kept();

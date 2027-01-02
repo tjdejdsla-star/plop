@@ -224,6 +224,20 @@ fn codex() -> Codex {
 }
 
 #[test]
+fn codex_history_survives_missing_naming_support_without_repeating_the_turn() {
+    let probe = |history: ThreadHistory| {
+        let req = Req { history, ..ask(Role::Work, Tools::Read, "history-probe") };
+        let (events, out) = play(&codex(), req, &Stop::default());
+        assert!(out.ok(), "{out:?}");
+        assert_eq!(events.iter().filter(|e| matches!(e, Event::Session(_))).count(), usize::from(out.session.is_some()));
+        (out.text, out.session)
+    };
+    assert_eq!(probe(ThreadHistory::TemporaryReview), ("들은 말: temporary".into(), None));
+    assert_eq!(probe(ThreadHistory::Named("플롭 · 진동".into())), ("들은 말: 플롭 · 진동".into(), Some("thread-1".into())));
+    assert_eq!(probe(ThreadHistory::Named("unsupported".into())), ("들은 말: kept".into(), Some("thread-1".into())));
+}
+
+#[test]
 fn codex_talks_and_counts_only_this_turn() {
     let (seen, out) = play(&codex(), ask(Role::Talk, Tools::Read, "안녕하세요"), &Stop::default());
     assert!(out.ok(), "{out:?}");

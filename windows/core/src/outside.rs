@@ -21,7 +21,7 @@ pub fn agent(hops: u32, quiet: Duration) -> ureq::Agent {
 /// 닿지 못한 까닭을 짧게. 주소나 보낸 글은 섞지 않는다.
 pub fn why(e: &ureq::Error) -> &'static str {
     match e {
-        ureq::Error::Timeout(_) => "시간 넘김",
+        ureq::Error::Timeout(_) => "시간 초과",
         ureq::Error::HostNotFound => "주소를 찾지 못함",
         ureq::Error::ConnectionFailed | ureq::Error::Io(_) => "연결 안 됨",
         _ => "연결 오류",

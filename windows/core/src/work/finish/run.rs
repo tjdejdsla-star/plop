@@ -98,7 +98,7 @@ impl Run<'_> {
     fn drive(mut self) -> Way {
         let mut out = self.enter();
         while out.is_none() && !self.halted() {
-            let next = self.b.lock().t.next(&[]);
+            let next = self.b.lock().next();
             out = match next {
                 Next::Over(end) => self.over(&end),
                 Next::Wait(_) => Some(self.park(None)),

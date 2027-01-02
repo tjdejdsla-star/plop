@@ -55,7 +55,7 @@ fn call(app: &A, rq: &Rq) -> Res {
         return bad(403, "plop 도구가 꺼져 있어요.");
     }
     if let Peer::Phone(_) = rq.from {
-        return bad(403, pc!("바깥 AI 도구는 이 PC 안에서만 써요."));
+        return bad(403, pc!("외부 AI 도구는 이 PC 안에서만 쓸 수 있어요."));
     }
     let scope = TOOLS.iter().find(|(t, _)| *t == rq.s(0)).map_or("", |(_, s)| s);
     let Some(name) = keys::owner(&app.store, rq, scope) else {
@@ -79,7 +79,7 @@ impl Caller<'_> {
     fn capture(&self) -> Got {
         let text = st(&self.d["text"]).trim();
         if text.chars().count() < 2 {
-            return bad(400, "맡길 말(text)을 적어 주세요.");
+            return bad(400, "맡길 내용(text)을 적어 주세요.");
         }
         let shape = shape::clean(&self.d["schema"])?;
         self.count()?;
@@ -185,6 +185,7 @@ impl Caller<'_> {
             } else if !work::follow(self.app, &j, &text, &once) {
                 return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
             }
+            crate::talk::greet::write(self.app, n);
             return Ok(json!({"n": n, "answered": true, "note": "끝난 일에 이어서 맡겼어요. plop_status 로 봐요."}));
         }
         let rows = self.s().q("SELECT * FROM asks WHERE status='pending' AND job_id IS NOT NULL ORDER BY id DESC LIMIT 50", []);
@@ -234,7 +235,7 @@ const WHERE: &str = if cfg!(windows) {
 
 /// 바깥 AI 의 설정에 붙일 조각. 키 자리는 비워 둔다. 남의 설정 파일은 고치지 않는다.
 fn config(app: &A, _: &Rq) -> Res {
-    let me = std::env::current_exe().map_err(|e| Bad::new(500, format!("plop 의 자리를 알 수 없어요: {e}")))?;
+    let me = std::env::current_exe().map_err(|e| Bad::new(500, format!("plop 의 위치를 알 수 없어요: {e}")))?;
     let server = json!({"command": me, "args": ["tools", "--outside"], "env": {"PLOP_URL": app.url(), "PLOP_KEY": ""}});
     let mut tools: Vec<&str> = TOOLS.iter().map(|(t, _)| *t).collect();
     tools.sort_unstable();

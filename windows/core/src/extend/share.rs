@@ -63,7 +63,7 @@ fn folder(kind: &str, name: &str) -> Result<Parcel, Bad> {
     let dir: Option<PathBuf> = match kind {
         "skill" => pack::skills().into_iter().find(|s| s.name == name).map(|s| s.dir),
         "bundle" => pack::packs().into_iter().find(|p| p.name == name).map(|p| p.dir),
-        _ => return bad(400, "스킬·꾸러미·내 기능만 내보내요."),
+        _ => return bad(400, "스킬·패키지·내 기능만 내보낼 수 있어요."),
     };
     let dir = dir.ok_or(Bad::new(404, "파일로 내보낼 것이 없어요(MCP 이거나 아직 받지 않았어요)."))?;
     let (data, skipped, commands) = zipped(&dir, &format!("{name}/"), |_| None)?;

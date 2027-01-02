@@ -296,21 +296,21 @@ fn settle(app: &A, p: &mut Plan, as_new: bool) -> Result<String, Bad> {
             let a = desk::must(s, id)?;
             let mut conf = a.conf.clone();
             ["about", "input", "output"].iter().filter(|k| truthy(&more[**k])).for_each(|k| conf[*k] = more[*k].clone());
-            book::write(&a.dir, &conf, None).map_err(|e| Bad::new(500, format!("기능을 적지 못했어요: {e}")))?;
+            book::write(&a.dir, &conf, None).map_err(|e| Bad::new(500, format!("기능을 저장하지 못했어요: {e}")))?;
             p.addon = Some(a.id);
             Ok(format!("{} 이 말대로 고쳤어요.", quoted(&a.name, "을", "를")))
         }
         "addon" | "same" => {
             cells["name"] = json!(unique(s, st(&plan["name"])));
             let a = desk::create(s, &cells, more)?;
-            let note = format!("{} 붙였어요. {}에 돌아요.", quoted(&a.name, "을", "를"), when::label(&a.conf["when"]));
+            let note = format!("{} 추가했어요. {}에 실행돼요.", quoted(&a.name, "을", "를"), when::label(&a.conf["when"]));
             p.addon = Some(a.id);
             Ok(note)
         }
         BUILD => {
             p.job = order(app, &format!("{} 기능 만들기", st(&plan["name"])), &build(s, p), p.thread);
             p.state = "sent".into();
-            Ok(pc!("PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요.").into())
+            Ok(pc!("PC 에서 만들어 추가하는 작업으로 맡겼어요. 추가가 끝나면 알릴게요.").into())
         }
         _ => {
             p.job = hand(app, &p.text, p.thread)?;
@@ -371,11 +371,11 @@ pub fn drop(app: &A, id: &str) -> Result<Value, Bad> {
     let s = &app.store;
     let Some(mut p) = get(s, id) else { return bad(404, "그 안은 없어요.") };
     if ["attached", "sent"].contains(&p.state.as_str()) {
-        return bad(409, "이미 붙였어요. 떼려면 내 기능에서 지워 주세요.");
+        return bad(409, "이미 추가했어요. 제거하려면 내 기능에서 삭제해 주세요.");
     }
     p.state = "dropped".into();
     save(s, &mut p);
-    say(s, &p, "붙이지 않았어요.");
+    say(s, &p, "추가하지 않았어요.");
     s.changed();
     Ok(json!({"plan": p.public()}))
 }

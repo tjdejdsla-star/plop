@@ -61,14 +61,20 @@ fn letter(w: &World) {
             "11월 셋째 토요일 오후 4시에 자리가 있는지 모임 장소에 메일로 물어봐 줘",
             "Email the venue and ask if 4 pm on the third Saturday of November is free",
         ),
-        [w.t("물어볼 것 정리", "List what to ask"), w.t("메일 쓰고 보내기", "Write and send it")],
+        [w.t("물어볼 것 정리", "List what to ask"), w.t("빈자리가 있는지 묻기", "Ask for a free slot")],
     );
     let body = w.t(
         "안녕하세요. 11월 셋째 토요일 오후 4시부터 두 시간, 열두 명이 쓸 자리가 있을까요?\n의자와 물만 있으면 돼요.",
         "Hello. Is a room for twelve free for two hours from 4 pm on the third Saturday of November?\nWe only need chairs and water.",
     );
     let subject = w.t("11월 모임 자리 문의", "Room for November");
-    ask(w, 20.0, id, "mcp__gmail__send_message", json!({"to": "room@venue.example.com", "subject": subject, "body": body}));
+    ask(
+        w,
+        20.0,
+        id,
+        "mcp__gmail__send_message",
+        json!({"to": "room@venue.example.com", "subject": subject, "body": body, "attachments": [w.t("모임 안내문.docx", "Meeting notice.docx")]}),
+    );
 }
 
 /// 시작하기 앞에 무엇을 할지 보여 주는 것. 고쳐서 시작할 수 있다.
@@ -90,7 +96,7 @@ fn album(w: &World) {
         job: Some(id),
         blocking: true,
         timeout: None,
-        more: json!({"yes_label": w.t("시작", "Start"), "no_label": w.t("담아 두기", "Keep for later"), "brief": [
+        more: json!({"yes_label": w.t("시작", "Start"), "no_label": w.t("나중에", "Later"), "brief": [
             line(("만들 것", "What"), ("사진 40장을 골라 24쪽으로 묶은 사진첩", "A 24-page album with 40 photos")),
             line(("안 하는 것", "Not included"), ("사진 색은 고치지 않아요", "Colours stay as they are")),
             line(("걸릴 시간", "Time"), ("30분쯤", "About 30 minutes")),
@@ -254,6 +260,9 @@ fn moved(w: &World) {
     let to = w.s().one("SELECT id, project FROM threads WHERE title=?", [w.t("동선에 맞는 숙소 찾기", "Places to stay along the way")]);
     let Some(to) = to else { return };
     let said = w.me(ago - 5.0, Some(t), w.t("숙소는 엘리베이터가 꼭 있어야 해", "The place must have a lift"));
-    let text = w.t("숙소 찾는 일에 이었어요.", "Added to the search for a place to stay.");
-    w.plop(ago - 5.1, Some(t), text, json!({"reply_to": said, "relocated": {"job": 0, "thread": to.i("id"), "project": to.v("project")}}));
+    let text = w.t(
+        "이 부탁은 '동선에 맞는 숙소 찾기'에 이어지는 일이라 그 스레드로 옮겼어요.",
+        "This request continues \"Places to stay along the way\", so it moved to that thread.",
+    );
+    w.plop(ago - 5.1, Some(t), text, json!({"reply_to": said, "relocated": {"job": 0, "thread": to.i("id"), "project": to.v("project"), "why": "next"}}));
 }

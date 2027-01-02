@@ -192,7 +192,7 @@ fn hex(v: &Value, min: usize, max: usize) -> bool {
 /// 앱이 켜질 때마다 알려 주는 Apple 기기 번호. 여기서는 쓸 데가 없어 적어 두지 않고 형편만 답한다.
 fn r_register(app: &A, rq: &Rq) -> Res {
     if !hex(&rq.json()?["token"], 64, 200) {
-        return bad(400, "기기 번호 모양이 맞지 않아요.");
+        return bad(400, "기기 번호 형식이 맞지 않아요.");
     }
     Ok(json!({"ok": true, "push": status(app)}).into())
 }
@@ -211,14 +211,14 @@ fn r_test(app: &A, rq: &Rq) -> Res {
 fn why(unsent: Option<&str>) -> String {
     match unsent {
         Some(w) => format!("{w}. 아이폰에서 plop 을 한 번 연 뒤 다시 보내 주세요"),
-        None => "알림을 전하는 곳에 닿지 않아요. 잠시 뒤 다시 보내 주세요".into(),
+        None => "알림 서버에 연결되지 않아요. 잠시 뒤 다시 보내 주세요".into(),
     }
 }
 
 fn r_live(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     if !hex(&d["token"], 32, 400) {
-        return bad(400, "Live Activity 토큰 모양이 맞지 않아요.");
+        return bad(400, "Live Activity 토큰 형식이 맞지 않아요.");
     }
     Ok(json!({"ok": live::register(app, &d)}).into())
 }

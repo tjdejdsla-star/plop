@@ -77,7 +77,7 @@ pub fn send(tab: &mut Tab) -> Option<No> {
         return Some(No::how(FIELD_FIRST));
     }
     if leaky(tab) {
-        return Some(mine(tab, "적어 둔 말 보내기", "열쇠나 비밀번호로 보이는 글, 다른 앱을 부르는 말은 보내지 않는다."));
+        return Some(mine(tab, "작성한 내용 보내기", "열쇠나 비밀번호로 보이는 글, 다른 앱을 부르는 말은 보내지 않는다."));
     }
     (tab.say, tab.empty) = (Some(String::new()), true);
     tab.tried.clear();

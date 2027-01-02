@@ -22,7 +22,7 @@ pub fn snapshot(s: &Site, job: i64) -> Option<String> {
         }
     }
     let mut args = name_tag(&s.dir);
-    args.extend(["commit", "-q", "--no-verify", "-m", "원본에 저장하지 않은 바뀜"]);
+    args.extend(["commit", "-q", "--no-verify", "-m", "원본에 저장하지 않은 변경 내용"]);
     let made = with(&g, &["add", "-A", "--"], &s.stuck) && g.ok(&args);
     let kept = g.word(&["rev-parse", "HEAD"]).filter(|_| made);
     g.run(&["reset", "-q", "--hard"]);

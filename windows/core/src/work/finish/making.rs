@@ -16,7 +16,7 @@ use crate::{models, route};
 
 /// 다른 AI 에게 넘긴 까닭: 이름, 화면의 말, 탈의 갈래
 const WHO: [(&str, &str, Fail); 3] =
-    [("stuck", "고쳐도 나아지지 않아", Fail::Other), ("crash", "답 없이 멈춰", Fail::Down), ("limit", "한도에 닿아", Fail::Limit)];
+    [("stuck", "고쳐도 나아지지 않아", Fail::Other), ("crash", "답 없이 멈춰", Fail::Down), ("limit", "한도에 도달해", Fail::Limit)];
 /// 다른 길로 할 때 보여 주는 지난 고침의 수
 const TRIES: usize = 4;
 

@@ -215,6 +215,8 @@ impl Store {
             add_column(&c, table, col, kind)?;
         }
         c.execute_batch(INDEXES)?;
+        // 이 판을 처음 연 시점의 마지막 일 번호만 고정한다. 기존 일과 그 후속 검토의 기록 방식은 바꾸지 않는다.
+        c.execute("INSERT OR IGNORE INTO kv(k,v) SELECT 'codex_history_after', CAST(COALESCE(MAX(id),0) AS TEXT) FROM jobs", [])?;
         if fresh {
             c.execute("INSERT OR IGNORE INTO kv(k,v) VALUES('born',?)", [json!(now()).to_string()])?;
         }
@@ -259,7 +261,7 @@ impl Store {
     /// 물음이 틀렸으면(표가 없음 등) 빈 목록을 주고 기록에 남긴다.
     pub fn q<P: Params>(&self, sql: &str, p: P) -> Vec<Row> {
         self.try_q(sql, p).unwrap_or_else(|e| {
-            crate::note!("DB 물음이 틀렸어요: {e}: {}", head(&one_line(sql), 160));
+            crate::note!("DB 질문이 틀렸어요: {e}: {}", head(&one_line(sql), 160));
             vec![]
         })
     }
@@ -409,4 +411,24 @@ pub fn sql_value(v: &Value) -> Box<dyn rusqlite::ToSql> {
         Value::String(s) => Box::new(s.clone()),
         v => Box::new(v.to_string()),
     }
+}
+
+#[test]
+fn codex_history_records_the_existing_job_boundary_only_once() {
+    let file = crate::temp::data("codex-history").join("jobs.db");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    {
+        let old = Connection::open(&file).unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.execute("INSERT INTO jobs(id,session_id) VALUES(42,'kept')", []).unwrap();
+    }
+    let reopen = || Store::open(&file, Arc::new(Bus::default())).unwrap();
+    {
+        let s = reopen();
+        assert_eq!(s.get("codex_history_after"), 42);
+        assert!(s.add_job(NewJob::default()) > 42);
+    }
+    let s = reopen();
+    assert_eq!(s.get("codex_history_after"), 42);
+    assert_eq!(s.job(42).unwrap().s("session_id"), "kept");
 }

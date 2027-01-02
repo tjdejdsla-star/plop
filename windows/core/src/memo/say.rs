@@ -85,7 +85,7 @@ pub fn put(app: &A, line: &str) -> String {
 
 /// 어디에 적었는지 하는 말.
 pub fn noted(title: &str) -> String {
-    format!("메모에 담았어요. {title}")
+    format!("메모에 저장했어요. {title}")
 }
 
 // ---------------------------------------------------------------- 답에 적힌 표시
@@ -168,7 +168,7 @@ pub fn learn(app: &A, said: &str, shown: &str, whole: &str, talk: Option<i64>) -
         let draft = draft(s, std::mem::take(&mut mark), &url, &words, shown, talk);
         if let Ok(put) = save::put(s, draft) {
             if !put.again {
-                super::table::log(s, put.id, "담았어요.");
+                super::table::log(s, put.id, "저장했어요.");
             }
             super::think::again(s, put.id);
             first = first.or(Some(put.id));

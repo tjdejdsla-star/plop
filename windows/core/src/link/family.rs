@@ -78,7 +78,7 @@ impl Link {
         let Some(kept) = self.kept.get().filter(|_| !self.paired()) else { return };
         if kept.family.lock().as_ref().is_some_and(|w| now() - w.since > LONGEST) {
             if let Err(e) = self.close_family(app) {
-                note!("저절로 잇기를 거두지 못했어요: {e}");
+                note!("자동 연결을 해제하지 못했어요: {e}");
             }
         }
     }
@@ -88,7 +88,7 @@ impl Link {
         if let Some(w) = self.kept().family.lock().as_mut() {
             w.since = now();
             if let Err(e) = w.save(self.home()) {
-                note!("저절로 잇는 말을 적어 두지 못했어요: {e}");
+                note!("자동 연결 정보를 저장하지 못했어요: {e}");
             }
         }
     }

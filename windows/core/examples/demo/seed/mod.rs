@@ -14,6 +14,7 @@ mod memos;
 pub mod outside;
 mod own;
 mod phone;
+mod relay;
 mod shop;
 mod trip;
 
@@ -41,6 +42,7 @@ pub fn fill(app: &A, _place: &Place, opt: &Options) {
     budget::fill(&w);
     loose::fill(&w);
     cards::fill(&w);
+    relay::fill(&w);
     phone::fill(&w);
     home::fill(&w);
     memos::fill(&w);

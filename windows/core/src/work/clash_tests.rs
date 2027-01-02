@@ -56,7 +56,7 @@ fn the_overlap_can_be_settled_with_what_the_job_made() {
     let home = home();
     let id = stuck(&d, &home, |_| {});
     assert_eq!(site(&d, id)["conflicts"], json!(["README.md", "old.txt"]));
-    assert_eq!(labels(&d, id), ["다시 풀게 하기", "이 일 것으로 합치기", "원본 것으로 합치기", "버리기"]);
+    assert_eq!(labels(&d, id), ["다시 해결하기", "이 작업 내용으로 합치기", "원본 내용으로 합치기", "버리기"]);
     let ask = |choice: &str| d.ask("POST", &format!("/site/{id}/resolve"), json!({"choice": choice}));
     assert_eq!(ask("both").0, 400);
     let (code, v) = ask("theirs");
@@ -100,7 +100,7 @@ fn nothing_is_left_behind_when_all_of_it_was_the_overlap() {
     d.app.store.wait_for(5.0, || crate::work::running(&d.app).is_empty().then_some(())).unwrap();
     let before = home.git(&["rev-parse", "HEAD"]);
     let (code, v) = d.ask("POST", &format!("/site/{id}/resolve"), json!({"choice": "mine"}));
-    assert_eq!((code, &v["ok"], &v["say"]), (200, &json!(true), &json!("겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요.")), "{v}");
+    assert_eq!((code, &v["ok"], &v["say"]), (200, &json!(true), &json!("충돌한 곳을 원본 내용으로 두니 더 합칠 것이 없어요.")), "{v}");
     assert_eq!((home.git(&["rev-parse", "HEAD"]), labels(&d, id).is_empty()), (before, true), "빈 합치기도 되돌리기 단추도 남지 않는다");
 }
 
@@ -158,14 +158,14 @@ fn what_people_see_has_english() {
     let mut said: Vec<String> =
         ["label", "ask"].iter().flat_map(|k| place::clash_buttons(1).iter().map(|b| b[*k].as_str().unwrap().to_string()).collect::<Vec<_>>()).collect();
     let more = [
-        "'Fix' 겹친 곳을 다시 풀까요?",
-        "최신 원본을 받아 겹친 곳을 다시 풀고 합쳐요. 결과 화면에서는 어느 쪽 것으로 할지 고를 수도 있어요.",
-        "겹친 곳은 원본 것으로 두었어요.",
-        "겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요.",
-        "겹친 곳은 이 일 것으로 두었어요.",
-        "겹침을 풀 자리가 없어요.",
-        "작업 자리가 치워져서 고를 수 없어요. '다시 풀게 하기'를 눌러 주세요.",
-        "겹침을 풀지 못했어요: fatal",
+        "'Fix' 충돌을 다시 해결할까요?",
+        "최신 원본을 가져와 충돌을 다시 해결하고 합쳐요. 결과 화면에서는 어느 쪽 내용을 쓸지 고를 수도 있어요.",
+        "충돌한 곳은 원본 내용을 썼어요.",
+        "충돌한 곳을 원본 내용으로 두니 더 합칠 것이 없어요.",
+        "충돌한 곳은 이 작업의 내용을 썼어요.",
+        "해결할 충돌이 없어요.",
+        "작업 폴더를 정리해서 고를 수 없어요. '다시 해결하기'를 눌러 주세요.",
+        "충돌을 해결하지 못했어요: fatal",
         "그 저장소를 찾지 못했어요.",
         "git 저장소가 아니에요.",
     ];

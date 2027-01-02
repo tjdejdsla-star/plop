@@ -22,8 +22,11 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
       const u=new URL(r.request().url()), k=u.pathname;
       if(u.origin!=='http://plop.test')return r.abort();
       if(k==='/permissions')return r.fulfill({json:{
-        level:'basic',levels:['basic','manual','auto','super'].map(id=>({id,label:id})),
-        modes:[{id:'ask',label:'묻기'}],items:[{id:'files',label:'파일',modes:['ask'],mode:'ask'}]
+        level:'manual',levels:['basic','manual','auto','super'].map(id=>({id,label:id})),
+        modes:[{id:'ask',label:'항상 묻기'},{id:'remember',label:'처음만 묻기'}],mode_labels:{ask:'항상 묻기',remember:'처음만 묻기'},
+        manual_groups:[{title:'파일 관리',items:['files']},{title:'외부 전송',items:['send']}],
+        items:[{id:'files',label:'파일',modes:['ask'],mode:'ask'},
+          {id:'send',label:'외부 전송',modes:['ask','remember'],mode:'remember',desc:'다른 사람에게 보내는 메일과 메시지는 매번 확인해요.'}]
       }});
       if(k==='/')return r.fulfill({path:web+'/index.html'});
       if(k==='/i18n.js'||k==='/fonts/pretendard-variable.woff2')return r.fulfill({path:web+k});
@@ -47,9 +50,9 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     await open.click(); await panel.waitFor();
     assert(await main.isVisible());
     assert(await rail.isVisible());
-    assert.deepEqual(await rail.locator('.s3li span').allTextContents(),['권한','AI','사용량','화면 및 소리','알림','Mac','도움말']);
+    assert.deepEqual(await rail.locator('.s3li span').allTextContents(),['AI','사용량','권한','알림','화면 및 소리','메모','Mac','도움말']);
     await page.keyboard.press('ArrowUp');
-    assert.equal(await area.getAttribute('data-g'),'use');
+    assert.equal(await area.getAttribute('data-g'),'noti');
     await page.keyboard.press('ArrowDown');
     assert.equal(await area.getAttribute('data-g'),'look');
     for(const width of [1440,1160,980,901,768,390,320]){
@@ -68,6 +71,14 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
         await page.waitForTimeout(65);
         if(key==='perm'){
           await area.locator('#pmBox .s3lvs').waitFor();
+          assert.equal(await area.getByText('외부 전송',{exact:true}).count(),1);
+          assert(await area.getByText('파일 관리',{exact:true}).isVisible());
+          const send=area.locator('select[aria-label="외부 전송"]');
+          assert.equal(await send.locator('option:checked').innerText(),'처음만 묻기');
+          assert.equal(await send.locator('option[value=ask]').innerText(),'항상 묻기');
+          const rule=area.locator('#'+await send.getAttribute('aria-describedby'));
+          assert(await rule.isVisible());
+          assert.match(await rule.innerText(),/메일과 메시지는 매번 확인/);
           if(width===1440||width===320){
             await area.getByText('권한 기록',{exact:true}).first().click();
             await area.locator('.s3bk').waitFor();

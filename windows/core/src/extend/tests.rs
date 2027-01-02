@@ -66,7 +66,7 @@ fn a_received_skill_waits_for_my_word_before_it_is_attached() {
     assert_eq!((st(&got["kind"]), st(&got["name"]), st(&got["state"]), st(&got["needs"])), ("skills", "tidy", "draft", "read"));
     assert!(h.item("bundle:tidy").is_none());
     let need = &h.needs()[0];
-    assert_eq!((st(&need["kind"]), st(&need["step"])), ("extend_add", "붙일지 고르기"));
+    assert_eq!((st(&need["kind"]), st(&need["step"])), ("extend_add", "추가할지 고르기"));
     let press = need["acts"][0]["call"]["path"].as_str().unwrap().to_string();
     let out = h.post(&press, json!({})).unwrap();
     assert_eq!((st(&out["staged"]["state"]), st(&out["item"]["id"]), &out["item"]["on"]), ("attached", "bundle:tidy", &json!(true)));
@@ -102,7 +102,7 @@ fn a_received_server_keeps_its_key_out_of_every_answer() {
     let h = Home::new();
     let conf = json!({"mcpServers": {"maps": {"command": "npx", "args": ["-y", "maps"], "env": {"MAPS_KEY": "sk-very-secret"}}}});
     let got = h.add(&conf.to_string());
-    assert_eq!((st(&got["kind"]), st(&got["needs"]), st(&got["needs_label"])), ("mcp", "run", "명령 돌리기"));
+    assert_eq!((st(&got["kind"]), st(&got["needs"]), st(&got["needs_label"])), ("mcp", "run", "명령 실행하기"));
     let out = h.attach(&got);
     assert_eq!(st(&out["item"]["id"]), "bundle:maps");
     let seen = format!("{got}{out}{}{}{}", h.get("/extend"), h.get("/extend/bundle:maps/log"), h.get("/extend/mcp/pick?scope=job:1"));

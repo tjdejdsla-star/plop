@@ -92,7 +92,7 @@ impl Group {
         let names: Vec<String> = self.rows.iter().take(2).map(|r| format!("「{}」", brief(r.s("text"), n))).collect();
         let days = ((at - self.rows[0].f("wrote")) / 86400.0) as i64;
         let ago = if days >= 1 { format!(" ({days}일 전)") } else { String::new() };
-        let many = if self.rows.len() > 1 { format!(" (말 {}개를 한 묶음으로)", self.rows.len()) } else { String::new() };
+        let many = if self.rows.len() > 1 { format!(" (메시지 {}개를 하나로 묶음)", self.rows.len()) } else { String::new() };
         format!("{}{ago}{many}", names.join(" + "))
     }
 
@@ -191,7 +191,7 @@ mod tests {
         ]);
         assert_eq!(g.iter().map(|g| g.id).collect::<Vec<_>>(), [4, 5, 2, 1]);
         assert_eq!(g[2].text(), format!("https://a.kr/x 이 링크 요약{ATT_MARK}- 사진: 1.png"));
-        assert_eq!(g[2].title(10.0), "「링크」 + 「이 링크 요약」 (말 2개를 한 묶음으로)");
+        assert_eq!(g[2].title(10.0), "「링크」 + 「이 링크 요약」 (메시지 2개를 하나로 묶음)");
     }
 
     #[test]

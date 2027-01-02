@@ -324,5 +324,51 @@ fn without_any_strong_ai_it_is_done_as_an_ordinary_job() {
     let models: [&[&str]; 3] = [&["sonnet"], &["gpt-6.1-terra"], &["gemini-4-carbon-low"]];
     let s = Stage::new(Cast { make: Box::new(|_| done(&format!("만들었어요.{END}"))), models, ..Cast::default() });
     let id = s.run(RAW, &[]).i("id");
-    assert!(s.d.status(id) == "done" && s.log(id).is_empty() && s.d.notes(id).contains("보통 일로 해요"), "{}", s.d.notes(id));
+    assert!(s.d.status(id) == "done" && s.log(id).is_empty() && s.d.notes(id).contains("일반 작업으로 진행해요"), "{}", s.d.notes(id));
+}
+
+#[test]
+fn a_completed_witness_survives_only_the_same_question_and_same_output() {
+    for change in ["same", "file", "request"] {
+        let changed = change != "same";
+        let look = |t: &mut Turn<'_>| if t.said.n == 2 { t.hang() } else { t.judge(Eye::default()) };
+        let s = Stage::new(Cast { make: maker("witness"), look: Box::new(look), ..Cast::default() });
+        let id = s.add(RAW, &CHECK);
+        s.d.start();
+        assert!(until(10.0, || s.looks().len() == 2 && s.log(id).iter().any(|e| e["t"] == "witness")));
+        let s = s.reboot();
+        assert_eq!(s.log(id).iter().filter(|e| e["t"] == "hold" && e["why"] == "restart").count(), 1);
+        match change {
+            "file" => write("witness", "다른 사람이 바꾼 내용"),
+            "request" => {
+                s.d.app.store.update_job(id, json!({"body":"물건 이름과 함께 가격도 보여 줘"}));
+            }
+            _ => {}
+        }
+        s.d.start();
+        assert_eq!(s.end(id).s("status"), "done", "{}", s.d.notes(id));
+        assert_eq!(s.looks().len(), if changed { 4 } else { 3 }, "바뀌면 둘 다 새로, 그대로면 남은 한 명만");
+        let log = s.log(id);
+        let decision = log.iter().find(|e| e["t"] == "done" && e["eyes"].is_object()).unwrap();
+        let ids = decision["who"].as_array().unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        let original = &log.iter().find(|e| e["t"] == "witness").unwrap()["eye"]["who"];
+        assert_eq!(ids.contains(original), !changed);
+    }
+}
+
+#[test]
+fn a_new_request_during_review_is_made_before_reviewing_the_old_version() {
+    let look = |t: &mut Turn<'_>| if t.said.n <= 2 { t.hang() } else { t.judge(Eye::default()) };
+    let s = Stage::new(Cast { make: maker("change-first"), look: Box::new(look), ..Cast::default() });
+    let id = s.add(RAW, &CHECK);
+    s.d.start();
+    assert!(until(10.0, || s.looks().len() == 2));
+    assert_eq!(s.post(id, "change", json!({"text": "합계도 보여 줘"})).0, 200);
+    assert_eq!(s.end(id).s("status"), "done", "{}", s.d.notes(id));
+    let steps = s.did(id);
+    assert_eq!(steps, ["make", "look", "fix", "look", "finish"]);
+    assert!(s.makes()[1].prompt.contains("합계도 보여 줘"));
+    assert!(s.looks().last().unwrap().crits().values().any(|c| c.contains("합계도 보여 줘")));
 }

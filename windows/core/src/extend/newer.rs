@@ -1,4 +1,4 @@
-//! git 에서 받은 것에 새 판이 나왔는지 하루에 한 번 보고, 있으면 카드로 알린다. 받기를 누르면 새로 살펴본 뒤 다시 묻는다.
+//! git 에서 받은 것에 새 판이 나왔는지 하루에 한 번 보고, 있으면 카드로 알린다. 업데이트를 누르면 새로 살펴본 뒤 다시 묻는다.
 use super::card::{self, act};
 use super::{pack, source, staged};
 use crate::addons;
@@ -8,7 +8,7 @@ const NEWS: &str = "extend_updates";
 const CHECKED: &str = "extend_upd_at";
 const DAY: f64 = 86400.0;
 const CARD: &str = "updates";
-pub const ONLY_GIT: &str = "git 에서 받은 것만 새 판을 받을 수 있어요.";
+pub const ONLY_GIT: &str = "git 에서 받은 것만 업데이트할 수 있어요.";
 
 /// git 에서 받은 것 하나.
 struct Taken {
@@ -75,7 +75,7 @@ fn tell(app: &A, news: &Map<String, Value>) {
         .keys()
         .take(4)
         .enumerate()
-        .map(|(i, id)| act(&format!("get_{i}"), &format!("{} 받기", head(bare(id), 16)), format!("/extend/{id}/update")))
+        .map(|(i, id)| act(&format!("get_{i}"), &format!("{} 업데이트", head(bare(id), 16)), format!("/extend/{id}/update")))
         .collect();
     acts.push(act("later", "나중에", "/extend/updates/later".into()));
     card::open(
@@ -83,9 +83,9 @@ fn tell(app: &A, news: &Map<String, Value>) {
         card::New {
             kind: "update",
             about: CARD.into(),
-            title: "새 판 있어요".into(),
-            text: format!("받은 것 {}개에 새 판이 있어요: {}", news.len(), names.join(", ")),
-            sub: "받기를 누르면 먼저 살펴보고 붙일지 다시 물어요.".into(),
+            title: "업데이트가 있어요".into(),
+            text: format!("추가한 항목 {}개에 새 버전이 있어요: {}", news.len(), names.join(", ")),
+            sub: "업데이트를 누르면 먼저 확인한 뒤 적용할지 다시 물어봐요.".into(),
             acts: json!(acts),
             ..card::New::default()
         },
@@ -93,7 +93,7 @@ fn tell(app: &A, news: &Map<String, Value>) {
 }
 
 pub fn later(s: &Store) {
-    card::close(s, CARD, "새 판은 나중에 볼게요.", "dropped");
+    card::close(s, CARD, "업데이트는 나중에 할게요.", "dropped");
 }
 
 /// 이 항목은 새 판으로 바꿨거나 지웠다.
@@ -102,7 +102,7 @@ pub fn settle(s: &Store, id: &str) {
     if news.shift_remove(id).is_some() {
         s.set(NEWS, Value::Object(news.clone()));
         if news.is_empty() {
-            card::close(s, CARD, "새 판을 다 정리했어요.", "done");
+            card::close(s, CARD, "업데이트를 모두 처리했어요.", "done");
         }
     }
 }

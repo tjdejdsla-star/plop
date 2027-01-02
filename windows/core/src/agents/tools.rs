@@ -105,12 +105,17 @@ fn call(app: &A, rq: &Rq) -> Res {
     .map(Into::into)
 }
 
-/// 도구를 쓴 자취: {"depth", "parent", "kids": [], "asks", "news"}
+/// 도구를 쓴 자취: {"depth", "parent", "why", "kids": [], "asks", "news"}
 fn trail(s: &Store, jid: i64) -> Value {
     match s.get(&format!("plop_job:{jid}")) {
         v if v.is_object() => v,
         _ => json!({}),
     }
+}
+
+/// 다른 일이 맡긴 일이면 맡긴 까닭. 적지 않았으면 빈 글.
+pub fn why(s: &Store, jid: i64) -> String {
+    st(&trail(s, jid)["why"]).into()
 }
 
 impl Turn<'_> {
@@ -120,6 +125,11 @@ impl Turn<'_> {
 
     fn id(&self) -> i64 {
         self.job.i("id")
+    }
+
+    /// 말풍선에 남길 것: 보낸 일과, 맡기거나 묻는 까닭
+    fn handed(&self) -> Value {
+        json!({"job": self.id(), "why": head(&one_line(st(&self.d["why"])), 120)})
     }
 
     fn thread(&self) -> Option<i64> {
@@ -178,12 +188,13 @@ impl Turn<'_> {
             text: format!("{text}\n(맡긴 곳: plop 일 #{}){}", self.id(), project_tag(&self.d["project"])),
             src: from.unwrap_or_else(|| "hub".into()),
             mode: "task".into(),
+            handed: self.handed(),
             here: json!({"thread": self.thread(), "perm": level.id(), "capped": true}),
             ..Line::default()
         };
         let jobs = made(&talk::take(self.app, line)?);
         for kid in &jobs {
-            self.mark(*kid, |t| (t["depth"], t["parent"]) = (json!(int(&mine["depth"]) + 1), json!(self.id())));
+            self.mark(*kid, |t| (t["depth"], t["parent"], t["why"]) = (json!(int(&mine["depth"]) + 1), json!(self.id()), self.handed()["why"].take()));
         }
         self.mark(self.id(), |t| {
             let mut kids = t["kids"].as_array().cloned().unwrap_or_default();
@@ -245,7 +256,7 @@ impl Turn<'_> {
     fn ask_thread(&self) -> Got {
         let (thread, question) = (int(&self.d["thread"]), head(&one_line(st(&self.d["question"])), 1500));
         if thread == 0 || question.chars().count() < 2 {
-            return bad(400, "스레드 번호(thread)와 물음(question)을 적어 주세요.");
+            return bad(400, "스레드 번호(thread)와 질문(question)을 적어 주세요.");
         }
         if self.s().n("SELECT COUNT(*) FROM threads WHERE id=?", [thread]) == 0 {
             return bad(404, "그 스레드가 없어요.");
@@ -257,6 +268,7 @@ impl Turn<'_> {
             text: format!("[plop 일 #{} 이 묻는 말] {question}", self.id()),
             src: "hub".into(),
             mode: "ask".into(),
+            handed: self.handed(),
             here: json!({"thread": thread, "capped": true}),
             ..Line::default()
         };
@@ -289,7 +301,7 @@ impl Turn<'_> {
         // 하는 중에 알리는 말은 끝남이 아니라 소식이다
         let open = self.thread().map_or_else(|| format!("job:{}", self.id()), |t| format!("thread:{t}"));
         let more = json!({"level": store::NEWS, "open": open});
-        self.s().notify("msg", &format!("plop 일 #{}", self.id()), &text, more);
+        self.s().notify("msg", self.job.s("title"), &text, more);
         Ok(json!({"ok": true}))
     }
 }

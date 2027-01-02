@@ -1,17 +1,17 @@
 //! 여러 AI 로 견주기(server/aiflow.py 의 race): 같은 일을 AI 마다 따로 맡기고, 다 끝나면 카드 한 장에서 하나를 고른다.
 //! 고친 것은 고를 때까지 원본에 넣지 않고 자리에 둔다. 고른 안만 넣고 나머지는 버린다(버린 것은 되살릴 수 있다).
-use super::{capture, moves, tasks, Line};
+use super::{about, capture, moves, tasks, Line};
 use crate::choice::{self, Question};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
-use crate::{models, rules, site, threads, work};
+use crate::{drafts, models, rules, site, threads, work};
 use std::collections::HashMap;
 
 const MOST: usize = 4;
 const ENDED: [&str; 3] = ["done", "failed", "canceled"];
-const ASK: &str = "여러 AI 가 한 것 가운데 어느 안으로 할까요?";
-const WHY: &str = "고른 안만 원본에 넣고 나머지는 버려요. 버린 것은 되살릴 수 있어요.";
-const FEW: &str = "견줄 AI 가 둘 이상 있어야 해요. 지금 쓸 수 있는 AI 가 모자라요.";
+const ASK: &str = "여러 AI의 결과 중 어느 것으로 할까요?";
+const WHY: &str = "선택한 결과만 원본에 합치고 나머지는 버려요. 버린 결과는 복원할 수 있어요.";
+const FEW: &str = "비교하려면 AI가 둘 이상 필요해요. 지금 쓸 수 있는 AI가 부족해요.";
 
 /// 견줄 AI 하나: 맡길 이름("claude", "claude:opus")과 보일 이름.
 pub type Seat = (String, String);
@@ -99,7 +99,7 @@ pub fn side_by_side(s: &Store, a: i64, b: i64) -> bool {
 /// 일하는 AI 에게: 서로 묻거나 나누지 않게.
 pub fn job_note(s: &Store, job: i64) -> &'static str {
     if waits(s, job) {
-        "\n\n[여러 AI 로 견주기] 같은 일을 다른 AI 도 따로 하고 있다. 사용자가 결과를 견줘 하나를 고른다. 네 방식대로 끝까지 완성한다."
+        "\n\n[여러 AI 로 비교하기] 같은 일을 다른 AI 도 따로 하고 있다. 사용자가 결과를 비교해 하나를 고른다. 네 방식대로 끝까지 완성한다."
     } else {
         ""
     }
@@ -147,6 +147,9 @@ pub fn start(app: &A, line: Line, seats: &[Seat]) -> Value {
     here["thread"] = json!(thread);
     let me = s.add_talk("me", &format!("{}{att}", text.trim()), true, json!({}));
     threads::attach(s, "talk", me, thread);
+    if let Some(j) = about::meant(s, &here, &bare) {
+        drafts::passed(s, j.i("id"));
+    }
     let whole = format!("{}{}{att}", text.trim(), st(&here["refs"]));
     let parts: Vec<Value> = seats
         .iter()
@@ -162,8 +165,9 @@ pub fn start(app: &A, line: Line, seats: &[Seat]) -> Value {
     s.set(&key(&group), json!({"jobs": list, "thread": thread, "at": now()}));
     ids.iter().for_each(|id| s.set(&format!("race_of:{id}"), group.as_str()));
     let names = seats.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(", ");
-    let say = format!("같은 일을 {names}에게 따로 맡겼어요. 다 끝나면 견줘 보고 고르게 할게요.");
-    let reply = s.add_talk("hub", &say, true, json!({"reply_to": me, "trace": {"jobs": ids}}));
+    let task = moves::title(parts[0]["title"].as_str().filter(|t| !t.is_empty()).unwrap_or(&bare));
+    let say = format!("‘{task}’ 작업을 {names}에게 따로 맡겼어요. 모두 끝나면 결과를 비교해서 보여 드릴게요.");
+    let reply = s.add_talk("hub", &say, true, json!({"reply_to": me, "trace": {"jobs": ids}, "ack": {"by": "race"}}));
     threads::attach(s, "talk", reply, thread);
     for id in &ids {
         s.update_job(*id, json!({"status": "queued", "step": 1}));
@@ -212,7 +216,7 @@ pub fn pick(app: &A, group: &str, job: i64) -> Result<Value, Bad> {
     let s = &app.store;
     let rec = s.get(&key(group));
     if !jobs(&rec).contains(&job) {
-        return bad(404, "그 견주기를 찾지 못했어요.");
+        return bad(404, "비교 기록을 찾지 못했어요.");
     }
     site::still(app, job)?;
     if settle(s, group, json!({"picked": job, "picked_at": now()})).is_none() {
@@ -222,15 +226,15 @@ pub fn pick(app: &A, group: &str, job: i64) -> Result<Value, Bad> {
         choice::drop_card(s, card, "다른 곳에서 골랐어요");
     }
     let name = label(&rec, job);
-    let mut out = if site::mark(app, job).held { site::put_in(app, job) } else { json!({"ok": true, "say": format!("{name} 안으로 했어요.")}) };
+    let mut out = if site::mark(app, job).held { site::put_in(app, job) } else { json!({"ok": true, "say": format!("{name}의 결과로 정했어요.")}) };
     if out["result"].is_object() && out["ok"] == true {
-        out["say"] = json!(format!("{name} 안을 원본에 넣었어요."));
+        out["say"] = json!(format!("{name}의 결과를 원본에 합쳤어요."));
         out["undo"] = site::undo_call(job);
     }
-    s.note_quiet(job, "여러 AI 로 견준 것 가운데 이 안을 골랐어요.");
+    s.note_quiet(job, "여러 AI의 결과 중 이 결과를 골랐어요.");
     for other in jobs(&rec).into_iter().filter(|j| *j != job) {
         if site::leave(app, other) {
-            s.note_quiet(other, "견준 것 가운데 다른 안을 골라 이 안은 원본에 넣지 않았어요.");
+            s.note_quiet(other, "비교한 결과 중 다른 것을 골라서 이 결과는 원본에 합치지 않았어요.");
         }
     }
     s.changed();
@@ -238,7 +242,7 @@ pub fn pick(app: &A, group: &str, job: i64) -> Result<Value, Bad> {
     Ok(out)
 }
 
-/// 결과의 '원본에 넣기'를 카드보다 먼저 눌렀을 때: 그 안을 고른 것이다.
+/// 결과의 '원본에 합치기'를 카드보다 먼저 눌렀을 때: 그 안을 고른 것이다.
 pub fn put(app: &A, job: i64) -> Option<Result<Value, Bad>> {
     let (group, _) = of(&app.store, job).filter(|_| waits(&app.store, job))?;
     Some(pick(app, &group, job))
@@ -252,7 +256,7 @@ pub fn leave_all(s: &Store, group: &str) {
 fn view(app: &A, rq: &Rq) -> Res {
     let rec = app.store.get(&key(rq.s(0)));
     if !rec.is_object() {
-        return bad(404, "그 견주기를 찾지 못했어요.");
+        return bad(404, "비교 기록을 찾지 못했어요.");
     }
     let one = |j: &Value| {
         let row = app.store.job(int(&j["job"])).unwrap_or_default();

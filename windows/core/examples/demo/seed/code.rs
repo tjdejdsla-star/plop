@@ -209,7 +209,7 @@ fn notice(w: &World, origin: &Path) {
     );
     let css = format!("{CSS}\n.notice {{\n  margin: 12px 0 0;\n  padding: 8px 12px;\n  border-radius: 12px;\n  background: #fff4e3;\n  color: #6b3b1f;\n}}\n");
     let mut s = site(w, origin, id, title, ago - 6.0, &[("index.html", page.as_bytes()), ("style.css", css.as_bytes())]);
-    let why = w.t("겹침을 두 번 풀어도 또 겹쳤어요", "It still clashed after two tries");
+    let why = w.t("충돌을 두 번 해결해도 다시 충돌했어요", "It still clashed after two tries");
     s.hold("clash", why, vec!["index.html".into(), "style.css".into()]);
     keep(w, id, s);
     w.done(id, ago - 12.0, SONNET, w.t(
@@ -228,9 +228,9 @@ fn notice(w: &World, origin: &Path) {
         timeout: Some(7.0 * 86_400.0),
         why: Some(format!("{why}.")),
         more: json!({
-            "say": w.t("고친 것을 아직 원본에 합치지 않았어요.", "The change is not merged yet."), "does": ["index.html"],
-            "if_yes": w.t("원본에 다시 합쳐 봐요. 나중에 되돌리기로 돌릴 수 있어요.", "Tries to merge again. You can undo it later."),
-            "if_no": w.t("고친 것은 따로 난 자리에 그대로 두고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.", "The change stays in its own place. You can merge or drop it from the result."),
+            "say": w.t("변경 내용을 아직 원본에 합치지 않았어요.", "The change is not merged yet."), "does": ["index.html"],
+            "if_yes": w.t("원본에 다시 합쳐요. 나중에 되돌릴 수 있어요.", "Tries to merge again. You can undo it later."),
+            "if_no": w.t("변경 내용은 그대로 보관하고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.", "The change stays in its own place. You can merge or drop it from the result."),
             "yes_label": w.t("그래도 합치기", "Merge anyway"), "no_label": w.t("나중에", "Later"), "brief": true, "stay": true,
         }),
         ..NewAsk::default()

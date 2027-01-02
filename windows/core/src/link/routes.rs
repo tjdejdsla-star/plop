@@ -59,7 +59,7 @@ fn forget(app: &A, rq: &Rq) -> Res {
 
 fn test(app: &A, rq: &Rq) -> Res {
     rq.body()?;
-    let note = mail::Note { title: "plop".into(), body: i18n::note("알림 시험이에요."), collapse: Some("link-test".into()), ..mail::Note::default() };
+    let note = mail::Note { title: "plop".into(), body: i18n::note("테스트 알림이에요."), collapse: Some("link-test".into()), ..mail::Note::default() };
     Ok(json!({"ok": true, "sent": mail::send(&*link(app)?, &note)}).into())
 }
 

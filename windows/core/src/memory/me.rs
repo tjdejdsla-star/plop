@@ -33,8 +33,8 @@ fn label(kind: &str) -> &'static str {
 fn show(it: &Item) -> Value {
     let from = match it.src.as_str() {
         "noticed" => "대화에서 알아챔",
-        "screen" => "설정에서 적음",
-        "sheet" => "한 장에서 고침",
+        "screen" => "설정에서 입력",
+        "sheet" => "문서에서 수정",
         _ => "직접 말함",
     };
     let mut v = json!({"id": it.id, "text": it.text, "kind": it.kind, "kind_label": label(&it.kind), "src": it.src, "src_label": from, "day": day(it.at)});
@@ -135,7 +135,7 @@ fn decide(app: &A, rq: &Rq) -> Res {
         (Some(keep.then(|| b.put(&text, "noticed", None, most))), true)
     });
     match put {
-        None => bad(404, "그런 물음은 없어요."),
+        None => bad(404, "그런 질문은 없어요."),
         Some(None) => Ok(json!({"ok": true, "dropped": true}).into()),
         Some(Some(put)) => told(put),
     }

@@ -48,7 +48,7 @@ fn state(program: &Path) -> Value {
     let hint = match &l {
         _ if !program.is_file() => MISSING.into(),
         l if l.taken => format!("{} 에 다른 파일이 있어 건드리지 않았어요.", l.path.display()),
-        l if l.on && !l.ready => r#"터미널에서 plop 이 안 잡히면 ~/.zshrc 에 export PATH="$HOME/.local/bin:$PATH" 한 줄을 더해 주세요."#.into(),
+        l if l.on && !l.ready => r#"터미널에서 plop 이 안 잡히면 ~/.zshrc 에 export PATH="$HOME/.local/bin:$PATH" 한 줄을 추가해 주세요."#.into(),
         l if l.on => "새 터미널에서 plop 을 쓸 수 있어요.".into(),
         _ => String::new(),
     };

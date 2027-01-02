@@ -53,7 +53,7 @@ function autoDoc(){
   ${id==='server'?watchDoc():id==='page'?pagesDoc():what?`<h3>하는 일</h3>`+(open?`<div class="card"><textarea id="auto-text" data-id="${key+id}" rows="3" maxlength="2000" aria-label="하는 일">${esc(AU.text.was)}</textarea><div class="acts">${textBtn('au-text-no','취소','soft')}${textBtn('au-text-yes','저장','primary')}</div></div>`
    :card([can?btn('au-text','하는 일 고치기',`<span class="grow">${esc(what)}</span>${ic('pencil')}`,'line long'):`<div class="line long"><span class="grow">${esc(what)}</span></div>`])):''}
   ${past.length?`<h3>지난 기록</h3>`+card(past.slice(0,8).map(pastRow)):''}</div>
-  ${key==='sched'?askBar('7시 반으로 바꿔 줘','말로 고치기'):key==='addon'?askBar('평일 아침 8시로 바꿔 줘','말로 고치기'):id==='server'?askBar('블로그 멈추면 알려 줘','지켜볼 서버 더하기'):''}`
+  ${key==='sched'?askBar('7시 반으로 바꿔 줘','말로 고치기'):key==='addon'?askBar('평일 아침 8시로 바꿔 줘','말로 고치기'):id==='server'?askBar('블로그 멈추면 알려 줘','지켜볼 서버 추가'):''}`
 }
 function watchDoc(){
  const x=S.sigX||{},host=u=>String(u||'').replace(/^https?:\/\//,'').replace(/^(127\.0\.0\.1|localhost):/,'포트 ').replace(/\/$/,'');
@@ -70,7 +70,7 @@ function pagesDoc(){
 const IDEAS=[
  ['아침 브리핑','매일 아침 8시에 오늘 일정과 날씨 정리해 줘'],['메일 요약','평일 오후 5시에 오늘 온 메일 중 답해야 할 것만 추려 줘'],
  ['주간 돌아보기','매주 일요일 저녁 8시에 이번 주 한 일과 다음 주 할 일 정리해 줘'],['구독 점검','매월 1일 아침 9시에 이번 달 나갈 구독과 결제 정리해 줘'],
- ['깨진 시험 보기','평일 아침 9시에 깨진 시험이 있으면 까닭 찾아 고쳐 줘',1],['변경 기록','매주 금요일 오후 5시에 이번 주 바뀐 것을 변경 기록으로 써 줘',1]];
+ ['실패한 테스트 확인하기','평일 아침 9시에 실패한 테스트가 있으면 원인을 찾아서 고쳐 줘',1],['변경 기록','매주 금요일 오후 5시에 이번 주 바뀐 것을 변경 기록으로 써 줘',1]];
 function newAuto(){
  return `<div class="doc">${docHead('새 자동화')}
   <form class="card write" data-form="new"><textarea id="auto-new" rows="2" maxlength="2000" placeholder="매일 아침 8시에 오늘 일정 정리해 줘" aria-label="새 자동화"></textarea><div class="acts">${icon('au-make','만들기','up',{},'send')}</div></form>
@@ -84,7 +84,7 @@ function memoryDoc(){
  return `<div class="doc">${docHead('나를 기억하기')}
   ${list.length>1?`<div class="tabsrow">${list.map(v=>btn('au-sheet',name(v),esc(name(v)),'tab '+(AU.open===v.id?'chosen':''),{k:v.id},`aria-pressed="${AU.open===v.id}"`)).join('')}</div>`:''}
   ${s?.error?empty('불러오지 못했어요','',textBtn('au-sheet','다시 불러오기','',{k:AU.open})):!s?loadable():
-   `<p class="note muted">한 줄에 하나씩 적으면 다음 대화부터 써요. 줄 끝에 (고정)을 붙이면 늘 함께 써요.</p>
+   `<p class="note muted">한 줄에 하나씩 적으면 다음 대화부터 반영돼요. 줄 끝에 (고정)을 붙이면 항상 반영돼요.</p>
    <div id="auto-sheet" class="sheets">${sheetParts(s.text).parts.map((p,i)=>`${p.name?`<h3>${esc(p.name)}</h3>`:''}<textarea data-id="${esc(AU.open+s.turn+'-'+i)}" rows="${Math.max(1,p.text.split('\n').length)}" spellcheck="false" aria-label="${esc(p.name||'기억')}" placeholder="${esc(SHEET_HINT[p.name]||'')}">${esc(p.text)}</textarea>`).join('')}</div>
    <div class="sheet-end"><span class="muted grow">${esc(note)}</span>${s.clash?textBtn('au-sheet','다시 불러오기','soft',{k:AU.open}):btn('au-sheet-save','저장','저장','text primary',{},'disabled')}</div>`}</div>`
 }
@@ -157,7 +157,7 @@ function whenBody(w){
   month:`<label class="line"><b>날</b><span class="grow"></span><select id="w-day" aria-label="날">${Array.from({length:31},(_,n)=>`<option value="${n+1}" ${w.day===n+1?'selected':''}>${unit(n+1,'일')}</option>`).join('')}</select></label>`,
   every:`<label class="line"><b>간격</b><span class="grow"></span><select id="w-gap" aria-label="간격">${[...new Set([1,2,3,4,6,8,12,w.gap])].sort((a,b)=>a-b).map(n=>`<option value="${n}" ${w.gap===n?'selected':''}>${n}시간마다</option>`).join('')}</select></label>`,
   once:`<label class="line"><b>날짜</b><span class="grow"></span><input type="date" id="w-date" aria-label="날짜" value="${esc(w.date)}"></label>`}[w.k]||'';
- return `<div class="picks wide" role="group" aria-label="되풀이">${REPEAT().map(([k,l])=>btn('au-w',l,l,w.k===k?'chosen':'',{k,f:'k'},`aria-pressed="${w.k===k}"`)).join('')}</div>${more}
+ return `<div class="picks wide" role="group" aria-label="반복">${REPEAT().map(([k,l])=>btn('au-w',l,l,w.k===k?'chosen':'',{k,f:'k'},`aria-pressed="${w.k===k}"`)).join('')}</div>${more}
   ${!w.k||w.k==='every'?'':timeRow(w.at)}`
 }
 function openWhen(){
@@ -230,7 +230,7 @@ async function autoAct(a,d){
  const signal=async(path,body)=>{const r=await post('/signals/server/'+path,body,15000);sigUse(r);renderTool();return r};
  if(a==='watch'){
   const f=asList(S.sigX?.found).find(v=>String(v.port)===d.port);if(!f)return;
-  try{await signal('add',{label:f.label,url:f.url});message('지켜볼게요')}catch(e){message(failure(e,'더하지 못했어요. 잠시 뒤에 다시 해 주세요'))}
+  try{await signal('add',{label:f.label,url:f.url});message('지켜볼게요')}catch(e){message(failure(e,'추가하지 못했어요. 잠시 뒤에 다시 해 주세요'))}
  }
  if(a==='unwatch'){
   try{const g=(await signal(encodeURIComponent(d.id)+'/remove',{}))?.removed;message('뺐어요',g?.url?()=>signal('add',{label:g.label,url:g.url}):null)}

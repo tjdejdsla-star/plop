@@ -91,7 +91,7 @@ impl Devices {
         self.list.sort_by_key(|d| d.added);
         let all = json!({"v": 1, "devices": self.list});
         if let Err(e) = write_file(&self.file, all.to_string().as_bytes()) {
-            note!("짝지은 폰 목록을 적지 못했어요: {e}");
+            note!("연결된 폰 목록을 저장하지 못했어요: {e}");
         }
     }
 
@@ -117,7 +117,7 @@ impl Devices {
         match &push {
             Some(p) => {
                 if let Err(e) = crate::os::secret_set(&name, json!(p).to_string().as_bytes()) {
-                    note!("알림 열쇠를 적어 두지 못했어요: {e}");
+                    note!("알림 키를 저장하지 못했어요: {e}");
                     return false;
                 }
             }

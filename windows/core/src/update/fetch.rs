@@ -32,7 +32,7 @@ pub fn download(f: &Found, to: &Path) -> Result<(), String> {
     let part = to.with_extension("part");
     // 받은 것과 지금 판의 사본, 풀어 놓을 자리까지
     if os::disk(to.parent().unwrap_or(to)).is_some_and(|(free, _)| free < f.size * 4) {
-        return Err("저장 공간이 모자라요".into());
+        return Err("저장 공간이 부족해요".into());
     }
     let got = receive(f, &part);
     let kept = got.and_then(|(size, sum)| {
@@ -49,10 +49,10 @@ pub fn download(f: &Found, to: &Path) -> Result<(), String> {
 
 /// 받으면서 센 크기와 sha256.
 fn receive(f: &Found, part: &Path) -> Result<(u64, String), String> {
-    let lost = |_| "새 판을 받다가 연결이 끊겼어요".to_string();
-    let r = outside::agent(5, QUIET).get(&f.url).call().map_err(|e| format!("새 판을 받지 못했어요({})", outside::why(&e)))?;
+    let lost = |_| "업데이트를 다운로드하다가 연결이 끊겼어요".to_string();
+    let r = outside::agent(5, QUIET).get(&f.url).call().map_err(|e| format!("업데이트를 다운로드하지 못했어요({})", outside::why(&e)))?;
     if r.status() != 200 {
-        return Err(format!("새 판을 받지 못했어요({})", r.status().as_u16()));
+        return Err(format!("업데이트를 다운로드하지 못했어요({})", r.status().as_u16()));
     }
     let limit = if f.size > 0 { f.size } else { MOST };
     let mut from = r.into_body().into_with_config().limit(u64::MAX).reader().take(limit + 1);
@@ -64,7 +64,7 @@ fn receive(f: &Found, part: &Path) -> Result<(u64, String), String> {
             break;
         }
         sum.update(&buf[..n]);
-        file.write_all(&buf[..n]).map_err(|_| "저장 공간이 모자라요")?;
+        file.write_all(&buf[..n]).map_err(|_| "저장 공간이 부족해요")?;
         size += n as u64;
     }
     file.sync_all().map_err(|_| "받은 파일을 적지 못했어요")?;

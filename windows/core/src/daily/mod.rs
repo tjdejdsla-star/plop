@@ -58,7 +58,7 @@ pub fn send(app: &A) -> (String, Value) {
     }
     let file = dir().join(format!("{}.html", d.day()));
     if let Err(e) = std::fs::create_dir_all(dir()).and_then(|_| write_file(&file, page::page(&d).as_bytes())) {
-        crate::note!("하루 정리를 적지 못했어요: {e}");
+        crate::note!("하루 정리를 저장하지 못했어요: {e}");
     }
     let text = d.text();
     // 소식을 하루 한 장으로 받기로 했으면 이 카드가 그날의 소식 한 줄이다. 아니면 소리 없이 모은다

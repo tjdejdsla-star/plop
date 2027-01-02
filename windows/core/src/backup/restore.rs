@@ -10,17 +10,17 @@ use std::path::Path;
 /// 되살릴 것을 꺼내 두는 자리. 다 꺼내고 살핀 뒤에야 READY 가 된다
 const READY: &str = "restore";
 const TAKING: &str = "restore.part";
-const STOPPED: &str = "백업에서 되살린 일이라 저절로 시작하지 않았어요. '다시'를 누르면 이어서 해요.";
+const STOPPED: &str = "백업에서 복원한 작업이라 자동으로 시작하지 않았어요. '다시'를 누르면 이어서 진행해요.";
 
 /// POST /backup/restore {name, confirm: true} · 마음이 바뀌면 {on: false}
 pub fn restore(app: &A, rq: &Rq) -> Res {
     let (d, data) = (rq.json()?, conf::data());
     if d["on"] == false {
         clear(&data.join(READY));
-        return Ok(json!({"ok": true, "restart": false, "say": "되살리지 않고 지금 기록을 그대로 쓸게요."}).into());
+        return Ok(json!({"ok": true, "restart": false, "say": "복원하지 않고 지금 기록을 그대로 쓸게요."}).into());
     }
     if d["confirm"] != true {
-        return bad(400, "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.");
+        return bad(400, "백업으로 복원하면 되돌리기 어려워서 confirm: true 가 있어야 해요.");
     }
     let name = st(&d["name"]);
     let from = shelf().join(name);
@@ -31,15 +31,15 @@ pub fn restore(app: &A, rq: &Rq) -> Res {
     clear(&taking);
     let took = take_out(&from, &taking).and_then(|parts| calm(&taking.join(DATA)).map(|_| parts));
     let restored = took.map_err(|e| {
-        note!("백업을 꺼내지 못했어요: {e}");
+        note!("백업을 열지 못했어요: {e}");
         clear(&taking);
-        Bad::new(409, "그 백업의 기록을 읽지 못해 되살리지 않았어요. 다른 백업을 골라 주세요.")
+        Bad::new(409, "그 백업의 기록을 읽지 못해 복원하지 않았어요. 다른 백업을 선택해 주세요.")
     })?;
-    let before = make(app, "되살리기 전")?["name"].clone();
+    let before = make(app, "복원 전")?["name"].clone();
     clear(&data.join(READY));
-    move_to(&taking, &data.join(READY)).map_err(|e| Bad::new(500, format!("되살릴 것을 옮겨 두지 못했어요: {e}")))?;
+    move_to(&taking, &data.join(READY)).map_err(|e| Bad::new(500, format!("복원할 파일을 준비하지 못했어요: {e}")))?;
     let say = format!(
-        "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요. 지금 모습은 {} 로 먼저 백업해 뒀어요. 설정은 백업에 키가 빠져 있어서 되살리지 않아요.",
+        "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요. 현재 상태는 {} 로 먼저 백업했어요. 설정은 백업에 키가 빠져 있어서 복원하지 않아요.",
         st(&before)
     );
     Ok(json!({"ok": true, "name": name, "before": before, "restored": restored, "restart": true, "say": say}).into())
@@ -54,7 +54,7 @@ pub fn is_waiting() -> bool {
 fn clear(dir: &Path) {
     if let Err(e) = fs::remove_dir_all(dir) {
         if e.kind() != io::ErrorKind::NotFound {
-            note!("되살리려고 꺼내 둔 것을 치우지 못했어요: {e}");
+            note!("복원하려고 꺼낸 파일을 정리하지 못했어요: {e}");
         }
     }
 }
@@ -104,7 +104,7 @@ pub fn swap(data: &Path) -> Option<String> {
     if !new.is_file() {
         return None;
     }
-    let failed = || Some("백업으로 되살리지 못했어요. plop 을 껐다가 다시 켜 주세요.".to_string());
+    let failed = || Some("백업으로 복원하지 못했어요. plop 을 종료했다가 다시 실행해 주세요.".to_string());
     let old = match now.exists() {
         true => Some(crate::store::set_aside(&now, "되살리기전")),
         false => None,
@@ -113,17 +113,17 @@ pub fn swap(data: &Path) -> Option<String> {
         return failed();
     }
     if let Err(e) = move_to(&new, &now) {
-        note!("되살릴 기록을 옮기지 못했어요: {e}");
+        note!("복원할 기록을 옮기지 못했어요: {e}");
         old.flatten().map(|was| move_to(&was, &now));
         return failed();
     }
     for name in FOLDERS {
         if let Err(e) = copy_over(&ready.join(name), &data.join(name)) {
-            note!("{name} 을 되살리지 못했어요: {e}");
+            note!("{name} 을 복원하지 못했어요: {e}");
         }
     }
     clear(&ready);
-    Some("백업으로 되살렸어요. 되살리기 전 기록은 자료 폴더에 남겨 두었어요. 그때 하던 일은 멈춰 두었으니 필요하면 '다시'를 눌러 주세요.".into())
+    Some("백업으로 복원했어요. 복원 전 기록은 자료 폴더에 남아 있어요. 그때 진행하던 작업은 중지된 상태이니 필요하면 '다시'를 눌러 주세요.".into())
 }
 
 /// 백업에 든 것만 덮어쓴다. 그 뒤에 생긴 파일은 그대로 둔다.
@@ -187,7 +187,7 @@ mod tests {
 
         let app = open();
         assert_eq!(titles(&app), ["처음 일 failed"], "그때 기다리던 일이 저절로 시작하지 않는다");
-        assert!(app.store.n("SELECT COUNT(*) FROM talk WHERE text LIKE '백업으로 되살렸어요.%'", []) == 1);
+        assert!(app.store.n("SELECT COUNT(*) FROM talk WHERE text LIKE '백업으로 복원했어요.%'", []) == 1);
         assert_eq!((fs::read_to_string(&note).unwrap().as_str(), data.join("memory").join("새것.md").is_file()), ("처음", true));
         let kept = fs::read_dir(&data).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).any(|n| n.starts_with("plop-되살리기전-"));
         assert!(kept && !data.join(READY).exists());
@@ -216,13 +216,13 @@ mod tests {
     fn what_people_see_has_english() {
         let said = [
             STOPPED,
-            "되살리지 않고 지금 기록을 그대로 쓸게요.",
+            "복원하지 않고 지금 기록을 그대로 쓸게요.",
             "그 백업이 없어요.",
-            "백업으로 되살리면 되돌리기 어려워서 confirm: true 가 있어야 해요.",
-            "그 백업의 기록을 읽지 못해 되살리지 않았어요. 다른 백업을 골라 주세요.",
+            "백업으로 복원하면 되돌리기 어려워서 confirm: true 가 있어야 해요.",
+            "그 백업의 기록을 읽지 못해 복원하지 않았어요. 다른 백업을 선택해 주세요.",
             "plop 을 껐다가 다시 켜면 이 백업의 기록으로 열려요. 지금 모습은 plop.zip 로 먼저 백업해 뒀어요. 설정은 백업에 키가 빠져 있어서 되살리지 않아요.",
-            "백업으로 되살리지 못했어요. plop 을 껐다가 다시 켜 주세요.",
-            "백업으로 되살렸어요. 되살리기 전 기록은 자료 폴더에 남겨 두었어요. 그때 하던 일은 멈춰 두었으니 필요하면 '다시'를 눌러 주세요.",
+            "백업으로 복원하지 못했어요. plop 을 종료했다가 다시 실행해 주세요.",
+            "백업으로 복원했어요. 복원 전 기록은 자료 폴더에 남아 있어요. 그때 진행하던 작업은 중지된 상태이니 필요하면 '다시'를 눌러 주세요.",
         ];
         assert_eq!(without_english(said), [""; 0]);
     }

@@ -68,6 +68,7 @@ def turn(text, before):
 
 
 before = 0
+thread_name = ""
 for line in sys.stdin:
     m = json.loads(line)
     method, params = m.get("method"), m.get("params") or {}
@@ -77,11 +78,22 @@ for line in sys.stdin:
         send({"id": m["id"], "result": ANSWERS[method]})
     elif method in ("thread/start", "thread/resume", "thread/fork"):
         thread = params.get("threadId", "thread-1") + ("-fork" if method == "thread/fork" else "")
-        send({"id": m["id"], "result": {"thread": {"id": thread}, "model": params.get("model") or "gpt-fake"}})
+        ephemeral = params.get("ephemeral", False)
+        send({"id": m["id"], "result": {"thread": {"id": thread, "ephemeral": ephemeral}, "model": params.get("model") or "gpt-fake"}})
         if method != "thread/start":
             before = 3
             used("old", before)
+    elif method == "thread/name/set":
+        assert params["threadId"] == thread and not ephemeral
+        if params["name"] == "unsupported":
+            send({"id": m["id"], "error": {"code": -32601, "message": "method not found"}})
+        else:
+            thread_name = params["name"]
+            send({"id": m["id"], "result": {}})
     elif method == "turn/start":
         send({"id": m["id"], "result": {"turn": {"id": "now"}}})
         pics = ["그림 " + p["path"] for p in params["input"] if p["type"] == "localImage"]
-        turn(" ".join([params["input"][0]["text"]] + pics), before)
+        text = params["input"][0]["text"]
+        if text == "history-probe":
+            text = "temporary" if ephemeral else thread_name or "kept"
+        turn(" ".join([text] + pics), before)

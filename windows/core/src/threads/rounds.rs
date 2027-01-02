@@ -30,7 +30,7 @@ pub struct Round {
     /// 이 차례에 마지막으로 보탠 말의 때. 보탠 말이 없으면 start
     said: f64,
     pub text: String,
-    /// 사람이 한 말인가(아니면 plop 이 이어 하며 쓴 지시문)
+    /// 사람이 한 말이나 누른 시안 단추인가(아니면 plop 이 이어 하며 쓴 지시문)
     pub mine: bool,
     title: String,
     pub(super) sum: String,
@@ -105,9 +105,11 @@ impl History {
     fn starts(&self, j: &Row) -> Vec<Round> {
         let mut out = vec![Round { start: j.f("created"), said: j.f("created"), ..Round::default() }];
         for r in self.records[j.i("id").to_string()].as_array().into_iter().flatten().filter(|r| truthy(&r["at"])) {
-            let mine = r["mine"] == true; // 표시가 없는 옛 차례는 plop 이 쓴 지시문이다
+            let button = crate::drafts::pressed(st(&r["text"])); // 단추로 시킨 것도 사람이 시킨 것이다
+            let mine = button.is_some() || r["mine"] == true; // 표시가 없는 옛 차례는 plop 이 쓴 지시문이다
+            let text = button.unwrap_or_else(|| st(&r["text"]).into());
             let at = num(&r["at"]);
-            out.push(Round { start: at, said: at, text: st(&r["text"]).into(), title: st(&r["title"]).into(), mine, ..Round::default() });
+            out.push(Round { start: at, said: at, text, title: st(&r["title"]).into(), mine, ..Round::default() });
         }
         let notes = j.json("notes");
         for n in notes.as_array().into_iter().flatten().filter(|n| st(&n["t"]).starts_with(ROUND_NOTE)) {
@@ -187,7 +189,9 @@ pub fn name(r: &Round, title: &str) -> String {
         return title.into();
     }
     let short = if r.title.is_empty() { short_title(&r.text) } else { r.title.clone() };
-    if short.is_empty() {
+    if let Some(choice) = super::text::choice_title(&short) {
+        choice.into()
+    } else if short.is_empty() {
         title.into()
     } else {
         short
@@ -377,6 +381,18 @@ mod tests {
         let steps = steps(&s, &h, &j);
         assert_eq!((&steps[0].item["s"], &steps[0].item["sum"]), (&json!("d"), &json!("만들었어요")));
         assert_eq!((&steps[1].item["s"], &steps[1].item["t"]), (&json!("r"), &json!("색을 바꿔 줘")));
+    }
+
+    #[test]
+    fn a_stored_choice_round_does_not_show_the_prompt() {
+        let s = memory_store();
+        let j = job(&s, "running");
+        let id = j.i("id");
+        s.x("INSERT INTO done(job_id,title,at,summary) VALUES(?,'표',200,'만들었어요')", [id]);
+        let text = "작업 중에 물었던 '어떤 색으로 할까요?'에 사용자가 '파랑'을 골랐어요.";
+        s.set(ROUNDS, json!({id.to_string(): [{"at": 300.0, "text": text, "title": short_title(text)}]}));
+        let line = steps(&s, &History::read(&s, &[&j]), &j);
+        assert_eq!(line[1].item["t"], "답에 맞춰 이어 하기");
     }
 
     #[test]

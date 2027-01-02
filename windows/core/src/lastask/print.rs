@@ -183,6 +183,10 @@ impl<'a> Act<'a> {
             return parts.filter(|w| w.starts_with("~/") || Path::new(w).is_absolute()).collect();
         };
         let mut out: HashSet<String> = TOKEN.find_iter(cmd).map(|m| m.as_str().to_string()).chain(self.quoted()).collect();
+        // 빈칸이 있는 설치 파일 뒤에 </dev/null 을 붙여도 파일 내용까지 비교한다.
+        if let Some(local) = crate::permissions::local_mac_install(self.tool, self.input) {
+            out.insert(local.script);
+        }
         for m in MODULE.captures_iter(cmd).map(|c| c[1].replace('.', "/")) {
             out.extend([".py", "/__init__.py", "/__main__.py"].map(|x| format!("{m}{x}")));
         }
@@ -204,7 +208,7 @@ impl<'a> Act<'a> {
                 continue;
             }
             if got.len() >= MOST || Instant::now() > end {
-                got.insert("다 보지 못함".into(), token(16)); // 견주지 못한 파일이 있으면 어느 허락과도 같지 않다
+                got.insert("다 보지 못함".into(), token(16)); // 비교하지 못한 파일이 있으면 어느 허락과도 같지 않다
                 break;
             }
             if looks && diary(&p) {
@@ -228,22 +232,55 @@ impl<'a> Act<'a> {
         got
     }
 
-    /// 이 동작의 지문. 명령에 붙는 설명과 기다리는 시간은 하는 일이 아니라서 뺀다.
+    /// 설명, 대기 시간과 백그라운드 실행 여부는 명령과 권한을 바꾸지 않는다.
     pub fn mark(&self) -> String {
-        let mut input = self.input.clone();
-        if let Some(m) = input.as_object_mut().filter(|_| self.shell.is_some()) {
-            m.retain(|k, _| !["description", "timeout"].contains(&k.as_str()));
+        // 보고서에는 시작 폴더가 없고 이어 하는 동안 작업 자리가 다시 생길 수 있다.
+        match crate::permissions::local_mac_install(self.tool, self.input) {
+            Some(local) => Act { cwd: at(&local.dirs[0]), ..*self }.fingerprint(true),
+            None => self.fingerprint(false),
         }
-        sha256_hex(json!([self.tool, sorted(&input), self.dirs(), self.files()]).to_string().as_bytes())
+    }
+
+    pub(super) fn fingerprint(&self, placed: bool) -> String {
+        let mut input = if self.shell.is_some() { crate::permissions::again::shell_input(self.input, placed) } else { self.input.clone() };
+        input.sort_all_objects();
+        sha256_hex(json!([self.tool, input, self.dirs(), self.files()]).to_string().as_bytes())
+    }
+
+    /// 설치 키가 없던 판은 승인할 때 저장한 두 저장소의 기록을 그대로 대조한다.
+    /// 원본 하나만 기록한 더 오래된 승인은 가져올 커밋 전체가 명시돼야 한다.
+    pub(super) fn matches_old_install(&self, grant: &super::Leave, old: bool) -> bool {
+        let Some(local) = crate::permissions::local_mac_install(self.tool, self.input) else { return false };
+        let Some(saved_heads) = grant.heads.as_object() else { return false };
+        if let Some(saved) = &grant.install {
+            return super::install::key(self.tool, self.input, "").as_ref() == Some(saved);
+        }
+        if !old {
+            return saved_heads.len() == 2 && grant.heads == self.git_heads(Vec::from(local.dirs.map(|dir| at(&dir))), &[]);
+        }
+        local.rev.len() == 40
+            && local.rev.bytes().all(|b| b.is_ascii_hexdigit())
+            && saved_heads.len() == 1
+            && grant.heads == self.git_heads(vec![at(&local.dirs[0])], &[])
     }
 
     /// git 으로 내보내는 동작이면 지금 나갈 것과 가는 곳. 허락한 뒤에 커밋이 더 붙으면 다른 동작이다.
     /// own 은 plop 이 이 일에 연 가지들. 원본에 다 들어갔으면 이어 할 때 plop 이 옮기므로 보지 않는다.
     pub fn heads(&self, own: &[String]) -> Value {
+        if !self.line().is_some_and(|(_, c)| GIT.is_match(c)) {
+            return json!({});
+        }
+        if let Some(local) = crate::permissions::local_mac_install(self.tool, self.input) {
+            return json!(super::install::revisions(&local.dirs, local.rev));
+        }
+        self.git_heads(self.dirs(), own)
+    }
+
+    pub(super) fn git_heads(&self, dirs: Vec<PathBuf>, own: &[String]) -> Value {
         let mut out = json!({});
-        let Some((_, cmd)) = self.line().filter(|(_, c)| GIT.is_match(c)) else { return out };
+        let Some((_, cmd)) = self.line() else { return out };
         let names = pushed(cmd);
-        for dir in self.dirs().into_iter().filter(|d| d.is_dir()) {
+        for dir in dirs.into_iter().filter(|d| d.is_dir()) {
             let g = git(&dir).at_home();
             let text = |args: &[&str]| g.text(args).unwrap_or_default();
             let tips: Option<Vec<String>> = names.as_ref().and_then(|l| l.iter().map(|n| g.word(&["rev-parse", "--verify", "--quiet", n])).collect());
@@ -280,17 +317,5 @@ fn strings(v: &Value, out: &mut Vec<String>) {
         Value::Array(l) => l.iter().for_each(|v| strings(v, out)),
         Value::Object(m) => m.values().for_each(|v| strings(v, out)),
         _ => {}
-    }
-}
-
-/// 칸의 차례가 달라도 같은 글이 되게.
-fn sorted(v: &Value) -> Value {
-    match v {
-        Value::Object(m) => {
-            let by_name: BTreeMap<&String, Value> = m.iter().map(|(k, v)| (k, sorted(v))).collect();
-            json!(by_name)
-        }
-        Value::Array(l) => l.iter().map(sorted).collect(),
-        v => v.clone(),
     }
 }

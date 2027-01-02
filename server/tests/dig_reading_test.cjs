@@ -50,4 +50,17 @@ for(const key of ['kept','installed']){
 assert.equal(digTileLine(urgent),urgent.ask);
 assert.equal(digTileLine({...urgent,ask:'글꼴.'}),'');
 assert.equal(digTileLine({state:'read'}),'');
+// 내가 보낸 말은 표시 전에 위치를 확정하고, 답을 받을 때만 부드럽게 따라간다.
+const follow=vm.runInNewContext(src+'\n;digFollow',{S});
+const moves=[],me={offsetHeight:100,getBoundingClientRect:()=>({top:710-box.scrollTop})};
+const box={scrollTop:0,clientHeight:400,scrollHeight:900,querySelectorAll:()=>[me],
+  querySelector:()=>null,getBoundingClientRect:()=>({top:10}),
+  scrollTo({top,behavior}){this.scrollTop=top;moves.push([top,behavior])}};
+const note={key:'m1',talk:[{me:'위쪽\n아래쪽'}]};
+const sent=follow(box,note,'m1,0,0',10,false);
+assert.deepEqual(moves,[[500,'instant']]);
+note.talk[0].re='답변';
+box.scrollHeight+=200;
+follow(box,note,sent,10,false);
+assert.deepEqual(moves[1],[690,'smooth']);
 console.log('dig reading OK');

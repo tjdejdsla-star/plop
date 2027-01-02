@@ -83,7 +83,7 @@ fn a_turn_never_runs_twice() {
     assert_eq!(again(&p, &b).runs, 1);
     // 앞 차례의 일이 아직 안 끝났으면 겹쳐 시작하지 않는다
     let b = pass(&p, &b, 60.0);
-    assert_eq!((b.runs, b.note.as_str()), (1, "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀"));
+    assert_eq!((b.runs, b.note.as_str()), (1, "이전 실행이 아직 끝나지 않아 이번 실행을 건너뜀"));
     // 시계를 뒤로 돌려도 벌써 한 차례를 다시 잡지 않는다
     let day = |t| when::Zone::Here.wall(t).date();
     let next = b.rule.next_done(now() - 5.0 * HOUR, now()).unwrap();
@@ -110,7 +110,7 @@ fn a_late_turn_is_run_asked_about_or_skipped() {
     assert!(ask.s("kind") == "ask" && ask.s("text").ends_with(pc!("\"보고서 정리하기\"을 PC 가 꺼져 있어 못 했어요. 지금 할까요?")), "{}", ask.s("text"));
     let each = pass(&p, &made(&p, "매일 아침 8시에 날씨 정리해 줘"), 14.0 * HOUR);
     assert_eq!((each.runs, each.status.as_str()), (0, "on"));
-    assert!(each.note.contains("차례를 건너뜀") && runs(&p, &each)[0]["skipped"] == true);
+    assert!(each.note.contains("실행을 건너뜀") && runs(&p, &each)[0]["skipped"] == true);
     // 알리기만 하는 것은 늦어도 알린다
     let tell = pass(&p, &made(&p, "1분 뒤에 약 먹으라고 알려 줘"), 5.0 * HOUR);
     let msg = p.store().one("SELECT text FROM msgs WHERE id=?", [int(&tell.made["msg"])]).unwrap();
@@ -139,7 +139,7 @@ fn the_answer_about_a_missed_turn_is_taken_once() {
 fn a_booking_ends_after_its_count_or_its_last_day() {
     let p = plop();
     let b = pass(&p, &made(&p, "매일 아침 8시에 1번만 날씨 정리해 줘"), 1.0);
-    assert_eq!((b.status.as_str(), b.note.as_str()), ("done", "정한 횟수(1번)를 다 돌아 멈춤"));
+    assert_eq!((b.status.as_str(), b.note.as_str()), ("done", "정한 횟수(1번)를 모두 실행해 멈춤"));
     let b = made(&p, "매일 아침 8시에 표지 정리해 줘");
     row::set_more(p.store(), b.id, &row::More { until: Some(now() - 1.0), ..Default::default() });
     let b = pass(&p, &b, 60.0);
@@ -325,14 +325,14 @@ fn everything_said_about_a_booking_has_english() {
         assert!(!korean(&say), "{say}");
     }
     let notes = [
-        "정한 횟수(3번)를 다 돌아 멈춤",
+        "정한 횟수(3번)를 모두 실행해 멈춤",
         "정한 때가 지나 끝냈어요",
         "30분 늦게 시작",
         "직접 시작",
-        "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀",
-        "물음에 30분 동안 답이 없어 이번 차례를 건너뜀",
+        "이전 실행이 아직 끝나지 않아 이번 실행을 건너뜀",
+        "30분 동안 답이 없어 이번 실행을 건너뜀",
         "달라진 것이 없어 알리지 않음",
-        "돌리다 오류가 나 멈춰 뒀어요",
+        "실행 중 오류가 나 멈췄어요",
         "놓친 뒤 넘어감",
         "오늘은 알릴 것이 없어 보내지 않음",
         check::SKIP,

@@ -65,7 +65,7 @@ pub fn note(app: &A, j: &Row, resume: bool) -> String {
     if read.is_empty() {
         return String::new();
     }
-    s.note_quiet(j.i("id"), &format!("링크 {}개의 내용을 읽어 지시에 붙였어요.", read.len()));
+    s.note_quiet(j.i("id"), &format!("링크 {}개의 내용을 읽어 요청에 추가했어요.", read.len()));
     // 읽어 온 글이 구분선을 흉내 내어 밖으로 나오지 못하게 한다
     let text = read.join("\n\n").replace("-----", "- - -");
     format!("\n\n[맡긴 글의 링크 내용] {NOTE}\n----- 링크 내용 -----\n{text}\n----- 끝 -----")

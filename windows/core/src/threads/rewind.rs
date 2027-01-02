@@ -119,23 +119,22 @@ fn rewind(app: &A, thread: i64, to: Option<Point>) -> Res {
         select(s, "SELECT id, finished FROM jobs WHERE id IN ({ids})", &before).iter().filter(|j| j.f("finished") > at + 1.0).map(|j| j.i("id")).collect();
     let old = set_aside(s, &t, &tail);
     let note =
-        s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤 차례 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
+        s.add_talk("hub", &format!("여기로 되돌아왔어요. 그 뒤의 대화 {}개는 보관한 스레드 '되돌리기 전'에 있어요.", tail.len()), true, json!({"note": true}));
     super::attach(s, "talk", note, t.i("id"));
     s.x("UPDATE thread_items SET at=? WHERE kind='talk' AND ref=?", (if point.mine() { at - 0.001 } else { at + 0.9 }, note));
     touched(app);
-    let mut say = vec![format!("그 말 뒤 차례 {}개를 보관한 스레드로 옮겼어요.", tail.len())];
+    let mut say = vec![format!("그 뒤의 대화 {}개를 보관한 스레드로 옮겼어요.", tail.len())];
     if !stopped.is_empty() {
-        say.push(format!("도는 일 {}개는 멈췄어요.", stopped.len()));
+        say.push(format!("진행 중이던 작업 {}개를 멈췄어요.", stopped.len()));
     }
     if !undone.is_empty() {
-        say.push(format!("원본에 넣은 것 {}곳을 되돌렸어요.", undone.len()));
+        say.push(format!("원본에 합친 내용 {}곳을 되돌렸어요.", undone.len()));
     }
     if let Some(why) = failed.first() {
         say.push(format!("되돌리지 못한 곳이 있어요: {why}"));
     }
     if !kept.is_empty() {
-        let ids: Vec<String> = kept.iter().take(3).map(|i| format!("#{i}")).collect();
-        say.push(format!("그 앞에 시작한 일 {} 의 고친 것은 그대로예요(결과 화면에서 되돌릴 수 있어요).", ids.join(", ")));
+        say.push(format!("그 전에 시작한 작업 {}개의 변경 내용은 그대로예요(결과 화면에서 되돌릴 수 있어요).", kept.len()));
     }
     Ok(json!({
         "ok": failed.is_empty(), "moved": tail.len(), "text": point.said(s), "undone": undone, "failed": failed, "kept": kept, "stopped": stopped,

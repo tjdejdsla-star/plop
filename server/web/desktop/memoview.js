@@ -11,14 +11,15 @@ function memoPage(){
  const p=memoSpot(),d=p.id&&p.id!=='end'?digOf(p.id):null;
  const tabs=digTabs().map(([k,l])=>`<button type="button" role="tab" data-do="me-tab" data-k="${k}" aria-selected="${p.tab===k}">${l}${digMark(k,p.tab)}</button>`).join('');
  const body=p.sub==='bin'?binPage():p.tab==='found'?foundPage(p,d):p.tab==='installed'&&!p.sub?toolPage(p,d):d?`<div class="dig-one">${crumb(p.sub==='past'?'지난 자료':digTab(p.tab))}${digStage(d,p)}</div>`:p.sub==='past'?pastPage(p):keptPage();
- return `<header class="dig-top"><div class="dig-tabs" role="tablist" aria-label="메모">${tabs}</div><label class="jot">${ic('plus')}<input id="memo-new" placeholder="링크나 메모 적기" aria-label="링크나 메모 적기" maxlength="4000" autocomplete="off"></label></header>${body}`
+ const layout=p.tab==='kept'&&!d&&p.sub!=='bin'&&digKeptHasItems()?btn('me-layout',digKeptLabel(),digKeptIcon(),'dig-layout'):'';
+ return `<header class="dig-top"><div class="dig-tabs" role="tablist" aria-label="메모">${tabs}</div>${layout}<label class="jot">${ic('plus')}<input id="memo-new" placeholder="링크나 메모 적기" aria-label="링크나 메모 적기" maxlength="4000" autocomplete="off"></label></header>${body}`
 }
 const crumb=label=>btn('me-up',label+' 목록으로',ic('back')+`<span>${label}</span>`,'dig-crumb');
 /* 목록 아래의 조용한 줄 */
 const footRow=(a,label,name,n,data)=>btn(a,label,ic(name)+`<span class="grow">${label}</span>`+(n?`<small>${n}</small>`:''),'dig-foot-row',data);
 function digFoot(tab){
  const past=S.dig.past[tab]?.length,bin=S.dig.bin.length,find=digFind.now();
- const rows=[tab==='found'&&(find?`<div class="dig-foot-row" role="status"><i class="hunt-mini">${ic('search')}</i><span class="grow">새 자료를 찾고 있어요</span></div>`:footRow('me-find','새로 찾기','spark')),past&&footRow('me-sub','지난 자료 보기','hist',past,{k:'past'}),bin&&tab!=='installed'&&footRow('me-sub','휴지통','trash',bin,{k:'bin'})].filter(Boolean);
+ const rows=[tab==='found'&&(find?`<div class="dig-foot-row" role="status"><i class="hunt-mini">${ic('search')}</i><span class="grow">새 자료를 찾고 있어요</span></div>`:footRow('me-find','새로 찾기','spark')),past&&footRow('me-sub','지난 자료 보기','hist',past,{k:'past'}),bin&&footRow('me-sub','휴지통','trash',bin,{k:'bin'})].filter(Boolean);
  return rows.length?`<div class="dig-foot">${rows.join('')}</div>`:''
 }
 const digRow=(d,on)=>{
@@ -55,7 +56,7 @@ function digStory(d){
 }
 const digDeep=d=>(digFull(d).map(words).join('')+fact([['쓸 곳',d.place],['걸리는 시간',d.cost],['주의할 점',d.block]])
   +(asList(d.other).length&&!digWorked(d)?part('이렇게도 쓸 수 있어요',d.other.map((o,i)=>`<div class="dig-line"><span class="grow"><b>${esc(o.program)}</b>${esc(o.idea)}</span>${textBtn('me-act','이걸로 하기','soft',{k:'other',i,id:d.key})}</div>`).join('')):'')
-  +digAsks(d)+part('비슷한 자료',digKin(d).map(v=>digLink(v)).join(''))+(easy()?'':part('다시 살펴본 기록',digLog(d).map(words).join('')))).trim();
+  +digAsks(d)+part('비슷한 자료',digKin(d).map(v=>digLink(v)).join(''))+(easy()?'':part('다시 검토한 기록',digLog(d).map(words).join('')))).trim();
 const digLink=v=>btn('memo-one',v.title+' 열기',`${digPic(v)}<span class="grow"><b>${esc(v.title)}</b></span>${ic('fwd')}`,'dig-next',{key:'memo',id:v.key});
 /* 더 알아보기: 누르면 그 자리에서 알아보고, 다 되면 그 자리에 펼쳐진다 */
 const digAsks=d=>asList(d.more).map((v,i)=>{
@@ -68,7 +69,7 @@ function digFiles(d){
  const all=asList(d.files),pics=all.filter(f=>f.view==='image'),rest=all.filter(f=>f.view!=='image'),at=f=>esc(API+f.url);
  return (pics.length?`<div class="shots">${pics.map(f=>btn('me-url',f.name||'사진',`<img alt="${esc(f.name||'사진')}" loading="lazy" src="${at(f)}?small=1">`,'',{url:API+f.url})).join('')}</div>`:'')+rest.map(f=>btn('me-url',(f.name||'파일')+' 열기',`${ic('doc')}<span class="grow truncate">${esc(f.name||'파일')}</span>${ic('window')}`,'dig-next',{url:API+f.url})).join('')
 }
-const digSay=(d,p)=>p.tab==='found'||!d.memo||d.state==='read'?'':`<form class="dig-ask" data-form="ask"><input id="auto-ask" data-id="${d.key}" placeholder="이 자료에 대해 묻거나 시키기" aria-label="이 자료에 대해 묻거나 시키기" maxlength="400" autocomplete="off">${icon('au-ask','보내기','up',{},'send')}</form>`;
+const digSay=(d,p)=>p.tab==='found'||!d.memo||d.state==='read'?'':`<form class="dig-ask" data-form="ask"><textarea rows="1" id="auto-ask" data-id="${d.key}" placeholder="이 자료에 대해 묻거나 시키기" aria-label="이 자료에 대해 묻거나 시키기" maxlength="400" autocomplete="off"></textarea>${icon('au-ask','보내기','up',{},'send')}</form>`;
 /* 왼쪽 끝은 버리기, 오른쪽 끝은 바로 진행하는 검은 단추. 그 사이에는 하나까지만 */
 function digActs(d,p){
  const b=(k,t,cls,hint='')=>btn('me-act',t,t,cls,{k,id:d.key},hint?`aria-keyshortcuts="${hint}"`:''),left=icon('me-act',p.tab==='found'?'버리기 ⌫':'버리기','trash',{k:'drop',id:d.key})+(d.memo&&p.tab!=='found'?icon('me-more','더 보기','more',{id:d.key}):'')+`<p class="dig-note grow">${['run','read'].includes(d.state)?mark('run'):''}${esc(digNote(d))}</p>`;
@@ -84,25 +85,25 @@ function digActs(d,p){
  if(p.tab!=='found')return left+(d.turn?b('later','나중에','soft'):p.sub==='past'?b('front','다시 꺼내기','soft'):'')+go;
  return left+b('keep','저장',go?'soft':'primary','Enter')+go
 }
-const digForm=d=>`<div class="dig-text"><h2>고치기</h2><div class="card write"><input id="memo-title" data-id="${d.key}" maxlength="100" aria-label="제목" autocomplete="off" value="${esc(ME.edit.title)}"><textarea id="memo-text" data-id="${d.key}" rows="5" maxlength="2000" aria-label="${d.url?'함께 적은 말':'메모'}" placeholder="${d.url?'함께 적어 둘 말':'메모'}">${esc(ME.edit.text)}</textarea></div></div><div class="dig-acts"><span class="grow"></span>${btn('me-edit-no','취소','취소','soft')}${btn('me-edit-yes','저장','저장','primary')}</div>`;
-/* 저장한 것은 그림이 보이게 늘어놓고, 적용한 것의 지난 자료는 이름과 마지막에 쓴 때를 한 줄로 */
+const digForm=d=>`<div class="dig-text"><h2>고치기</h2><div class="card write"><input id="memo-title" data-id="${d.key}" maxlength="100" aria-label="제목" autocomplete="off" value="${esc(ME.edit.title)}"><textarea id="memo-text" data-id="${d.key}" rows="5" maxlength="2000" aria-label="${d.url?'함께 적은 말':'메모'}" placeholder="${d.url?'함께 남길 메모':'메모'}">${esc(ME.edit.text)}</textarea></div></div><div class="dig-acts"><span class="grow"></span>${btn('me-edit-no','취소','취소','soft')}${btn('me-edit-yes','저장','저장','primary')}</div>`;
+// 저장한 큰 카드는 그대로, 두 탭의 목록만 한 가지 모양으로.
+const memoLine=(d,saved=false,past=false)=>{
+ const {title,note}=digListText(d,saved,past);
+ const icon=digDraws()?digPic(d):digKindIcon(digKinds.get(d.kind)?.[1]||'note');
+ return `${icon}<span class="grow"><b>${esc(title)}</b>${note?`<small class="truncate">${esc(note)}</small>`:''}</span><i class="dig-state">${dotOf(d)}</i>`;
+};
 const cardOne=(d,past)=>{
+ if(!digKeptGrid())return btn('memo-one',d.title+' 열기',memoLine(d,true,past),'dig-card memo-line'+(d.turn?' is-turn':''),{key:'memo',id:d.key});
  const art=digDraws(), note=art?digTileLine(d,past):digSavedLine(d,past);
  const icon=art?'':digKindIcon(digKinds.get(d.kind)?.[1]||'note');
  const line=`<span class="grow"><b>${esc(d.title||'메모')}</b>${note?`<small class="truncate">${esc(note)}</small>`:''}</span>`;
  return btn('memo-one',d.title+' 열기',`${art?digPic(d):icon}<span class="dig-name">${line}${dotOf(d)}</span>`,'dig-card'+(d.turn?' is-turn':''),{key:'memo',id:d.key});
 };
-const cardsOf=(l,past)=>`<div class="dig-cards">${l.map(d=>cardOne(d,past)).join('')}</div>`;
-const toolsOf=l=>`<div class="dig-tools">${l.map(d=>btn('memo-one',d.title+' 열기',`${toolNow(d)}`,'dig-tool',{key:'memo',id:d.key})).join('')}</div>`;
+const cardsOf=(l,past)=>`<div class="dig-cards${digKeptGrid()?digDraws()?'':' is-notes':' is-list'}">${l.map(d=>cardOne(d,past)).join('')}</div>`;
+const toolsOf=l=>`<div class="dig-tools">${l.map(d=>btn('memo-one',d.title+' 열기',memoLine(d),'dig-tool memo-line'+(d.turn?' is-turn':''),{key:'memo',id:d.key})).join('')}</div>`;
 const pageOf=(html,tab)=>`<div class="dig-page" data-focus="page-${tab}">${html}${digFoot(tab)}</div>`;
 const keptPage=()=>S.dig.kept.length?pageOf(cardsOf(S.dig.kept),'kept'):`<div class="dig-none">${S.dig.past.kept.length?empty('요즘 저장한 것이 없어요','일주일이 지난 것은 지난 자료에 모여 있어요'):empty('아직 메모가 없어요','',textBtn('manage-memo','메모 쓰기'))}${digFoot('kept')}</div>`;
-/* 진행 표시는 맨 오른쪽에 한 번만. 날짜가 있으면 제목 옆 또는 아래에 둔다. */
-const toolNow=d=>{
- const art=digDraws(), pin=dotOf(d);
- const date=pin||!d.used?'':`<small>${esc(d.used)}</small>`;
- return `${digPic(d)}<span class="grow"><b>${esc(d.tool||d.title||'메모')}</b>${art?date:''}</span>${pin||(art?'':date)}`;
-};
-const toolRow=(d,on)=>btn('memo-one',d.title+' 열기',`${toolNow(d)}`,'dig-row',{key:'memo',id:d.key},on?'aria-current="true"':'');
+const toolRow=(d,on)=>btn('memo-one',(d.tool||d.title)+' 열기',memoLine(d),'dig-row memo-line'+(d.turn?' is-turn':''),{key:'memo',id:d.key},on?'aria-current="true"':'');
 const twoPage=(rows,foot,now)=>`<div class="dig-two"><div class="dig-side"><div class="dig-list"><i class="dig-hl" style="${ME.lit}"></i>${rows}</div>${foot}</div><div class="dig-now">${now}</div></div>`;
 const toolPage=(p,d)=>d?twoPage(S.dig.installed.map(v=>toolRow(v,v===d)).join(''),digFoot('installed'),digStage(d,p)):`<div class="dig-none">${S.dig.past.installed.length?empty('요즘 적용한 것이 없어요','일주일이 지난 것은 지난 자료에 있어요'):empty('아직 적용한 것이 없어요','plop 에 맡긴 자료가 여기에 모여요')}${digFoot('installed')}</div>`;
 const subHead=(p,title,hint='')=>`<div class="dig-head">${crumb(digTab(p.tab))}<h1>${title}</h1>${hint?`<p>${hint}</p>`:''}</div>`;

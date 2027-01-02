@@ -42,7 +42,7 @@ pub fn items(app: &A) -> Vec<Value> {
     let conf = conf::get();
     let off: Vec<&str> = conf.as_object().into_iter().flatten().filter(|(_, v)| v["off"] == true || v["on"] == false).map(|(k, _)| k.as_str()).collect();
     if !off.is_empty() {
-        out.push(item("look", format!("꺼 둔 기능 {}개: {}.", off.len(), off.join(", ")), "다시 켤 일이 없으면 코드에서 떼어 낼 후보예요.", &off));
+        out.push(item("look", format!("꺼 둔 기능 {}개: {}.", off.len(), off.join(", ")), "다시 켤 일이 없으면 코드에서 제거할 후보예요.", &off));
     }
     out
 }

@@ -48,8 +48,8 @@ fn the_line_tells_who_rests_and_who_does_it_instead() {
     engines::rest(&d.app, "claude", until, "limit");
     let one = line(&d.app).unwrap();
     assert_eq!((st(&one["level"]), st(&one["by"])), ("warn", "codex"));
-    assert_eq!(st(&one["text"]), format!("Claude 는 {}쯤까지 쉬어요 · Codex 가 대신 해요", clock(until)));
-    assert_eq!(st(&one["short"]), "Claude 가 한도에 닿아 Codex 가 대신 해요");
+    assert_eq!(st(&one["text"]), format!("Claude 는 {}쯤까지 대기해요 · Codex 가 대신 해요", clock(until)));
+    assert_eq!(st(&one["short"]), "Claude 가 한도에 도달해 Codex 가 대신 해요");
     engines::rest(&d.app, "codex", until + 60.0, "limit");
     let all = line(&d.app).unwrap();
     assert_eq!((st(&all["level"]), int(&all["until"])), ("stop", until as i64));
@@ -61,7 +61,7 @@ fn one_tired_model_is_named_with_the_next_one() {
     engines::rest_model(&d.app, "claude", "opus", now() + 600.0);
     let one = line(&d.app).unwrap();
     assert_eq!((st(&one["by"]), st(&one["by_label"])), ("claude:sonnet", "Sonnet"));
-    assert!(st(&one["short"]).starts_with("Claude Opus 가 한도에 닿아"), "{one}");
+    assert!(st(&one["short"]).starts_with("Claude Opus 가 한도에 도달해"), "{one}");
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn a_nearly_spent_limit_is_told_only_while_work_is_left() {
     assert_eq!(line(&d.app), None);
     d.app.store.add_job(NewJob { title: "남은 일".into(), status: "queued".into(), ..Default::default() });
     let one = line(&d.app).unwrap();
-    assert_eq!(st(&one["text"]), "Claude 5시간 한도를 91% 썼어요 · 남은 일 1개는 모자라면 다른 AI 로 넘겨요");
+    assert_eq!(st(&one["text"]), "Claude 5시간 한도를 91% 썼어요 · 남은 일 1개는 한도가 부족하면 다른 AI가 이어서 해요");
 }
 
 #[test]

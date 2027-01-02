@@ -96,16 +96,16 @@ fn what_was_left_to_ship_stays_as_a_button() {
     assert_eq!(left(9), (json!("quiet"), json!("휴무일을 아이폰 앱에")), "나중에 하기로 한 것");
     assert_eq!(s.get("phasestory:9"), json!({"plan": "휴무일을 넣기로 했어요.", "steps": ["달력을 고쳤어요."], "until": DAY as i64 + 90}));
     assert!(s.get("phasestory:8").is_null(), "그 뒤에 더 한 일의 옛 설명은 두고 온다");
-    assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM asks WHERE kind='올리기'"), 0, "지나간 물음을 다시 띄우지 않는다");
+    assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM asks WHERE kind='올리기'"), 0, "지나간 질문을 다시 띄우지 않는다");
 }
 
 #[test]
 fn what_was_running_is_stopped_and_can_be_tried_again() {
     let (s, old) = (new_plop(), OldPlop::full());
     let r = moved(&old, &s);
-    let stopped: Vec<i64> = s.q("SELECT id FROM jobs WHERE status='failed' AND error LIKE '옛 plop%' ORDER BY id", []).iter().map(|j| j.i("id")).collect();
+    let stopped: Vec<i64> = s.q("SELECT id FROM jobs WHERE status='failed' AND error LIKE '이전 plop%' ORDER BY id", []).iter().map(|j| j.i("id")).collect();
     assert_eq!(stopped, [3, 5, 6]);
-    assert!(line(&r.brought, "맡긴 일").say.contains("일 3개는 멈춘 채로"));
+    assert!(line(&r.brought, "맡긴 일").say.contains("작업 3개는 멈춘 상태로"));
     let j = s.job(3).unwrap();
     assert_eq!((j.json("notes").as_array().unwrap().len(), j.b("followup")), (2, false));
     assert_eq!(s.get("later:3"), json!(["가까운 역도 적어 줘", "바다가 보이는 곳만"]), "하려던 말은 잃지 않는다");
@@ -116,7 +116,7 @@ fn what_was_running_is_stopped_and_can_be_tried_again() {
     assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM jobs WHERE status IN ('planning','queued','running')"), 0);
     assert_eq!(s.job(4).unwrap().s("status"), "done");
     let open: Vec<i64> = s.q("SELECT id FROM asks WHERE status='pending'", []).iter().map(|a| a.i("id")).collect();
-    assert_eq!((line(&r.left, "답을 기다리던 물음").n, open), (1, vec![3]), "끝난 일의 고르기는 여기서도 답할 수 있다");
+    assert_eq!((line(&r.left, "답을 기다리던 질문").n, open), (1, vec![3]), "끝난 일의 고르기는 여기서도 답할 수 있다");
     let said = s.one("SELECT done,failed,text FROM talk WHERE id=4", []).unwrap();
     assert!(said.i("done") == 1 && said.i("failed") == 1 && !said.s("text").is_empty());
     // 코드 일의 자리는 하루 뒤에 치우는 시계를 다시 센다. 모르는 상태가 있어도 읽힌다
@@ -142,7 +142,7 @@ fn nothing_runs_by_itself_after_the_move() {
     assert_eq!(line(&r.off, "꺼지면 알림 받기").names, ["오븐 화면", "gone"]);
     // 스스로 AI 에게 맡길 메모가 없다. 읽던 것은 센다
     assert_eq!(count(&s, "SELECT COUNT(*) AS n FROM memos WHERE state='reading' OR redo=1 OR ponder_n=0 OR pondered_at IS NULL"), 0);
-    assert!(line(&r.brought, "메모").say.contains("메모 1개는 멈춘 채로"));
+    assert!(line(&r.brought, "메모").say.contains("메모 1개는 멈춘 상태로"));
     assert_eq!(line(&r.off, "내 기능").names, ["물때 알림"]);
     assert_eq!(sorted(&line(&r.off, "지켜보기").names), ["메일", "서버"]);
     assert_eq!((line(&r.off, "예약").n, line(&r.off, "새 자료 찾아 오기").n), (1, 1));
@@ -378,7 +378,7 @@ fn only_settings_that_still_mean_something_come_over() {
     assert_eq!((&c["engines"]["mail"]["key"], &c["engines"]["local"]["type"], &c["engines"]["odd"]), (&json!("bread-ai"), &json!("openai"), &Value::Null));
     assert_eq!(c["link"], json!({"relay": "wss://relay.example"}));
     assert_eq!(sorted(&line(&r.left, "설정 칸").names), ["app_bundle", "channels.bell", "engines.odd", "port"]);
-    assert_eq!(line(&r.left, "새 plop 에 자리가 없는 기록").names, ["skills"]);
+    assert_eq!(line(&r.left, "새 plop 에서 지원하지 않는 기록").names, ["skills"]);
     assert_eq!(line(&r.left, "맡아 둔 말").names, ["내일 장보기 목록"]);
     let results = line(&r.brought, "결과 파일");
     assert!(results.n == 1 && results.say.contains("1개는 그 자리에 없어요"), "{}", results.say);
@@ -400,10 +400,10 @@ fn what_was_added_comes_over_whole_and_keys_go_to_the_key_store() {
     let r = moved(&old, &s);
     let names = |what: &str| line(&r.brought, what).names.clone();
     assert_eq!(
-        (names("받아 붙인 꾸러미"), names("일에 붙이는 내 스킬"), names("받은 MCP 서버")),
+        (names("추가한 패키지"), names("작업에 연결하는 내 스킬"), names("받은 MCP 서버")),
         (vec!["maps".into()], vec!["반죽 재기".into()], vec!["notes".into()])
     );
-    assert_eq!(line(&r.left, "무엇인지 모르는 꾸러미").names, ["odd"]);
+    assert_eq!(line(&r.left, "알 수 없는 패키지").names, ["odd"]);
     let has = |f: &str| conf::data().join(f).is_file();
     assert!(["bundle/maps/.claude-plugin/plugin.json", "bundle/maps/.plop-source.json", "bundle/maps/skills/road/SKILL.md"].iter().all(|f| has(f)));
     assert!(has("bundle/mine/skills/반죽 재기/SKILL.md") && !conf::data().join("bundle/odd").exists());
@@ -422,7 +422,7 @@ fn packs_from_the_old_list_keep_joining_the_jobs_they_fit() {
     write_file(&conf::ai_home().join(".claude.json"), br#"{"mcpServers": {"handing": {"command": "a"}, "mine": {"command": "b"}}}"#).unwrap();
     let r = moved(&old, &s);
     assert_eq!(conf::get()["job_kit"]["rules"], json!({"handing": "handing"}), "달아 둔 서버도 전처럼 맞는 일에만 붙는다");
-    assert_eq!(line(&r.brought, "옛 plop 의 목록에 있던 꾸러미").names, ["docs", "browser", "speed"]);
+    assert_eq!(line(&r.brought, "이전 plop 목록에 있던 패키지").names, ["docs", "browser", "speed"]);
     let note = |rel: &str| parse(&fs::read_to_string(conf::data().join(rel)).unwrap());
     let docs = note("bundle/docs/.plop-source.json");
     assert_eq!((&docs["received"], &docs["rule"], &docs["about"]), (&json!(true), &json!("docs"), &json!("문서 만드는 법")));
@@ -454,8 +454,8 @@ fn a_plop_that_takes_the_place_of_the_old_one_carries_on() {
     assert_eq!(connectors::holders(&s, "calendar"), ["claude"], "일정을 물으면 처음부터 답한다");
     assert!(count(&s, "SELECT COUNT(*) AS n FROM memos WHERE state='reading' OR redo=1") > 0, "읽던 메모는 이어 읽는다");
     assert_eq!(r.off.iter().map(|l| l.what.as_str()).collect::<Vec<_>>(), ["메신저"], "봇 키는 다시 넣어야 한다");
-    assert_eq!(line(&r.brought, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);
-    assert!(r.left.iter().all(|l| l.what != "이어 둔 폰") && conf::data().join("link/devices.json").is_file());
+    assert_eq!(line(&r.brought, "연결된 폰").names, ["부엌 폰", "거실 폰"]);
+    assert!(r.left.iter().all(|l| l.what != "연결된 폰") && conf::data().join("link/devices.json").is_file());
 }
 
 fn old_kv(old: &OldPlop, k: &str) -> Value {
@@ -511,7 +511,7 @@ fn phones_come_over_only_once_the_old_plop_is_off() {
     assert_eq!(phones(&ask(&old)).map(|_| ()).unwrap_err().code, 409, "짝지은 폰이 없다");
     old.with_phones();
     let r = moved(&old, &s);
-    assert_eq!(line(&r.left, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);
+    assert_eq!(line(&r.left, "연결된 폰").names, ["부엌 폰", "거실 폰"]);
     assert!(!conf::data().join("link/devices.json").exists(), "기록을 옮긴다고 폰까지 옮기지는 않는다");
 
     let on = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -523,9 +523,9 @@ fn phones_come_over_only_once_the_old_plop_is_off() {
     drop(on);
 
     let r = phones(&ask(&old)).unwrap_or_else(|e| panic!("{}", e.msg));
-    assert_eq!(line(&r.brought, "이어 둔 폰").names, ["부엌 폰", "거실 폰"]);
+    assert_eq!(line(&r.brought, "연결된 폰").names, ["부엌 폰", "거실 폰"]);
     let told = r.say();
-    assert!(told.contains("다시 짝짓지 않아도") && told.contains("서로 밀어내서"), "{told}");
+    assert!(told.contains("다시 연결하지 않아도") && told.contains("연결이 충돌해서"), "{told}");
     let list = fs::read_to_string(conf::data().join("link/devices.json")).unwrap();
     assert!(!list.contains("push.example") && !list.contains(&"A".repeat(22)), "알림 열쇠는 파일에 적지 않는다");
     phones(&ask(&old)).unwrap_or_else(|e| panic!("{}", e.msg));

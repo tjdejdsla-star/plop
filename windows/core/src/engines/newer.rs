@@ -30,14 +30,14 @@ pub fn tick(app: &A) {
     }
     *last = Some(Instant::now());
     let app = app.clone();
-    App::thread("AI 새 판", move || look(&app));
+    App::thread("AI 새 버전", move || look(&app));
 }
 
 fn look(app: &A) {
     for (id, package, fix) in KNOWN {
         let Some(m) = link::maker(id) else { continue };
         match behind(m, package) {
-            true => tell(app, m, "새 판이 있어요.", Some(fix)),
+            true => tell(app, m, "새 버전이 있어요.", Some(fix)),
             false => diag::clear(app, &row(m)),
         }
     }
@@ -66,13 +66,13 @@ fn behind(m: &Maker, package: &str) -> bool {
 /// 두 프로그램 모두 깐 방법에 맞춰 스스로 바꾼다. 하던 일은 앞의 판으로 끝까지 간다.
 fn update(app: &A, id: &'static str) -> Res {
     let Some((m, p)) = link::maker(id).and_then(|m| Some((m, m.program()?))) else { return bad(404, "그 AI 를 찾지 못했어요.") };
-    tell(app, m, "새 판으로 바꾸는 중이에요.", None);
+    tell(app, m, "업데이트하는 중이에요.", None);
     let app = app.clone();
-    App::thread("AI 새 판", move || {
+    App::thread("AI 새 버전", move || {
         match proc::output(p.command().arg("update").current_dir(conf::home()), None, LONG) {
             Ok(o) if o.code == 0 => {}
-            Ok(o) => note!("{id} 새 판으로 바꾸지 못했어요(끝난 값 {}): {}", o.code, tail(&one_line(&o.err), 300)),
-            Err(e) => note!("{id} 새 판으로 바꾸지 못했어요: {e}"),
+            Ok(o) => note!("{id} 업데이트를 하지 못했어요(종료 코드 {}): {}", o.code, tail(&one_line(&o.err), 300)),
+            Err(e) => note!("{id} 업데이트를 하지 못했어요: {e}"),
         }
         find::forget();
         warm::close(&app); // 앞의 판으로 켜 둔 것

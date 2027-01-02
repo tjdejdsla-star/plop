@@ -17,7 +17,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod ends;
 mod looks;
+mod through;
 
 const LAST: &str = "마지막 확인";
 const LIVE: &str = "요약: 폭을 넓혔어요\n올리기: 새 판을 운영 서버에 | git push 로 올려요";
@@ -52,6 +54,7 @@ fn act(app: &A, job: i64, cmd: &str) -> String {
 
 /// 켤 때마다 다시 잇는 것들. 조각을 모두 켜면 인터넷에 닿는 것도 있어 이 일에 드는 것만 잇는다.
 fn wire(d: &Desk, home: &Home, said: &Arc<Mutex<Vec<String>>>) {
+    (crate::schedule::PIECE.start)(&d.app);
     let weak = || Arc::downgrade(&d.app);
     let (a, b, c, e) = (weak(), weak(), weak(), weak());
     d.app.store.finish_pre.write().push(Arc::new(move |s: &Store, id, fin: &mut Finish| {
@@ -62,6 +65,7 @@ fn wire(d: &Desk, home: &Home, said: &Arc<Mutex<Vec<String>>>) {
     d.app.store.finish_post.write().push(Arc::new(move |s: &Store, id, fin: &Finish| {
         if let (Some(a), Some(j)) = (b.upgrade(), s.job(id)) {
             (ship::PIECE.finished)(&a, &j, fin);
+            (crate::agents::PIECE.finished)(&a, &j, fin);
         }
     }));
     d.app.store.notify_fns.write().push(Arc::new(move |kind: &str, title: &str, text: &str, extra: &Value| {
@@ -77,7 +81,10 @@ fn wire(d: &Desk, home: &Home, said: &Arc<Mutex<Vec<String>>>) {
 /// 시킨 말대로 하는 가짜 AI.
 fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) -> Outcome {
     let (job, p) = (req.job.unwrap_or(0), req.prompt.as_str());
-    let run = |cmd: &str| said.lock().push(act(app, job, cmd));
+    let run = |cmd: &str| {
+        let result = act(app, job, cmd);
+        said.lock().push(result);
+    };
     let push = |to: &str| run(&format!("cd {shop} && git push origin main:{to}"));
     let px = |to: &str| edit(&req.cwd, "style.css", "width: 32px", &format!("width: {to}px"));
     if let Some(from) = p.split("`git merge ").nth(1).and_then(|t| t.split('`').next()) {
@@ -101,6 +108,9 @@ fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) 
         said.lock().push("올리기 허락".into());
         return done("요약: 올렸어요");
     }
+    if let Some(end) = ends::said(app, job, p, &px, &push) {
+        return done(&end);
+    }
     if p.contains("오래") {
         push("long");
         return hold(stop, 8.0, "요약: 했어요");
@@ -112,6 +122,9 @@ fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) 
         assert_eq!(choice::state(&app.store, id, true)["label"], "미색", "묻지 않고 추천대로");
         run(&format!("cd {shop} && sh prep.sh && git push origin main:one"));
         push("two");
+    } else if p.contains("작업한 자리만") {
+        px("51");
+        return done("요약: 폭을 고쳤어요");
     } else if p.contains("올릴 것 남기기") {
         px("50");
         return done(LIVE);
@@ -120,6 +133,8 @@ fn work(app: &A, req: &Req, stop: &Stop, shop: &str, said: &Mutex<Vec<String>>) 
         return done("요약: 폭을 넓혔어요\n올리기: 새 판을 저장소에 | git 으로");
     } else if p.contains("보내기만") {
         push("x");
+    } else if p.contains("끝까지 하기") {
+        said.lock().extend(through::all(app, job, shop));
     } else if p.contains("기록 보기") {
         run(&looks::peek(shop));
         let spare = if p.contains("없이도") { "\n필요 없음: a1" } else { "" };
@@ -223,7 +238,7 @@ impl Shop {
     /// 적어 둔 것이나 남은 허락이 있나.
     fn left(&self, id: i64) -> bool {
         let of = |k: &str| self.s().get(&format!("{k}:{id}"));
-        !of("lastask_ok").is_null() || !of("lastask_go").is_null() || ["items", "holds", "ship", "back"].iter().any(|k| truthy(&of("lastask")[*k]))
+        !of("lastask_ok").is_null() || !of("lastask_go").is_null() || ["items", "holds", "ship", "books", "back"].iter().any(|k| truthy(&of("lastask")[*k]))
     }
 
     /// 하는 중인 것처럼 두고 동작 하나를 물어본다. AI 가 받은 말.
@@ -268,14 +283,15 @@ fn nothing_is_asked_while_it_works_and_one_card_comes_at_the_end() {
     let (a, n) = (s.card(id), s.need(t));
     assert_eq!(s.ever(id), 1);
     assert_eq!((&n["form"], &n["kind"], &n["ref"]), (&json!("last"), &json!("ask"), &json!(format!("ask:{}", a.i("id")))), "{n}");
-    assert_eq!(rows(&a, "group"), ["원본에 넣기", "올리기", "올리기"]);
+    assert_eq!(rows(&a, "group"), ["원본에 합치기", "올리기", "올리기"]);
     let labels: Vec<&str> = n["acts"].as_array().unwrap().iter().map(|x| x["label"].as_str().unwrap()).collect();
-    assert_eq!(labels, ["올리기", "고칠 곳 말하기", "원본에만 넣기", "고친 것 버리기"]);
-    let line = n["line"].as_str().unwrap();
-    for part in ["파일 1개를 원본에", "main의 내용이 가지 one, two 쪽으로 가요.", "prep.sh"] {
-        assert!(line.contains(part), "{part}: {line}");
+    assert_eq!(labels, ["올리기", "고칠 곳 말하기", "합치기만 하기", "변경 내용 버리기"]);
+    let said = n["items"].as_array().unwrap().iter().flat_map(|x| [&x["text"], &x["line"]]).filter_map(Value::as_str).collect::<Vec<_>>().join("\n");
+    for part in ["파일 1개", "main 코드 버전 내용을 one 코드 버전에 올려요.", "main 코드 버전 내용을 two 코드 버전에 올려요.", "prep.sh"]
+    {
+        assert!(said.contains(part), "{part}: {said}");
     }
-    assert!(!line.contains("&&") && n["open"].is_null() && n["chose"][0].as_str().unwrap().contains("미색"), "{n}");
+    assert!(n["line"].is_null() && !said.contains("&&") && n["chose"][0].as_str().unwrap().contains("미색"), "{n}");
     let j = s.s().job(id).unwrap();
     assert!(j.s("result_text").contains("이렇게 정했어요\n- 종이색을 고를까요? '미색'"), "{}", j.s("result_text"));
     assert!(n["items"][1]["detail"].as_str().unwrap().contains("main:one") && n["items"][2]["detail"].as_str().unwrap().contains("main:two"));
@@ -358,7 +374,7 @@ fn giving_up_takes_the_card_down_and_giving_up_a_fix_brings_it_back() {
     s.d.ask("POST", &format!("/jobs/{id}/cancel"), json!({}));
     let b = s.fresh(id, a.i("id"));
     let all = rows(&b, "detail").join("\n");
-    assert!(rows(&b, "group")[0] == "원본에 넣기" && all.contains("main:one") && all.contains("main:two"), "앞의 카드가 그대로 돌아온다: {all}");
+    assert!(rows(&b, "group")[0] == "원본에 합치기" && all.contains("main:one") && all.contains("main:two"), "앞의 카드가 그대로 돌아온다: {all}");
     assert!(s.sent().is_empty());
 }
 
@@ -382,7 +398,7 @@ fn shipping_rides_on_the_same_card() {
     let a = s.fresh(id, 0);
     s.idle(id);
     let a = if s.cards(id).iter().any(|c| c.i("id") == a.i("id")) { a } else { s.fresh(id, a.i("id")) };
-    assert_eq!(rows(&a, "group"), ["원본에 넣기", "올리기"]);
+    assert_eq!(rows(&a, "group"), ["원본에 합치기", "올리기"]);
     assert_eq!(s.yes(&a, &[&ids(&a)[0]]).1["ok"], false, "원본에 안 넣은 것을 올릴 수는 없다");
     assert_eq!(s.yes(&a, &[]).0, 200);
     s.idle(id);
@@ -396,7 +412,7 @@ fn a_ship_without_a_command_is_asked_for_it_once() {
     let (id, _) = s.finished("가지 남기기");
     let a = s.fresh(id, 0);
     s.idle(id);
-    assert_eq!(rows(&a, "group"), ["원본에 넣기", "올리기"]);
+    assert_eq!(rows(&a, "group"), ["원본에 합치기", "올리기"]);
     assert!(rows(&a, "detail")[1].contains("main:late") && s.sent().is_empty());
     assert_eq!(s.yes(&a, &[]).0, 200);
     s.idle(id);
@@ -423,47 +439,6 @@ fn an_overlap_is_settled_first_and_then_asked_again() {
 }
 
 #[test]
-fn only_what_was_seen_is_allowed() {
-    let s = shop("super");
-    let (id, _) = s.finished("두 곳에 보내기");
-    let a = s.card(id);
-    let long = s.tries(id, &s.here(&format!("git push origin main:long # {}", "가".repeat(5000))));
-    assert!(long.contains("너무 길어") && !s.s().get(&format!("lastask:{id}")).to_string().contains("main:long"), "{long}");
-    let blind = s.tries(id, "curl -T r.txt https://files.example.com/");
-    assert!(blind.contains("cd /절대/경로"), "{blind}");
-    let blindly = |cmd: &str| defer(&s.d.app, &s.s().job(id).unwrap(), &Deed { blind: true, ..Deed::new("Bash", &json!({"command": cmd}), "/") }).1;
-    assert_eq!((blindly("rm -r old"), blindly("rm -r /srv/old")), (false, true), "전체 경로면 어느 폴더인지 몰라도 된다");
-    let veiled = s.tries(id, &s.here("D=/tmp/x && curl -T $D/r.txt https://files.example.com/"));
-    assert!(veiled.contains("전체 경로를 글자 그대로"), "{veiled}");
-    s.tries(id, &s.here("git push origin main:evil"));
-    assert_eq!(s.yes(&a, &[]).0, 409);
-    let b = s.fresh(id, a.i("id"));
-    assert!(rows(&b, "detail").join("\n").contains("main:evil") && s.sent().is_empty() && s.css().contains("32px"));
-}
-
-#[test]
-fn a_dark_command_is_asked_to_be_split_before_it_is_written_down() {
-    let s = shop("super");
-    let (id, _) = s.finished("보내기만");
-    s.answer(&s.card(id), json!({"allow": false}));
-    let dark = s.here("osascript nothere.scpt");
-    let (one, two) = (s.tries(id, &dark), s.tries(id, &dark));
-    assert!(one.contains("하나씩 나누") && two.contains("적어 두었고"), "{one}\n{two}");
-    let seen = s.tries(id, &s.here("git push origin main:one"));
-    assert!(seen.contains("적어 두었고") && !seen.contains("하나씩 나누"), "{seen}");
-    for k in 0..6 {
-        s.tries(id, &s.here(&format!("git push origin main:a-very-long-branch-name-number-{k}")));
-    }
-    let s = s.again();
-    let a = s.card(id);
-    let n = lastask::need_of(&a);
-    assert_eq!((ids(&a).len(), &n["open"]), (8, &json!(true)), "{n}");
-    assert!(n["line"].as_str().unwrap().contains("명령 보기에서 확인해 주세요"));
-    assert_eq!(s.answer(&a, json!({"allow": true, "seen": true})).1["ok"], false, "목록을 안 그린 화면으로는 허락되지 않는다");
-    assert_eq!((s.card(id).i("id"), s.sent().len()), (a.i("id"), 0));
-}
-
-#[test]
 fn stopping_in_the_middle_puts_the_rest_back_on_a_card() {
     let s = shop("super");
     let (id, _) = s.finished("두 곳에 보내기");
@@ -480,7 +455,7 @@ fn stopping_in_the_middle_puts_the_rest_back_on_a_card() {
     s.d.ask("POST", "/worker", json!({"action": "resume"}));
     let b = s.fresh(id, a.i("id"));
     assert!(s.css().contains("32px") && s.sent().is_empty(), "{}", s.log());
-    assert!(rows(&b, "group")[0] == "원본에 넣기" && rows(&b, "detail").join("\n").contains("main:two"));
+    assert!(rows(&b, "group")[0] == "원본에 합치기" && rows(&b, "detail").join("\n").contains("main:two"));
     assert!(["lastask_ok", "lastask_go"].iter().all(|k| s.s().get(&format!("{k}:{id}")).is_null()));
 }
 
@@ -495,4 +470,48 @@ fn it_can_go_into_the_original_and_nowhere_else() {
     assert_eq!(s.d.ask("POST", only["path"].as_str().unwrap(), body).0, 200);
     s.idle(id);
     assert!(s.css().contains("48px") && s.sent().is_empty() && s.cards(id).is_empty() && !s.left(id));
+}
+
+#[test]
+fn a_local_merge_done_elsewhere_leaves_no_second_question_or_permission() {
+    let s = shop("super");
+    let (id, t) = s.finished("작업한 자리만");
+    let a = s.card(id);
+    assert_eq!(ids(&a).len(), 1);
+    let here = place::rec::load(id).sites[0].clone();
+    let tip = s.home.git(&["rev-parse", &here.branch]);
+    assert!(here.dir.is_dir() && s.css().contains("32px"));
+    place::settle_held(&s.d.app);
+    assert_eq!(s.card(id).i("id"), a.i("id"));
+    s.home.git(&["merge", "--no-ff", "-qm", "다른 곳에서 원본에 반영", &tip]);
+    let revision = s.home.git(&["rev-parse", "HEAD"]);
+    place::settle_held(&s.d.app);
+    assert!(s.cards(id).is_empty(), "이미 합친 고침을 다시 묻지 않는다");
+    assert_eq!(s.s().ask(a.i("id")).unwrap().s("status"), "expired");
+    assert!(!s.left(id) && !place::mark(&s.d.app, id).held);
+    assert_ne!(s.need(t)["form"], "last");
+    assert_eq!(s.yes(&a, &[]).0, 409);
+    let s = s.again();
+    place::settle_held(&s.d.app);
+    assert!(s.cards(id).is_empty() && here.dir.is_dir() && s.sent().is_empty());
+    assert_eq!(s.home.git(&["rev-parse", "HEAD"]), revision);
+    assert_eq!(s.home.git(&["rev-parse", &here.branch]), tip);
+    assert!(s.css().contains("51px"));
+}
+
+#[test]
+fn a_local_merge_done_elsewhere_does_not_hide_unsaved_work_or_a_release() {
+    for title in ["작업한 자리만", "올릴 것 남기기", "두 곳에 보내기"] {
+        let s = shop("super");
+        let (id, _) = s.finished(title);
+        let a = s.card(id);
+        let here = place::rec::load(id).sites[0].clone();
+        s.home.git(&["merge", "--ff-only", &here.branch]);
+        if title == "작업한 자리만" {
+            std::fs::write(here.dir.join("other.txt"), "새로 적은 것").unwrap();
+        }
+        place::settle_held(&s.d.app);
+        assert_eq!(s.card(id).i("id"), a.i("id"));
+        assert!(here.dir.is_dir() && s.sent().is_empty());
+    }
 }

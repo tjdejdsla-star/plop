@@ -102,7 +102,7 @@ impl OldPlop {
         for (id, project, title, more) in [
             (1, "빵집 주문서", "배달 칸 넣기", json!({"seen_at": DAY, "memo": "봄에 다시"})),
             (2, "빵집 주문서", "포장 상자 고르기", json!({"archived_at": DAY})),
-            (3, "가을 여행", "숙소 견주기", json!({"pinned": DAY})),
+            (3, "가을 여행", "숙소 비교하기", json!({"pinned": DAY})),
             (4, "가을 여행", "지운 줄", json!({"deleted_at": DAY, "deleted_was": "open", "deleted_by": "me"})),
         ] {
             let mut row = line(id, project, title);
@@ -124,9 +124,9 @@ impl OldPlop {
                 json!({"finished": DAY + 90.0, "path": "_AI작업실/결과/주문서.md", "summary": "칸을 넣었어요", "engine": "claude", "report": "{\"head\":\"됐어요\"}"}),
             ),
             (job(2, "포장 상자 고르기", "failed"), json!({"finished": DAY + 90.0, "error": "연결되지 않았어요", "path": "_AI작업실/결과/없는 것.md"})),
-            (job(3, "숙소 견주기", "running"), json!({"kind": "project", "followup": "바다가 보이는 곳만", "notes": "[{\"at\":1,\"t\":\"시작했어요.\"}]"})),
+            (job(3, "숙소 비교하기", "running"), json!({"kind": "project", "followup": "바다가 보이는 곳만", "notes": "[{\"at\":1,\"t\":\"시작했어요.\"}]"})),
             (job(4, "바닷가 숙소 찾기", "done"), json!({"parent": 3, "kind": "mission", "finished": DAY + 30.0})),
-            (job(5, "값 견주기", "queued"), json!({"parent": 3, "kind": "mission", "after": "[4]"})),
+            (job(5, "값 비교하기", "queued"), json!({"parent": 3, "kind": "mission", "after": "[4]"})),
             (job(6, "지운 줄의 일", "planning"), json!({})),
             (
                 job(7, "주문 화면 고치기", "done"),

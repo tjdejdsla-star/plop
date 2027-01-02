@@ -4,6 +4,7 @@ use super::lend::{self, Use, Want};
 use super::shelf::{self, Key};
 use crate::http::{Flow, Peer};
 use crate::os::Holder;
+use crate::permissions::plain::letter;
 use crate::prelude::*;
 use crate::{outside, work};
 use regex::Regex;
@@ -57,7 +58,7 @@ pub fn serve(app: &A, rq: &Rq) -> Res {
 }
 
 fn check(app: &A, rq: &Rq) -> Result<Pass, Bad> {
-    let Peer::Local(peer) = rq.from else { return bad(403, pc!("키 빌려주기는 이 PC 안에서 도는 일만 쓸 수 있어요.")) };
+    let Peer::Local(peer) = rq.from else { return bad(403, pc!("키 빌려주기는 이 PC 에서 실행되는 작업만 쓸 수 있어요.")) };
     let (path, query) = rq.uri().split_once('?').unwrap_or((rq.uri(), ""));
     let (name, tail) = path.strip_prefix(FROM).unwrap_or("").split_once('/').unwrap_or((path.strip_prefix(FROM).unwrap_or(""), ""));
     let query: Vec<String> = query.split('&').filter(|p| !p.is_empty()).map(String::from).collect();
@@ -119,7 +120,12 @@ fn want(rq: &Rq, used: &Use, query: &[String]) -> Want {
     };
     let print = sha256_hex(json!([heads, query, sum]).to_string().as_bytes());
     let text = heads.into_iter().chain(query.iter().cloned()).chain(body).collect::<Vec<_>>().join("\n");
-    Want { method: used.method.clone(), host: used.host.clone(), path: used.path.clone(), text, print }
+    let sent = match std::str::from_utf8(&rq.raw).map(|t| letter(&[query.join(", ").as_str(), t])) {
+        Err(_) => "글이 아닌 자료".into(),
+        Ok(t) if t.is_empty() => "내용 없이 요청만".into(),
+        Ok(t) => t,
+    };
+    Want { method: used.method.clone(), host: used.host.clone(), path: used.path.clone(), text, print, sent }
 }
 
 /// 키를 넣는 자리 어디에든 있는 표.
@@ -146,7 +152,7 @@ pub fn header_for(auth: &str, real: &str) -> Option<(&'static str, String)> {
 }
 
 fn send(app: &A, rq: &Rq, mut p: Pass) -> Res {
-    let Some(real) = shelf::value(&p.used.key) else { return bad(503, "키 보관소에서 키를 꺼내지 못했어요.") };
+    let Some(real) = shelf::value(&p.used.key) else { return bad(503, "키 보관소에서 키를 불러오지 못했어요.") };
     shelf::edit(&app.store, &p.used.key, |k| (k.used, k.uses) = (Some(now()), k.uses + 1));
     if p.key.auth == "query-key" {
         p.query.push(format!("key={}", url_part(&real)));
@@ -172,7 +178,7 @@ fn send(app: &A, rq: &Rq, mut p: Pass) -> Res {
             let why = failed.map_or("알 수 없는 요청", |f| f.err().map_or("", |e| outside::why(&e)));
             p.used.ms = began.elapsed().as_millis() as i64;
             Use { note: format!("보내기 실패 {why}"), ..p.used.clone() }.record(&app.store);
-            return bad(502, format!("{} 에 닿지 못했어요.", p.used.host));
+            return bad(502, format!("{} 에 연결하지 못했어요.", p.used.host));
         }
     };
     p.used.code = r.status().as_u16();
@@ -220,7 +226,7 @@ impl<R> Drop for Pipe<R> {
             self.used.note = "잔액 없음".into();
             let name = &self.used.key;
             shelf::edit(&self.app.store, name, |k| k.empty_at = Some(now()));
-            let text = "6시간 쉬었다가 다시 써 봐요. 그동안 이 키가 필요한 일은 다른 길로 가요.";
+            let text = "6시간 뒤에 다시 시도해요. 그동안 이 키가 필요한 작업은 다른 방법으로 진행해요.";
             lend::say_once(&self.app, &format!("empty-{name}"), &format!("{name} 키 잔액이 없대요"), text, lend::REST);
         }
         self.used.record(&self.app.store);

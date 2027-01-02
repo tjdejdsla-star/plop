@@ -25,7 +25,7 @@ pub type Keeper = fn(&A, &Slip) -> Option<String>;
 /// 표시 → 맡는 함수. 위에서부터 묻는다.
 const KEEPERS: &[(&str, Keeper)] = &[(MARK_KEEP, |a, s| Some(keep(a, s.line))), (MARK_WHEN, crate::schedule::book)];
 
-pub const FEEDBACK: &str = "plop 피드백으로 적어 뒀어요. plop 을 만드는 쪽에서 읽고 고칩니다.";
+pub const FEEDBACK: &str = "plop 피드백으로 저장했어요. plop 을 만드는 쪽에서 확인하고 고쳐요.";
 
 /// 표시가 붙은 줄을 맡긴다. None 이면 일로 넘긴다.
 pub(super) fn give(app: &A, mark: &str, slip: &Slip) -> Option<String> {

@@ -28,9 +28,9 @@ const proOptions=()=>easy()?'':option('many','여러 AI에게 같이 묻기','ga
 const proChips=d=>(d.many?`<span>${ic('gather')}<span class="truncate">여러 AI에게 같이 묻기</span>${icon('many','빼기','x')}</span>`:'')+
  (d.site?`<span>${ic('branch')}<span class="truncate">${esc(d.site.name)}</span>${icon('site-pick','빼기','x')}</span>`:'');
 async function sitePicker(){
- const s=popup('site','고칠 자리',loadable()),now=draft().site?.id||'',row=(id,name,sub)=>option('site-pick',name,'',{id,name},sub,id===now?ic('check'):'');
+ const s=popup('site','작업할 위치',loadable()),now=draft().site?.id||'',row=(id,name,sub)=>option('site-pick',name,'',{id,name},sub,id===now?ic('check'):'');
  let rows=[];try{rows=asList((await jget('/site/options?'+new URLSearchParams({project:X.project||draft().room||''}))).options).filter(r=>r.branch)}catch{}
- if(X.popup===s)setHtml('#dialog-body',row('','새 자리에서')+row('direct','원본에서 바로')+(rows.length?'<h3>하던 가지에 이어서</h3>'+rows.map(r=>row(r.id,r.title||r.branch,r.branch)).join(''):''))
+ if(X.popup===s)setHtml('#dialog-body',row('','새 작업 폴더에서')+row('direct','원본에서 바로')+(rows.length?'<h3>하던 가지에 이어서</h3>'+rows.map(r=>row(r.id,r.title||r.branch,r.branch)).join(''):''))
 }
 
 async function commitLog(){
@@ -44,9 +44,9 @@ async function rulesOpen(){
  const p=X.project,s=popup('rules',p+' 규칙',loadable(),dialogActions('rules-save','저장'),true);s.project=p;
  try{
   const {rules:r}=await jget('/project/'+encodeURIComponent(p)+'/rules');if(X.popup!==s)return;
-  setHtml('#dialog-body',`<label class="field">시작할 때 돌릴 명령<textarea id="rule-setup" rows="3" spellcheck="false" placeholder="npm ci">${esc(asList(r.setup).join('\n'))}</textarea></label>
+  setHtml('#dialog-body',`<label class="field">시작할 때 실행할 명령<textarea id="rule-setup" rows="3" spellcheck="false" placeholder="npm ci">${esc(asList(r.setup).join('\n'))}</textarea></label>
    <label class="field">함께 쓸 파일과 폴더<textarea id="rule-shared" rows="2" spellcheck="false" placeholder="node_modules">${esc(asList(r.shared).join('\n'))}</textarea></label>
-   <label class="field">가지 이름 앞에 붙일 말<input id="rule-prefix" spellcheck="false" value="${esc(r.branch_prefix||'')}"></label>
+   <label class="field">브랜치 이름 접두어<input id="rule-prefix" spellcheck="false" value="${esc(r.branch_prefix||'')}"></label>
    <div class="setting"><span>PR 만들기</span><button type="button" class="flip" role="switch" data-do="rule-pr" aria-label="PR 만들기" aria-checked="${r.pr!=='never'}"><i></i></button></div>`)
  }catch(e){if(X.popup===s)setHtml('#dialog-body',empty(failure(e,'규칙을 불러오지 못했어요')))}
 }
@@ -61,7 +61,7 @@ async function readWork(box,seq){
  const id=X.job,open=new Set();let rows=[];
  const cut=b=>{const c=b.querySelector('code');return c.scrollWidth>c.clientWidth};   // 결과가 없어도 잘린 명령은 펼쳐 본다
  const draw=()=>{const y=box.scrollTop,end=box.scrollHeight-box.clientHeight-y<26;
-  box.innerHTML=rows.map((c,i)=>`<div class="cmd${c.error?' bad':''}"><button type="button" data-i="${i}" aria-expanded="${open.has(i)}"><code>${esc(c.cmd)}</code>${c.secs>=1?`<small>${Math.round(c.secs)}초</small>`:''}${c.out?ic('chev'):''}</button>${c.out?open.has(i)?`<pre>${esc(c.full??c.out)}</pre>`:`<p class="truncate">${esc(c.out.trim().split('\n').pop())}</p>`:''}</div>`).join('')||`<p>${tl('돌린 명령이 없어요')}</p>`;
+  box.innerHTML=rows.map((c,i)=>`<div class="cmd${c.error?' bad':''}"><button type="button" data-i="${i}" aria-expanded="${open.has(i)}"><code>${esc(c.cmd)}</code>${c.secs>=1?`<small>${Math.round(c.secs)}초</small>`:''}${c.out?ic('chev'):''}</button>${c.out?open.has(i)?`<pre>${esc(c.full??c.out)}</pre>`:`<p class="truncate">${esc(c.out.trim().split('\n').pop())}</p>`:''}</div>`).join('')||`<p>${tl('실행한 명령이 없어요')}</p>`;
   box.scrollTop=end?box.scrollHeight:y};
  box.onclick=async e=>{
   const i=+e.target.closest('[data-i]')?.dataset.i,c=rows[i];if(!c||!c.out&&!open.has(i)&&!cut(e.target.closest('[data-i]')))return;

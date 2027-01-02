@@ -191,6 +191,9 @@ impl Store {
         }
         if status == "running" || status == "planning" {
             if let Some(line) = crate::threads::job_now(j) {
+                if let Some(full) = crate::threads::job_now_full(j, &line) {
+                    d["now_full"] = json!(full);
+                }
                 d["now"] = json!(line);
             }
         }
@@ -271,9 +274,7 @@ impl Store {
             for n in &own {
                 s.note(n["step"].as_i64().map(|i| i as usize).filter(|i| *i < plan.len()).unwrap_or(cur), n);
             }
-            if j.s("status") == "running" {
-                s.put(cur, "now", crate::threads::job_now(j));
-            }
+            s.doing(cur, j);
             if j.s("status") == "failed" {
                 s.put(cur, "error", j.os("error").map(String::from));
             }
@@ -295,9 +296,7 @@ impl Store {
                 s.note(to, n);
             }
             if at < len {
-                if kid.s("status") == "running" {
-                    s.put(at, "now", crate::threads::job_now(kid));
-                }
+                s.doing(at, kid);
                 if kid.s("status") == "failed" {
                     s.put(at, "error", kid.os("error").map(String::from));
                 }
@@ -399,8 +398,17 @@ impl Slots {
         if !subs.is_empty() {
             self.rows[i].entry("substeps").or_insert(json!(subs));
         }
-        if c.s("status") == "running" {
-            self.put(i, "now", crate::threads::job_now(c));
+        self.doing(i, c);
+    }
+
+    /// 하는 중인 일의 한 줄. 줄인 말과 줄이지 않은 글은 늘 같은 일의 것으로 함께 넣는다.
+    fn doing(&mut self, i: usize, j: &Row) {
+        if j.s("status") != "running" || self.rows.get(i).is_none_or(|r| r.contains_key("now")) {
+            return;
+        }
+        if let Some(line) = crate::threads::job_now(j) {
+            self.put(i, "now_full", crate::threads::job_now_full(j, &line));
+            self.put(i, "now", Some(line));
         }
     }
 
@@ -413,7 +421,7 @@ impl Slots {
             let mut d = json!({"index": i, "notes": notes[notes.len().saturating_sub(40)..]});
             let m = d.as_object_mut().unwrap();
             m.extend(pick_keys(&plan[i], &["started", "finished", "dur_ms", "failed_at", "fail_reason"]));
-            for k in ["summary", "error", "body", "now", "substeps"] {
+            for k in ["summary", "error", "body", "now", "now_full", "substeps"] {
                 if let Some(v) = self.rows[i].shift_remove(k) {
                     m.insert(k.into(), v);
                 }
@@ -449,6 +457,61 @@ mod tests {
         assert_eq!(d["plan"][0]["t"], "화면 짜기");
         assert_eq!((&d["plan"][0]["s"], &d["plan"][1]["s"], &d["plan"][1]["who"]), (&json!("d"), &json!("c"), &json!("Claude")));
         assert_eq!(d["missions"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_running_mission_sends_its_long_line_whole() {
+        let s = memory_store();
+        let p = s.add_job(NewJob { title: "앱".into(), kind: Some("project".into()), status: "running".into(), ..Default::default() });
+        let m = s.add_job(NewJob { title: "서버".into(), kind: Some("mission".into()), parent: Some(p), status: "queued".into(), ..Default::default() });
+        s.add_job(NewJob { title: "화면".into(), kind: Some("mission".into()), parent: Some(p), status: "queued".into(), ..Default::default() });
+        s.update_job(m, json!({"status": "running"}));
+        let long = "빠진 자료를 넣고 순서를 맞췄어요 ".repeat(5) + "끝";
+        s.note(m, &long);
+        let j = s.job(p).unwrap();
+        let plan = s.job_public(&j)["plan"].as_array().unwrap().clone();
+        let (steps, _) = s.job_step_details(&j, &plan);
+        assert!(st(&steps[0]["now"]).ends_with('…'));
+        assert_eq!(steps[0]["now_full"], json!(long));
+    }
+
+    #[test]
+    fn a_step_just_begun_sends_its_long_line_whole() {
+        let long = "빠진 자료를 넣고 순서를 맞췄어요 ".repeat(5) + "끝";
+        let (before, after) = (json!([{"t": "읽기", "s": "c"}, {"t": "쓰기", "s": "w"}]), json!([{"t": "읽기", "s": "d"}, {"t": "쓰기", "s": "c"}]));
+        for split in [true, false] {
+            let s = memory_store();
+            let kind = split.then(|| "project".to_string());
+            let top = s.add_job(NewJob { title: "앱".into(), kind, status: "running".into(), ..Default::default() });
+            let id = match split {
+                true => {
+                    s.add_job(NewJob { title: "서버".into(), kind: Some("mission".into()), parent: Some(top), status: "queued".into(), ..Default::default() })
+                }
+                false => top,
+            };
+            s.update_job(id, json!({"status": "running", "plan": before}));
+            s.note(id, &long);
+            s.update_job(id, json!({"plan": after})); // 단계만 넘어가고 새 단계의 기록은 아직 없다
+            let j = s.job(top).unwrap();
+            let plan = s.job_public(&j)["plan"].as_array().unwrap().clone();
+            let (steps, _) = s.job_step_details(&j, &plan);
+            assert_eq!((&steps[0]["notes"][0]["t"], &steps[1]["notes"]), (&json!(long), &json!([])), "나눠 맡음 {split}");
+            assert!(st(&steps[1]["now"]).ends_with('…'), "나눠 맡음 {split}");
+            assert_eq!(steps[1]["now_full"], json!(long), "나눠 맡음 {split}");
+        }
+    }
+
+    #[test]
+    fn a_long_line_goes_out_both_cut_and_whole() {
+        let s = memory_store();
+        let id = s.add_job(NewJob { title: "글".into(), status: "running".into(), ..Default::default() });
+        s.note(id, "초안을 쓰고 있어요");
+        assert!(s.job_public(&s.job(id).unwrap())["now_full"].is_null());
+        let long = "계획을 함께 봤어요: ".to_string() + &"빠진 자료를 넣고 순서를 맞췄어요 ".repeat(5) + "끝";
+        s.note(id, &long);
+        let d = s.job_public(&s.job(id).unwrap());
+        assert!(st(&d["now"]).ends_with('…'));
+        assert_eq!(d["now_full"], json!(long));
     }
 
     #[test]

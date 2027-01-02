@@ -90,8 +90,13 @@ pub fn unwrap(raw: &str) -> String {
 
 /// 작업 폴더 기준의 온전한 자리. 이 PC 디스크의 여느 자리가 아니면 None. 윈도우 밖에서도 \ 를 폴더 나눔으로 읽는다.
 pub fn full(place: &str) -> Option<PathBuf> {
+    in_dir(&conf::work_dir(), place)
+}
+
+/// 도구 기록의 상대 경로는 도구를 실행한 폴더에서부터 읽는다.
+pub(crate) fn in_dir(dir: &Path, place: &str) -> Option<PathBuf> {
     let p = if cfg!(windows) { place.to_string() } else { place.replace('\\', "/") };
-    paths::plain(place).then(|| conf::work_dir().join(p))
+    paths::plain(place).then(|| dir.join(p))
 }
 
 /// 링크를 풀고 군더더기(`\\?\`)를 뗀 진짜 자리. 없는 파일이면 None.
@@ -154,6 +159,11 @@ pub fn find(place: &str) -> Option<PathBuf> {
 // ---------------------------------------------------------------- 내줘도 되는 파일인가
 /// 결과로 보일 수 있는 파일. 작업 폴더 밖, plop 의 자료, 비밀로 보이는 이름, 너무 크거나 빈 것은 아니다.
 pub fn look(place: &str) -> Option<Found> {
+    fits(workspace_path(place)?)
+}
+
+/// 결과와 같은 범위에서만 작업 설정을 확인한다. 내려받을 수 있는 파일 종류는 늘리지 않는다.
+pub(crate) fn workspace_path(place: &str) -> Option<PathBuf> {
     if place.is_empty() || has(&SECRET, place) {
         return None;
     }
@@ -163,7 +173,7 @@ pub fn look(place: &str) -> Option<Found> {
     if hidden || has(&SECRET, &inner.to_string_lossy()) || ours(&p) {
         return None;
     }
-    fits(p)
+    Some(p)
 }
 
 /// 일의 결과로 보일 수 있는 파일. 작업 폴더 밖이라도 찾아 주는 폴더(문서, 다운로드 …)에 있는 그림·영상·소리·문서면 보인다.
@@ -179,7 +189,8 @@ fn ours(p: &Path) -> bool {
     root(conf::data()).is_some_and(|d| p.starts_with(d))
 }
 
-fn fits(p: PathBuf) -> Option<Found> {
+/// 열어 보일 수 있는 종류와 크기인가. 어디에 있는 파일인지는 부르는 쪽이 정한다.
+pub(crate) fn fits(p: PathBuf) -> Option<Found> {
     let (kind, ctype) = kind_of(&p)?;
     let meta = std::fs::metadata(&p).ok().filter(|m| m.is_file())?;
     let limit = match kind {

@@ -40,13 +40,13 @@ pub enum Why {
 const SAY: [(Why, &str, &str, &str); 9] = [
     (Why::User, "user", "멈춰 뒀어요.", "이어서 하기를 누르면 하던 데서 이어 해요."),
     (Why::Still, "still", "이어 해도 자꾸 같은 데서 멈춰서 세워 뒀어요.", "이어서 하기를 누르면 다시 해 봐요."),
-    (Why::Broken, "broken", "세 번 멈췄는데 까닭을 찾지 못해 세워 뒀어요.", "이어서 하기를 누르면 다시 해 봐요."),
-    (Why::Limit, "limit", "{who} 사용 한도가 차서 쉬고 있어요. {when}쯤 저절로 이어 해요.", ""),
-    (Why::Share, "share", "대화에 쓸 몫을 남겨 두려고 쉬고 있어요. {when}쯤 저절로 이어 해요.", "이어서 하기를 누르면 지금 해요."),
-    (Why::Eyes, "eyes", "결과를 확인할 AI 의 사용 한도가 차서 쉬고 있어요. {when}쯤 저절로 이어 해요.", ""),
-    (Why::Net, "net", "인터넷 연결을 기다리고 있어요. 이어지면 저절로 이어 해요.", ""),
-    (Why::Login, "login", pc!("PC 에서 {who} 로그인을 해 주세요. 되면 저절로 이어 해요."), ""),
-    (Why::Disk, "disk", pc!("PC 의 저장 공간이 모자라 멈췄어요. 자리가 나면 저절로 이어 해요."), ""),
+    (Why::Broken, "broken", "세 번 멈췄지만 원인을 찾지 못해 중지했어요.", "이어서 하기를 누르면 다시 해 봐요."),
+    (Why::Limit, "limit", "{who} 사용 한도가 차서 대기 중이에요. {when}쯤 자동으로 이어서 해요.", ""),
+    (Why::Share, "share", "대화에 쓸 사용량을 남겨 두려고 대기 중이에요. {when}쯤 자동으로 이어서 해요.", "이어서 하기를 누르면 지금 해요."),
+    (Why::Eyes, "eyes", "결과를 확인할 AI 의 사용 한도가 차서 대기 중이에요. {when}쯤 자동으로 이어서 해요.", ""),
+    (Why::Net, "net", "인터넷 연결을 기다리고 있어요. 연결되면 자동으로 이어서 해요.", ""),
+    (Why::Login, "login", pc!("PC 에서 {who} 로그인을 해 주세요. 로그인하면 자동으로 이어서 해요."), ""),
+    (Why::Disk, "disk", pc!("PC 저장 공간이 부족해 멈췄어요. 공간이 확보되면 자동으로 이어서 해요."), ""),
 ];
 
 impl Why {
@@ -179,6 +179,12 @@ fn in_line(j: &Row) -> Value {
     json!({"status": "queued", "step": 1, "error": null, "followup": followup::next_words(j)})
 }
 
+/// 필수 질문은 카드 자체가 대기 기록이다. 멈추기 단추와 별개로, 답이 와야만 줄에서 풀린다.
+pub fn for_reply(app: &A, jid: i64) {
+    desk(app).halt(jid, Halt::Hold);
+    threads::touched(app);
+}
+
 /// 하던 일을 세워 줄에 둔다. 사용자가 멈춘 것은 다른 까닭이 덮지 않는다.
 pub fn put(app: &A, jid: i64, h: &Hold) {
     let _g = app.store.lock();
@@ -192,6 +198,7 @@ pub fn put(app: &A, jid: i64, h: &Hold) {
 
 /// 멈추라고 한 일의 AI 가 꺼졌다: 하던 데서 이을 수 있게 줄에 세운다. 그사이 끝났거나 그만둔 일이면 멈춤 표시만 지운다.
 pub fn parked(app: &A, jid: i64) {
+    let _g = app.store.lock();
     let Some(j) = app.store.job(jid) else { return };
     match j.s("status") {
         "running" => {

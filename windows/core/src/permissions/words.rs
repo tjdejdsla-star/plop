@@ -22,6 +22,14 @@ pub static SECRET_FILE: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// 공백·괄호가 든 파일 이름도 인자 하나다. 코드 한가운데의 item.key 는 이름의 끝이 아니다.
+static FILE_END: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r"(?i)\.(?:key|pem|p8|p12|pfx|ppk|jks|keystore|kdbx|env)(?:\.[\w-]+)*$",
+        r"|(?:secret|credential|token|passw(?:or)?d|oauth)[\w. ()\[\]{}-]*\.(?:json|txt|plist|ya?ml|ini|cfg|conf|db|sqlite)$",
+    ))
+});
+
 /// 브라우저가 로그인과 확장의 자료를 두는 폴더(윈도우)
 static BROWSERS: LazyLock<Regex> = LazyLock::new(|| {
     re(concat!(
@@ -65,6 +73,15 @@ pub fn filled(text: &str, word: &str) -> Vec<String> {
     out.split_off(1)
 }
 
+/// 확장자 전체를 풀면 인증값을 담은 설정이나 패치도 지나간다.
+pub(super) static ORDINARY: LazyLock<Regex> = LazyLock::new(|| {
+    re(concat!(
+        r"(?i)^(?:(?:design[-_]tokens|tokenizer(?:_config)?)\.json|",
+        r"(?:password|token|oauth|secret)[-_ ](?:guide|manual|안내|사용법)\.(?:txt|pdf|html?)|",
+        r"(?:password|token|oauth|secret)[-_](?:fix|test|docs)\.(?:diff|patch))$",
+    ))
+});
+
 /// 비밀 파일이 얽힌 낱말인가.
 pub fn secret(word: &str) -> bool {
     let w = word.replace('\\', "/");
@@ -74,7 +91,7 @@ pub fn secret(word: &str) -> bool {
         return true;
     }
     if w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
-        SECRET_FILE.is_match(&w) || masked(&w)
+        FILE_END.is_match(&w) || SECRET_FILE.is_match(&w) || masked(&w)
     } else {
         SECRET.is_match(&w) || masked(&w)
     }

@@ -1,4 +1,5 @@
 //! 한 번의 요청을 통과시키거나, 거절하거나, 카드로 묻는다. 어느 쪽이든 asks 에 한 줄 남는다.
+mod wait;
 use super::card::{self, Face};
 use super::classify::{classify, shell_of};
 use super::command::Desk;
@@ -13,9 +14,10 @@ use crate::util::{cut, now, st, truthy};
 use crate::{app::A, conf, lastask};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
+pub use wait::{poll, tick, wait};
 
 pub const BLOCKED: &str = "설정에서 금지";
-const DIM: &str = "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요.";
+const DIM: &str = "plop이 명령 내용을 모두 확인하지 못해서, 실행해도 되는지 물어요.";
 const STOPPED: &str = "모두 맡기기: 안전선";
 const RULED: &str = "내 기능의 규칙";
 const TRYING: &str = "검토 중에는 하지 않음";
@@ -159,8 +161,8 @@ pub fn elsewhere(app: &A, call: &Call<'_>, from: String, engine: &str, cwd: &str
     case.from = from;
     let left = match case.kind {
         _ if case.c["outside_asks"] == false => Some("설정에서 꺼 둠"),
-        _ if THEIRS.contains(&call.tool) => Some("고르거나 답해야 하는 물음"),
-        Kind::Lifeline => Some("Claude·plop·바깥 연결 끄기"),
+        _ if THEIRS.contains(&call.tool) => Some("선택하거나 답해야 하는 질문"),
+        Kind::Lifeline => Some("Claude·plop·원격 연결 끄기"),
         Kind::Hub => Some("plop 자신을 건드림"),
         _ if pressgate::outside(app, &case.g, call, &case.cwd) => Some("앱 화면 누르기"),
         _ => None,
@@ -233,7 +235,7 @@ fn tells(app: &A, call: &Call, g: &Ground, cwd: &Spot) -> Seen {
 }
 
 impl Case<'_> {
-    /// Auto 는 사용자 몫으로 남기는 대신 바로 묻는다.
+    /// 대상이 확인된 한 동작만 그 자리에서 묻는다.
     fn ask_at_the_door(mut self, by_hand: &str) -> Decision {
         if let Some(m) = self.stop().filter(|_| self.how == Mode::Allow) {
             return self.record("denied", STOPPED, Some(m));
@@ -256,11 +258,19 @@ impl Case<'_> {
         let level = self.policy.level;
         let no = if self.how == Mode::Block { None } else { pressgate::door(self.app, &self.g, self.call, &self.cwd, level) };
         if let Some(no) = no {
-            if level < Level::Super && !no.by_hand.is_empty() {
+            if !no.by_hand.is_empty() && !self.job.as_ref().is_some_and(|j| j.s("kind") == "review") {
+                // 맡긴 일은 멈추지 않는다. 누르지 않고 사용자 몫으로 적어 둔 채 나머지를 끝까지 한다
+                if let Some(j) = self.super_job().filter(|j| !caged::holds(self.app, j.i("id"))) {
+                    lastask::by_hand(&self.app.store, j, &no.by_hand);
+                    return self.record("denied", no.note, Some(no.say));
+                }
+                if level == Level::Super && no.personal {
+                    if let Some(j) = self.job.as_ref().filter(|j| !caged::holds(self.app, j.i("id"))) {
+                        let say = crate::choice::personal(&self.app.store, j, &no.by_hand);
+                        return self.record("denied", no.note, Some(say));
+                    }
+                }
                 return self.ask_at_the_door(&no.by_hand);
-            }
-            if let Some(j) = self.once_at_the_end().filter(|_| !no.by_hand.is_empty()) {
-                lastask::by_hand(&self.app.store, j, &no.by_hand);
             }
             return self.record("denied", no.note, Some(no.say));
         }
@@ -276,6 +286,35 @@ impl Case<'_> {
         if level >= Level::Auto && self.call.job.is_some_and(|j| caged::holds(self.app, j)) {
             return self.in_the_cage();
         }
+        // 수퍼에서도 앱 전송은 일반 자동 허용·기억한 허용·다시 하기보다 먼저 검토한다.
+        // 차단과 격리는 유지하고, 마지막 카드에서 받은 일회 허락만 쓴다.
+        if let Some(j) = self.job.as_ref().filter(|j| j.s("kind") != "quick") {
+            if let Some(dest) = super::apple_upload(self.call.tool, self.call.input, &self.cwd) {
+                if dest != crate::ship::review::Destination::Unverified && lastask::take(&self.app.store, j, self.call.tool, self.call.input, &self.cwd) {
+                    return self.record("allowed", "마지막 확인에서 이번만 허용", None);
+                }
+                return self.for_the_end(j, Some(dest));
+            }
+            // 함께 실행한 동작에 따라 분류가 달라져도 전체 명령이 같은 설치는 한 번만 한다.
+            if super::installation_in(self.call.tool, self.call.input).is_some() {
+                // 결과 카드에서 승인한 Mac 설치는 일반 명령으로 분류돼도 중복 판정 전에 허락을 쓴다.
+                let local_mac = super::local_mac_install(self.call.tool, self.call.input).is_some();
+                let eligible = local_mac || matches!(self.kind, Kind::Send | Kind::System) || self.super_job().is_some();
+                if eligible && lastask::take(&self.app.store, j, self.call.tool, self.call.input, &self.cwd) {
+                    return self.record("allowed", "마지막 확인에서 이번만 허락", None);
+                }
+                if lastask::install_sent(&self.app.store, j, self.call.tool, self.call.input, &self.cwd) {
+                    return self.record("denied", "이미 확인한 설치", Some("설치를 반복하지 말고 앞선 실행 결과를 확인하세요.".into()));
+                }
+                if let Some(why) = lastask::install_mismatch(&self.app.store, j, self.call.tool, self.call.input, &self.cwd) {
+                    return self.record("denied", "허용한 설치와 요청이 달라요", Some(why));
+                }
+                // 원본을 갱신하는 설치는 보고 전에 바로 요청해도 같은 한 번의 허락을 거친다.
+                if local_mac && self.super_job().is_some() {
+                    return self.for_the_end(j, None);
+                }
+            }
+        }
         if self.how == Mode::Allow {
             if level == Level::Super && self.beyond() {
                 return self.record("allowed", kept::PASSED, None);
@@ -288,8 +327,8 @@ impl Case<'_> {
             }
             self.how = Mode::Ask; // 검토 AI 의 판단이 안 서면 사람에게
         }
-        if self.once_at_the_end().is_some_and(|j| lastask::take(&self.app.store, j, self.call.tool, self.call.input, &self.cwd)) {
-            return self.record("allowed", "마지막 확인에서 이번만 허락", None);
+        if self.super_job().is_some_and(|j| lastask::take(&self.app.store, j, self.call.tool, self.call.input, &self.cwd)) {
+            return self.record("allowed", "마지막 확인에서 이번만 허용", None);
         }
         if let Some(d) = self.remembered() {
             return d;
@@ -298,28 +337,28 @@ impl Case<'_> {
         if self.call.job.is_some_and(|j| again::take(&self.app.store, j, self.call.tool, self.call.input)) {
             return self.record("allowed", "사람이 '다시 하기'로 이번만 허용", None);
         }
-        match self.once_at_the_end() {
-            Some(j) => self.for_the_end(j),
+        match self.super_job() {
+            Some(j) => self.for_the_end(j, None),
             None => self.put_card(),
         }
     }
 
-    /// 하는 동안 묻지 않고 마지막 카드 한 장으로 여쭙는 일인가.
-    fn once_at_the_end(&self) -> Option<&Row> {
+    fn super_job(&self) -> Option<&Row> {
         self.job.as_ref().filter(|j| lastask::fits(self.policy.level, j))
     }
 
     /// 묻는 대신 하지 않고 적어 둔다.
-    fn for_the_end(&self, j: &Row) -> Decision {
+    fn for_the_end(&self, j: &Row, apple: Option<crate::ship::review::Destination>) -> Decision {
         let (title, more) = self.words();
         let more = Value::Object(more);
         let d = lastask::Deed {
             title: &title,
             ask: st(&more["plain"]["text"]),
-            why: st(&more["say"]),
+            why: &plain::meant(st(&more["say"]), j),
             line: st(&more["plain"]["line"]),
             detail: if truthy(&more["detail"]) { st(&more["detail"]) } else { &self.face.what },
-            out: self.kind == Kind::Outbox || more["plain"]["out"] == true,
+            apple,
+            out: self.kind == Kind::Outbox || more["plain"]["out"] == true || apple.is_some(),
             grave: self.kind == Kind::Delete,
             dim: self.dim,
             blind: lastask::blind(j),
@@ -397,7 +436,8 @@ impl Case<'_> {
     fn words(&self) -> (String, Map<String, Value>) {
         let mut more = card::explain(&self.g, self.kind, self.call.tool, self.call.input);
         let say = more.get("say").and_then(Value::as_str).unwrap_or("").to_string();
-        let at = plain::Scene { app: Some(self.app), g: &self.g, kind: self.kind, cwd: &self.cwd, say: &say };
+        let doing = plain::doing(self.job.as_ref());
+        let at = plain::Scene { app: Some(self.app), g: &self.g, kind: self.kind, cwd: &self.cwd, say: &say, doing: &doing };
         let Some(p) = plain::make(&at, self.call.tool, self.call.input) else { return (self.face.title.clone(), more) };
         more.insert("plain".into(), p.json());
         (p.text, more)
@@ -442,68 +482,17 @@ impl Case<'_> {
     /// 묻지 않고 정한 것도 기록에 한 줄 남긴다.
     fn record(&self, status: &str, note: &str, deny: Option<String>) -> Decision {
         let t = now();
+        // 묻지 않은 동작은 일의 기록과 허용 내역에 같은 이름을 쓴다. 세부 내용은 원래 입력에 남긴다.
+        let what = doing::service_step(self.call.tool, self.call.input).unwrap_or(&self.face.what);
         let id = self.app.store.ins(
             "INSERT INTO asks(job_id,kind,title,what,frm,mac,status,tool_name,tool_input,note,blocking,created,decided,sig,cat) VALUES(?,?,?,?,?,0,?,?,?,?,1,?,?,?,?)",
-            rusqlite::params![self.call.job, self.face.kind, self.face.title, self.face.what, self.from, status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
+            rusqlite::params![self.call.job, self.face.kind, self.face.title, what, self.from, status, self.call.tool, self.raw, note, t, t, self.sig(), self.kind.public().id()],
         );
         // 마지막 카드에 적어 둔 것은 거기서 쉬운 말로 남겼다
         if let Some(j) = self.call.job.filter(|_| note != lastask::NOTE) {
-            self.app.store.note_quiet(j, &card::noted(note, &doing::of(&self.g, self.call.tool, self.call.input, &self.face.what)));
+            self.app.store.note_quiet(j, &card::noted(note, &doing::of(&self.g, self.call.tool, self.call.input, what)));
         }
         let strong = self.policy.level == Level::Super && status == "allowed";
         Decision { id, verdict: deny.map_or(Verdict::Allow, Verdict::Deny), strong }
-    }
-}
-
-/// 답이 난 카드 → AI 에게 줄 말.
-fn answer(a: &Row) -> Result<(), String> {
-    match a.s("status") {
-        "allowed" => Ok(()),
-        "expired" => Err(EXPIRED.into()),
-        _ => Err(match a.s("note") {
-            "" => REFUSED.into(),
-            note => format!("{REFUSED} 사용자의 말: {note}"),
-        }),
-    }
-}
-
-/// 카드를 낸 뒤에 그 일이 끝났거나 멈췄는가(기다리는 쪽이 사라졌다).
-fn over(job: &Row, ask: &Row) -> bool {
-    match job.s("status") {
-        "canceled" => true,
-        "done" | "failed" => job.f("finished") > ask.f("created"),
-        _ => false,
-    }
-}
-
-/// 답이 날 때까지(또는 seconds 초) 기다린다. 물은 일이 이미 멈췄으면 카드를 거둔다.
-pub fn poll(app: &A, ask: i64, seconds: f64) -> Option<Row> {
-    let s = &app.store;
-    let a = if seconds > 0.0 { s.wait_ask(ask, seconds) } else { s.ask(ask) }?;
-    if a.s("status") == "pending" && a.b("blocking") && a.oi("job_id").and_then(|j| s.job(j)).is_some_and(|j| over(&j, &a)) {
-        s.expire_ask(ask);
-        return s.ask(ask);
-    }
-    Some(a)
-}
-
-/// 카드의 답을 기다린다. 일이 멈추면 카드를 거두고 끝낸다.
-pub fn wait(app: &A, ask: i64) -> Result<(), String> {
-    loop {
-        match poll(app, ask, STEP) {
-            Some(a) if a.s("status") == "pending" => {}
-            Some(a) => return answer(&a),
-            None => return Err(EXPIRED.into()),
-        }
-    }
-}
-
-/// 기한이 지난 카드를 닫고, 물은 일이 이미 멈춘 카드를 거둔다.
-pub fn tick(app: &A) {
-    app.store.expire_asks();
-    for a in app.store.q("SELECT * FROM asks WHERE status='pending' AND blocking=1 AND job_id IS NOT NULL", []) {
-        if app.store.job(a.i("job_id")).is_some_and(|j| over(&j, &a)) {
-            app.store.expire_ask(a.i("id"));
-        }
     }
 }

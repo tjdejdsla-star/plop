@@ -1,7 +1,7 @@
 /* 답을 내용에 맞는 모양으로 (richtalk-1225, 서버 richtalk.py 의 글 덩이). 서버가 고른 모양(look)대로 그린다. 받은 것은 모두 글로만 넣는다. */
-function richBlocks(t){ const b=t&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.length?b:null }
+function richBlocks(t){ const b=t&&!t.lead&&t.done!==false&&Array.isArray(t.blocks)?t.blocks:[]; return b.length?b:null }
 /* 아직 쓰는 중이라 덩이가 없는 답: 굵은 글씨, 링크, 표가 든 글이 있으면 그것을(text 는 표시를 뗀 글) */
-function richText(t){ return t.rich||t.text||'' }
+function richText(t){ return t.lead?plopT(t.lead.say)+'\n\n'+(t.lead.body||''):t.rich||t.text||'' }   // lead: 본체가 나눠 준 안내 줄. 첫 문단(어느 스레드인지)은 has-lead 가 흐리게 놓는다
 /* 놓은 답에 글 꼴을 입히고 딸린 파일을 붙인다. 내 말풍선에는 붙여 보낸 사진과 영상을. 어느 화면의 말풍선이나 이 한 벌이다 */
 const tkEsc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const richData=v=>v?tkEsc(JSON.stringify(v)):'';
@@ -118,7 +118,7 @@ function rtVersus(b,set){
 }
 /* 만든 그림과 화면. 놓는 모양(look)은 서버가 수와 설명을 보고 정하고(saying.py), 크기는 그림의 비율대로 여기서 맞춘다 */
 // 같은 결과의 표지와 부록은 한 자리를 쓴다. 전체 화면에서는 원본을 모두 넘겨 볼 수 있다.
-const rtPaneNames={try:'시험 화면',page:'웹페이지',compare:'전후 사진',photos:'사진',video:'영상',
+const rtPaneNames={try:'테스트 화면',page:'웹페이지',compare:'전후 사진',photos:'사진',video:'영상',
   'more-video':'영상','more-photos':'원본 사진'};
 // 전후 한 벌을 쪼개거나 이름이 다른 두 장을 임의로 연결하지 않는다.
 function rtComparisons(items){
@@ -433,11 +433,16 @@ function rtStat(rows){
 }
 /* 답에 적힌 스레드 이름. 누르면 그 스레드: 넓은 화면은 옆 창(actions.js), 폰은 그 화면으로(page.html 의 roomSay) */
 function rtThread(title,id){
-  const it=h('button','rt-th'); it.type='button'; it.dataset.do='thread'; it.dataset.id=id; it.setAttribute('aria-label',title+' 열기');
+  const it=h(id?'button':'span','rt-th'); it.title=title;   // 번호가 없으면 갈 곳 없이 이름만 구별한다
+  if(id){ it.type='button'; it.dataset.do='thread'; it.dataset.id=id; it.setAttribute('aria-label',title+' 열기') }
   it.append(rtSvg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'}),h('span',null,title));
   it.firstChild.append(rtSvg('path',{d:'M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z'}));
   return it;
 }
+/* 안내 한 줄. 줄 전체가 단추이거나 누를 것이 없는 자리라 이름표는 누르지 않는다 */
+function rtSay(say){ return mdInline(h('span','rt rt-say'),plopT(say).replace(/\(plop:thread\/\d+\)/g,'(plop:thread/0)')).outerHTML }
+/* 어느 스레드에 답장했는지. 말마다 이름이 놓이는 차례가 달라 문장을 먼저 옮기고 이름표를 끼운다 */
+function rtReplyTo(title){ const [a,b='']=plopT('{1}에 답장','\n').split('\n'), it=h('span','rt rt-say'); it.append(a,rtThread(title,0),b); return it.outerHTML }
 function rtLink(x){
   const a=rtOut('rt-lk',x.url), s=h('span'); s.append(h('span','rt-nm',x.title)); if(x.site&&x.site!==x.title) s.append(h('span','rt-sy',x.site));
   a.append(s,rtIcon('M6 3.5 10.5 8 6 12.5',16)); return a;

@@ -12,7 +12,7 @@ use crate::util::*;
 use crate::{conf, note};
 use std::path::{Path, PathBuf};
 
-const NO_SITE: &str = "작업 자리를 내지 못해 원래 폴더에서 바로 해요.";
+const NO_SITE: &str = "별도 작업 폴더를 만들지 못해 원래 폴더에서 바로 작업해요.";
 /// 원본에서 사람이 고치던 파일을 AI 에게 알려 줄 수
 const DIRTY_MAX: usize = 20;
 
@@ -49,7 +49,7 @@ pub fn enter(app: &A, j: &Row, home: PathBuf) -> PathBuf {
         stand
     });
     got.unwrap_or_else(|why| {
-        note!("자리를 내지 못했어요: {why}");
+        note!("작업 폴더를 만들지 못했어요: {why}");
         app.store.note_quiet(j.i("id"), NO_SITE);
         home
     })
@@ -194,7 +194,7 @@ fn free_branch(top: &Path, job: i64, prefix: &str, old: Option<&Site>) -> Result
     let used = |b: &String| open.lines().any(|l| l.strip_prefix("branch refs/heads/") == Some(b));
     let kept = old.map(|s| s.branch.clone()).filter(|b| !b.is_empty());
     let names = kept.into_iter().chain([format!("{prefix}{job}")]).chain((2..10).map(|n| format!("{prefix}{job}-{n}")));
-    names.into_iter().find(|b| !used(b)).ok_or_else(|| "쓸 수 있는 가지 이름이 없어요".into())
+    names.into_iter().find(|b| !used(b)).ok_or_else(|| "쓸 수 있는 브랜치 이름이 없어요".into())
 }
 
 fn free_name(top: &Path, taken: &[String]) -> String {
@@ -216,5 +216,5 @@ fn free_dir(under: &Path, name: &str) -> Result<PathBuf, String> {
         }
         !d.exists()
     };
-    names.map(|n| under.join(n)).find(free).ok_or_else(|| "자리를 낼 폴더를 비우지 못했어요".into())
+    names.map(|n| under.join(n)).find(free).ok_or_else(|| "작업 폴더를 만들 위치를 비우지 못했어요".into())
 }

@@ -17,7 +17,7 @@ fn what_is_attached_is_read_from_the_list_of_the_ai() {
     crate::temp::shared_data("connectors");
     let s = memory_store();
     assert_eq!(status(&s)["items"][0]["state"], "unknown");
-    assert_eq!(line(&s), "바깥 연결: 캘린더 아직 알아보지 않음, 메일 아직 알아보지 않음, 드라이브 아직 알아보지 않음");
+    assert_eq!(line(&s), "외부 연결: 캘린더 아직 알아보지 않음, 메일 아직 알아보지 않음, 드라이브 아직 알아보지 않음");
     seen(&s, &[CALENDAR, MAIL, ("notes", "ready")]);
     let v = status(&s);
     let state: Vec<&str> = v["items"].as_array().unwrap().iter().map(|i| st(&i["state"])).collect();

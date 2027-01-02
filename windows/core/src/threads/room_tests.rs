@@ -18,7 +18,7 @@ fn a_request_shows_where_it_went_and_how_it_ended() {
     let got = room(&s);
     assert_eq!(got.iter().map(|i| st(&i["k"])).collect::<Vec<_>>(), ["me", "sent", "start", "done"]);
     assert_eq!((st(&got[0]["text"]), st(&got[0]["via"])), ("준비물 정리", "room"));
-    assert_eq!((st(&got[3]["text"]), st(&got[3]["meta"]["time"])), ("챙길 것을 적었어요", "1분 안쪽"));
+    assert_eq!((st(&got[3]["text"]), st(&got[3]["meta"]["time"])), ("챙길 것을 적었어요", "1분 미만"));
     assert_eq!(st(&summary(&got)["last"]), "준비물 끝났어요");
 }
 
@@ -94,7 +94,7 @@ fn a_choice_is_told_with_its_answers_and_then_with_the_one_picked() {
     let ask = got.iter().find(|i| i["k"] == "ask").unwrap();
     assert_eq!((st(&ask["what"]), st(&ask["pick"]), num(&ask["at"])), ("어느 가방?", "작은 가방", 5000.0));
     assert_eq!(ask["chose"], true);
-    assert!(!got.iter().any(|i| i["text"] == "작은 가방으로"), "물음에 글로 한 답은 물음 아래에 이미 있다");
+    assert!(!got.iter().any(|i| i["text"] == "작은 가방으로"), "질문에 글로 한 답은 질문 아래에 이미 있다");
 }
 
 #[test]

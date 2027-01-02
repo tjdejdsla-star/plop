@@ -7,7 +7,6 @@
 //! 저장하지 않고 흘려보낸다. 글은 HOLD 보다 빨리 바뀌지 않게 여기서 늦추니, 화면은 받는 대로 바꾸면 된다.
 use super::{drop, marks, Turn};
 use crate::engines::Event;
-use crate::permissions::services;
 use crate::prelude::*;
 use crate::store::scrub;
 use regex::Regex;
@@ -111,10 +110,13 @@ fn of_tool(name: &str, input: &Value) -> Option<Line> {
         }
         "webfetch" | "web_fetch" | "fetch" | "read_url_content" | "open_page" => page(given(&["url", "uri"])),
         "read" | "read_file" | "view_file" | "notebookread" => file(given(&["file_path", "path", "absolutepath", "notebook_path"])),
-        "glob" | "grep" | "ls" | "search" | "find_by_name" | "grep_search" | "list_dir" | "list_directory" => ("find", "파일 찾는 중".into()),
+        "glob" | "grep" | "search" | "find_by_name" | "grep_search" => ("find", "파일 찾는 중".into()),
         "bash" | "run_command" | "command_execution" | "execute" | "shell" | "exec" => ("run", "컴퓨터에서 확인하는 중".into()),
-        low if low.starts_with("mcp__") => ("link", format!("{} 보는 중", services::service(name)?)),
-        _ => return None,
+        low => {
+            let linked = low.starts_with("mcp__");
+            let step = crate::permissions::step_for(name, input)?;
+            (if linked { "link" } else { "find" }, crate::threads::text::going(step.strip_suffix('기')?))
+        }
     })
 }
 
@@ -195,7 +197,8 @@ impl Doing {
         let is = |mark: &str| text.contains(mark);
         let say = match () {
             _ if is(marks::WHEN) => "예약하는 중",
-            _ if is(marks::KEEP) => "적어 두는 중",
+            _ if is(marks::KEEP) => "기록하는 중",
+            _ if is(marks::ANSWER) && !is(marks::TASK) => "답을 살펴보는 중",
             _ => "맡길 일 정리하는 중",
         };
         self.say(("hand", say.into()), true);
@@ -267,12 +270,31 @@ mod tests {
             ["‘여름 캠프 계획’ 읽는 중", "문서 읽는 중", "파일 읽는 중", "웹 페이지 읽는 중", "코드 읽는 중", "‘장보기’ 읽는 중"]
         );
         assert_eq!(of_tool("Grep", &json!({"pattern": "x"})).unwrap().1, "파일 찾는 중");
-        assert_eq!(of_tool("mcp__claude_ai_Google_Calendar__list_events", &json!({})).unwrap().1, "캘린더 보는 중");
+        assert_eq!(of_tool("mcp__claude_ai_Google_Calendar__list_events", &json!({})).unwrap().1, "일정 목록 보는 중");
+        assert_eq!(of_tool("mcp__blog__listPosts", &json!({})).unwrap().1, "글 목록 보는 중");
+        assert_eq!(of_tool("mcp__wiki__search-pages", &json!({})).unwrap().1, "페이지 찾는 중");
+        assert_eq!(of_tool("list_dir", &json!({})).unwrap().1, "폴더 내용 보는 중");
         assert_eq!(of_tool("TodoWrite", &json!({})), None);
         let starts = |text: &str, look: bool| first(&Turn { text: text.into(), look, ..Default::default() })[0].1.clone();
         assert_eq!(starts("커피 원두 어떻게 보관해", false), "생각하는 중");
         assert_eq!(starts("https://www.example.com/a 이거 어때", false), "example.com 읽는 중");
         assert_eq!((starts("https://youtu.be/abcdefghijk", false), starts("서점 찾아 줘", true)), ("영상 보는 중".into(), "다시 찾아보는 중".into()));
+    }
+
+    #[test]
+    fn live_service_actions_match_their_inputs() {
+        for (tool, input, now) in [
+            ("mcp__codex_apps__gmail_send_email", json!({}), "메일 보내는 중"),
+            ("mcp__gmail__createDraft", json!({}), "메일 초안 저장하는 중"),
+            ("mcp__claude_ai_Gmail__search_threads", json!({}), "메일 찾는 중"),
+            ("mcp__google_calendar__create_event", json!({}), "일정 만드는 중"),
+            ("mcp__google_calendar__create_event", json!({"attendees":["test@example.com"]}), "일정 초대 보내는 중"),
+            ("mcp__calendar__rsvp", json!({"response":"declined"}), "초대 거절하는 중"),
+            ("mcp__google_drive__share_file", json!({}), "파일 공유하는 중"),
+        ] {
+            assert_eq!(of_tool(tool, &input), Some(("link", now.into())), "{tool}");
+        }
+        assert!(of_tool("mcp__gmail__delete_and_list_messages", &json!({})).is_none());
     }
 
     #[test]

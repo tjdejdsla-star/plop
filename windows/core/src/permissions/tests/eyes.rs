@@ -105,9 +105,91 @@ impl Try {
     }
 }
 
+#[test]
+fn long_note_keeps_key_files_protected() {
+    let t = bench();
+    let note = "sample = '''if item.key == row.first?.key {\n  show(item.key, Self.key(value))\n}\nlet label = item.key == list.first?.key ? a : b'''";
+    for head in ["python3 - <<'END'", "python3  -\t <<  'END'  "] {
+        let script = |s: &str| format!("{head}\n# {}\n{s}\nEND", "설명 ".repeat(3100));
+        for action in ["open('server.key')", "open('keys/item.key')", "open('.env')", "p = 'item.key'"] {
+            assert_eq!(t.asks(Level::Super, &script(&format!("{note}\n{action}"))), (true, Kind::Secret));
+        }
+        assert_eq!(t.asks(Level::Super, &format!("{}\ncat server.key", script(note))), (true, Kind::Secret));
+        assert!(!t.asks(Level::Super, &script(note)).0, "{head}");
+    }
+}
+
+#[test]
+fn ordinary_names_and_guide_text() {
+    let t = bench();
+    for name in ["design-tokens.json", "tokenizer.json", "password-guide.txt", "secret-fix.patch", "password.txt", "token.json", "secret.patch"] {
+        std::fs::write(std::path::Path::new(&t.here.show).join(name), "example").unwrap();
+    }
+    let guide = "python3 - <<'PY'\nfrom pathlib import Path\nPath('guide.md').write_text('Avoid /Google/Chrome/User Data/Default')\nPY";
+    for cmd in [
+        "cat password.txt",
+        "cat token.json",
+        "cat secret.patch",
+        "cat ~/.ssh/password-guide.txt",
+        "cat /Google/Chrome/User\\ Data/Default/tokenizer.json",
+        "python3 - <<'PY'\nfrom pathlib import Path\nPath('guide.md').write_text(Path('/Google/Chrome/User Data/Default').read_text())\nPY",
+        "python3 - <<'PY'\nfrom pathlib import Path\nPath('/Google/Chrome/User Data/guide.md').write_text('hello')\nPY",
+    ] {
+        assert_eq!(t.asks(Level::Super, cmd), (true, Kind::Secret), "{cmd}");
+    }
+    let korean = "python3 - <<'PY'\nfrom pathlib import Path\nPath('note/안내.txt').write_text(\"\"\"예시\n/Library/Mail/\n/Google/Chrome/User Data/\"\"\", encoding='utf-8')\nPY";
+    t.check(Level::Super, false, &["cat design-tokens.json", "cat tokenizer.json", "cat password-guide.txt", "cat secret-fix.patch", guide, korean]);
+}
+
+#[test]
+fn credential_names_are_checked_after_resolving_a_link_or_loading_a_script() {
+    let t = bench();
+    let here = std::path::Path::new(&t.here.show);
+    std::fs::write(here.join("인증 (1).key"), "example").unwrap();
+    std::os::unix::fs::symlink("인증 (1).key", here.join("안내 (1).md")).unwrap();
+    std::fs::write(here.join("read.py"), "print(open('인증 (1).key').read())").unwrap();
+    std::fs::write(here.join("guide.py"), "from pathlib import Path\nPath('guide.md').write_text('''open(\"인증 (1).key\")''')").unwrap();
+    let cmds = [
+        "cat '안내 (1).md'",
+        "cat 인증\\ \\(1\\).key",
+        "cat < '안내 (1).md'",
+        "python3 - <<'END'\nfrom pathlib import Path\nPath('안내 (1).md').write_text('글')\nEND",
+        "python3 -c \"open('안내 (1).md').read()\"",
+        "python3 read.py",
+        "cat > read_both.py <<'END'\nopen('인증 (1).key')\nEND\npython3 read_both.py",
+    ];
+    let missed: Vec<_> = cmds.iter().filter(|c| t.asks(Level::Super, c) != (true, Kind::Secret)).collect();
+    assert!(missed.is_empty(), "{missed:#?}");
+    t.check(Level::Super, false, &["python3 guide.py", "ls '안내 (1).md'", "cat read.py"]);
+}
+
+#[test]
+fn long_notes_check_the_link_target_in_commands_and_scripts() {
+    let t = bench();
+    let here = std::path::Path::new(&t.here.show);
+    std::fs::write(here.join("내 열쇠 (1).key"), "example").unwrap();
+    std::os::unix::fs::symlink("내 열쇠 (1).key", here.join("연결.md")).unwrap();
+    let pad = "안내 ".repeat(3100);
+    let save = |path: &str| format!("from pathlib import Path\np = Path('{path}')\np.write_text('''{pad}\nopen(\"my server.key\")''')");
+    for (path, ask) in [("연결.md", true), ("일반.md", false)] {
+        let code = save(path);
+        std::fs::write(here.join("save.py"), &code).unwrap();
+        for (i, cmd) in
+            [format!("cat > '{path}' <<'DOC'\n{pad}\nDOC"), format!("python3 - <<'PY'\n{code}\nPY"), "python3 save.py".to_string()].iter().enumerate()
+        {
+            let (asked, kind) = t.asks(Level::Super, cmd);
+            assert_eq!(asked, ask, "{path} {i} {kind:?}");
+            if ask {
+                assert_eq!(kind, Kind::Secret);
+            }
+        }
+    }
+}
+
 const ASKED_IN_SUPER: &[&str] = &[
     "./rm.sh",
     "bash rm.sh",
+    "./app.sh",
     "./rmarg.sh {DOC}",
     "./run",
     "python3 run",
@@ -227,7 +309,6 @@ const FREE_IN_SUPER: &[&str] = &[
     "bash sub/here.sh",
     "cd sub && ./clean.sh",
     "./idx.sh one two",
-    "./app.sh",
     "./fn.sh",
     "f() { rm -rf \"$1\"; }; f /tmp/zz-9",
     "./arg.sh /tmp/zz-1 /tmp/zz-2",
@@ -339,4 +420,6 @@ fn a_delete_that_was_already_in_the_repository_is_not_the_jobs() {
     t.check(Level::Super, false, &[run]);
     put("shutil.rmtree('{DOC}')\n");
     t.check(Level::Super, true, &[run]);
+    put("print(open('server (2).key').read())\n");
+    assert_eq!(t.asks(Level::Super, run), (true, Kind::Secret));
 }

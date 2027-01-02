@@ -160,7 +160,7 @@ impl Settings {
         let results = results(old);
         let there = |d: &PathBuf| results.iter().filter(|p| d.join(p).exists()).count();
         let dir = match (asked.map(str::trim).filter(|s| !s.is_empty()), self.patch.get("work_dir").map(st).filter(|s| !s.is_empty())) {
-            (Some(a), _) if paths::away(a) || !conf::expand(a).is_dir() => return Err("알려 준 작업 폴더가 없어요. 자리를 확인해 주세요.".into()),
+            (Some(a), _) if paths::away(a) || !conf::expand(a).is_dir() => return Err("입력한 작업 폴더가 없어요. 위치를 확인해 주세요.".into()),
             (Some(a), _) => Some(conf::expand(a)),
             (None, Some(w)) => Some(conf::expand(w)),
             (None, None) => guess(&old.dir, st(&self.patch["workshop"]), &there),

@@ -109,7 +109,7 @@ pub(super) fn pin(page: &str, id: &str) -> Option<Pin> {
     let facts = vec![
         ("설명", about),
         ("그림 설명", first(&[&d["autoAltText"], &d["altText"]], 600)),
-        ("핀터레스트가 붙인 낱말", names(&d["pinJoin"]["visualAnnotation"], 12, st)),
+        ("핀터레스트의 태그", names(&d["pinJoin"]["visualAnnotation"], 12, st)),
         ("분류", names(&d["pinJoin"]["seoBreadcrumbs"], 4, |b| st(&b["name"]))),
         ("만든 곳 / 저장한 사람", by),
         ("보드", first(&[&board["name"]], 80)),

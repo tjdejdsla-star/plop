@@ -174,7 +174,7 @@ impl Cli {
         let project = args.value("--project")?;
         let text = args.text()?;
         if text.is_empty() {
-            return fail("맡길 말을 주세요. 예: plop \"안내문 초안 써 줘\"");
+            return fail("맡길 내용을 입력해 주세요. 예: plop \"안내문 초안 써 줘\"");
         }
         let mut body = json!({"text": text, "mode": "task", "from": "hub"});
         let here = std::env::current_dir().ok().filter(|_| means_here(&text));
@@ -379,7 +379,7 @@ impl Cli {
                 409 => Fail { msg: format!("{} {}", f.msg, t("그래도 지우려면 --force 를 붙여 주세요.")), ..f },
                 _ => f,
             })?;
-        self.say(&out, &t("지웠어요 · 최근 삭제된 항목에서 30일 동안 되살릴 수 있어요."));
+        self.say(&out, &t("삭제했어요 · 최근 삭제된 항목에서 30일 동안 복원할 수 있어요."));
         Ok(0)
     }
 

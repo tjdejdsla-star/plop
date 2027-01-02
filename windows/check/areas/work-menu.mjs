@@ -34,7 +34,7 @@ export async function run(t) {
     { when: /커튼/, plan: { title: '커튼 고르기' }, do: [{ write: '커튼.md', text: '# 커튼\n\n흰 것' }, { end: '요약: 흰 커튼을 골랐어요.\n파일: {file}' }] },
     { when: /벽지/, plan: { title: '벽지 고르기' }, do: [{ end: '요약: 벽지를 골랐어요.\n파일: 없음' }] },
     { when: /바다/, plan: { title: '바다 여행지 찾기' }, do: [{ end: '요약: 바다 셋을 찾았어요.\n파일: 없음' }] },
-    { when: /오래/, plan: { title: '값 견주기' }, do: [{ say: '값을 모으고 있어요.' }, { wait: 90 }, { end: '요약: 값을 모았어요.\n파일: 없음' }] },
+    { when: /오래/, plan: { title: '값 비교하기' }, do: [{ say: '값을 모으고 있어요.' }, { wait: 90 }, { end: '요약: 값을 모았어요.\n파일: 없음' }] },
   ]);
   for (const name of [HOME, TRIP]) await t.post('/projects', { name, about: name + '에 대한 것' });
   const curtain = await t.give('커튼 골라 줘', { room: HOME });
@@ -209,17 +209,17 @@ async function running(t) {
   await t.check('하는 중인 스레드 메뉴: 멈추기를 누르면 멈추고 이어서 하기로 이어 감', async () => {
     const l = await t.give('오래 걸리는 값 견줘 줘', { want: 'run', room: HOME });
     const paused = async () => (await t.state()).paused_jobs?.length ?? 0;
-    await choose(t, leaf('값 견주기'), '멈추기');
+    await choose(t, leaf('값 비교하기'), '멈추기');
     await t.until(paused, '멈추지 않아요');
-    await choose(t, leaf('값 견주기'), '이어서 하기');
+    await choose(t, leaf('값 비교하기'), '이어서 하기');
     await t.until(async () => !await paused(), '이어 가지 않아요');
     await t.phase(l.id, 'run');
   });
   await t.check('하는 중인 스레드 지우기: 멈추고 지울지 물어보고, 그러라고 하면 지워짐', async () => {
-    await choose(t, leaf('값 견주기'), '지우기');
+    await choose(t, leaf('값 비교하기'), '지우기');
     await t.sees(/AI 가 하는 일이 있어요/);
     await t.press(t.page.locator('#ctx button').filter({ hasText: '멈추고 지우기' }));
-    await t.gone(leaf('값 견주기'));
+    await t.gone(leaf('값 비교하기'));
   }, { fine: /409 POST/ });
 }
 

@@ -33,7 +33,7 @@ static ONE_SIM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^simctl (?:shutd
 
 /// 글에 배포 말이 보이면, 그 말이 정말 도는 프로그램의 것인지 본다(커밋 글이나 찾는 말은 아니다).
 fn releases(sh: shell::Shell, cmd: &str) -> bool {
-    if !RELEASE.is_match(cmd) {
+    if !RELEASE.is_match(cmd) || sh == shell::Shell::Bash && super::flow::note_target(cmd).is_some_and(super::flow::document) {
         return false;
     }
     let Some(res) = shell::scan(sh, cmd) else { return true };
@@ -42,6 +42,7 @@ fn releases(sh: shell::Shell, cmd: &str) -> bool {
     }
     res.progs.iter().any(|p| {
         if matches!(p.name.as_str(), "echo" | "printf" | "rg" | "grep" | "cat" | "less" | "write-output" | "select-string" | "findstr")
+            || super::trial::dry(p)
             || ONE_SIM.is_match(&p.args.join(" ")) && p.name == "xcrun"
             || p.name == "git" && progs::git_args(&p.args).first().is_some_and(|a| a == "commit")
         {
@@ -57,7 +58,7 @@ fn releases(sh: shell::Shell, cmd: &str) -> bool {
 /// 직접 확인해야 하면 그 까닭.
 pub fn confirm(k: Kind, tool: &str, input: &Value) -> Option<String> {
     let why = match k {
-        Kind::Secret => "비밀번호나 인증 정보가 담긴 파일이에요. 꼭 필요한 범위인지 확인해 주세요.",
+        Kind::Secret => "비밀번호나 인증 정보와 관련된 일이에요. 꼭 필요한 범위인지 확인해 주세요.",
         Kind::System => "관리자 권한이나 보안 설정이 바뀔 수 있어요.",
         Kind::Send => "외부에 전송하거나 공개하면 되돌리기 어려워요. 대상과 내용을 확인해 주세요.",
         Kind::Outbox => "상대에게 바로 전달돼요. 받는 사람과 내용을 확인해 주세요.",

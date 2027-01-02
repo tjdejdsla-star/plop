@@ -132,7 +132,7 @@ function anchorSheet(type,layer){
  return ()=>seen.disconnect()
 }
 async function receipt(entry){
- const p=X.project,sheet=popup('receipt','맡긴 말과 결과',loadable(),' ',true);
+ const p=X.project,sheet=popup('receipt','요청과 결과',loadable(),' ',true);
  try{
   const data=await jget(roomPath(p)+'/requests/'+entry);
   if(X.popup!==sheet)return;
@@ -322,8 +322,10 @@ function menu(kind){
  }
  if(kind==='pick-job'){
   const recent=rowsHere().filter(t=>t.job),past=[...new Map(timeline().filter(t=>t.kind==='result'&&!recent.some(r=>r.job===t.job)).map(t=>[t.job,t])).values()];
-  sheet('검토할 결과',recent.map(t=>option('look',t.title,'',{job:t.job,id:t.id},t.sub,sign(t.phase))).join('')+
-   past.map(t=>option('look',t.t||t.head,'doc',{job:t.job,id:X.thread},'#'+t.job)).join('')+option('made','만든 것','box'))
+  const out=activeOutput(X.panel),more=out?.list.length>1;
+  sheet('볼 것 고르기',(more?out.list.map((o,i)=>option('select-output',o.label,o.kind==='html'?'webwin':['image','video','shot'].includes(o.kind)?'photo':o.kind==='audio'?'wave':'doc',{i},[kindName(o),o.sub].filter(Boolean).join(' · '),i===out.index?ic('check'):'')).join('')+'<h3>다른 결과</h3>':'')+
+   recent.filter(t=>!more||t.job!==X.job).map(t=>option('look',t.title,'',{job:t.job,id:t.id},t.sub,sign(t.phase))).join('')+
+   past.filter(t=>!more||t.job!==X.job).map(t=>option('look',t.t||t.head,'doc',{job:t.job,id:X.thread},'#'+t.job)).join('')+option('made','만든 것','box'))
  }
 }
 function projectNote(){
@@ -336,8 +338,8 @@ async function details(job){
  const sheet=popup('details','세부 내용',loadable(),textBtn('look','검토 창에서 보기','primary',{job}),true);
  try{
   const info=(await jget('/jobs/'+job)).job;if(sheet!==X.popup)return;
-  const sections=[['요청',info.body||info.raw],['결과',lastWords(info.result_text)||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.text||n.t||n.note).filter(Boolean).join('\n')]];
-  setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>`+
+  const sections=[['요청',info.body||info.raw],['결과',lastWords(info.result_text)||info.summary||info.error],['작업 기록',asList(info.notes).map(n=>n.full||n.text||n.t||n.note).filter(Boolean).join('\n')]];
+  setHtml('#dialog-body',`<h2>${esc(info.title)} ${mark(info.status)}</h2>${easy()?'':`<small>작업 #${Number(job)}</small>`}`+
    sections.filter(([,s])=>s).map(([name,s])=>`<div class="block"><h3>${name}</h3><p ${name==='결과'?'data-md':''}>${esc(s)}</p></div>`).join('')+
    option('full-result','결과와 다음 작업 보기','doc',{job}));
   for(const el of qa('#dialog-body [data-md]')){const v=el.textContent,box=doc.createElement('div');box.className='answer';try{wordsInto(box,v);el.replaceWith(box)}catch{}}
@@ -422,7 +424,7 @@ function pickMade(job,mode='push'){
 async function addMemo(el){
  const text=el.value.trim();if(!text||el.disabled)return;
  el.disabled=true;
- try{await post('/memos',{text,analyze:true});el.value='';message('메모에 담았어요');digPut(await jget('/dig'));if(X.tool==='memo')showTool('memo',nook('kept'));memoLoad(true)}
+ try{await post('/memos',{text,analyze:true});el.value='';message('메모에 저장했어요');digPut(await jget('/dig'));if(X.tool==='memo')showTool('memo',nook('kept'));memoLoad(true)}
  catch(e){message(failure(e,'저장하지 못했어요'))}
  finally{el.disabled=false;el.focus()}
 }
@@ -538,7 +540,7 @@ function choosePermission(level,confirmed=false){
  const d=draft();
  if(X.pending.has(currentKey())||!['base','basic','auto','super','manual','read'].includes(level))return;
  if(level==='super'&&d.perm!=='super'&&!confirmed){
-  popup('super','이번만 Super 를 켤까요?',`<p class="mode-warning">파일 편집과 일반 설치는 바로 해요. 원본 삭제, 인증 정보, 결제, 외부 전송, 운영 서버, Mac 권한은 물어봐요.</p>`,textBtn('mode-back','뒤로','soft')+textBtn('mode-yes','켜기','primary'));return
+  popup('super','이번만 Super 를 켤까요?',`<p class="mode-warning">묻지 않고 끝까지 진행해요. 원본 삭제, 인증 정보 접근, 결제, 다른 사람에게 보내는 메일과 메시지, 중요한 외부 전송, 운영 서버와 보안 설정 변경은 마지막에 한 번에 확인해요.</p>`,textBtn('mode-back','뒤로','soft')+textBtn('mode-yes','켜기','primary'));return
  }
  if(level==='base')delete d.perm;else d.perm=level;
  renderControls();q('#entry').focus({preventScroll:true})
@@ -558,7 +560,7 @@ function folderMenu(){
   setHtml('#dialog-body',option('set-folder','자동 찾기','',{i:-1},'',!d.folder?ic('check'):'')+
    mine.map(f=>option('find-folder',plopFolders.short(f),'',{},f.short||f.path,ic('check'))).join('')+
    (near.done?rows.map((f,i)=>option('set-folder',f.name||f.path.split('/').pop(),'',{i},f.short||f.path,f.path===d.folder?.path?ic('check'):'')).join(''):loadable())+
-   '<hr>'+option('find-folder','폴더 찾기','search')+(easy()?'':option('site','고칠 자리','branch',{},d.site?.name||'')))
+   '<hr>'+option('find-folder','폴더 찾기','search')+(easy()?'':option('site','작업할 위치','branch',{},d.site?.name||'')))
  };
  fill();if(!near.done)near.wait.then(()=>{fill();if(X.popup===s)q('#layer button')?.focus({preventScroll:true})})
 }

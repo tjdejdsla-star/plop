@@ -40,7 +40,7 @@ fn one_piece_goes_back_and_comes_again() {
     assert_eq!(post(json!({"path": "long.txt", "confirm": true})).0, 200);
     assert_eq!(home.read("long.txt"), LONG);
     assert_eq!((post(json!({"redo": "없는것", "confirm": true})).0, post(json!({"path": "long.txt"})).0), (404, 400));
-    let said = ["그 부분만 되돌렸어요.", "그 파일만 되돌렸어요.", "되돌린 것을 다시 넣었어요.", "그 부분이 뒤에 또 바뀌어서 되돌리지 않았어요."];
+    let said = ["그 부분만 되돌렸어요.", "그 파일만 되돌렸어요.", "되돌린 내용을 다시 적용했어요.", "그 부분이 뒤에 또 바뀌어서 되돌리지 않았어요."];
     assert_eq!(crate::testing::without_english(said), [""; 0]);
 }
 

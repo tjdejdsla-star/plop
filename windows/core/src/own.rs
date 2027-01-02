@@ -6,7 +6,7 @@ use crate::http::Peer;
 use crate::prelude::*;
 use crate::site::git::git;
 use crate::store::FIX_TOPIC;
-use crate::{os::proc, prompts, work};
+use crate::{os::proc, prompts, threads, work};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -43,17 +43,37 @@ pub fn home(s: &Store, j: &Row) -> Option<PathBuf> {
     folder(s).filter(|_| ours)
 }
 
-/// 고쳐 달라는 말로 올린 일에 표시를 붙인다.
+/// 고쳐 달라는 말로 올린 일에 표시를 붙이고, 고치기 일이 모이는 프로젝트로 보낸다. 말한 자리의 프로젝트는 고칠 대상이 아니다.
 pub fn mark(s: &Store, id: i64) {
-    let Some(j) = s.job(id).filter(|j| !marked(j)) else { return };
+    let Some(j) = s.job(id) else { return };
     let said = ["body", "raw", "title"].iter().find_map(|k| j.os(k).filter(|v| !v.trim().is_empty())).unwrap_or("");
-    s.update_job_quiet(id, json!({"body": format!("{TAG}{said}"), "topic": j.os("topic").map_or_else(|| usual(s), String::from)}));
+    let body = if said.starts_with(TAG) { said.to_string() } else { format!("{TAG}{said}") };
+    s.update_job_quiet(id, json!({"body": body, "topic": usual(s, id)}));
 }
 
-/// 고치기 일이 모이는 프로젝트. 앞서 하던 것이 있으면 그 이름을 잇는다.
-fn usual(s: &Store) -> String {
-    let last = s.one("SELECT topic FROM jobs WHERE body LIKE ? AND COALESCE(topic,'')!='' ORDER BY id DESC LIMIT 1", [format!("{TAG}%")]);
-    last.map_or_else(|| FIX_TOPIC.into(), |j| j.s("topic").into())
+/// 고치기 일이 모이는 프로젝트. 하나쯤 다른 곳에 잘못 놓였어도 따라가지 않게 요즘 가장 많이 모인 이름을 잇는다. but 은 지금 자리를 정하는 일.
+fn usual(s: &Store, but: i64) -> String {
+    let most = s.one(
+        "SELECT topic FROM (SELECT id, topic FROM jobs WHERE id!=? AND body LIKE ? AND COALESCE(topic,'')!='' ORDER BY id DESC LIMIT 20) \
+         GROUP BY topic ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1",
+        (but, format!("{TAG}%")),
+    );
+    most.map_or_else(|| FIX_TOPIC.into(), |j| j.s("topic").into())
+}
+
+/// 다른 것을 하던 자리인가. 거기서 나온 고치기 일은 그 스레드와 프로젝트에 넣지 않는다. 아직 아무것도 하지 않은 새 스레드는 다른 자리가 아니다.
+pub fn elsewhere(s: &Store, here: &Value) -> bool {
+    let other = |name: &str| !name.is_empty() && !threads::projects::same_target(name, &usual(s, 0));
+    let Some(t) = here["thread"].as_i64() else {
+        return ["project", "room"].iter().any(|k| other(st(&here[*k])));
+    };
+    match s.one("SELECT project FROM threads WHERE id=?", [t]).as_ref().and_then(|r| r.os("project")) {
+        Some(name) => other(name),
+        None => s
+            .q("SELECT j.* FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.thread=? AND i.kind='job' AND j.parent IS NULL", [t])
+            .iter()
+            .any(|j| !marked(j)),
+    }
 }
 
 /// 일 AI 에게 붙이는 안내. 자료 폴더의 prompts/own.md 는 이 컴퓨터에서만 맞는 말을 보탠다.
@@ -101,7 +121,7 @@ fn built(app: &A, rq: &Rq) -> Res {
     let (s, body) = (&app.store, rq.body()?);
     let was = s.get(BUILT);
     if !truthy(&was["going"]) {
-        return bad(409, "짓고 있던 것이 없어요.");
+        return bad(409, "빌드 중인 것이 없어요.");
     }
     if body.get("key") != Some(&s.get(KEY)) {
         return bad(403, "plop 을 짓던 명령만 알릴 수 있어요.");
@@ -113,12 +133,12 @@ fn built(app: &A, rq: &Rq) -> Res {
     let jobs = fixes(s, num(&was["when"]));
     let names: String = jobs.iter().rev().map(|j| format!("「{}」", j.s("title"))).collect();
     let say = if body.get("ok") == Some(&json!(true)) {
-        jobs.iter().for_each(|j| s.note_quiet(j.i("id"), "고친 것을 넣고 plop 을 다시 켰어요."));
-        "고친 것을 넣고 plop 을 다시 켰어요."
+        jobs.iter().for_each(|j| s.note_quiet(j.i("id"), "변경 내용을 적용하고 plop 을 다시 시작했어요."));
+        "변경 내용을 적용하고 plop 을 다시 시작했어요."
     } else if jobs.first().is_some_and(|j| again(app, j, body.get("why").map_or("", st))) {
-        "고친 것이 들어가지 않아 고치기 전 모습으로 돌고 있어요. 까닭을 보고 마저 고칠게요."
+        "변경 내용이 적용되지 않아 이전 버전으로 실행 중이에요. 원인을 확인하고 이어서 고칠게요."
     } else {
-        "고친 것이 들어가지 않아 고치기 전 모습으로 돌고 있어요."
+        "변경 내용이 적용되지 않아 이전 버전으로 실행 중이에요."
     };
     s.add_talk("hub", format!("{names}\n{say}").trim(), true, json!({}));
     s.changed();
@@ -129,7 +149,7 @@ fn again(app: &A, j: &Row, why: &str) -> bool {
     let key = format!("own:again:{}", j.i("id"));
     let n = int(&app.store.get(&key));
     let text = format!("[plop 고치기] 고친 것이 원본에는 합쳐졌지만 새로 짓거나 켜는 데서 멈췄다. 까닭을 고치고 같은 형식으로 끝맺어라.\n{}", tail(why, 3000));
-    let hit = n < AGAIN && work::carry_on(app, j, &text, "들어가지 않은 까닭 고치기");
+    let hit = n < AGAIN && work::carry_on(app, j, &text, "적용되지 않은 원인 고치기");
     if hit {
         app.store.set(&key, n + 1);
     }

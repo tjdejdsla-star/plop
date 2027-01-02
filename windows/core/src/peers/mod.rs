@@ -76,8 +76,8 @@ fn said(why: &Miss) -> &'static str {
     match why {
         Miss::Refused(w) if w == "unknown-device" => "그 컴퓨터의 연결 목록에서 지워졌어요",
         Miss::Refused(_) => "그 컴퓨터가 받지 않았어요",
-        Miss::Keyless => "연결 열쇠를 읽지 못했어요. 떼었다가 다시 붙여 주세요",
-        Miss::Away => "닿지 않아요",
+        Miss::Keyless => "연결 키를 읽지 못했어요. 연결을 해제한 뒤 다시 연결해 주세요",
+        Miss::Away => "연결되지 않아요",
     }
 }
 
@@ -177,24 +177,34 @@ fn state(app: &A, out: &mut Map<String, Value>) {
 /// 사람만 컴퓨터를 붙이고 뗀다. 맡긴 일이 다른 컴퓨터로 손을 뻗지 못하게.
 fn person(app: &A, rq: &Rq) -> Result<(), Bad> {
     if guard::sent_by_job(app, rq) {
-        return bad(403, "컴퓨터를 붙이고 떼는 것은 plop 화면에서 직접 해 주세요.");
+        return bad(403, "컴퓨터 연결과 해제는 plop 화면에서 직접 해 주세요.");
     }
     Ok(())
+}
+
+/// 주소에 적힌 때는 실패했을 때만 본다. 두 컴퓨터의 시계가 달라도 허용 여부는 발급한 쪽이 정한다.
+fn pair_error(why: Miss, qr: &str) -> Bad {
+    let expired = || qr.trim().split('&').find_map(|s| s.strip_prefix("until=")?.parse::<u64>().ok()).is_some_and(|t| t <= now() as u64);
+    match why {
+        Miss::Refused(w) if w == "too-many-devices" => Bad::new(403, "그 컴퓨터에 연결된 기기가 너무 많아요. 사용하지 않는 기기의 연결을 먼저 해제해 주세요."),
+        Miss::Away | Miss::Refused(_) if expired() => Bad::new(410, "연결 주소가 만료됐어요. 상대 컴퓨터에서 새 주소를 복사해 주세요"),
+        Miss::Away => Bad::new(502, "상대 컴퓨터에 닿지 않아요. plop 설정의 ‘기기’에서 연결을 기다리고 있는지 확인해 주세요"),
+        Miss::Refused(w) if w == "pair-expired" => Bad::new(403, "이미 썼거나 취소·만료된 주소예요. 상대 컴퓨터에서 새 주소를 복사해 주세요"),
+        Miss::Refused(_) | Miss::Keyless => Bad::new(403, "그 컴퓨터가 받지 않았어요. 연결 주소는 한 번만 쓸 수 있고 때가 지나면 못 써요. 새로 복사해 주세요."),
+    }
 }
 
 /// POST /peers {qr}
 fn r_pair(app: &A, rq: &Rq) -> Res {
     person(app, rq)?;
-    let (to, word, called) = book::read_qr(st(&rq.json()?["qr"]))?;
+    let body = rq.json()?;
+    let qr = st(&body["qr"]);
+    let (to, word, called) = book::read_qr(qr)?;
     if link::of(app).is_some_and(|l| l.face() == to.key) {
         return bad(400, "이 컴퓨터의 연결 주소예요. 연결할 컴퓨터에서 복사해 주세요.");
     }
-    let mine = book::mine(&app.store).map_err(|e| Bad::new(500, format!("연결 열쇠를 적어 두지 못했어요: {e}")))?;
-    let pipe = app.rt.block_on(Pipe::open(mine, &to, Some(&word))).map_err(|why| match why {
-        Miss::Away => Bad::new(502, "그 컴퓨터에 닿지 않아요. 켜져 있는지, 두 컴퓨터가 인터넷에 이어져 있는지 봐 주세요."),
-        Miss::Refused(w) if w == "too-many-devices" => Bad::new(403, "그 컴퓨터에 이어 둔 기기가 너무 많아요. 안 쓰는 것을 먼저 끊어 주세요."),
-        Miss::Refused(_) | Miss::Keyless => Bad::new(403, "그 컴퓨터가 받지 않았어요. 연결 주소는 한 번만 쓸 수 있고 때가 지나면 못 써요. 새로 복사해 주세요."),
-    })?;
+    let mine = book::mine(&app.store).map_err(|e| Bad::new(500, format!("연결 키를 저장하지 못했어요: {e}")))?;
+    let pipe = app.rt.block_on(Pipe::open(mine, &to, Some(&word))).map_err(|why| pair_error(why, qr))?;
     let name = Some(st(&pipe.hello["mac"])).filter(|n| !n.is_empty()).unwrap_or(&called).to_string();
     let name = book::add(&app.store, &pc_name(), &name, &book::now_at(&pipe, &to).unwrap_or(to), &pipe.hello["device"])?;
     drop(pipe);
@@ -208,7 +218,7 @@ fn r_pair(app: &A, rq: &Rq) -> Res {
 fn r_forget(app: &A, rq: &Rq) -> Res {
     person(app, rq)?;
     if !book::drop(&app.store, rq.s(0)) {
-        return bad(404, "그런 컴퓨터는 붙여 두지 않았어요.");
+        return bad(404, "연결된 컴퓨터가 아니에요.");
     }
     app.of::<Seen>().all.lock().shift_remove(rq.s(0));
     screen::forget(app, rq.s(0));
@@ -235,7 +245,7 @@ fn pick(app: &A, to: &str) -> Result<Option<String>, Bad> {
         return Ok(None);
     }
     if to != "auto" {
-        return if all.contains_key(to) { Ok(Some(to.into())) } else { bad(404, "그런 컴퓨터는 붙여 두지 않았어요.") };
+        return if all.contains_key(to) { Ok(Some(to.into())) } else { bad(404, "연결된 컴퓨터가 아니에요.") };
     }
     if crate::work::running(app).len() < 2 {
         return Ok(None);
@@ -256,7 +266,7 @@ pub fn hand(app: &A, d: &Value) -> Result<Option<Value>, Bad> {
         return if d["mac"] == "auto" {
             Ok(None)
         } else {
-            bad(409, "이 컴퓨터의 스레드·결과·폴더에 딸린 말은 다른 컴퓨터에 맡길 수 없어요. 새로 맡겨 주세요.")
+            bad(409, "이 컴퓨터의 스레드·결과·폴더와 관련된 요청은 다른 컴퓨터에 맡길 수 없어요. 새로 맡겨 주세요.")
         };
     }
     let mut body = d.clone();

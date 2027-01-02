@@ -10,9 +10,9 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 static MADE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https://github\.com/\S+/pull/(\d+)").unwrap());
-const NOWHERE: &str = "이 일에는 올릴 작업 자리가 없어요.";
+const NOWHERE: &str = "이 작업에는 올릴 작업 폴더가 없어요.";
 const NOT_HUB: &str = "GitHub 저장소가 아니라 PR 을 만들 수 없어요.";
-const NOT_SENT: &str = pc!("가지를 GitHub 에 올리지 못했어요. PC 의 git 로그인을 확인해 주세요.");
+const NOT_SENT: &str = pc!("브랜치를 GitHub에 올리지 못했어요. PC 의 git 로그인을 확인해 주세요.");
 /// 요약과 바뀐 파일을 이만큼만 적는다
 const SUMMARY: usize = 3000;
 const FILES: usize = 30;
@@ -73,7 +73,7 @@ fn keep(app: &A, job: i64, s: &Site, o: &Out) {
                     s.pr_last["checks"] = json!("running"); // 새로 올린 것은 검사도 새로 돈다
                 }
             });
-            app.store.note_quiet(job, &if *again { format!("PR #{number} 에 고친 것을 올렸어요") } else { format!("PR 을 만들었어요: {url}") });
+            app.store.note_quiet(job, &if *again { format!("PR #{number}에 변경 내용을 올렸어요") } else { format!("PR 을 만들었어요: {url}") });
         }
         Out::Open(url) => app.store.note_quiet(job, &format!("PR 을 만들 주소를 열었어요: {url}")),
         Out::Failed { why, .. } => app.store.note_quiet(job, why),
@@ -85,10 +85,10 @@ fn keep(app: &A, job: i64, s: &Site, o: &Out) {
 fn row(s: &Site, o: &Out) -> Value {
     let mut v = match o {
         Out::Made { url, number, repo, again } => {
-            let say = if *again { "고친 것을 올렸어요".into() } else { format!("PR #{number} 을 만들었어요.") };
+            let say = if *again { "변경 내용을 올렸어요".into() } else { format!("PR #{number} 을 만들었어요.") };
             json!({"ok": true, "made": !again, "url": url, "number": number, "repo": repo, "say": say})
         }
-        Out::Open(url) => json!({"ok": true, "made": false, "url": url, "say": "가지를 올렸어요. 열린 화면에서 마저 만들어 주세요."}),
+        Out::Open(url) => json!({"ok": true, "made": false, "url": url, "say": "브랜치를 올렸어요. 열린 화면에서 PR 만들기를 마쳐 주세요."}),
         Out::Failed { why, said } => json!({"ok": false, "error": why, "said": said}),
         Out::Fork(parent) => json!({"ok": false, "fork": true, "parent": parent}),
     };
@@ -137,7 +137,7 @@ pub(super) fn story(j: &Row) -> String {
 
 /// 일의 요약과 바뀐 파일.
 fn body(app: &A, j: &Row) -> String {
-    let told = Some(story(j)).filter(|t| !t.is_empty()).unwrap_or_else(|| "plop 이 만든 바뀜이에요.".into());
+    let told = Some(story(j)).filter(|t| !t.is_empty()).unwrap_or_else(|| "plop 이 만든 변경 내용이에요.".into());
     let mut lines = vec![told];
     let files = crate::result::diff(app, j)["files"].as_array().cloned().unwrap_or_default();
     if !files.is_empty() {

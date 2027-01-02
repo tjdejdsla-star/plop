@@ -7,7 +7,7 @@ use crate::reading::link::{self, Kind};
 use crate::threads::projects;
 
 pub const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 메모장에 적지 않아요.";
-const NOTHING: &str = "담을 것이 비어 있어요.";
+const NOTHING: &str = "저장할 내용이 비어 있어요.";
 /// 읽어 둔 글을 남기는 길이
 pub const NOTES: usize = 8000;
 /// 한 번에 담는 링크 수
@@ -223,7 +223,7 @@ pub fn capture(s: &Store, new: New) -> Result<Kept, &'static str> {
                 let note = url.is_empty();
                 let words = if note && new.why.is_empty() { head(&body, 2000) } else { said.into() };
                 table::set(s, p.id, json!({"state": "reading", "origin": if note { "note" } else { "link" }, "body": words}));
-                table::log(s, p.id, "담았어요.");
+                table::log(s, p.id, "저장했어요.");
                 ids.push(p.id);
             }
         }

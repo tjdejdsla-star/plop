@@ -8,7 +8,7 @@ use crate::site::rec::owner;
 use crate::store::Row;
 use crate::talk::{council, race};
 use crate::util::*;
-use crate::{conf, engines, lastask, os, pieces, route, site, threads, usage};
+use crate::{conf, engines, kin, lastask, os, pieces, route, site, threads, usage};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -52,7 +52,7 @@ fn turn(app: &A) {
     watch(app);
     offline::tick(app);
     again::look(app);
-    let waits = match (paused(app), again::asked(app)) {
+    let waits = match (paused(app), again::holds(app)) {
         (true, _) => all_wait(app, "멈춤이 풀리면 시작"),
         (_, true) => all_wait(app, "plop 이 다시 켜지면 시작"),
         _ => dispatch(app),
@@ -148,6 +148,8 @@ struct Round<'a> {
     booked: Vec<(i64, i64)>,
     /// 계획을 다른 AI 와 함께 보는 일이 있는 스레드와 그 일의 자리
     planned: HashMap<i64, f64>,
+    /// 미션들이 나눠 하는 중인 일과 그 스레드. 스스로 돌지 않아 자리에는 없다
+    shared: Vec<(i64, i64)>,
 }
 
 impl Round<'_> {
@@ -155,11 +157,15 @@ impl Round<'_> {
         let cfg = conf::get();
         let ram = desk(app).ram.lock().look(&cfg, now(), os::memory);
         desk(app).disk.lock().look(os::disk(&conf::work_dir()).map(|(free, _)| free));
-        Round { app, held: app.store.waiting_ids(), unsaid: before::unsaid(&app.store), booked: vec![], planned: council::threads(app), cfg, ram }
+        let unsaid = before::unsaid(&app.store);
+        Round { app, held: app.store.waiting_ids(), shared: shared(app, &unsaid), unsaid, booked: vec![], planned: council::threads(app), cfg, ram }
     }
 
     /// 지금 시작해도 되나. 안 되면 까닭.
     fn ready(&mut self, j: &Row) -> Result<Go, String> {
+        if crate::choice::waiting_for_reply(&self.app.store, j.i("id")) {
+            return Err("답을 기다리고 있어요".into());
+        }
         let seats = desk(self.app).seats();
         let quick = j.s("kind") == "quick";
         if finish::late(self.app, j.i("id")) {
@@ -184,11 +190,15 @@ impl Round<'_> {
             return Err(rest::say(at));
         }
         self.clash(&seats, j, thread).inspect_err(|_| self.book(thread, j))?;
+        if !missions::after_done(self.app, j) {
+            let big = j.oi("parent").unwrap_or(j.i("id"));
+            return Err(kin::turns::wait(&self.app.store, big).unwrap_or("먼저 할 일이 끝나면 시작".into()));
+        }
+        if let Some(why) = kin::joint::wait(self.app, j) {
+            return Err(why);
+        }
         if j.s("kind") == "project" && !j.b("followup") {
             return Ok(Go::Project);
-        }
-        if !missions::after_done(self.app, j) {
-            return Err("먼저 할 일이 끝나면 시작".into());
         }
         let first = match missions::reviewer(self.app, j) {
             None => choose(self.app, j, &[]),
@@ -229,7 +239,7 @@ impl Round<'_> {
         }
         Err(match (limit, self.ram) {
             (0, _) => "램이 여유로워지면 시작",
-            (_, ram::Level::Warn) => "램이 모자라 한 번에 하나씩 진행",
+            (_, ram::Level::Warn) => "메모리가 부족해 한 번에 하나씩 진행",
             _ => "앞의 일이 끝나면 시작",
         }
         .into())
@@ -244,8 +254,9 @@ impl Round<'_> {
     fn clash(&self, seats: &HashMap<i64, Seat>, j: &Row, thread: Option<i64>) -> Result<(), String> {
         let shares = |job: i64, at: Option<i64>| at.is_some() && at == thread && !race::side_by_side(&self.app.store, job, j.i("id"));
         let planned = thread.and_then(|t| self.planned.get(&t)).is_some_and(|pos| *pos < j.f("pos"));
-        if planned || self.booked.iter().any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
-            return Err("같은 스레드 앞 일이 끝나면 시작".into());
+        let others = self.booked.iter().chain(&self.shared);
+        if planned || others.filter(|(_, job)| *job != j.i("id")).any(|(t, job)| shares(*job, Some(*t))) || seats.iter().any(|(id, s)| shares(*id, s.thread)) {
+            return Err(waits::SAME_THREAD.into());
         }
         let lane = lane(self.app, j);
         if lane.is_some_and(|l| l != conf::work_dir() && seats.values().any(|s| s.code.as_ref() == Some(&l))) {
@@ -306,7 +317,8 @@ impl Round<'_> {
         }
         let begun = {
             let _g = self.app.store.lock(); // 시작하려는 사이에 멈추기를 누를 수 있다
-            !self.app.store.job(jid).is_some_and(|j| hold::yours(&j))
+            !crate::choice::waiting_for_reply(&self.app.store, jid)
+                && !self.app.store.job(jid).is_some_and(|j| hold::yours(&j))
                 && self.app.store.update_job_if(jid, "queued", json!({"status": "running", "step": 1, "started": now(), "error": null}))
         };
         if !begun {
@@ -321,6 +333,13 @@ impl Round<'_> {
 /// 코드를 고치는 일이면 그 폴더. 제 자리를 받는 일은 저마다 다르다.
 fn lane(app: &A, j: &Row) -> Option<PathBuf> {
     (j.s("need") == "code").then(|| site::lane(app, j, &folders::home_of(app, j)))
+}
+
+/// 미션을 거느리고 하는 중인 일들(스레드, 그 일). 시작해도 되는지 묻고 있거나 멈춰 둔 일은 스레드를 차지하지 않는다.
+fn shared(app: &A, unsaid: &HashSet<i64>) -> Vec<(i64, i64)> {
+    let rows = app.store.q("SELECT * FROM jobs WHERE kind='project' AND status='running' AND followup IS NULL", []);
+    let works = rows.iter().filter(|j| !unsaid.contains(&j.i("id")) && hold::why(j).is_none());
+    works.filter_map(|j| Some((thread_of(app, j)?, j.i("id")))).collect()
 }
 
 /// 자리를 나눌 스레드. 미션과 검토, 가벼운 부탁은 앞 일을 기다리지 않는다.

@@ -2,6 +2,8 @@
 //!
 //! 일을 시작할 때 [올리기까지] 안내를 붙이고, 끝났는데 올리지 않은 것이 남았으면 "올릴까요" 카드를 띄운다.
 //! 허락하면 같은 일에 이어서 올리게 하고, 미루면 결과 화면의 단추로만 둔다. 저절로 올리지는 않는다.
+pub(crate) mod prerequisite;
+pub(crate) mod review;
 mod words;
 
 use crate::prelude::*;
@@ -78,9 +80,12 @@ pub fn guide(s: &Store, j: &Row) -> String {
     format!(
         "\n\n[올리기까지]\n{wish}\
          - 고친 것을 작업 폴더에만 두고 끝내지 않는다. 그 프로젝트 규칙대로 기록(커밋)하고 시험을 돌린다.\n\
-         - 올려 달라는 말이 있으면 네가 할 수 있는 올리기(가지 올리기, 앱 새 판 넣기 등)는 끝까지 한다. 그 말이 없으면 바깥으로 올리는 것은 하지 않고 아래 '올리기:' 줄로 묻는다.\n\
+         - 앱 설치와 TestFlight·App Store 배포는 사용자가 결과물(화면 사진·요약)을 먼저 확인하고 승인한 뒤에만 진행한다. 사용자가 처음부터 올려 달라고 해도 빌드·검증까지만 먼저 한다. 지금 만든 판의 변경사항을 '바뀐 것:'에 쉬운 말로, 실제 앱 화면을 '보여 줄 것:'에 적는다. TestFlight, App Store Connect 업로드, 심사 제출, 공개는 각각 구분하고 요청한 것만 아래 '올리기:' 줄에 적는다. 마지막 확인에서 이미 허락받은 정확한 동작은 한 번 실행하고 결과를 확인한다.\n\
+         - 앱을 설치하거나 애플에 보낼 때는 권한 모드와 관계없이 실제 명령을 `올리기 명령: cd /작업/절대경로 && 실행할 명령`으로 함께 적는다. plop 이 이미 적어 둔 설치나 전송은 다시 적거나 실행하지 않는다. 등록이나 로그인이 남았으면 `다음: 시험판 올리기`처럼 이미 준비됐다고 가정한 제안을 하지 않는다.\n\
+         - 그 밖의 일은 올려 달라는 말이 있으면 네가 할 수 있는 올리기(가지 올리기 등)를 끝까지 하고, 그 말이 없으면 바깥으로 올리지 않고 아래 '올리기:' 줄로 묻는다.\n\
          - 운영 중인 서버{live}에 넣는 것은 이 차례에서 하지 않는다. 대신 그 프로젝트의 운영 반영 절차(AGENTS.md 등)를 읽고 바로 올릴 수 있게 모두 준비한다(올릴 커밋, 지금 운영 판이 그 조상인지, 차례).\n\
-         - 아직 올리지 않은 것이 남으면 끝맺는 줄에 아래 한 줄을 꼭 넣는다. plop 이 이 줄을 보고 {owner}에게 '올릴까요' 카드를 띄우고, 허락하면 이 일에 이어서 너에게 올리기를 맡긴다. \"시키지 않아서 안 올렸다\"로만 끝내지 않고, 이 줄을 '내가 할 일'로 넘기지도 않는다.\n\
+         - 기기가 연결되지 않았거나 배포처에 앱 등록·로그인이 필요한 경우 같은 시도와 권한 질문을 반복하지 않는다. 이미 확인한 결과를 쓰고, 다른 배포처나 공개 링크로 바꾸지 않는다. 사용자가 바꿔야 하는 조건을 '못 한 것:'에 한 번만 적고 그 대상의 '올리기:' 줄은 쓰지 않는다.\n\
+         - 그 밖에 아직 올리지 않은 것이 남으면 끝맺는 줄에 아래 한 줄을 꼭 넣는다. plop 이 이 줄을 보고 {owner}에게 '올릴까요' 카드를 띄우고, 허락하면 이 일에 이어서 너에게 올리기를 맡긴다. \"시키지 않아서 안 올렸다\"로만 끝내지 않고, 이 줄을 '내가 할 일'로 넘기지도 않는다.\n\
          올리기: (무엇을 어디에, 20자 안팎) | (어떻게 올리고 무엇으로 확인하는지, 되돌리는 법 한두 문장, 쉬운 말)\n\
          - 다 올렸거나 올릴 것이 없는 일(조사, 답하기, 문서)이면 이 줄을 쓰지 않는다.{last}"
     )
@@ -131,6 +136,16 @@ pub fn began(app: &A, j: &Row) {
     }
 }
 
+/// 갈 곳을 생략한 결과도 원래 맡긴 곳을 기준으로 판단한다.
+fn blocked(j: &Row, text: &str, what: &str, how: &str) -> bool {
+    if words::unnamed(what) {
+        let asked = j.os("followup").filter(|f| !f.trim().is_empty()).unwrap_or(j.s("raw"));
+        prerequisite::unmet(text, &format!("{asked} {how}"))
+    } else {
+        prerequisite::unmet(text, what)
+    }
+}
+
 fn finished(app: &A, j: &Row, fin: &Finish) {
     let (s, id) = (&app.store, j.i("id"));
     let text = tail(fin.text.as_deref().unwrap_or(j.s("result_text")));
@@ -149,14 +164,31 @@ fn finished(app: &A, j: &Row, fin: &Finish) {
     let wish = words::wish(j.s("raw"));
     let wanted = left.filter(|l| l.phase == Phase::Want).map(|l| (l.what, l.how));
     let Some((what, how)) = words::line(&text).or(wanted).or_else(|| words::left(wish, &text)) else {
-        if let Some((what, to)) = waiting(j, &text).filter(|_| Left::read(s, id).is_none()) {
+        if let Some((what, to)) =
+            waiting(j, &text).filter(|(_, to)| Left::read(s, id).is_none() && !lastask::apple_waits(s, j) && !lastask::installation_listed(s, j, to, &text))
+        {
             leave(s, id, &what, &to);
         }
         return;
     };
+    if blocked(j, &text, &what, &how) {
+        // 조건이 바뀌었다는 새 지시 전에는 승인만으로 할 수 없는 일을 다시 권하지 않는다.
+        return;
+    }
+    let apple = review::Destination::named(&what).or_else(|| review::Destination::named(&how)).is_some();
+    if (apple || words::unnamed(&what)) && lastask::apple_waits(s, j) {
+        return;
+    }
+    let install = !apple && lastask::install_command(&text);
+    if !apple && lastask::installation_listed(s, j, where_to(&what), &text) {
+        return;
+    }
     match j.oi("parent").filter(|p| *p > 0) {
         Some(whole) => Left { phase: Phase::Want, what, how }.save(s, whole),
-        None if lastask::on(s, j) => {
+        None if lastask::on(s, j)
+            || install
+            || apple && (lastask::has_command(&text) || review::preview(s, &s.job(id).unwrap_or_else(|| j.clone()))["ready"] == true) =>
+        {
             s.set(&key(id), Value::Null);
             lastask::ship(app, j, &text, &what, &how);
         }
@@ -178,17 +210,22 @@ fn ask(app: &A, j: &Row, left: Left, said: bool) {
     let live = words::live(&format!("{what} {}", left.how));
     let title = head(j.s("title"), 40);
     let then = if live {
-        "이 일에 이어서 운영 서버에 넣고 잘 도는지 확인해요. 문제가 있으면 앞 판으로 되돌려요."
+        "이어서 운영 서버에 반영하고 정상 작동하는지 확인해요. 문제가 있으면 이전 버전으로 되돌려요."
     } else {
         "이 일에 이어서 바로 올리고 잘 됐는지 확인해요."
     };
     let why = if live {
-        "고친 것이 아직 운영 서버에 들어가지 않았어요.".to_string()
+        "결과물을 먼저 확인한 뒤 반영해 주세요. 변경 내용이 아직 운영 서버에 반영되지 않았어요.".to_string()
     } else {
-        format!("고친 것은 작업 폴더에 저장돼 있고, 아직 '{what}'만 하지 않았어요. 미뤄도 잃는 것은 없어요.")
+        format!("결과물과 화면을 먼저 확인한 뒤 올려 주세요. 변경 내용은 작업 폴더에 저장돼 있고, 아직 '{what}'만 하지 않았어요. 나중에 해도 사라지지 않아요.")
     };
     let asked = if said { "올려 달라고 하셨던 일이에요. " } else { "" };
     let how = if left.how.is_empty() { String::new() } else { format!(" · {}", left.how) };
+    let mut release = Value::Null;
+    if let Some(dest) = review::Destination::named(&what).or_else(|| review::Destination::named(&left.how)) {
+        release = review::preview(s, &s.job(id).unwrap_or_else(|| j.clone()));
+        release["question"] = json!(dest.question());
+    }
     let left = left.turn(Phase::Asked);
     left.save(s, id); // 카드가 뜨자마자 답할 수도 있다
     s.add_ask(NewAsk {
@@ -205,12 +242,13 @@ fn ask(app: &A, j: &Row, left: Left, said: bool) {
             "say": if left.how.is_empty() { "AI 가 올릴 준비를 마쳤어요." } else { &left.how },
             "does": [what],
             "if_yes": then,
-            "if_no": "고친 것은 그대로 남아 있어요. 결과 화면의 '올리기'를 누르거나 '올려'라고 하면 그때 올려요.",
+            "if_no": "변경 내용은 그대로 남아 있어요. 결과 화면의 '올리기'를 누르거나 '올려'라고 하면 그때 올려요.",
             "later": true, "ship": true, "stay": true, "yes_label": "올리기", "no_label": "나중에",
+            "release": release, "once":release.is_object(),
         }),
         ..Default::default()
     });
-    s.note_quiet(id, &format!("올리기를 여쭤봤어요: {what}"));
+    s.note_quiet(id, &format!("올려도 되는지 확인을 요청했어요: {what}"));
 }
 
 /// 올리기 단추의 이름: 갈 곳을 알면 그것으로.
@@ -231,16 +269,16 @@ pub fn leave(s: &Store, job: i64, what: &str, how: &str) {
 /// 끝난 일의 결과가 아직 올리지 않았다고 하는 것(무엇, 어떻게).
 pub fn told(j: &Row) -> Option<(String, String)> {
     let text = tail(j.s("result_text"));
-    words::line(&text).or_else(|| words::left(words::wish(j.s("raw")), &text)).or_else(|| waiting(j, &text))
+    words::line(&text).or_else(|| words::left(words::wish(j.s("raw")), &text)).or_else(|| waiting(j, &text)).filter(|(what, how)| !blocked(j, &text, what, how))
 }
 
 /// 고치기만 하고 올리지는 않은 일인가. 미션은 큰 일이 끝날 때 보고, plop 을 고친 일은 스스로 들어간다.
 fn waiting(j: &Row, text: &str) -> Option<(String, String)> {
     let whole = j.i("parent") <= 0 && !crate::own::marked(j);
-    whole.then(|| words::waiting(&format!("{} {}", j.s("title"), j.s("raw")), text)).flatten()
+    whole.then(|| words::waiting(&format!("{} {}", j.s("title"), j.s("raw")), text)).flatten().filter(|(what, to)| !blocked(j, text, what, to))
 }
 
-fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str) -> String {
     let text = words::without_review(text);
     text.chars().skip(text.chars().count().saturating_sub(TAIL)).collect()
 }
@@ -249,6 +287,22 @@ fn withdraw(app: &A, job: i64) {
     for a in app.store.q("SELECT id FROM asks WHERE status='pending' AND kind=? AND job_id=?", (KIND, job)) {
         app.store.expire_ask(a.i("id"));
     }
+}
+
+/// 기다리기 전과 실제 처리 시점에 같은 작업의 같은 결과인지 확인한다.
+pub(crate) fn check_review(s: &Store, a: &Row, d: &Value) -> Result<(), &'static str> {
+    if a.s("kind") != KIND || d["allow"] != true {
+        return Ok(());
+    }
+    let more = a.json("more");
+    if !more["release"].is_object() {
+        return Ok(());
+    }
+    if d["seen"] != true {
+        return Err("먼저 변경 내용과 화면을 확인해 주세요.");
+    }
+    let j = s.job(a.i("job_id")).filter(|j| j.s("status") == "done").ok_or(review::STALE)?;
+    review::check(s, &j, &more["release"])
 }
 
 /// 카드에 답하면 그 카드의 알림을 지우라는 말이 온다.
@@ -261,10 +315,14 @@ fn answered(app: &A, kind: &str, _: &str, _: &str, extra: &Value) {
         let (s, job) = (&app.store, a.i("job_id"));
         let Some(left) = Left::read(s, job).filter(|l| l.phase == Phase::Asked) else { continue };
         match a.s("status") {
+            "allowed" if check_review(s, &a, &json!({"allow":true,"seen":true})).is_err() => {
+                left.turn(Phase::Quiet).save(s, job);
+                s.note_quiet(job, review::STALE);
+            }
             "allowed" => go(app, job, left),
             "denied" => {
                 left.turn(Phase::Quiet).save(s, job);
-                s.note_quiet(job, "올리기는 미뤘어요. 고친 것은 작업 폴더에 그대로 있어요.");
+                s.note_quiet(job, "올리기는 미뤘어요. 변경 내용은 작업 폴더에 그대로 있어요.");
             }
             "expired" => left.turn(Phase::Quiet).save(s, job),
             _ => {}
@@ -285,7 +343,7 @@ fn go(app: &A, job: i64, left: Left) {
     let left = left.turn(Phase::Going);
     left.save(&app.store, job);
     match work::say(app, job, &text) {
-        Ok(()) => app.store.note_quiet(job, "올리기를 허락받아 이어서 올려요."),
+        Ok(()) => app.store.note_quiet(job, "올리기를 허용해서 이어서 올려요."),
         Err(why) => {
             left.turn(Phase::Quiet).save(&app.store, job);
             app.store.note_quiet(job, &format!("올리기를 시작하지 못했어요: {why}"));
@@ -323,7 +381,7 @@ fn skip(app: &A, rq: &Rq) -> Res {
     let job = a.i("job_id");
     s.set(&key(job), Value::Null);
     withdraw(app, job);
-    s.note(job, "반영하지 않고 끝냈어요. 고친 것은 작업 폴더에 그대로 있어요.");
+    s.note(job, "반영하지 않고 끝냈어요. 변경 내용은 작업 폴더에 그대로 있어요.");
     s.changed();
     ok()
 }

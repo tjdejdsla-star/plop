@@ -99,20 +99,20 @@ impl Report {
         let first = if self.dry {
             "가져올 것을 미리 봤어요. 아직 아무것도 적지 않았어요."
         } else {
-            "가져왔어요. 옛 자료는 그대로 있어요."
+            "가져왔어요. 이전 자료는 그대로 있어요."
         };
-        let mut out = format!("{}\n{} {}\n", t(first), t("옛 자료:"), self.from);
+        let mut out = format!("{}\n{} {}\n", t(first), t("이전 자료:"), self.from);
         if self.until > 0.0 {
             out += &format!("{} {}\n", t("마지막 기록:"), day(self.until));
         }
         if let Some(at) = self.backup {
-            out += &(t(&format!("옛 기록 파일이 깨져 있어 {} 백업에서 읽었어요.", day(at))) + "\n");
+            out += &(t(&format!("이전 기록 파일이 손상되어 {} 백업에서 읽었어요.", day(at))) + "\n");
         }
         let parts = [
             ("가져온 것", &self.brought),
             ("꺼 둔 것", &self.off),
             ("두고 온 것", &self.left),
-            ("다시 넣어야 하는 것", &self.again),
+            ("다시 입력해야 하는 항목", &self.again),
             ("읽지 못한 것", &self.hurt),
         ];
         for (head, lines) in parts.iter().filter(|(_, l)| !l.is_empty()) {

@@ -277,7 +277,7 @@ fn a_memo_is_folded_and_comes_back() {
     assert_eq!(acts::fold(app, id, true).unwrap()["item"]["state"], "folded");
     assert_eq!(acts::fold(app, id, false).unwrap()["item"]["state"], "kept");
     let log: Vec<String> = memo(s, id).json("log").as_array().unwrap().iter().map(|l| st(&l["text"]).to_string()).collect();
-    assert_eq!(log, ["담았어요.", "보관하셨어요.", "다시 담으셨어요."]);
+    assert_eq!(log, ["저장했어요.", "보관하셨어요.", "다시 저장했어요."]);
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn ripe(s: &Store, project: &str) -> i64 {
 fn a_ripe_memo_is_asked_about_in_its_project() {
     let s = store();
     let id = ripe(&s, "봄 소식지");
-    assert_eq!(ask::pick(&s).map(|(m, why)| (m.i("id"), why)), Some((id, "닿는 스레드가 요즘 움직였어요".into())));
+    assert_eq!(ask::pick(&s).map(|(m, why)| (m.i("id"), why)), Some((id, "관련 스레드에 최근 활동이 있어요".into())));
     table::set(&s, id, json!({"later_at": now(), "later_sig": "{}"}));
     assert!(ask::pick(&s).is_none(), "나중에를 고르면 사정이 바뀔 때까지 묻지 않는다");
 }
@@ -343,7 +343,7 @@ fn asking_opens_a_thread_and_later_closes_it() {
     assert_eq!((card["text"].clone(), card["sub"].clone(), card["acts"][0]["label"].clone()), (json!("색 견본을 만들어 볼까요?"), json!(why), json!("만들기")));
     let turn = |s: &Store| threads::inbox::brief(s).me.into_iter().find(|t| t["id"] == thread);
     assert_eq!(turn(s).unwrap()["need"]["memo"], id, "내 차례에 보인다");
-    assert_eq!(ask::calm(s), Some("이미 하나를 꺼내 여쭤보는 중이에요"));
+    assert_eq!(ask::calm(s), Some("이미 확인을 요청한 메모가 있어요"));
     acts::later(app, id).unwrap();
     assert_eq!(State::of(&memo(s, id)), State::Kept);
     assert_eq!(s.one("SELECT state FROM threads WHERE id=?", [thread]).unwrap().s("state"), "hidden");

@@ -7,6 +7,7 @@
 //             길게 누른 채 움직이면 끌기 · 두 손가락 밀기 = 스크롤 · 두 손가락 벌리기 = 확대
 //   바로 누르기: 톡 한 자리를 누름 · 한 손가락 밀기 = 화면 옮기기 · 나머지는 같음
 import { RFB } from './novnc.js';
+import { desktop, keyboard } from './keys.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -23,8 +24,8 @@ const el = {
 const REFUSED = {
   'sharing-off': ['Mac 의 화면 공유가 꺼져 있어요', 'Mac 에서 시스템 설정 > 일반 > 공유를 열고 ‘화면 공유’를 켜 주세요. 한 번만 켜 두면 돼요.'],
   busy: ['이미 다른 기기에서 보고 있어요', '다른 기기에서 화면을 닫고 다시 연결해 주세요.'],
-  'not-allowed': ['이 기기는 Mac 화면 보기가 꺼져 있어요', 'Mac 의 plop 에서 폰 연결을 열고 이 기기의 화면 보기를 켜 주세요.'],
-  'need-tailscale': ['밖에서는 Tailscale 로 볼 수 있어요', '폰과 Mac 에서 Tailscale 을 켜고 plop 앱에서 열어 주세요. 브라우저로 연 plop 에서는 볼 수 없어요.'],
+  'not-allowed': ['이 기기는 Mac 화면 보기가 꺼져 있어요', 'Mac 의 plop 에서 설정 > Mac > 기기를 열고 이 기기의 화면 보기를 켜 주세요.'],
+  'need-tailscale': ['밖에서는 Tailscale 로 볼 수 있어요', '두 기기에서 Tailscale 을 켜고 plop 앱에서 열어 주세요. 브라우저로 연 plop 에서는 볼 수 없어요.'],
   stopped: ['Mac 에서 화면 보기를 끊었어요', '계속 보려면 잠시 뒤에 다시 연결해 주세요.'],
   'too-many': ['잠깐 쉬었다 다시 해 주세요', '짧은 동안 너무 여러 번 연결했어요. 1분 뒤에 다시 연결해 주세요.'],
 };
@@ -98,7 +99,7 @@ const KEY = {
   Left: 0xff51, Up: 0xff52, Right: 0xff53, Down: 0xff54,
   shift: 0xffe1, ctrl: 0xffe3, alt: 0xffe9, meta: 0xffe7, super: 0xffeb,
 };
-const modSym = { cmd: KEY.super, opt: KEY.alt, ctrl: KEY.ctrl, shift: KEY.shift };
+const modSym = { cmd: KEY.super, opt: KEY.alt, ctrl: KEY.ctrl, shift: KEY.shift };   // ⌘ 와 ⌥ 의 번호는 상대가 알려 준다(status 의 keys)
 
 const TAP_MS = 350, HOLD_MS = 420, SLOP = 8, WHEEL_STEP = 22, MAX_ZOOM = 4;
 const WHEEL = { up: 8, down: 16, left: 32, right: 64 };
@@ -204,6 +205,7 @@ function queuePtr() { if (!ptrRaf) ptrRaf = requestAnimationFrame(() => { ptrRaf
 function flushPtr() { if (ptrRaf) { cancelAnimationFrame(ptrRaf); ptrRaf = 0; } sendMask(st.mask); }
 let upTimer = 0;
 function click(bit) {                    // 눌렀다 떼기. 연달아 오면 앞의 것을 먼저 뗌
+  settle();
   if (upTimer) { clearTimeout(upTimer); upTimer = 0; sendMask(0); }
   flushPtr();
   sendMask(bit);
@@ -287,7 +289,7 @@ function touchMove(e) {
     if (!g.moved) {
       if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) <= SLOP) return;
       g.moved = true;
-      if (g.hold) { g.drag = true; st.mask = 1; flushPtr(); } else clearTimeout(g.timer);
+      if (g.hold) { settle(); g.drag = true; st.mask = 1; flushPtr(); } else clearTimeout(g.timer);
       return;                           // 처음 튀는 만큼은 버림
     }
     if (st.mode === 'pad') {
@@ -393,8 +395,8 @@ el.pad.addEventListener('pointerdown', (e) => {
   if (!st.connected) return;
   if (e.pointerType === 'touch') return touchDown(e);
   try { el.pad.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
-  if (document.activeElement === el.kbd) el.kbd.blur();
-  st.rfb.focus();
+  if (keys) { settle(); el.kbd.focus({ preventScroll: true }); keys.sync(e, true); }
+  else { if (document.activeElement === el.kbd) el.kbd.blur(); st.rfb.focus(); }
   mouseEvent(e, true);
 });
 el.pad.addEventListener('pointermove', (e) => {
@@ -420,22 +422,35 @@ function resetKbd() { el.kbd.value = SENT; st.kv = SENT; try { el.kbd.setSelecti
 let composing = false;
 el.kbd.addEventListener('compositionstart', () => { composing = true; });
 el.kbd.addEventListener('compositionend', () => { composing = false; });
+/** 치던 글자를 그 자리에서 끝냄. 상대의 커서가 옮겨 갈 수 있는 것을 보내기 전에 부름(안 그러면 다음 글자가 새 자리의 글자를 지우고 들어감) */
+function settle() {
+  if (document.activeElement !== el.kbd) return;
+  if (composing) el.kbd.blur();
+  resetKbd();
+  el.kbd.focus({ preventScroll: true });
+}
+const keys = desktop() && keyboard({
+  box: el.kbd, tap: tapKey, settle, on: () => st.connected,
+  mod: (m, down) => { if (st.connected && !st.mods.has(m)) st.rfb.sendKey(modSym[m], null, down); },   // 화면 단추로 눌러 둔 것은 그대로
+});
 el.kbd.addEventListener('input', () => {
+  if (keys) keys.free();
   const nv = el.kbd.value, ov = st.kv;
   let i = 0;
   const max = Math.min(nv.length, ov.length);
   while (i < max && nv[i] === ov[i]) i++;
   for (let k = ov.length - i; k > 0; k--) tapKey(KEY.BackSpace);
-  for (const ch of nv.slice(i)) typeChar(ch);
+  for (const ch of nv.slice(i)) if (keys && ch === '\n') keys.enter(); else typeChar(ch);
   st.kv = nv;
   if (!composing && (nv.length > 90 || nv.length < 8)) resetKbd();
 });
-el.kbd.addEventListener('keydown', (e) => {   // 글자가 아닌 키(블루투스 키보드 등)
+if (!keys) el.kbd.addEventListener('keydown', (e) => {   // 글자가 아닌 키(블루투스 키보드 등)
   const map = { Escape: KEY.Escape, Tab: KEY.Tab, ArrowLeft: KEY.Left, ArrowRight: KEY.Right, ArrowUp: KEY.Up, ArrowDown: KEY.Down };
   if (map[e.key] !== undefined) { e.preventDefault(); tapKey(map[e.key]); }
 });
 el.kbd.addEventListener('focus', () => { st.kbdOpen = true; el.btnKbd.setAttribute('aria-pressed', 'true'); resetKbd(); });
 el.kbd.addEventListener('blur', () => { st.kbdOpen = false; el.btnKbd.setAttribute('aria-pressed', 'false'); });
+[el.bar, el.keys].forEach((box) => box.addEventListener('mousedown', (e) => { if (keys) e.preventDefault(); }));   // 단추를 눌러도 키보드는 상대에게 이어짐
 el.btnKbd.addEventListener('click', () => { if (st.kbdOpen) el.kbd.blur(); else el.kbd.focus({ preventScroll: true }); });
 
 // ---------- 단추 ----------
@@ -457,6 +472,7 @@ el.btnKeys.addEventListener('click', () => {
 el.keys.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || !st.connected) return;
+  settle();
   if (b.dataset.mod) {
     const m = b.dataset.mod;
     if (st.mods.has(m)) { st.mods.delete(m); st.rfb.sendKey(modSym[m], null, false); b.setAttribute('aria-pressed', 'false'); }
@@ -465,7 +481,7 @@ el.keys.addEventListener('click', (e) => {
   else if (b.dataset.combo) combo(b.dataset.combo);
 });
 el.btnQuit.addEventListener('click', () => { st.wantOpen = false; st.creds = null; keep(null); if (st.rfb && st.connected) st.rfb.disconnect(); });
-// 진짜 키보드로 친 키는 noVNC 가 보냄. 한 번 치고 나면 눌러 둔 ⌘ 등을 풀어 줌
+// 손가락으로 쓰는 기기에 붙인 키보드로 친 키는 noVNC 가 보냄. 한 번 치고 나면 눌러 둔 ⌘ 등을 풀어 줌
 document.addEventListener('keyup', (e) => {
   if (e.target === el.kbd) return;
   if (!['Meta', 'Alt', 'Control', 'Shift'].includes(e.key)) releaseMods();
@@ -576,6 +592,8 @@ function connect() {
     const c = el.screen.querySelector('canvas');
     if (c && window.ResizeObserver) new ResizeObserver(onFbSize).observe(c);
     setMode(st.mode, true);
+    settle();                                                 // 끊긴 사이에 치던 글자는 상대에게 없음
+    if (keys) el.kbd.focus({ preventScroll: true });
     if (!st.helped && body.dataset.pointer !== 'mouse' && matchMedia('(pointer:coarse)').matches) {
       st.helped = true;
       hint(st.mode === 'pad' ? '밀면 커서 이동, 톡 치면 누르기, 두 손가락으로 확대와 스크롤' : '톡 친 자리를 눌러요. 두 손가락으로 확대와 스크롤', 5200);
@@ -630,8 +648,12 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', onViewpor
 
 // 이 Mac 의 사용자 이름을 미리 채우고, 이 plop 화면에서 방금 넣었던 암호가 있으면 다시 묻지 않습니다.
 st.creds = kept();
-fetch('status', { cache: 'no-store' }).then((r) => r.json()).then((c) => { if (c.user && !el.user.value) el.user.value = c.user; }).catch(() => {}).then(() => {
+fetch('status', { cache: 'no-store' }).then((r) => r.json()).then((c) => {
+  if (c.user && !el.user.value) el.user.value = c.user;
+  for (const m in c.keys || {}) if (modSym[m] && KEY[c.keys[m]]) modSym[m] = KEY[c.keys[m]];
+}).catch(() => {}).then(() => {
   setMode(st.mode, true);
+  if (keys) setPointerKind('mouse');
   onViewport();
   connect();
 });

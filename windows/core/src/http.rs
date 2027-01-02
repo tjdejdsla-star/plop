@@ -324,6 +324,11 @@ pub fn handle(app: &A, rq: Rq) -> Reply {
 
 fn answer(app: &A, mut rq: Rq) -> Reply {
     let run = || -> Res {
+        if let Some(home) = crate::guard::astray(&rq, || crate::firstrun::waiting(app)) {
+            // 어느 길로 왔는지 다음에 알 수 있게 (주소의 물음표 뒤는 적지 않는다)
+            crate::note!("다른 곳에서 넘어온 열기를 첫 화면으로 보냈어요: {}", rq.path);
+            return Ok(Reply::Go(home));
+        }
         crate::guard::enter(app, &mut rq)?;
         i18n::seen(&rq.headers);
         let method = if rq.method == "HEAD" { "GET" } else { &rq.method };
@@ -338,7 +343,7 @@ fn answer(app: &A, mut rq: Rq) -> Reply {
     let mut out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| bad(500, "서버 안에서 문제가 생겼어요."));
     if app.store.lost() {
         crate::diag::look(app, false);
-        out = bad(507, pc!("PC 에 적지 못했어요. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요."));
+        out = bad(507, pc!("PC 에 저장하지 못했어요. 저장 공간이 남아 있는지 확인한 뒤 다시 해 주세요."));
     }
     out.unwrap_or_else(|b| Reply::Code(b.code, json!({"ok": false, "error": b.msg})))
 }
@@ -467,7 +472,7 @@ mod tests {
         };
         app.store.script("PRAGMA max_page_count=1");
         let (code, why) = save();
-        assert!(code == 507 && why.contains("디스크"), "{code} {why}");
+        assert!(code == 507 && why.contains("저장 공간"), "{code} {why}");
         app.store.script("PRAGMA max_page_count=1000000");
         assert_eq!(save().0, 200);
     }

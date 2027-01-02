@@ -15,6 +15,8 @@ for(const width of (process.env.WIDTHS||'390,768,1440').split(',').map(Number)){
   page.setDefaultTimeout(6500);
   const state={asks:[{id:22,title:'사진 처리',kind:'시작 전',what:'사진 확인',fix_label:'계획 수정'},
     {id:23,title:'다른 요청',kind:'올리기'}],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today:[],agents:[],inbox:{count:0,new:0,pending:[]}};
+  state.asks[0].card={kind:'ask',ref:'ask:22',text:'사진 순서를 정할까요?',form:'allow',acts:[{id:'once',label:'허용',call:{path:'/ask/22',body:{allow:true}}}],write:{key:'fix',path:'/ask/22',body:{allow:true},hint:'바꿀 내용'}};
+  state.asks[1].card={kind:'ask',ref:'ask:23',text:'다른 요청',form:'allow',acts:[{id:'once',label:'허용',call:{path:'/ask/23',body:{allow:true}}}]};
   const answers={'/state':state,'/inbox':{me:[],new:[],count:0},'/projects/cards':{projects:[]},'/threads':{threads:[]},'/workbench':{version:1,items:[]},'/health':{ok:true,worker:'idle'}};
   const errors=[], writes=[];
   // Hold each response until progress is observed. On a slow test host the
@@ -57,26 +59,24 @@ for(const width of (process.env.WIDTHS||'390,768,1440').split(',').map(Number)){
     // 첫 화면의 내 차례 단추로 연다(종은 없앴다).
     await el('.home-turn').click();
     await page.waitForTimeout(590);
-    const row=id=>el('[data-v="ask:'+id+'"]');
-    const fix=el('[data-act="askfix"][data-id="22"]');
+    const row=id=>page.locator('#wd .tc[data-ref="ask:'+id+'"]:visible');
+    const input=row(22).locator('.tc-write input'),send=row(22).locator('[data-tc="write"]');
     await row(22).waitFor();
-    await row(22).click();
-    await fix.click();
-    const input=el('[data-in="fix:22"]'), send=el('[data-act="send"][data-v="fix:22"]');
+    assert.equal(await row(22).count(),1);
+    await input.waitFor();
     const text='선택한 사진 순서 유지';
     await input.fill(text);
-    if(width===1440) assert.equal(await el('.row.cur[data-v="ask:22"]').count(),1);
-    if(width<1000){
-      const a=await input.boundingBox(), b=await send.boundingBox();
-      assert.ok(a.height>=44&&b.height>=44&&b.y>=a.y+a.height);
-    }
+    const a=await input.boundingBox(),b=await send.boundingBox();
+    // 입력과 보내기는 한 줄이다. 터치할 여유와 두 영역이 겹치지 않는지 확인한다.
+    assert.ok(a.width>0 && a.x>=0 && b.x>=a.x+a.width-1 && b.x+b.width<=width, JSON.stringify({a,b}));
+    if(width<1000) assert.ok(a.height>=44 && b.width>=44 && b.height>=44, JSON.stringify({a,b}));
     for(let i=1;i<=3;i++){
       if(i===1) await send.evaluate(b=>{b.click();b.click()});
       else await send.click();
-      await el('.answer-progress').waitFor({timeout:2300});
+      await row(22).locator('.tc-write input[readonly]').waitFor({timeout:3200});
       if(i===1)await shot('sending');
       gates[i-1].release();
-      await el('.answer-progress').waitFor({state:'hidden'});
+      await row(22).locator('.tc-write input[readonly]').waitFor({state:'hidden'});
       assert.equal(writes.length,i);
       assert.deepEqual(writes.at(-1),['/ask/22',{allow:true,fix:text}]);
       if(i<3){
@@ -87,20 +87,20 @@ for(const width of (process.env.WIDTHS||'390,768,1440').split(',').map(Number)){
       }
     }
     await input.waitFor({state:'hidden'});
-    const allow=el('[data-act="ask"][data-id="23"][data-a="once"]');
-    if(await row(23).count()) await row(23).click();
+    const allow=row(23).locator('[data-tc="act:0"]');
     await allow.click();
     await allow.waitFor({state:'hidden'});
     await page.waitForTimeout(750);
     await page.evaluate(s=>window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(s)})),state);
     await page.waitForTimeout(700);
+    assert.equal(await el('.tc [data-tc="act:0"]').count(),0);
+    await row(22).waitFor({state:'hidden',timeout:4700});
     assert.equal(await row(22).count()+await row(23).count()+await allow.count(),0);
     assert.equal(writes.length,4);
+    assert.deepEqual(writes.at(-1),['/ask/23',{allow:true}]);
     assert.deepEqual(errors,[]);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await el('.inbox-empty').waitFor();
-    const pane=await el('.inbox>.bd').boundingBox();
-    assert.ok(pane.width<=820);
+    assert.equal(await el('.tc').count(),0);
     await shot('finished');
     console.log('PASS',width,'empty, 503, preserved draft, double-click, accepted, 409, delayed event');
   }catch(e){

@@ -11,6 +11,7 @@ pub mod edit;
 pub mod find;
 pub mod finish;
 pub mod flow;
+pub mod handed;
 pub mod inbox;
 mod lay;
 pub mod menu;
@@ -30,7 +31,9 @@ pub mod rounds;
 mod saying;
 pub use rounds::{changed, typed};
 mod show;
+mod stale;
 pub mod stopped;
+pub mod telling;
 pub mod text;
 mod told;
 mod trash;
@@ -105,6 +108,11 @@ pub fn job_now(j: &Row) -> Option<String> {
         }
     }
     text::doing(j)
+}
+
+/// 그 한 줄이 줄인 것이면 줄이지 않은 글.
+pub fn job_now_full(j: &Row, line: &str) -> Option<String> {
+    text::whole(j, line)
 }
 
 /// 스레드를 새로 연다.

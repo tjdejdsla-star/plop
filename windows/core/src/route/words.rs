@@ -83,15 +83,15 @@ pub fn fixed(how: &str, label: &str, extra: &str) -> String {
     let to = format!("{label}에게");
     match how {
         "named" => format!("{} 하라고 하셔서 {to} 맡겼어요.", ro(label)),
-        "resume" => format!("하던 대화를 이어서 {} 합니다.", ga(label)),
+        "resume" => format!("하던 대화를 이어서 {} 해요.", ga(label)),
         "local" => format!("이 분류는 내 컴퓨터 안에서만 하기로 해서 {to} 맡겼어요."),
-        "wait" => format!("맡을 AI 가 모두 쉬는 중이라 {to} 다시 해 봅니다."),
-        "cool" => format!("가장 맞는 {} 한도에 닿아 쉬는 중이라 {to} 맡겼어요.", ga(extra)),
+        "wait" => format!("맡을 수 있는 AI가 모두 한도에 도달해 {to} 다시 맡겨요."),
+        "cool" => format!("가장 알맞은 {} 한도에 도달해 {to} 맡겼어요.", ga(extra)),
         "chosen_rest" => format!("직접 고르신 {} 지금 쓸 수 없어서 {to} 대신 맡겼어요.", ga(extra)),
         "hands" => format!("화면을 직접 누르는 일이라 {to} 맡겼어요."),
         "handoff" => format!("{extra} {} 이어받았어요.", ga(label)),
         "short" => format!("{extra} 남은 한도로는 끝까지 하기 어려워서 {to} 맡겼어요."),
-        "finish" => format!("완주는 센 모델만 맡아서 {to} 맡겼어요."),
+        "finish" => format!("완주는 고성능 모델만 맡을 수 있어 {to} 맡겼어요."),
         "review" => format!("만든 AI 와 다른 AI 가 보도록 {to} 검토를 맡겼어요."),
         _ => format!("직접 고르셔서 {to} 맡겼어요."),
     }

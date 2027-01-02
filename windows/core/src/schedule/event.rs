@@ -115,7 +115,7 @@ fn save(s: &Store, event: Event, src: &str, now: f64) -> Result<i64, String> {
 pub fn appoint(s: &Store, line: &str, hint: &str, src: &str) -> Option<String> {
     let now = now();
     let event = plan(line, hint, now).filter(|e| remind_at(e, now).is_some())?;
-    let said = format!("일정에 적었어요. {} · {}", say(&event, now), event.title);
+    let said = format!("일정에 추가했어요. {} · {}", say(&event, now), event.title);
     match save(s, event, src, now) {
         Ok(_) => Some(said),
         Err(e) => {

@@ -30,7 +30,7 @@ pub fn rubs(line: &str) -> bool {
     DEL_CODE.is_match(line) || CALLS.is_match(line) && VEIL.is_match(line)
 }
 
-fn quoted(s: &str) -> impl Iterator<Item = &str> {
+pub(super) fn quoted(s: &str) -> impl Iterator<Item = &str> {
     QUOTED.captures_iter(s).filter_map(|c| c.get(1).or(c.get(2)).or(c.get(3))).map(|m| m.as_str())
 }
 

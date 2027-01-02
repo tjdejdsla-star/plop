@@ -76,7 +76,7 @@ fn make(app: &A, rq: &Rq) -> Res {
     let key = format!("{MARK}{}", token(48));
     keys.insert(name.into(), json!({"hash": print(&key), "scope": scope, "at": now() as i64}));
     s.set(KEYS, keys);
-    Ok(json!({"name": name, "scope": scope, "key": key, "note": "이 키는 지금 한 번만 보여요. 바깥 프로그램의 X-Plop-Key 에 넣어요."}).into())
+    Ok(json!({"name": name, "scope": scope, "key": key, "note": "이 키는 지금 한 번만 표시돼요. 외부 프로그램의 X-Plop-Key 에 입력해 주세요."}).into())
 }
 
 fn remove(app: &A, rq: &Rq) -> Res {

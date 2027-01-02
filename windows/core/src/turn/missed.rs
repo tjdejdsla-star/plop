@@ -45,7 +45,7 @@ fn name(a: &Row) -> String {
 }
 
 fn line(a: &Row) -> String {
-    let line = plain::of_row(a).map_or(String::new(), |p| p.line);
+    let line = plain::of_row(a).map_or(String::new(), |p| p.line.replace('\n', " · "));
     [name(a), line].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 

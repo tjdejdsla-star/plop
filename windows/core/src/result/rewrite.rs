@@ -36,7 +36,7 @@ pub fn finishing(app: &A, j: &Row, f: &mut Finish) {
     let Some(r) = improve(j.s("title"), &text, level, ask) else { return };
     let kinds: Vec<&str> = r.fixed().iter().filter_map(|k| WORDS.iter().find(|w| w.0 == *k)).map(|w| w.1).collect();
     app.store.note_quiet(j.i("id"), &format!("보고를 다듬었어요 ({})", kinds.join(", ")));
-    app.store.update_job_quiet(j.i("id"), json!({"report": report_of(&r, &text, level)}));
+    app.store.update_job_quiet(j.i("id"), json!({"report": report_of(j, &r, &text, level)}));
     f.summary = Some(head(&r.head, 300));
 }
 

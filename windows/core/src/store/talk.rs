@@ -1,7 +1,8 @@
 //! 대화 말풍선(talk 표).
 use super::*;
-use crate::result::dress::dress;
+use crate::result::{dress::dress, passed};
 use crate::rich;
+use crate::threads::handed;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -124,6 +125,7 @@ impl Store {
         if let Some(th) = self.talk_thread(tid, extra.as_ref()) {
             ev["thread"] = th;
         }
+        passed::live(self, tid, &mut ev);
         self.emit("talk", ev);
     }
 
@@ -172,6 +174,7 @@ impl Store {
             }
             out.push(d);
         }
+        passed::present(self, &mut out);
         out
     }
 
@@ -189,15 +192,20 @@ impl Store {
         let mut att = r.os("att").map(String::from);
         let mut raw = String::new();
         let mine = r.s("role") == "me";
+        let mut parts = vec![];
         if mine {
             if let Some(b) = att_block(&text) {
                 raw = b.to_string();
             }
             let (t, a) = split_talk_att(&text);
-            text = t;
+            let word = handed::shown(self, &t, st(&r.json("extra")["handed"]["why"]), crate::threads::of(self, "talk", r.i("id")));
+            handed::Said { text, parts } = word.unwrap_or(handed::Said::own(t));
             att = att.or((!a.is_empty()).then_some(a));
         }
         let mut d = json!({"id": r.i("id"), "role": r.s("role"), "text": text, "at": hm(r.f("at")), "day": day(r.f("at")), "done": r.b("done")});
+        if !parts.is_empty() {
+            d["parts"] = json!(parts);
+        }
         if let Some(a) = att {
             d["att"] = json!(a);
         }

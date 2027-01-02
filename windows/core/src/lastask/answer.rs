@@ -38,7 +38,7 @@ fn said(out: Result<String, No>) -> Res {
 
 /// 적힌 것이 다 보이는 카드에서만 온다(need_of).
 fn unseen(d: &Value) -> Option<No> {
-    (d["seen"] != true).then(|| No::Stay("카드를 열어 적힌 것을 보고 눌러 주세요.".into()))
+    (d["seen"] != true).then(|| No::Stay("카드를 열어 내용을 확인한 뒤 눌러 주세요.".into()))
 }
 
 /// 몇 초 뒤에 할 허락인데 지금 보아도 할 수 없으면 그 까닭.

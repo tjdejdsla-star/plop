@@ -206,6 +206,24 @@ pub fn chosen(v: &Value) -> Option<PathBuf> {
     Some(st(&v["path"])).filter(|p| !p.is_empty() && !looked_up(v)).map(PathBuf::from)
 }
 
+/// 실행과 중복 판정이 같은 원본을 보도록 일, 큰 일, 받은 글 순으로 찾는다.
+pub(crate) fn saved(s: &Store, j: &Row) -> Value {
+    if let Some(dir) = crate::own::home(s, j) {
+        return json!({"path": dir.to_string_lossy()});
+    }
+    let jobs = [j.oi("id"), j.oi("parent")];
+    let mut keys: Vec<String> = jobs.iter().flatten().filter(|n| **n > 0).map(|n| format!("folder:job:{n}")).collect();
+    keys.extend(j.oi("entry_id").map(|n| format!("folder:entry:{n}")));
+    keys.iter().map(|k| s.get(k)).find(|v| v.is_object()).unwrap_or(Value::Null)
+}
+
+pub(crate) fn job_dir(s: &Store, j: &Row) -> PathBuf {
+    match st(&saved(s, j)["path"]) {
+        "" => conf::work_dir(),
+        p => PathBuf::from(p),
+    }
+}
+
 /// 글 하나에서 나온 일들에 폴더를 적는다. 대화 AI 가 넘긴 일(handed)은 제 줄에 적힌 말로 따로 정한다:
 /// 한 일을 두고 부른 폴더를 같은 글의 다른 일까지 쓰면 안 된다.
 pub fn give(app: &A, entry: i64, jobs: &[(i64, &str)], here: &Value, handed: bool) {

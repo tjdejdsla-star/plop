@@ -119,7 +119,7 @@ impl Item {
 fn why(code: c_int) -> String {
     // SAFETY: 번호를 주고 글을 받는다. 받은 것은 Own 이 놓는다
     let text = Own::new(unsafe { SecCopyErrorMessageString(code, std::ptr::null()) }).and_then(|t| super::mac_cf::text_of(t.raw()));
-    text.unwrap_or_else(|| format!("열쇠고리 오류 {code}"))
+    text.unwrap_or_else(|| format!("키체인 오류 {code}"))
 }
 
 pub fn set(name: &str, value: &[u8]) -> Result<(), String> {

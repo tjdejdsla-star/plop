@@ -6,14 +6,14 @@ use super::marks;
 use super::pick::Pick;
 use super::session::{self, Desk, Session};
 use super::watch::Watch;
-use super::{about, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
+use super::{about, answered, drop, held, offer, plan, route_line, shown, split, status, Talks, Turn, ATT_MARK};
 use crate::connectors::{self, Link};
 use crate::engines::{self, Fail, Outcome, Req, Role, Tools, E};
 use crate::prelude::*;
 use crate::reading::{self, film, link, net::Web, real};
 use crate::route::cards::Ai;
 use crate::route::words::{fixed, ga, neun_apart};
-use crate::{memo, memory, prompts, route, rules, workfolders};
+use crate::{choice, memo, memory, prompts, route, rules, workfolders};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,7 +64,7 @@ pub(super) fn ask_one(app: &A, t: Turn, seat: Seat, most: usize) {
         let e = &seat.ai;
         let text = if miss.fail == Fail::Limit {
             engines::limited(&a, e.as_ref(), &seat.model, &miss.out);
-            format!("{} 한도에 닿아 답하지 못했어요.", neun_apart(&e.label()))
+            format!("{} 한도에 도달해 답하지 못했어요.", neun_apart(&e.label()))
         } else {
             why(&a, e, &miss, miss.shown.trim())
         };
@@ -160,6 +160,7 @@ struct Miss {
 
 /// 차례대로 물어본다. 한도·로그인·꺼짐이면 다음 AI 로 넘어간다.
 pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
+    let t = &Turn { asked: choice::asked(&app.store, &t.here).iter().map(|a| a.i("id")).collect(), ..t.clone() };
     let mut left: VecDeque<Seat> = list.into();
     let mut tired: Option<E> = None;
     let mut last: Option<(E, Miss)> = None;
@@ -194,7 +195,7 @@ pub(super) fn answer(app: &A, t: &Turn, list: Vec<Seat>) {
 /// 앞 AI 가 답하지 못한 까닭: 이어받은 AI 옆에 적는 한 줄의 앞부분.
 fn fell(e: &E, fail: Fail) -> String {
     match fail {
-        Fail::Limit => format!("{} 한도에 닿아", e.label()),
+        Fail::Limit => format!("{} 한도에 도달해", e.label()),
         Fail::Login => format!("{} 로그인이 풀려", e.label()),
         _ => format!("{} 답하지 못해", ga(&e.label())),
     }
@@ -209,7 +210,8 @@ fn give_up(app: &A, t: &Turn, tired: Option<E>, last: Option<(E, Miss)>) {
     let tired = tired.or_else(|| resting(app));
     let shown = last.as_ref().map(|(_, m)| m.shown.trim().to_string()).unwrap_or_default();
     let unlinked = tired.is_none() && last.as_ref().is_none_or(|(_, m)| m.fail == Fail::Login);
-    if !unlinked && !t.forced && shown.is_empty() && split::by_rules(app, t) {
+    // 답인지 읽어야 할 말은 낱말로 가르지 않고 받아 둔다
+    if !unlinked && !t.forced && t.asked.is_empty() && shown.is_empty() && split::by_rules(app, t) {
         return;
     }
     let wait = match (tired, last) {
@@ -289,6 +291,8 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
     }
     engines::answered(app, e.name());
     let whole = real::fix(&Web::default(), if out.text.trim().is_empty() { watch.text.trim() } else { out.text.trim() });
+    // 기다리는 질문이 없을 때의 "[답]"은 표시가 아니라 답의 글이다
+    let whole = if t.asked.is_empty() { whole.replace(marks::ANSWER, "답:") } else { whole };
     let (ans, mut cuts) = marks::cut(&whole);
     if watch.handing && cuts.is_empty() {
         cuts = marks::cut(&watch.text).1; // 도구를 쓴 답은 마지막 말만 결과로 오기도 한다
@@ -305,6 +309,11 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         let known = memory::for_talk(app, &t.text, about::project(s, &t.here, &t.text).as_deref()).text + &status::text(app);
         app.of::<Seen>().add(&heard::names(s, &t.text, &whole, &known));
     }
+    let (heard, cuts) = answered::take(s, t, cuts);
+    if !t.asked.is_empty() && heard.is_empty() && !t.judged {
+        s.set_talk(t.reply, "", false, false, None);
+        return one(app, &Turn { judged: true, ..t.clone() }, seat, more, true);
+    }
     let (ans, cuts) = split::only_asked(t, watch.tools.count > 0, ans, cuts);
     if cuts.is_empty() && watch.tools.count == 0 && marks::shows(&whole).is_empty() && should_look(t, seat) {
         s.set_talk(t.reply, "", false, false, None);
@@ -317,8 +326,11 @@ fn one(app: &A, t: &Turn, seat: &Seat, more: bool, again: bool) -> Result<(), Mi
         return Ok(());
     }
     let (ans, extra) = learn(app, t, &whole, ans, !cuts.is_empty());
+    let (ans, goes_on) = answered::settle(app, t, heard, ans, &cuts);
     if !cuts.is_empty() && (!t.forced || ans.is_empty()) {
         split::run(app, t, &ans, cuts, watch.opened, extra);
+    } else if let Some(job) = goes_on {
+        split::goes_on(app, t, &ans, job, extra);
     } else {
         let extra = (!extra.is_empty()).then_some(Value::Object(extra));
         route_line::put(app, t.reply, if ans.is_empty() { split::EMPTY } else { &ans }, true, false, extra);
@@ -402,6 +414,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     let known = ses.unsent(&format!("{}\n\n{}\n\n{habit}", kept.text, about::context(s, &t.here, &[t.me, t.reply])));
     let mut note = if known.is_empty() { known } else { format!("{known}\n\n") };
     note.push_str(&ses.status(&status::text(app)));
+    note.push_str(&status::threads_asked(s, t.text.split(ATT_MARK).next().unwrap_or(""), t.here["thread"].as_i64()).unwrap_or_default());
     if (resume.is_none() || ses.last.is_some()) && t.here["thread"].is_null() {
         note.push_str(&session::recent(s, t.me, ses.last.filter(|_| resume.is_some())));
     }
@@ -417,6 +430,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
     };
     let link = seat.link.as_deref();
     let means = t.means.as_ref().map(|m| MEANS.replace("{}", m));
+    let asked = answered::guide(s, t);
     let unable = route::unable(&seat.ai, &seat.model, &t.text).map(|what| UNABLE.replace("{}", &what));
     let now = [
         t.forced.then_some(FORCED),
@@ -426,6 +440,7 @@ fn order(app: &A, t: &Turn, seat: &Seat, ses: &mut Session, resume: Option<Strin
         unable.as_deref(),
         link.map(|l| l.note(seat.ai.name())),
         means.as_deref(),
+        asked.as_deref(),
     ];
     let now: Vec<&str> = now.into_iter().flatten().collect();
     if !now.is_empty() {

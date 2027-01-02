@@ -18,11 +18,11 @@ fn r_set(app: &A, rq: &Rq) -> Res {
 /// 목록의 꾸러미를 받는다. 받아서 살펴본 뒤 붙일지 카드로 묻는다.
 fn r_get(app: &A, rq: &Rq) -> Res {
     let id = rq.s(0).to_string();
-    let Some(b) = id.strip_prefix("bundle:").and_then(shelf::find) else { return bad(400, "받을 파일이 있는 꾸러미가 아니에요.") };
+    let Some(b) = id.strip_prefix("bundle:").and_then(shelf::find) else { return bad(400, "다운로드할 파일이 있는 패키지가 아니에요.") };
     if !cfg!(test) {
         let app = app.clone();
         App::thread("extend-get", move || {
-            crate::pieces::safely("extend", "꾸러미 받기", || {
+            crate::pieces::safely("extend", "패키지 다운로드", || {
                 if let Err(e) = staged::add_book(&app, b) {
                     crate::talk::say(&app, &format!("{} 받지 못했어요. {}", tie(b.name, "을", "를"), e.msg), Value::Null);
                 }

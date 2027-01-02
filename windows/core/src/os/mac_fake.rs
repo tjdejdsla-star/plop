@@ -67,8 +67,9 @@ pub mod allow {
         FOLDERS.load(Relaxed).then_some(true)
     }
 
-    pub fn ask_folders() {
+    pub fn ask_folders() -> [Option<bool>; GUARDED.len()] {
         FOLDERS.store(true, Relaxed);
+        [Some(true); GUARDED.len()]
     }
 
     pub fn control() -> bool {

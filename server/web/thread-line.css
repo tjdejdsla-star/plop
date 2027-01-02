@@ -1,0 +1,237 @@
+/* 대화의 높이만 조절한다. 띄워서 마지막 말을 가리지 않는다. */
+.thread-line,.thread-results,.thread-strip{--tl-text:var(--mute,var(--ink2));--tl-rule:var(--line,var(--hair));--tl-bg:var(--field,var(--paper));--tl-soft:var(--hover,var(--pick));--tl-h:36px;color:var(--ink)}
+.thread-line:empty,.thread-results:empty,.thread-strip:empty,#decision:has(>.thread-line:empty){display:none}
+/* 창이 낮거나 자판이 올라오면 한 줄의 칸이 먼저 줄고, 대화와 작성칸은 남는다 */
+#dock>#decision:has(.thread-line:not(:empty)){display:flex;flex-direction:column;max-height:none;padding:0;overflow:hidden}
+#dock:has(.line-body .tc-q){max-height:max(62%,100% - 180px)}
+.th-pg .ft:has(.line-body){flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+.th-pg .ft:has(.line-body)>:not(.thread-line){flex:none}
+.th-pg:has(.line-body) .th-bd{flex-basis:0;min-height:80px}
+/* 일 목록과 고른 일은 내용만큼, 답장은 한 줄과 보내기 단추를 남기고 안에서 스크롤한다.
+   첨부 줄과 작업 단추가 있으면 그 높이만큼 대화의 최소 높이도 함께 줄인다. */
+#chat:has(#attached:not(:empty)){--tl-files:32px}
+.th-pg:has(.draft-media:not(:empty)){--tl-files:calc(72px + 2px)} /* 첨부와 줄 간격 */
+.th-pg:has(.comp:is(:focus-within,.tools-open)>:is(.quick-folder,.lvb)){--tl-tools:43px}
+#chat,.th-pg{--tl-action:32px}
+#chat:has(.line-acts),.th-pg:has(.line-acts){--tl-actions:calc(var(--tl-action) + 17px)}
+#dock:has(.line-body>.rc-step){
+ flex:0 1 auto;min-height:0;max-height:none;display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(calc(var(--tl-reply,88px) + var(--tl-files,0px)),1fr)
+}
+#reading:has(+#dock .line-body>.rc-step){min-height:clamp(8px,100% - 272px - var(--tl-files,0px) - var(--tl-actions,0px),80px)}
+#dock:has(.line-body>.rc-step) #composer{display:flex;flex-direction:column}
+#dock:has(.line-body>.rc-step) #attached:not(:empty){min-height:var(--tl-files)}
+.th-pg .ft:has(.line-body>.rc-step){
+ display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(calc(72px + var(--tl-files,0px) + var(--tl-tools,0px)),1fr)
+}
+.th-pg .ft:has(.line-body>.rc-step) .comp.ln1 textarea{max-height:min(120px,100% - var(--tl-files,0px))}
+/* 구분선 위에 두 줄이 남도록 진행 문구 한 줄 높이(24px)를 더 확보한다. */
+.th-pg:has(.line-body>.rc-step) .th-bd{min-height:clamp(8px,100% - 304px - var(--tl-files,0px) - var(--tl-actions,0px) - var(--tl-tools,0px),80px)}
+@media(max-height:400px){
+ .line-body>.tc.rc-step{padding-top:0}
+ #dock:has(.line-work){
+  flex:0 1 auto;min-height:0;max-height:none;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(calc(var(--tl-reply) + var(--tl-files,0px)),1fr);
+  padding-bottom:4px;--tl-reply:76px
+ }
+ #reading:has(+#dock .line-work),.th-pg:has(.line-work) .th-bd{min-height:8px}
+ #dock:has(.line-work) #composer{padding-block:4px}
+ /* 자판 위에 한 줄만 남으면 첨부와 답장을 나란히 놓는다. */
+ #dock:has(.line-work):has(#attached:not(:empty)){
+  --tl-reply:44px;
+  & #composer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:minmax(32px,1fr) auto}
+  & #attached{flex-wrap:nowrap;align-items:center}
+  & #entry{min-width:0;width:100%;min-height:0;max-height:100%}
+  & .inputActions{grid-column:1/-1;margin-top:0}
+ }
+ #mn .th-pg .ft:has(.line-work){
+  display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(52px,1fr);
+  padding-block:4px max(4px,env(safe-area-inset-bottom,0px));
+  --tl-files:0px;
+  & .comp.ln1{padding-block:4px}
+  & .comp.ln1 textarea{max-height:min(120px,100%)}
+  &:has(.draft-media:not(:empty)){grid-template-rows:auto minmax(76px,1fr)}
+  & .comp.ln1:has(.draft-media:not(:empty)){flex-wrap:nowrap;align-items:center;padding-block:0}
+  /* 첨부의 기본 너비(한 줄 전체)가 답장과 보내기를 바깥으로 밀지 않게 한다. */
+  & .draft-media:not(:empty){flex:0 0 var(--tl-tray)}
+ }
+}
+/* 도구가 열리면 한 줄이 더 필요하므로 첨부를 조금 일찍 옆으로 옮긴다. */
+@media(max-height:520px){
+ .th-pg .ft{--tl-tray:min(40%,192px)}
+ #mn .th-pg .ft:has(.line-work):has(.comp>:is(.quick-folder,.lvb)){
+  --tl-files:0px;display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(max(76px,42px + var(--tl-tools,0px)),1fr);
+ }
+ #mn .th-pg .ft:has(.line-work) .draft-media:not(:empty){
+  & .picked{min-width:0;max-width:100%}
+  & .picked,& .picked .inspect img{height:44px}
+ }
+}
+@media(max-height:340px){
+ .th-pg .thread-line:has(>.line-body>.rc-step):has(>.line-acts)>.line-acts{padding-block:0}
+}
+/* 한 면을 나눠 그리므로 위아래가 같은 크기와 곡선을 쓴다. */
+#dock,.th-pg .ft{--tl-corner:20px;--tl-body:15px}
+.thread-line:not(:empty){display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge,var(--tl-rule));border-radius:var(--tl-corner) var(--tl-corner) 0 0;background:var(--tl-bg);overflow:hidden}
+#decision:has(.thread-line:not(:empty))+#composer{border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)}
+#decision:has(.thread-line:not(:empty))+#composer:focus-within{box-shadow:none}
+#decision:has(+#composer:focus-within) .thread-line{border-color:var(--quiet);border-bottom-color:var(--line)}
+.th-pg .thread-line{margin:0 32px;max-width:700px}
+.app.nar .th-pg .thread-line{margin:0 20px}
+.app.nar.tabs .th-pg .thread-line{margin:0 12px}
+#mn .th-pg .ft .thread-line:not(:empty)+.comp.ln1{border:1px solid var(--line,var(--hair));border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)!important;box-shadow:none;background:var(--field,var(--paper))}
+.thread-line,.thread-strip,.thread-strip [data-line],.thread-results [data-line],.line-body>[data-line],.thread-line:not(:empty)+.comp.ln1,#decision:has(.thread-line:not(:empty))+#composer{corner-shape:squircle}
+.thread-results{flex:none}
+.thread-strip:not(:empty){position:absolute;top:0;right:16px;display:flex;flex-direction:column;z-index:8;overflow:auto;overscroll-behavior:contain;width:min(360px,100% - 32px);max-height:45%;padding:6px;background:var(--tl-bg);border:1px solid var(--tl-rule);border-radius:14px;box-shadow:var(--shade,0 8px 24px #0002)}
+.th-pg .thread-strip{top:60px}
+.thread-strip [data-line],.thread-line [data-line],.thread-results [data-line]{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;min-height:var(--tl-h);font:inherit;font-size:14px;line-height:20px;font-weight:500;color:inherit;text-align:left;border:0;background:none;padding:4px 8px;border-radius:8px;cursor:pointer}
+.thread-results [data-line]{color:var(--tl-text);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap;justify-content:center}
+.thread-results [aria-expanded=true]{background:var(--tl-soft);color:var(--ink)}
+.thread-results .line-compact{display:none}
+.th-pg .ph .mid small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 누르는 면은 8, 글은 16 에서 시작한다. 펼친 줄, 카드의 글, 아래 답장 칸이 한 선에 선다 */
+.line-top{flex:none;display:flex;align-items:stretch;padding-inline:8px}
+.line-top .line-main{flex:1}
+.line-top .line-more{flex:none;min-width:var(--tl-h);justify-content:flex-end}
+/* 머리의 면은 큰 모서리와 가름줄에서 4 띄운 알약이다. 누르는 자리는 줄 높이 그대로다 */
+.line-top [data-line]{position:relative;z-index:0}
+.line-top [data-line]:hover{background:none}
+.line-top [data-line]::before{content:"";position:absolute;inset:4px 0;z-index:-1;border-radius:18px}
+.thread-line [data-line]:focus-visible,.thread-strip [data-line]:focus-visible,.thread-results [data-line]:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.thread-line .line-top [data-line]:focus-visible{outline:0}
+.line-top [data-line]:focus-visible::before{outline:2px solid currentColor;outline-offset:-2px}
+.line-words{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thread-line [data-line] small,.thread-strip [data-line] small{font:inherit;font-size:12px;line-height:16px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--tl-text)}
+.line-top strong{font-weight:640}
+.line-top svg{flex:none;color:var(--tl-text);rotate:0deg}
+.line-top [aria-expanded=true] svg{rotate:180deg}
+.line-mark{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none;margin-inline:2px}
+.line-mark.line-wait{background:var(--tl-text);border-radius:2px;width:7px;height:7px}
+.line-mark.line-mine{background:var(--gold,#f8c600)}
+.line-mark.line-run{box-sizing:border-box;width:12px;height:12px;margin:0;background:none;border:1.5px solid currentColor;border-right-color:transparent}
+.line-body{flex:0 1 auto;min-height:0;border-top:1px solid var(--tl-rule);padding:8px;max-height:min(34dvh,360px);overflow:auto;overscroll-behavior:contain}
+.thread-line.line-sizing>.line-body,.thread-line>.line-body[inert]{flex:none}
+.thread-strip [data-line]{padding-inline:10px}
+.line-body>[data-line]{width:100%}
+.line-body .line-words,.thread-strip .line-words,.line-acts [data-line]{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+.line-body .tc,.line-body .tc-here{margin:0;padding:4px 8px}
+.line-body .tc-here .tc{padding:4px 0 0}
+/* 펼친 일은 답장 칸과 같은 글 선을 쓴다. 아래 여백은 바깥 4와 안쪽 12를 합친다. */
+.line-body:has(>.rc-step){max-height:min(44dvh,380px);padding-block:4px}
+.line-body>.tc.rc-step{padding-bottom:12px}
+.line-body .rc-step .rc-way{margin-bottom:4px}
+/* 제목과 진행 문구, 아래 여백을 먼저 남긴다. 펼친 단계만 남은 높이 안에서 굴린다. */
+.line-body:has(>.rc-step:only-child .rc-fold){
+ display:flex;flex-direction:column;
+ &>.rc-step{display:flex;flex-direction:column;min-height:0}
+ & .rc-way{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:max-content max-content minmax(0,1fr);
+  min-height:var(--tl-action);margin-inline:-8px;padding-inline:8px;overflow-y:auto;overscroll-behavior:contain
+ }
+ & .rc-fold{grid-row:3;min-height:0}
+ & .rc-fold>div{margin-inline:-4px;padding-inline:4px}
+ /* 자판 때문에 단계 하나도 들어가지 않으면 머리와 목록을 함께 넘길 수 있게 한다. */
+ & .open>.rc-fold:has(ol){min-height:var(--tl-action)}
+ & .open>.rc-fold>div{overflow-y:auto}
+}
+/* 입력창 안에서만 단계 끝을 ‘자세히 보기’의 꺾쇠와 같은 선에 둔다. */
+.line-body .rc-step .rc-fold>div{max-width:none}
+.line-body .rc-step .rc-way li small{min-width:16px;height:20px;align-items:center;justify-content:center}
+.line-body .rc-step .rc-way li small svg{margin:0}
+.line-body .rc-step .rc-way .rc-ring{width:12px;height:12px;border-width:1.5px;animation-duration:1s}
+/* 한 단계일 때 펼친 목록과 머리에 고리가 겹치지 않게 한다. */
+.line-body .rc-way.open:has(li[aria-current=step]) .rc-top .rc-ring{display:none}
+.line-body .rc-step .rc-top{justify-content:flex-start;gap:8px;margin-inline-end:-8px}
+/* 자세히 보기는 오른쪽에 남기고 단계와 시간만 남은 폭에 맞춰 줄을 바꾼다. */
+.line-body .rc-step .rc-top>:first-child{min-width:0;flex-wrap:wrap;row-gap:0;text-align:left}
+.line-body .rc-step .rc-top>button:first-child{position:relative;padding-inline-end:24px;column-gap:4px}
+.line-body .rc-step .rc-top>button:first-child>svg{position:absolute;right:8px;top:calc(50% - 6px)}
+.line-body .rc-step .rc-top [data-rc-since]::before{margin-inline-start:0}
+.line-body .rc-step .rc-top small{font-size:13px;flex:none}
+.line-body .rc-step .rc-next{color:var(--ink);font-size:var(--tl-body);line-height:24px;font-weight:500;overflow-wrap:anywhere}
+.line-body .rc-step [data-rc=job]{flex:none;white-space:nowrap;margin-inline-start:auto;font-size:13px;border-radius:8px}
+.line-body .rc-step [data-rc=job] svg{width:16px;height:14px}
+.line-body .tc.flat.rc-step :is(.rc-lead,.tc-title){font-weight:500}
+.line-body .tc.flat.rc-step .rc-lead[data-progress-light]{flex-basis:100%}
+.line-body .rc-step .tc-small{margin-right:0}
+.line-body .rc-step .tc-small button{max-width:100%}
+/* 물음은 낮게 앉히고, 길어서 넘겨 보더라도 답하는 단추는 늘 보인다 */
+.line-body:has(.tc-q){max-height:min(44dvh,380px);padding-bottom:0}
+.line-body .tc-here:has(.tc-q){padding-bottom:12px}
+.line-body .tc.flat :is(.tc-q h4,.rc-lead),.line-body .tc.flat .tc-title{font-size:var(--tl-body);line-height:24px;letter-spacing:-.01em}
+/* 단계 목록 아래, 멈추기 바로 위에서 실제로 하는 일을 알리는 한 문장. */
+.line-body .tc.flat.rc-step>.rc-head>.rc-lead[data-progress-light]{
+ font-size:19px;line-height:30px;letter-spacing:-.02em;font-weight:640;
+ --rc-half:64px;--rc-cap:14px;
+ &>.tc-title{font:inherit;letter-spacing:inherit}
+ /* 자판이 올라온 낮은 창에서는 줄 간격만 좁힌다. */
+ @media(max-height:600px){line-height:24px}
+}
+.line-body .tc.flat .tc-q small{line-height:24px}
+.line-body .tc.flat .tc-acts :is(.tc-main,.tc-no){white-space:normal;word-break:keep-all;overflow-wrap:anywhere;padding:8px 12px;line-height:20px}
+.line-body .rc-step .rc-used{margin:8px 0 0}
+.line-body .tc.flat>p{margin-top:4px}
+.line-body .tc-opts{margin-top:12px}
+.line-body .tc-opts [role=radiogroup]{gap:8px}
+.line-body .tc-opt [role=radio]>span:last-child{padding:6px 12px}
+.line-body .tc-opt b+span{margin-top:0}
+.line-body .tc.flat .tc-acts{position:sticky;bottom:0;z-index:1;margin-top:4px;padding-block:8px;background:var(--tl-bg)}
+.line-body .tc.flat .tc-acts:last-child{margin-bottom:-12px;padding-bottom:12px}
+/* 고른 일의 단추도 단계가 많아 넘겨 보는 동안 그 아래에 남는다 */
+.line-acts{flex:none;display:flex;justify-content:flex-end;gap:8px;padding:8px 16px;border-top:1px solid var(--tl-rule)}
+.thread-line .line-acts [data-line]{min-height:var(--tl-action);justify-content:center;text-align:center;padding-inline:16px;border-radius:999px;background:var(--tl-soft);font-weight:640}
+/* 큰 상태 문장이 여러 줄일 때는 단계 네 줄이 들어가도록 본문 높이를 온전히 쓴다. */
+.line-body:has(+.line-acts):not(:has(>.rc-step>.rc-head>[data-progress-light])){max-height:min(44dvh,380px - var(--tl-actions))}
+/* 높이 제한은 굴리는 글에만 둔다. 낮은 창에서는 고정 단추를 제목 옆으로 옮긴다. */
+@media(max-height:480px){
+ .thread-line:has(>.line-body>.rc-step):has(>.line-acts){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);
+  align-content:start;
+  &.line-sizing{grid-template-rows:auto max-content}
+  &>.line-top{padding-inline-end:0}
+  &>.line-acts{grid-area:1/2;border:0;padding:4px 8px 4px 0;gap:4px}
+  &>.line-acts [data-line]{flex:none;padding-inline:8px;white-space:nowrap}
+  &>.line-body{grid-area:2/1/3/-1}
+ }
+}
+@media (hover:hover){
+ .line-top [data-line]::before,.line-body>[data-line],.thread-strip [data-line],.thread-results [data-line]{transition:background-color .12s}
+ .line-top [data-line]:hover::before,.line-body>[data-line]:hover,.thread-strip [data-line]:hover,.thread-results [data-line]:hover{background-color:var(--tl-soft);transition-duration:0s}
+}
+@media(max-width:640px),(pointer:coarse){
+ #chat,.th-pg{--tl-action:44px}
+ .line-body .rc-step .rc-top>:first-child,.line-body .rc-step [data-rc=job]{min-height:var(--tl-action);border-radius:12px}
+ .line-body .rc-step .rc-top>button::after{inset:0}
+ #dock,.th-pg .ft{--tl-corner:24px;--tl-body:16px}
+ .thread-line,.thread-results,.thread-strip{--tl-h:44px}
+ .thread-strip:not(:empty){border-radius:18px}
+ .thread-line [data-line],.thread-strip [data-line]{font-size:15px}
+ .thread-line [data-line],.thread-strip [data-line],.thread-results [data-line]{border-radius:12px}
+ .thread-line .line-acts [data-line]{flex:1;padding-inline:12px}
+ .th-pg .ph>.ib{width:44px;height:44px}
+ .th-pg .ph{gap:4px}
+ .th-pg .ph .mid{margin-inline:4px}
+ .th-pg .ph .mid b{font-size:16px;line-height:24px;font-weight:640}
+ .th-pg .ph .mid small{font-size:12px;line-height:16px}
+}
+@media(max-width:640px){
+ #mn .th-pg .ft :is(.thread-line,.comp.ln1){margin-inline:12px}
+ .th-pg .thread-results [data-line]{min-width:44px;padding-inline:4px}
+ .th-pg .thread-results .line-full{display:none}
+ .th-pg .thread-results .line-compact{display:flex;align-items:center;gap:4px}
+ .th-pg .thread-results .line-compact svg{width:16px;height:16px}
+}
+@media(max-width:359px){
+ .th-pg .ph:has(.thread-results:not(:empty)){gap:0}
+ .th-pg .ph:has(.thread-results:not(:empty))>.ib{width:36px;height:36px;margin:4px}
+ .th-pg .ph:has(.thread-results:not(:empty))>.ib::after{content:"";position:absolute;inset:-4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .line-mark.line-run{animation:line-turn 1s linear infinite}
+ .thread-strip.line-enter:not(:empty){animation:line-open .22s cubic-bezier(.2,.8,.2,1)}
+}
+@keyframes line-turn{to{transform:rotate(360deg)}}
+@keyframes line-open{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}

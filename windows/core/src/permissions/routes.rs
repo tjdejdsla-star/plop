@@ -43,6 +43,9 @@ fn answer(app: &A, rq: &Rq) -> Res {
         if let Some(no) = Some(a).filter(|a| a.s("kind") == lastask::KIND).and_then(|a| lastask::refusal(app, a, &d)) {
             return no; // 보고 누른 것이 그사이 달라졌으면 기다리지 않고 바로 알린다
         }
+        if let Err(why) = crate::ship::check_review(&app.store, a, &d) {
+            return bad(409, why);
+        }
         let held = hold::put(app, a, sec, move |app| {
             if reply(app, id, &d).is_ok() {
                 turn::looked(&app.store, app.store.ask(id).and_then(|a| a.oi("job_id")));
@@ -64,6 +67,11 @@ fn reply(app: &A, id: i64, d: &Value) -> Res {
         return lastask::answer_card(app, &a, d);
     }
     let Some(allow) = d["allow"].as_bool() else { return bad(400, "allow 는 true 또는 false 여야 해요.") };
+    if let Some(a) = app.store.ask(id).filter(|a| a.s("kind") == crate::ship::KIND) {
+        if let Err(why) = crate::ship::check_review(&app.store, &a, d) {
+            return bad(409, why);
+        }
+    }
     let note = d["note"].as_str().filter(|n| !n.is_empty()).map(|n| head(n, 500));
     if !app.store.decide(id, allow, note.as_deref()) {
         return bad(409, "이미 답했거나 없는 확인이에요.");
@@ -88,6 +96,9 @@ fn reply(app: &A, id: i64, d: &Value) -> Res {
 
 /// 허용한 것을 어디까지 이어 쓸지: 이번만, 이 일 동안, 늘. 다음에도 묻지 않게 새로 기억했으면 true.
 fn keep(app: &A, a: &Row, d: &Value) -> bool {
+    if a.json("more")["once"] == true {
+        return false;
+    }
     let scope = d["scope"].as_str().unwrap_or("");
     let sig = a.os("sig").unwrap_or("");
     if scope == "job" && a.s("kind") != IMPORTANT {
@@ -209,7 +220,7 @@ fn outcome(r: &Row) -> &'static str {
 fn history(app: &A, rq: &Rq) -> Res {
     let days = rq.q_int("days", 7, 1, 30);
     let job: Option<i64> = rq.q("job").and_then(|v| v.parse().ok());
-    const COLS: &str = "SELECT id, job_id, status, note, cat, title, what, frm, created FROM asks WHERE";
+    const COLS: &str = "SELECT id, job_id, status, note, cat, title, what, tool_name, frm, created FROM asks WHERE";
     let rows = match job {
         Some(j) => app.store.q(&format!("{COLS} job_id=? ORDER BY id DESC LIMIT 2000"), [j]),
         None => app.store.q(&format!("{COLS} created>? ORDER BY id DESC LIMIT 2000"), [now() - days as f64 * 86400.0]),
@@ -221,11 +232,13 @@ fn history(app: &A, rq: &Rq) -> Res {
         counts[k] = json!(int(&counts[k]) + 1);
         if out.len() < 200 {
             let note = r.s("note");
+            let tool = r.s("tool_name");
+            let what = if matches!(k, "auto" | "super") || tool.starts_with("mcp__") { super::doing::action(tool, r.s("what")) } else { r.s("what") };
             out.push(json!({
                 "id": r.i("id"), "job": r.v("job_id"), "kind": k, "status": r.s("status"), "note": head(note, 80),
                 "pass": r.s("status") == "denied" && note.starts_with("검토 AI") && !note.contains("이번만 허용함"),
                 "cat": r.v("cat"), "label": r.os("cat").and_then(Kind::from).map_or("", Kind::label),
-                "what": head(r.s("what"), 160), "from": r.s("frm"), "at": r.f("created"),
+                "what": head(what, 160), "from": r.s("frm"), "at": r.f("created"),
             }));
         }
     }
@@ -277,7 +290,12 @@ fn acts(app: &A, rq: &Rq) -> Res {
             let more = super::card::explain(&g, kind, a.s("tool_name"), &a.json("tool_input"));
             let at = a.of("decided").unwrap_or_else(|| a.f("created"));
             let auto = ["자동 허용", "기억한 허락"].contains(&a.s("note"));
-            let does = more.get("does").cloned().unwrap_or(json!([]));
+            let mut does = more.get("does").cloned().unwrap_or(json!([]));
+            if matches!(outcome(a), "auto" | "super") {
+                for item in does.as_array_mut().into_iter().flatten() {
+                    *item = json!(super::doing::action(a.s("tool_name"), st(item)));
+                }
+            }
             let mut d =
                 json!({"id": a.i("id"), "at": fmt("%H:%M:%S", at), "ago_sec": (now() - at) as i64, "status": a.s("status"), "auto": auto, "does": does});
             if let Some(say) = more.get("say").filter(|s| truthy(s)) {

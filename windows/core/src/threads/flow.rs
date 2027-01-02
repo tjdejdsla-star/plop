@@ -1,7 +1,7 @@
 //! 스레드 하나의 흐름(server/flow.py): 지금 상태 넷(me 내 차례 · run 하는 중 · new 새 결과 · done 끝남), 걸음, 끝맺음.
 use super::need::need;
 use super::page::{Page, ACTIVE};
-use super::text::{ago, doing, plain, report};
+use super::text::{ago, doing, plain, report, whole};
 use super::{show, who};
 use crate::models;
 use crate::store::{Row, Store};
@@ -176,6 +176,11 @@ fn job_now(page: &Page, j: &Row) -> String {
     }
     let own = doing(j);
     own.or_else(|| page.working(j.i("id")).take(3).find_map(doing)).unwrap_or_default()
+}
+
+/// 줄여서 보낸 한 줄의 줄이지 않은 글. 미션의 말이면 그 미션의 기록에서 찾는다.
+pub fn now_full(page: &Page, j: &Row, line: &str) -> Option<String> {
+    whole(j, line).or_else(|| page.working(j.i("id")).find_map(|k| whole(k, line)))
 }
 
 fn working_ai(page: &Page, j: &Row) -> Option<&'static str> {

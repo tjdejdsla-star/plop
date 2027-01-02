@@ -35,7 +35,7 @@ mod tests {
     fn a_text_written_for_a_pc_speaks_of_the_mac() {
         for (said, want) in [
             (pc!("이 PC 에 없어요"), "이 Mac 에 없어요"),
-            (pc!("다른 PC 를 붙이는 기능은 윈도우용 plop 에 아직 없어요."), "다른 Mac 을 붙이는 기능은 plop 에 아직 없어요."),
+            (pc!("다른 PC 를 연결하는 기능은 윈도우용 plop 에 아직 없어요."), "다른 Mac 을 연결하는 기능은 plop 에 아직 없어요."),
             (pc!("PC 가 꺼져 있어"), "Mac 이 꺼져 있어"),
             (pc!("PC로 보내고 PC 로그인"), "Mac으로 보내고 Mac 로그인"),
             (pc!("윈도우 자격 증명 관리자에 키를"), "Mac 키체인에 키를"),

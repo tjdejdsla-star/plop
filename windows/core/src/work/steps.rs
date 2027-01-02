@@ -1,6 +1,7 @@
 //! 단계 목록(jobs.plan)을 AI 의 말에 맞춰 움직인다(server/worker.py 의 _markers·_fu_plan·_mark_step_failed).
 //! AI 는 단계를 시작할 때 `[단계 N]`, 마지막 점검을 시작할 때 `[검토]` 라고 한 줄 적는다.
 //! 이어서 시킨 일은 앞 단계 아래에 새 차례(followup=N)로 붙고, N 은 그 차례 안의 번호다.
+use super::aloud;
 use crate::app::A;
 use crate::engines::Fail;
 use crate::lastask;
@@ -16,7 +17,7 @@ static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:단계\s*(\d+)
 static STEP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[단계\s*(\d+)\]").unwrap());
 static NEW_PLAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[이어\s*계획\]\s*([^\n]+)").unwrap());
 /// 결과 글의 줄머리. 진행 안내로 읽지 않는다
-const NOT_NEWS: [&str; 17] = [
+pub const NOT_NEWS: [&str; 17] = [
     "```",
     "#",
     "[",
@@ -36,9 +37,16 @@ const NOT_NEWS: [&str; 17] = [
     "판정:",
 ];
 
+const DEFAULT: [&str; 3] = ["무엇을 원하는지 정리", "결과 만들기", "확인하고 저장"];
+
 /// 계획이 비어 있을 때 쓰는 단계.
 pub fn default_plan() -> Vec<Value> {
-    ["무엇을 원하는지 정리", "결과 만들기", "확인하고 저장"].iter().map(|t| json!({"t": t, "s": "w"})).collect()
+    DEFAULT.iter().map(|t| json!({"t": t, "s": "w"})).collect()
+}
+
+/// 이 일에 맞춰 짠 것이 아닌 단계 이름인가.
+pub fn is_default(name: &str) -> bool {
+    DEFAULT.contains(&name)
 }
 
 /// 지금 차례가 시작하는 자리. 이어서 시킨 적이 없으면 0.
@@ -147,14 +155,17 @@ pub fn stand(plan: &mut [Value], at: usize) {
 }
 
 /// AI 의 말 한 덩어리를 읽어 단계를 옮기고, 표시 뒤에 적은 짧은 안내를 기록에 남긴다.
-pub fn heard(app: &A, jid: i64, text: &str) {
-    if let Some((j, done)) = moved(app, jid, text) {
+/// 단계와 함께 한 말까지 기록에 남겼으면 true.
+pub fn heard(app: &A, jid: i64, text: &str) -> bool {
+    let (ended, told) = moved(app, jid, text).unwrap_or_default();
+    if let Some((j, done)) = ended {
         lastask::save_point(app, &j, &done);
     }
+    told
 }
 
-/// 옮긴 단계를 적는다. 그사이 끝낸 단계가 있으면 그 일과 단계의 이름.
-fn moved(app: &A, jid: i64, text: &str) -> Option<(Row, String)> {
+/// 옮긴 단계를 적는다. 그사이 끝낸 단계가 있으면 그 일과 단계의 이름, 그리고 함께 한 말을 남겼는지.
+fn moved(app: &A, jid: i64, text: &str) -> Option<(Option<(Row, String)>, bool)> {
     let marks: Vec<_> = MARK.captures_iter(text).collect();
     let news = NEW_PLAN.captures(text).map(|c| titles(&c[1])).filter(|t| t.len() >= 2);
     if marks.is_empty() && news.is_none() {
@@ -186,19 +197,21 @@ fn moved(app: &A, jid: i64, text: &str) -> Option<(Row, String)> {
     }
     let ended = plan.iter().rfind(|p| p["s"] == "d").filter(|_| done(&plan) > was).map(|p| st(&p["t"]).to_string());
     app.store.update_job(jid, json!({"plan": plan, "step": step}));
-    if let Some(m) = marks.last() {
-        let line = news_line(text, m, &plan[at..]);
-        let last = j.v("notes").as_array().and_then(|n| n.last()).map(|n| st(&n["t"]).trim().to_string());
-        if let Some(line) = line.filter(|l| last.as_deref() != Some(l)) {
-            app.store.note_quiet(jid, &line);
-        }
+    let line = marks.last().and_then(|m| news_line(text, m, &plan[at..]));
+    let last = j.v("notes").as_array().and_then(|n| n.last()).map(|n| st(&n["t"]).trim().to_string());
+    if let Some(line) = line.as_ref().filter(|l| last.as_ref() != Some(l)) {
+        app.store.note_said(jid, line);
     }
-    ended.map(|t| (j, t))
+    Some((ended.map(|t| (j, t)), line.is_some()))
 }
 
 /// n 번째 단계(1부터)를 시작한다.
 fn go(active: &mut [Value], n: usize) {
     if n == 0 || n > active.len() {
+        return;
+    }
+    // 같은 차례에서 늦게 들어온 표시로 끝낸 단계를 다시 열지 않는다.
+    if active[n - 1]["s"] == "d" || active[n..].iter().any(|p| p["s"] == "c") {
         return;
     }
     let t = now();
@@ -232,8 +245,8 @@ fn check(active: &mut [Value]) {
 
 fn titles(line: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for t in line.split(['|', '｜']) {
-        let t = head(t.trim_matches([' ', '`', '*', '-', '·', '.', '\t']), 32);
+    for t in crate::voice::polish(line, false).split(['|', '｜']) {
+        let t = crate::store::step_title(t.trim_matches([' ', '`', '*', '-', '·', '.', '\t']));
         if !t.is_empty() && !out.contains(&t) {
             out.push(t);
         }
@@ -262,14 +275,14 @@ fn rewrite(seed: &Value, titles: &[String]) -> Vec<Value> {
     titles.iter().enumerate().map(row).collect()
 }
 
-/// 마지막 표시 뒤에 적은 짧은 진행 안내 한 줄.
+/// 마지막 표시 뒤에 적은 진행 안내. 표시 뒤가 비었으면 앞에 한 말.
 fn news_line(text: &str, mark: &regex::Captures<'_>, active: &[Value]) -> Option<String> {
     let m = mark.get(0)?;
     let start = text[..m.start()].rfind('\n').map_or(0, |i| i + 1);
     let alone = text[start..m.start()].trim().is_empty() && text[m.end()..].chars().next().is_none_or(char::is_whitespace);
     let said = if alone || mark.get(1).is_none() { text[m.end()..].to_string() } else { in_sentence(&text[start..], active) };
-    let line = said.lines().map(str::trim).find(|l| !l.is_empty())?.to_string();
-    ((8..=140).contains(&line.chars().count()) && !NOT_NEWS.iter().any(|n| line.starts_with(n))).then_some(line)
+    let before = || said.trim().is_empty().then(|| aloud::news(&aloud::unsigned(&text[..start]))).flatten();
+    aloud::news(&said).or_else(before)
 }
 
 /// 표시를 문장 속 낱말로 쓴 줄("[단계 1]은 이미 …")은 표시 자리에 단계 이름을 넣어 살린다.
@@ -338,6 +351,58 @@ mod tests {
     }
 
     #[test]
+    fn phone_progress_survives_followup_and_late_signals() {
+        let d = crate::work::tests::open(json!({}));
+        let id = d.add("보고서");
+        let s = &d.app.store;
+        let thread = crate::threads::open(s, None, "보고서");
+        crate::threads::attach(s, "job", id, thread);
+        let mut rows = plan();
+        for p in &mut rows {
+            p["s"] = json!("d");
+        }
+        rows.push(json!({"t":"이어서", "s":"c", "followup":1}));
+        s.update_job(id, json!({"status":"running", "step":2, "plan":rows, "followup":"다시 확인"}));
+        heard(&d.app, id, "[이어 계획] 확인 | 수정 | 저장");
+        for (signal, want) in [(1, "cww"), (2, "dcw"), (1, "dcw"), (3, "ddc"), (2, "ddc")] {
+            heard(&d.app, id, &format!("[단계 {signal}]"));
+            let home = || {
+                let (code, state) = d.ask("GET", "/state", Value::Null);
+                assert_eq!(code, 200);
+                let job = state["jobs"].as_array().unwrap().iter().find(|j| j["id"] == id).unwrap();
+                let all = job["plan"].as_array().unwrap();
+                assert_eq!(marks(&all[..3]), "ddd");
+                crate::store::progress_steps(all).cloned().collect::<Vec<_>>()
+            };
+            let before = home();
+            assert_eq!(marks(&before), want);
+            let (code, view) = d.ask("GET", &format!("/threads/{thread}"), Value::Null);
+            assert_eq!(code, 200);
+            let item = view["items"].as_array().unwrap().iter().find(|i| i["kind"] == "job" && i["id"] == id).unwrap();
+            let detail = item["plan"].as_array().unwrap();
+            assert_eq!(marks(detail), want);
+            assert!(before.iter().map(|p| &p["t"]).eq(detail.iter().map(|p| &p["t"])));
+            assert_eq!(home(), before);
+        }
+    }
+
+    #[test]
+    fn late_marks_do_not_reopen_finished_steps() {
+        let mut p = plan();
+        go(&mut p, 2);
+        let second = p.clone();
+        go(&mut p, 1);
+        assert_eq!(p, second);
+        check(&mut p);
+        go(&mut p, 2);
+        assert_eq!(marks(&p), "ddc");
+        p.push(json!({"t":"이어서", "s":"w", "followup":1}));
+        let at = base(&p);
+        go(&mut p[at..], 1);
+        assert_eq!(marks(&p[at..]), "c");
+    }
+
+    #[test]
     fn only_the_newest_turn_moves() {
         let mut p = plan();
         p.push(json!({"t": "표 넣기", "s": "w", "followup": 1}));
@@ -357,5 +422,6 @@ mod tests {
         assert_eq!(line("[단계 1]은 이미 끝났고 다음으로 가요.").as_deref(), Some("읽기는 이미 끝났고 다음으로 가요."));
         assert_eq!(line("[단계 1]\n짧음"), None);
         assert_eq!(line("[검토]\n요약: 다 했어요 정말로"), None, "결과 글은 안내가 아니다");
+        assert_eq!(line("표 둘을 하나로 합쳤어요.\n\n[단계 2]").as_deref(), Some("표 둘을 하나로 합쳤어요."), "표시를 뒤에 적기도 한다");
     }
 }

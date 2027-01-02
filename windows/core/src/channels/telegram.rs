@@ -26,7 +26,7 @@ const STEPS: [&str; 4] = [
     "텔레그램에서 @BotFather 를 찾아 /newbot 을 보내요.",
     "봇 이름과 아이디(끝이 bot)를 정하면 키(숫자:글자)를 줘요.",
     "그 키를 여기 붙여 넣어요. plop 은 키를 키 보관소에만 둬요.",
-    "만든 봇과의 대화를 열고 아무 말이나 한 번 보내요. plop 이 대화 번호를 저절로 찾아요.",
+    "만든 봇과의 대화를 열고 아무 말이나 한 번 보내요. plop 이 대화 번호를 자동으로 찾아요.",
 ];
 rx!(TOKEN, r"^\d{5,12}:[A-Za-z0-9_-]{30,60}$");
 
@@ -176,11 +176,11 @@ pub fn link(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     let key = st(&d["token"]).trim().to_string();
     if !TOKEN.is_match(&key) {
-        return bad(400, "텔레그램 봇 키 모양이 아니에요(숫자:글자).");
+        return bad(400, "텔레그램 봇 키 형식이 아니에요(숫자:글자).");
     }
     let bot = Bot { base: base(&Channel::of("telegram").map(|c| c.conf).unwrap_or_default()), key };
     let me = bot.call("getMe", json!({}), QUICK).map_err(|t| match t.code {
-        0 => Bad::new(409, format!("텔레그램에 닿지 못했어요({}).", t.say)),
+        0 => Bad::new(409, format!("텔레그램에 연결하지 못했어요({}).", t.say)),
         code => Bad::new(400, format!("키가 맞지 않아요({code}).")),
     })?;
     let name = st(&me["username"]).to_string();

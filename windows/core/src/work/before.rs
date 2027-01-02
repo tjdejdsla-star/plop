@@ -103,7 +103,10 @@ pub fn words(more: &Value) -> (String, String) {
     let row = |k: &str| more["brief"].as_array().into_iter().flatten().find(|r| r["k"] == k).map_or("", |r| st(&r["v"]));
     let goal = if row(GOAL).is_empty() { st(&more["say"]) } else { row(GOAL) };
     let goal = if goal.is_empty() || goal.ends_with(['.', '!', '?']) { goal.to_string() } else { format!("{goal}.") };
-    let took = if row(TOOK).is_empty() { String::new() } else { format!("{} 걸려요.", row(TOOK)) };
+    let took = match row(TOOK) {
+        "" => String::new(),
+        t => format!("{t}{} 걸려요.", if t.ends_with("이내") { "로" } else { "" }),
+    };
     let line = [goal, took].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
     let named = |k: &str| if row(k).is_empty() { String::new() } else { format!("{k}: {}", row(k)) };
     (format!("{line}\n{}", named(BETTER)).trim().into(), named(MAKES))
@@ -138,7 +141,7 @@ pub fn put_aside(app: &A, job: i64) -> Option<String> {
     };
     let j = s.job(job).filter(still)?;
     super::cancel(app, job).then(|| {
-        s.note_quiet(job, "나중에 하기로 하고 메모에 담아 뒀어요.");
+        s.note_quiet(job, "나중에 하기로 하고 메모에 저장했어요.");
         crate::memo::put(app, j.s("raw"))
     })
 }

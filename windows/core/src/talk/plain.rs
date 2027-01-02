@@ -52,7 +52,7 @@ fn tell(jobs: &[Value], asks: &[Value], done: &[Value]) -> String {
         let now = if now.is_empty() { now } else { format!(" · {}", cut(&now, 60)) };
         out.push(format!("- 「{}」{now}", cut(st(&j["title"]), 40)));
     }
-    for (list, what) in [(&queued, "차례를 기다리는 일"), (&waiting, "답을 기다리는 일"), (&failed, "멈춘 일")] {
+    for (list, what) in [(&queued, "대기 중인 일"), (&waiting, "답을 기다리는 일"), (&failed, "멈춘 일")] {
         if !list.is_empty() {
             out.push(format!("{what} {}개: {}", list.len(), names(list)));
         }
@@ -106,7 +106,7 @@ mod tests {
             v
         };
         let jobs = [j("표지", "running", json!({"now": "그리는 중"})), j("목차", "queued", json!({})), j("명함", "failed", json!({"failed": true}))];
-        assert_eq!(tell(&jobs, &[], &[]), "지금 1가지 일을 하고 있어요.\n- 「표지」 · 그리는 중\n차례를 기다리는 일 1개: 「목차」\n멈춘 일 1개: 「명함」");
+        assert_eq!(tell(&jobs, &[], &[]), "지금 1가지 일을 하고 있어요.\n- 「표지」 · 그리는 중\n대기 중인 일 1개: 「목차」\n멈춘 일 1개: 「명함」");
         assert_eq!(tell(&[], &[], &[json!({"title": "달력"})]), "지금은 하는 일이 없어요.\n가장 최근에 끝낸 일은 「달력」이에요.");
     }
 }

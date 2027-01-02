@@ -16,7 +16,11 @@ mod mac;
 #[cfg(unix)]
 mod outbox;
 mod powershell;
+#[cfg(unix)]
+mod records;
 mod slips;
+#[cfg(unix)]
+mod trial;
 mod unix;
 mod windows;
 

@@ -227,8 +227,11 @@ impl Claude {
                 let chrome = req.hand == Some(Hand::Chrome) && !claude_super::held(&req.cwd);
                 add(&["--output-format", "stream-json", "--verbose", "--tools", WORK_TOOLS, "--setting-sources", claude_super::sources(free, chrome)]);
                 let mut own = if free { json!({"permissions": {"deny": []}}) } else { denied() };
+                if let Some(jid) = req.job {
+                    own["hooks"] = json!({"PostToolUse": [news(app, jid)?]});
+                }
                 if chrome {
-                    own["hooks"] = door(app, req.job.unwrap_or(0))?; // 문을 단 뒤에만 붙인다
+                    own["hooks"]["PreToolUse"] = door(app, req.job.unwrap_or(0))?; // 문을 단 뒤에만 붙인다
                     own["disableAllHooks"] = json!(false); // 다른 설정이 훅을 모두 꺼도 이 문은 남는다
                     add(&["--chrome"]);
                 }
@@ -334,15 +337,22 @@ fn shown(req: &Req) -> std::io::Result<std::borrow::Cow<'_, str>> {
 /// 사용자의 Chrome 앞의 문. 그 도구는 허락 도구를 거치지 않고 스스로 정하는 때가 있어, 늘 먼저 불리는 훅에 건다.
 /// args 를 주면 셸을 거치지 않아 Git Bash 가 없는 윈도우에서도 불리고, onFailure 가 없으면 문이 고장 났을 때 묻지 않고 지나간다.
 fn door(app: &A, jid: i64) -> Result<Value, String> {
-    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 위치를 알 수 없어요: {e}"))?;
     let run =
         json!({"type": "command", "command": me, "args": ["gate", crate::gate::HOOK, app.url(), jid.to_string()], "timeout": 86400, "onFailure": "block"});
-    Ok(json!({"PreToolUse": [{"matcher": "mcp__claude-in-chrome__.*", "hooks": [run]}]}))
+    Ok(json!([{"matcher": "mcp__claude-in-chrome__.*", "hooks": [run]}]))
+}
+
+/// 파일을 고쳤을 만한 도구 뒤마다 함께 맞출 다른 스레드의 새 소식을 묻는 훅.
+fn news(app: &A, jid: i64) -> Result<Value, String> {
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let run = json!({"type": "command", "command": me, "args": ["gate", crate::gate::NEWS, app.url(), jid.to_string()], "timeout": 15});
+    Ok(json!({"matcher": "Edit|Write|NotebookEdit|Bash", "hooks": [run]}))
 }
 
 /// 허용 묻는 통로와 이 일에 붙일 MCP 서버를 담은 설정.
 fn gate(app: &A, req: &Req, jid: i64) -> Result<Value, String> {
-    let me = std::env::current_exe().map_err(|e| format!("plop 의 자리를 알 수 없어요: {e}"))?;
+    let me = std::env::current_exe().map_err(|e| format!("plop 의 위치를 알 수 없어요: {e}"))?;
     let mut servers = req.gear.servers.clone();
     servers.insert(GATE.into(), json!({"command": me, "args": ["gate"], "env": {"PLOP_URL": app.url(), "PLOP_JOB_ID": jid.to_string()}}));
     Ok(json!({"mcpServers": servers}))
@@ -491,7 +501,9 @@ mod tests {
             args(&Req { tools: Tools::All, job: Some(jid), ..Req::new(Role::Work, "안 쓰는 파일을 치워 줘") })
         };
         let (free, held) = (job("super"), job("auto"));
-        assert!(has(&free, "--setting-sources", "local") && has(&free, "--settings", r#"{"permissions":{"deny":[]}}"#));
+        let set = parse(&free[free.iter().position(|a| a == "--settings").unwrap() + 1]);
+        assert!(has(&free, "--setting-sources", "local") && set["permissions"] == json!({"deny": []}));
+        assert_eq!(set["hooks"]["PostToolUse"][0]["hooks"][0]["args"][1], crate::gate::NEWS);
         assert!(has(&held, "--setting-sources", "project,local") && held.iter().any(|a| a.contains("id_ed25519")));
     }
 

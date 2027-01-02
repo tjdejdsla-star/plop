@@ -16,8 +16,8 @@ const GIVE: i64 = 1500;
 /// 대화 AI 가 적는 줄이 모이는 칸.
 const NOTICED: &str = "plop 이 알아챈 것";
 
-const ME_HEAD: &str = "<!-- plop 이 기억하는 나에 대한 것이에요. 한 줄에 하나씩 \"- \" 로 적어요. 고치면 다음 대화부터 그대로 써요.\n     ## 칸이 종류예요. 줄 끝에 (고정)을 붙이면 늘 함께 건네요. 비밀번호·학번 같은 줄은 읽지 않고 빼요. -->";
-const PROJECT_HEAD: &str = "<!-- '{name}' 일과 대화에만 건네는 기억이에요. 정해 둔 것, 지킬 것, 자주 쓰는 이름처럼 이 프로젝트에서 계속 쓰일 것을 적어요.\n     자유롭게 적어도 되고, plop 이 알아챈 것은 아래 칸에 한 줄씩 붙어요. 비밀번호·학번 같은 줄은 읽지 않고 빼요. -->";
+const ME_HEAD: &str = "<!-- plop 이 기억하는 나에 대한 것이에요. 한 줄에 하나씩 \"- \" 로 적어요. 고치면 다음 대화부터 그대로 써요.\n     ## 칸이 종류예요. 줄 끝에 (고정)을 붙이면 항상 AI에 전달돼요. 비밀번호·학번 같은 줄은 읽지 않고 제외해요. -->";
+const PROJECT_HEAD: &str = "<!-- '{name}' 작업과 대화에만 전달되는 기억이에요. 정해 둔 것, 지킬 것, 자주 쓰는 이름처럼 이 프로젝트에서 계속 쓰일 것을 적어요.\n     자유롭게 적어도 되고, plop 이 알아챈 것은 아래 칸에 한 줄씩 추가돼요. 비밀번호·학번 같은 줄은 읽지 않고 제외해요. -->";
 
 rx! {
     COMMENT = r"(?s)<!--.*?-->";
@@ -152,7 +152,7 @@ pub(super) fn replace(app: &A, path: &Path, name: &str, text: &str, base: Option
     if !body.lines().any(|l| has(&TITLE, l)) {
         body = format!("# {name}\n\n{body}");
     }
-    write_file(path, body.as_bytes()).map_err(|e| Bad::new(500, format!("기억을 적지 못했어요. 자료 폴더를 확인해 주세요. ({e})")))?;
+    write_file(path, body.as_bytes()).map_err(|e| Bad::new(500, format!("기억을 저장하지 못했어요. 자료 폴더를 확인해 주세요. ({e})")))?;
     Ok(Some(skipped))
 }
 
@@ -271,7 +271,7 @@ pub(super) fn add(app: &A, name: &str, fact: &str) -> bool {
     if new.chars().count() > SHEET {
         return false;
     }
-    write_file(&path, new.as_bytes()).inspect_err(|e| crate::note!("프로젝트 기억을 적지 못했어요: {e}")).is_ok()
+    write_file(&path, new.as_bytes()).inspect_err(|e| crate::note!("프로젝트 기억을 저장하지 못했어요: {e}")).is_ok()
 }
 
 /// "알아챈 것" 칸의 끝에 한 줄. 칸이 없으면 맨 아래에 만든다.

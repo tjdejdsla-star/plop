@@ -138,7 +138,7 @@ fn take(app: &A, wait: bool, fetch: impl FnOnce(&Path) -> Result<Got, Bad>, more
     let out = r.public();
     let app = app.clone();
     App::thread("extend-review", move || {
-        crate::pieces::safely("extend", "받은 것 살펴보기", || drop(judge(&app, r, &seen)));
+        crate::pieces::safely("extend", "다운로드한 항목 확인하기", || drop(judge(&app, r, &seen)));
     });
     Ok(out)
 }
@@ -157,19 +157,19 @@ fn offer(app: &A, r: &Staged) {
     let (kind, name, v) = (r.kind().label(), r.name(), &r.data["review"]);
     let new = r.data["update_of"].is_string();
     let what = tie(&format!("{kind} {name}"), "을", "를");
-    let text = if new { format!("{what} 새 판으로 붙일까요?") } else { format!("{what} 붙일까요?") };
+    let text = if new { format!("{what} 새 버전으로 업데이트할까요?") } else { format!("{what} 추가할까요?") };
     let sub = format!("하는 일: {} · 위험: {} · 필요한 권한: {}", st(&v["does"]), st(&v["risk"]), gear::need_word(st(&v["needs"])));
     card::open(
         app,
         card::New {
             kind: if new { "update" } else { "add" },
             about: r.about(),
-            title: head(&format!("{} {kind} {name}", if new { "새 판:" } else { "붙이기:" }), 40),
+            title: head(&format!("{} {kind} {name}", if new { "새 버전:" } else { "추가:" }), 40),
             line: format!("{text}\n{sub}"),
             text,
             sub,
             acts: json!([
-                act("attach", if new { "새 판 받기" } else { "붙이기" }, format!("/extend/add/{}/attach", r.id)),
+                act("attach", if new { "업데이트" } else { "추가하기" }, format!("/extend/add/{}/attach", r.id)),
                 act("drop", "버리기", format!("/extend/add/{}/drop", r.id)),
             ]),
             ..card::New::default()
@@ -181,12 +181,12 @@ fn offer(app: &A, r: &Staged) {
 pub fn drop_it(app: &A, id: &str) -> Result<Value, Bad> {
     let mut r = get(&app.store, id)?;
     if r.state == "attached" {
-        return bad(409, "이미 붙였어요. 떼려면 붙는 것 목록에서 지워 주세요.");
+        return bad(409, "이미 추가했어요. 제거하려면 추가한 항목 목록에서 삭제해 주세요.");
     }
     r.state = "dropped".into();
     put(&app.store, &r);
     clear(&r.id);
-    card::close(&app.store, &r.about(), "붙이지 않았어요.", "dropped");
+    card::close(&app.store, &r.about(), "추가하지 않았어요.", "dropped");
     Ok(json!({"staged": r.public()}))
 }
 
@@ -195,7 +195,7 @@ pub fn attach(app: &A, id: &str) -> Result<Value, Bad> {
     let mut r = get(s, id)?;
     match r.state.as_str() {
         "draft" => {}
-        "thinking" => return bad(409, "아직 살펴보는 중이에요."),
+        "thinking" => return bad(409, "아직 확인하는 중이에요."),
         _ => return bad(409, "이미 정했어요."),
     }
     // 두 번 눌러도 한 번만 붙인다
@@ -213,12 +213,12 @@ pub fn attach(app: &A, id: &str) -> Result<Value, Bad> {
     put(s, &r);
     clear(&r.id);
     newer::settle(s, r.data["update_of"].as_str().unwrap_or(&into));
-    let word = if r.data["update_of"].is_string() { "새 판으로 바꿨어요" } else { "붙였어요" };
+    let word = if r.data["update_of"].is_string() { "업데이트했어요" } else { "추가했어요" };
     let item = items::find(app, &into);
     let next = if item.as_ref().is_some_and(|i| i.off_addon()) {
-        "켜기 전엔 돌지 않아요. 설정 > 붙는 것에서 켜 주세요."
+        "켜기 전에는 작동하지 않아요. 내 기능 화면에서 켜 주세요."
     } else {
-        "다음 일부터 맞으면 붙어요."
+        "다음 작업부터 필요할 때 사용해요."
     };
     card::close(s, &r.about(), &format!("{} {word}. {next}", r.name()), "done");
     s.changed();
@@ -226,7 +226,7 @@ pub fn attach(app: &A, id: &str) -> Result<Value, Bad> {
 }
 
 fn broke(e: impl std::fmt::Display) -> Bad {
-    Bad::new(500, format!("붙이지 못했어요: {e}"))
+    Bad::new(500, format!("추가하지 못했어요: {e}"))
 }
 
 /// 제자리로 옮긴다 → 붙은 것의 번호.

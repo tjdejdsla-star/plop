@@ -65,10 +65,16 @@ pub fn answer(t: &Tool, prompt: &str) -> Value {
 fn given(prompt: &str) -> Vec<String> {
     let decided = prompt.rsplit_once("맡기기로 한 일]\n").map(|(_, rest)| rest.split("\n\n").next().unwrap_or(rest));
     let whole = || prompt.rsplit_once("<<<").and_then(|(_, rest)| rest.split_once(">>>")).map_or("", |(text, _)| text);
-    let text = decided.unwrap_or_else(whole);
+    let raw = decided.unwrap_or_else(whole);
+    let text = plop_core::rules::strip_tag(raw.split("\n\n[").next().unwrap_or(raw).trim()).0;
     let list: Vec<String> = text.lines().map(str::trim).filter_map(|l| l.strip_prefix("- ").or(l.strip_prefix("* "))).map(String::from).collect();
-    let lines = if decided.is_some() || list.len() > 1 { list } else { vec![one_line(text.split("\n\n[").next().unwrap_or(text))] };
+    let lines = if decided.is_some() || list.len() > 1 { list } else { vec![one_line(text)] };
     lines.into_iter().filter(|l| !l.is_empty()).collect()
+}
+
+#[test]
+fn project_metadata_does_not_enter_the_acknowledgement() {
+    assert_eq!(given("<<<초대장을 써 줘\n(프로젝트: 독서)>>>"), ["초대장을 써 줘"]);
 }
 
 /// 부탁하는 말에서 일 이름을 만든다.
@@ -92,6 +98,8 @@ fn item(t: &Tool, line: &str) -> Value {
         "raw": line, "title": title(line), "cat": t.t("작업실", "Workshop"), "body": line, "plan": steps(t, need),
         "size": if big { "heavy" } else { "light" }, "need": need, "level": if big { "hard" } else { "normal" }, "uses": if need == "research" { json!(["web"]) } else { json!([]) },
     });
+    let (task, first) = (title(line), &steps(t, need)[0]);
+    d["say"] = json!(t.t(&format!("‘{task}’ 맡았어요. ‘{first}’부터 할게요."), &format!("I'll work on “{task}”. First, {first}.")));
     if let Some(topic) = topic {
         d["topic"] = json!(topic);
     }

@@ -47,7 +47,7 @@ pub const KINDS: [Kind; 3] = [
     kind("drive", "드라이브", "파일 찾고 읽기", "파일 올리고 고치기", "Google Drive 를"),
 ];
 
-/// 할 일 목록. 내 기능이 읽기만 하고, 설정의 '바깥 연결'에는 나오지 않는다.
+/// 할 일 목록. 내 기능이 읽기만 하고, 설정의 '외부 연결'에는 나오지 않는다.
 const TRACKERS: [Kind; 2] = [kind("linear", "Linear", "이슈 보기", "", "Linear 를"), kind("jira", "Jira", "이슈 보기", "", "Atlassian 을")];
 
 pub fn find(id: &str) -> Option<&'static Kind> {
@@ -67,7 +67,7 @@ impl Kind {
     /// 지금 쓸 수 없으면 사용자에게 할 말.
     pub fn shut(&self, s: &Store) -> Option<String> {
         if paused(self.id) {
-            return Some(format!("{} 연결은 꺼 두셨어요. 설정의 '바깥 연결'에서 다시 켤 수 있어요.", self.label));
+            return Some(format!("{} 연결은 꺼져 있어요. 설정의 '외부 연결'에서 다시 켤 수 있어요.", self.label));
         }
         if !holders(s, self.id).is_empty() {
             return None;
@@ -108,7 +108,7 @@ pub fn line(s: &Store) -> String {
     };
     let all = status(s);
     let items = all["items"].as_array().into_iter().flatten();
-    format!("바깥 연결: {}", items.map(|i| format!("{} {}", st(&i["label"]), word(st(&i["state"])))).collect::<Vec<_>>().join(", "))
+    format!("외부 연결: {}", items.map(|i| format!("{} {}", st(&i["label"]), word(st(&i["state"])))).collect::<Vec<_>>().join(", "))
 }
 
 fn r_status(app: &A, _: &Rq) -> Res {

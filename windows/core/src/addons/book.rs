@@ -22,7 +22,7 @@ pub fn links_now(s: &Store) -> String {
 const PERMS: [(&str, &str, usize); 13] = [
     ("files.read", pc!("PC 파일 읽기"), 0),
     ("files.write", pc!("PC 파일 만들고 고치기"), 1),
-    ("run", pc!("PC 에서 명령 돌리기"), 2),
+    ("run", pc!("PC 에서 명령 실행하기"), 2),
     ("net", "인터넷 쓰기", 0),
     ("calendar.read", "캘린더 읽기", 0),
     ("mail.read", "메일 읽기", 0),
@@ -30,11 +30,11 @@ const PERMS: [(&str, &str, usize); 13] = [
     ("linear.read", "Linear 읽기", 0),
     ("jira.read", "Jira 읽기", 0),
     ("calendar.write", "캘린더에 넣기", 1),
-    ("send", "바깥으로 보내기(메신저·메일)", 2),
+    ("send", "외부 전송(메신저·메일)", 2),
     ("github", "GitHub 저장소 만들기·올리기", 2),
     ("plop.say", "plop 에 알리기", 0),
 ];
-const NEEDS: [(&str, &str); 3] = [("read", "읽기만"), ("write", "만들고 고치기"), ("run", "명령 돌리기")];
+const NEEDS: [(&str, &str); 3] = [("read", "읽기만"), ("write", "만들고 고치기"), ("run", "명령 실행하기")];
 /// 켜고 끈 것 {이름: 켬}. addon.json 의 on 보다 먼저다
 const ON: &str = "addons_on";
 /// 말로 만든 기능의 지시 끝에 붙는 답하는 법. AI 에게만 필요해 화면에는 떼고 보인다
@@ -116,7 +116,7 @@ fn misfit(want: &str, have: &str) -> Option<String> {
             _ => return Some(format!("plop 판 적는 법이 틀렸어요: {} (예: >=1.17)", head(want, 40))),
         };
         if !ok {
-            return Some(format!("이 기능은 plop {want} 에서 돌아요(지금 {have})."));
+            return Some(format!("이 기능은 plop {want} 에서 작동해요(지금 {have})."));
         }
     }
     None
@@ -252,7 +252,7 @@ impl Addon {
     pub fn public(&self, app: &A) -> Value {
         let (s, c) = (&app.store, &self.conf);
         let last = s.get(&last_key(&self.id));
-        let made = [("app", "앱에서 붙임"), ("plop", "plop 이 붙임")].into_iter().find(|(k, _)| c["made"] == *k).unwrap_or(("me", "내가 붙임"));
+        let made = [("app", "앱에서 추가함"), ("plop", "plop 이 추가함")].into_iter().find(|(k, _)| c["made"] == *k).unwrap_or(("me", "내가 추가함"));
         let hidden = truthy(&c["fetch"]) || truthy(&c["apply"]);
         let mut d = json!({
             "id": self.id, "name": self.name, "on": self.on(s), "busy": app.of::<Live>().busy.lock().contains(&self.id),

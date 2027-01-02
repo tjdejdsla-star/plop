@@ -22,7 +22,7 @@ async function test(){
   page.on('pageerror',e=>errors.push(e.stack||String(e)));
   page.on('console',m=>{if(m.type()==='warning'&&m.text().startsWith('plop'))errors.push(m.text())});
   await page.addInitScript(()=>{window.PLOP_API='';window.EventSource=class extends EventTarget{
-   constructor(){super();queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
+   constructor(){super();window.events=this;queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
   }});
   let delayed=true,drop=true;
@@ -56,10 +56,10 @@ async function test(){
    if(/^\/threads\/\d+$/.test(p)){
     const id=+p.split('/').pop();
     if(id===1&&delayed){delayed=false;await new Promise(resolve=>setTimeout(resolve,480))}
+    // 본체가 대화와 결과를 시간순으로 합쳐 보낸다.
     json={...threads[id-1],items:id===4?[
-     {kind:'job',id:104,ask:'표로 정리해 줘',status:'done',summary:'표 하나로 모았어요',at:ts},
      {kind:'talk',who:'me',text:'표로 정리해 줘',at:ts-1},{kind:'talk',who:'plop',text:'바로 시작할게요.',at:ts-1,done:true},
-     {kind:'talk',who:'plop',text:'끝났어요 · 표',at:ts,done:true,relay:true}
+     {kind:'result',job:104,latest:true,round:1,head:'표 하나로 모았어요',at:ts}
     ]:[{kind:'talk',who:'plop',text:'스레드 '+id+'의 대화',done:true}]}
    }
    if(/^\/jobs\/\d+$/.test(p))json=job(+p.split('/').pop());
@@ -85,14 +85,55 @@ async function test(){
   await l('#home-drop').click();assert(await l('#home-say').isHidden());
   console.log('PASS the drop speaks only an answer that has not been read');
   assert.equal(await l('#rail .nav[aria-current=page],#rail .nav.on').first().innerText(),'홈');
+  // 홈에서 뜬 한도 알림이 사라지기 전에 대화로 옮겨도 작성칸을 따라간다.
+  const limit={key:'claude:five',level:'warn',text:'Claude 5시간 한도를 88% 썼어요'};
+  await page.evaluate(async limit=>{
+   const state=await (await fetch('/state')).json();
+   window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify({...state,limit})}));
+  },limit);
+  const notice=l('#toast').filter({hasText:limit.text});
+  const checkNotice=async()=>{
+   await notice.waitFor();
+   // 새 창 크기가 반영된 첫 화면을 그린 다음 잰다.
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   const [n,c,log]=await Promise.all([notice.boundingBox(),l('#composer').boundingBox(),l('#log').boundingBox()]);
+   const delta=n.x+n.width/2-(c.x+c.width/2);
+   assert(Math.abs(delta)<1,'한도 알림과 작성칸의 중심 차이 '+delta);
+   assert(Math.abs(c.y-n.y-n.height-12)<1,'한도 알림은 작성칸 바로 위에 둔다');
+   if(log)assert(log.y+log.height<=n.y+1,'한도 알림이 대화 끝 단추를 가리지 않는다');
+  };
+  await checkNotice();
   await doIt('main','#rail');
   await l('#messages .work-row').first().waitFor();
+  await checkNotice();
+  await doIt('sidebar','#bar');await checkNotice();
+  await doIt('sidebar','#bar');await checkNotice();
+  await page.setViewportSize({width:1152,height:760});await checkNotice();
+  await page.setViewportSize({width:1440,height:900});await checkNotice();
+  await notice.getByRole('button',{name:'보기'}).click();
+  await page.locator('#wd .settings-layer [data-act=setback]:visible').click();
+  await notice.waitFor({state:'hidden'});
+  assert.equal(await l('#decision').evaluate(e=>getComputedStyle(e).marginBottom),'0px');
+  console.log('PASS limit notice follows the composer from home to work and across sidebar changes');
   assert.equal(await l('#messages img').count(),0);
-  assert.deepEqual(await l('.leaf .state').evaluateAll(nodes=>nodes.map(n=>n.dataset.state)),['me','run','new','wait','done']);
+  const rows=l('#tree .leaf[data-do=thread]');
+  assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(n=>Number(n.dataset.id))),threads.map(t=>t.id));
+  assert.deepEqual(await rows.locator('.state').evaluateAll(nodes=>nodes.map(n=>[Number(n.closest('.leaf').dataset.id),n.dataset.state])),
+    [[1,'me'],[2,'run'],[3,'new'],[4,'wait']]);
+  // 이미 본 일도 목록에 남고, 완료 상태는 읽어 주되 별도 표시는 붙이지 않는다.
+  const done=l('#tree .leaf[data-id="5"]');
+  assert(await done.isVisible());
+  assert.match(await done.getAttribute('aria-label'),/ · 완료 · /);
+  assert.equal(await done.locator('.state').count(),0);
   assert.equal(await l('.leaf .state svg').evaluate(n=>getComputedStyle(n).animationName),'none');
   assert.equal(await l('#tabs .chosen').innerText(),'프로젝트 대화');
   await doIt('fold');assert.equal(await l('.leaf').count(),0);
-  assert.equal(await l('#messages .work-row').count(),2);await doIt('fold');
+  // 같은 제목이어도 답을 기다리는 스레드는 질문 카드에만, 진행 중인 스레드는 작업 줄에만 남는다.
+  assert.deepEqual(await l('#messages [data-do=thread]').evaluateAll(nodes=>nodes.map(n=>+n.dataset.id).sort()),[1,2]);
+  assert(await l('#messages [data-turn] [data-do=thread][data-id="1"]').isVisible());
+  assert(await l('#messages [data-ref="ask:42"]').getByText(threads[0].need.text,{exact:true}).isVisible());
+  assert(await l('#messages .work-row [data-do=thread][data-id="2"]').isVisible());
+  await doIt('fold');
   console.log('PASS phase priority and reduced motion, project toggle, duplicate names');
   const editor=l('#entry'),controls=l('#request-mode button');
   const compact=await l('#composer').boundingBox();
@@ -124,8 +165,11 @@ async function test(){
   await thread(1);await l('#entry').fill('첫 초안');await thread(2);await wait(580);
   assert.match(await l('#messages').innerText(),/스레드 2의 대화/);
   assert.doesNotMatch(await l('#messages').innerText(),/스레드 1의 대화/);
-  await thread(4);await l('#messages').getByText('표 하나로 모았어요').waitFor();
-  assert.deepEqual(await l('#messages .message').allInnerTexts(),['표로 정리해 줘','바로 시작할게요.','표 하나로 모았어요']);
+  const detail=page.waitForRequest(r=>new URL(r.url()).pathname==='/threads/4');
+  await thread(4);
+  assert.equal(new URL((await detail).url()).searchParams.get('cards'),'3');
+  await l('#messages .rc-lead').waitFor();
+  assert.deepEqual(await l('#messages').locator('.message,.rc-lead').allInnerTexts(),['표로 정리해 줘','바로 시작할게요.','표 하나로 모았어요']);
   console.log('PASS a line that became work is shown once, above its work');
   await thread(1);assert.equal(await l('#entry').inputValue(),'첫 초안');
   await doIt('project','#tabs');assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
@@ -166,12 +210,15 @@ async function test(){
   await picker.locator('[data-act=ok]').click();
   assert.match(await folderControl.getAttribute('aria-label'),/별빛 \+1/);
   console.log('PASS Super confirmation, permission isolation, cancel preserves draft and folder selection');
-  await doIt('scope');
+  const openScope=async()=>{await doIt('attach','#composer');await doIt('scope','#layer')};
+  await openScope();
   await l('[data-do=target][data-id="1"]').click();await l('[data-instruction="0"]').fill('첫 작업');
   await l('[data-do=target][data-id="2"]').click();await l('[data-instruction="1"]').fill('다른 작업');
-  await doIt('set-scope');await doIt('review-request');
-  assert.match(await l('.sheet').innerText(),/다른 작업/);
-  await doIt('confirm-send');await wait(360);
+  await doIt('set-scope');
+  assert.equal(await l('#scope').innerText(),'2개 스레드');
+  await doIt('scope','#scope');
+  assert.deepEqual(await l('#instructions textarea').evaluateAll(nodes=>nodes.map(n=>n.value)),['첫 작업','다른 작업']);
+  await doIt('set-scope');await doIt('send','#composer');await wait(360);
   assert.equal(await l('#entry').inputValue(),'프로젝트 초안');
   await doIt('send');await wait(600);
   const parts=writes.filter(([p])=>p.endsWith('/assign')).map(([,b])=>b);
@@ -185,22 +232,39 @@ async function test(){
   assert.deepEqual(parts[0].targets.map(t=>[t.id,t.instruction]),[[1,'첫 작업'],[2,'다른 작업']]);
   assert.equal(await l('#entry').inputValue(),'');
   console.log('PASS separate instructions, review, ambiguous response and retry token');
-  await l('[data-tab=changes][data-do]').click();await l('.code-line.add').waitFor();
+  if(await l('#shell.no-inspector').count())await doIt('inspector','.panels');
+  await doIt('beside-ends','#beside-body');
+  const finished=l('#beside-body [data-do=beside][data-id="5"]');
+  assert.equal(await finished.locator('.state').count(),0);
+  await finished.click();await doIt('look','#beside-head');
+  await l('[data-do=inspect-tab][data-tab=changes]').click();
+  await l('[data-do=change][data-i="0"]').click();
   assert.match(await l('.code-line.add').innerText(),/부분 0/);
-  await doIt('checked');await doIt('next-change');await l('.code-line.add').click();
-  assert.match(await l('#entry').inputValue(),/two.html · 14행/);
+  await doIt('checked');await l('[data-do=change][data-i="1"]').click();await l('.code-line.add').click();
+  await l('.line-note textarea').fill('문구 확인');
+  const saved=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith('/jobs/105/notes'));
+  await doIt('note-keep');
+  assert.deepEqual((await saved).postDataJSON(),{at:{kind:'line',path:'two.html',line:14,quote:'바뀐 부분 1',old:false},say:'문구 확인'});
   assert.match(await l('#inspect-footer').innerText(),/1 \/ 2/);
   await l('[data-do=inspect-tab][data-tab=files]').click();await doIt('read-file');await l('.source .code-line').first().click();
-  assert.match(await l('#entry').inputValue(),/보고서.md · 1행/);
+  const projectDraft=await editor.inputValue();
+  assert.match(projectDraft,/보고서.md · 1행/);
   await l('[data-do=inspect-tab][data-tab=terminal]').click();
-  await l('.terminal pre').getByText('출력 확인').or(l('.terminal pre').filter({hasText:'출력 확인'})).first().waitFor();
+  await l('.terminal .cmds[data-job="105"]').waitFor();
+  await l('.term-tabs').getByRole('button',{name:'나온 그대로'}).click();
+  await l('.terminal pre').filter({hasText:'출력 확인'}).waitFor();
   assert(!writes.some(([p])=>p==='/term'||p.includes('/input')));
   await l('[data-do=inspect-tab][data-tab=preview]').click();
   await l('.device iframe').waitFor();
   assert.equal(await l('.device iframe').getAttribute('sandbox'),'allow-scripts');
-  await doIt('locate');await doIt('point');assert.match(await l('#entry').inputValue(),/390×844/);
+  const field=page.frameLocator('#output iframe').getByRole('textbox',{name:'입력'});
+  await field.waitFor();await doIt('locate');
+  assert.match(await l('#metrics').innerText(),/390 × 844/);
+  await field.click();await page.getByRole('button',{name:'1번 표시',exact:true}).waitFor();
+  await doIt('locate');assert.equal(await editor.inputValue(),projectDraft);
   console.log('PASS review per file, line quotes, file view, read-only job log and preview coordinates');
-  await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');await l('#query').press('Enter');await wait(350);
+  await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');
+  await l('#matches').getByRole('button',{name:'다른 이름 2 열기'}).click();await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);
   assert(writes.some(([p])=>p==='/threads/3/seen'));
   const menu=async name=>{await l('.leaf[data-id="5"]').click({button:'right'});await page.locator('.sb-menu button').filter({hasText:name}).click()};
@@ -228,20 +292,21 @@ async function test(){
    }
   }
   console.log('PASS resizing and phone switch');
-  if(!(await l('.leaf[data-id="1"]').isVisible())){await doIt('workspace','#rail')}
+  if(!(await l('.leaf[data-id="1"]').isVisible())){await doIt('main','#rail')}
   await thread(1);await l('#entry').fill('현재 스레드에서 공통 요청');
   await l('#upload').setInputFiles({name:'확인.txt',mimeType:'text/plain',buffer:Buffer.from('내용')});
-  await doIt('scope');await doIt('all-targets');await doIt('set-scope');
+  await openScope();await doIt('all-targets');await doIt('set-scope');
   assert.equal(await l('#entry').inputValue(),'현재 스레드에서 공통 요청');
   assert.match(await l('#attached').innerText(),/확인.txt/);
   assert.match(await l('#scope').innerText(),/프로젝트 전체/);
-  await doIt('scope');await doIt('thread-only');await doIt('set-scope');
-  assert.match(await l('#scope').innerText(),/이 스레드/);
-  await doIt('scope');await doIt('all-targets');await doIt('set-scope');await doIt('send');
+  await doIt('scope','#scope');await doIt('thread-only');await doIt('set-scope');
+  assert.equal(await l('#scope button').count(),0);
+  await openScope();assert(await l('[data-do=thread-only][aria-pressed=true]').isVisible());
+  await doIt('all-targets');await doIt('set-scope');await doIt('send','#composer');
   await wait(400);
   const request=writes.find(([p])=>p==='/capture')?.[1];
   assert(request&&request.room===project&&!request.thread&&request.files[0].name==='확인.txt');
-  assert.match(await l('#entry').inputValue(),/390×844/);
+  assert.equal(await editor.inputValue(),projectDraft);
   await doIt('project-menu');await doIt('general');await l('#home-drop').waitFor();
   await l('#side-tabs [data-k=talk]').click();
   await l('#side-body .answer').first().waitFor();

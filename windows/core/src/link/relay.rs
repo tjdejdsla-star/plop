@@ -25,7 +25,8 @@ const STEP_BACK: u64 = 120;
 const DIAL_LIMIT: Duration = Duration::from_secs(20);
 /// 폰 하나의 말을 쌓아 두는 틀의 수.
 const INBOX: usize = 16;
-pub const SAY: &str = pc!("집 밖에서도 폰이 이 PC 에 닿게 중계를 거쳐요. 중계는 잠긴 상자만 옮기고 안을 못 봐요. 끄면 같은 Wi-Fi 에서만 이어져요.");
+pub const SAY: &str =
+    pc!("외부에서도 폰이 이 PC 에 연결되도록 중계 서버를 거쳐요. 중계 서버는 암호화된 데이터만 전달하고 내용은 볼 수 없어요. 끄면 같은 Wi-Fi 에서만 연결돼요.");
 
 /// 화면에 보일 줄의 형편.
 #[derive(Default)]
@@ -119,7 +120,7 @@ pub async fn keep(app: A, link: Arc<Link>) {
             }
             End::Replaced => {
                 link.relay_is(false, Some("replaced".into()));
-                link.log.note(pc!("다른 곳에서 같은 PC 키로 중계에 붙어서 잠시 물러남"), "");
+                link.log.note(pc!("다른 곳에서 같은 PC 키로 중계 서버에 연결해 잠시 대기함"), "");
                 STEP_BACK
             }
         };

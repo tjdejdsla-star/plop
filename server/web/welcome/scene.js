@@ -65,9 +65,9 @@ function mac(t){
 }
 
 /* 시스템 설정에서 plop 을 켠다 */
-const set=(t,name)=>desk(134,`<path class="paper" d="M113 0H386q14 0 14 14V120q0 14-14 14H113z"/><path class="rule" d="M113 0V134"/>${[0,1,2,3].map(i=>`${bar(18,24+i*26,12,12)}${bar(38,26+i*26,[52,44,56,40][i],8,i===1?'dark':'l')}`).join('')}<text x="130" y="30">${name}</text>
+const set=(t,name,program='plop')=>desk(134,`<path class="paper" d="M113 0H386q14 0 14 14V120q0 14-14 14H113z"/><path class="rule" d="M113 0V134"/>${[0,1,2,3].map(i=>`${bar(18,24+i*26,12,12)}${bar(38,26+i*26,[52,44,56,40][i],8,i===1?'dark':'l')}`).join('')}<text x="130" y="30">${name}</text>
  <rect class="edge" x="130.500" y="44.500" width="253" height="75" rx="10"/><path class="rule" d="M130 82H384"/>${bar(142,54,18,18,'fill')}${bar(170,59,60,8)}<rect class="off" x="340" y="54" width="32" height="19" rx="9.500"/><circle class="paper" cx="349.500" cy="63.500" r="7"/>
- ${logo(142,92,18)}<text x="170" y="105.500">plop</text><rect class="off" x="340" y="91.500" width="32" height="19" rx="9.500"/><rect class="ink t1" x="340" y="91.500" width="32" height="19" rx="9.500"/><circle class="knob t2" cx="362.500" cy="101" r="7"/>${hand('th')}`);
+ ${logo(142,92,18)}<text x="170" y="105.500">${program}</text><rect class="off" x="340" y="91.500" width="32" height="19" rx="9.500"/><rect class="ink t1" x="340" y="91.500" width="32" height="19" rx="9.500"/><circle class="knob t2" cx="362.500" cy="101" r="7"/>${hand('th')}`);
 
 /* macOS 가 폴더를 읽어도 되는지 묻는다 */
 const allow=t=>desk(134,`<rect class="paper edge" x="90.500" y="12.500" width="219" height="109" rx="14"/>${logo(187,24,26)}${bar(130,60,140,8)}${bar(156,74,88,6)}<rect class="fill" x="104" y="88" width="92" height="24" rx="8"/><rect class="ink ap" x="204" y="88" width="92" height="24" rx="8"/><text class="dim" x="150" y="104.500" text-anchor="middle">${t('허용 안 함','Don’t Allow')}</text><text class="on" x="250" y="104.500" text-anchor="middle">${t('허용','Allow')}</text>${hand('ah')}`);

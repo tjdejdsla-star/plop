@@ -63,7 +63,7 @@ fn read(app: &A, v: &Value, page: &str, job: bool) -> Result<talk::Line, Bad> {
     }
     let say = head(st(&v["say"]).trim(), SAY);
     if say.is_empty() {
-        return bad(400, "맡길 말을 적어 주세요.");
+        return bad(400, "맡길 내용을 입력해 주세요.");
     }
     let mut out = talk::Line { text: say, src: "hub".into(), mode: "auto".into(), here: json!({"capped": true}), ..talk::Line::default() };
     if st(&v["url"]).is_empty() {

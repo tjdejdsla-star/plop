@@ -77,11 +77,11 @@ pub fn rename(app: &A, rq: &Rq) -> Res {
         let (mut done, mut why) = (vec![], None);
         for x in rec.sites.iter_mut().filter(|x| x.state != State::Reused && !x.branch.is_empty() && !x.branch_gone && x.branch != name) {
             if name.is_empty() || !fits(&x.origin) {
-                return bad(400, "가지 이름이 git 에 맞지 않아요.");
+                return bad(400, "Git에서 쓸 수 없는 브랜치 이름이에요.");
             }
             let did = git(&x.origin).run(&["branch", "-m", &x.branch, &name]);
             if !did.ok() {
-                why = Some(format!("가지 이름을 바꾸지 못했어요: {}", last_line(&did)));
+                why = Some(format!("브랜치 이름을 바꾸지 못했어요: {}", last_line(&did)));
                 break;
             }
             x.branch = name.clone();
@@ -93,7 +93,7 @@ pub fn rename(app: &A, rq: &Rq) -> Res {
         }
         match why {
             Some(why) => bad(400, why),
-            None if done.is_empty() => bad(404, "이 일에 이름을 바꿀 가지가 없어요."),
+            None if done.is_empty() => bad(404, "이 작업에는 이름을 바꿀 브랜치가 없어요."),
             None => Ok(json!({"ok": true, "branch": name, "sites": done}).into()),
         }
     })

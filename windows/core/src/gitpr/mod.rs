@@ -110,7 +110,7 @@ pub fn line(app: &A, job: i64, busy: bool, need: &str) -> Option<Value> {
         ("merged", _) => ("in", "GitHub에서 PR을 합쳤어요"),
         ("closed", _) => ("off", "PR을 닫았어요"),
         (_, "fail") if !asked => ("held", "PR의 검사가 실패했어요"),
-        (_, "running") => ("run", "PR의 검사가 돌고 있어요"),
+        (_, "running") => ("run", "PR 검사가 진행 중이에요"),
         _ => ("in", "GitHub에 PR을 올렸어요"),
     };
     let act =
@@ -118,7 +118,7 @@ pub fn line(app: &A, job: i64, busy: bool, need: &str) -> Option<Value> {
     let behind = pr["behind"] == true && !["merged", "closed"].contains(&st(&pr["state"]));
     let (line, acts) = match () {
         _ if busy || asked => ("", json!([])),
-        _ if behind => ("그 뒤에 더 고친 것은 아직 안 올렸어요.", act("push", "고친 것 올리기", "", json!({"confirm": true}))),
+        _ if behind => ("그 뒤에 수정한 내용은 아직 올리지 않았어요.", act("push", "변경 내용 올리기", "", json!({"confirm": true}))),
         _ if state == "held" => (st(&pr["why"]), act("fix", "고치기", "/fix", json!({}))),
         _ => ("", json!([])),
     };

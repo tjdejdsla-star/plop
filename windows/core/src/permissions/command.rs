@@ -10,6 +10,7 @@ use super::script;
 use super::shell::progs::{self, git_args, git_twisted, has, plain, sub};
 use super::shell::{scan, scan_with, Prog, Scan, Shell, JOIN};
 use super::touch::{self, touches, Touch, Walk};
+use super::trial;
 use super::web::{app_sig, carries, hosts, local, opens_page, own_urls, shares, stays, web_only, web_sends, REMOTE};
 use super::words::*;
 use regex::Regex;
@@ -58,7 +59,7 @@ pub fn classify(d: &Desk, shell: Shell, text: &str) -> Found {
     let inner = script::inside(d, &res, text);
     // 가까이 볼 때는 까는 것과 속을 모르는 것을 묻지 않는다. 그 명령이 함께 내보내는 것이 그 뒤에 숨지 않게 한다
     let sends = || outward(d, &line).filter(|f| near && f.kind == Kind::Send);
-    let inner = grave(d, &line, &inner).or_else(|| inward(&line).map(|f| sends().unwrap_or(f)));
+    let inner = grave(d, &line, &inner).or_else(|| inward(&line, near).map(|f| sends().unwrap_or(f)));
     let found = inner.or_else(|| outward(d, &line)).unwrap_or_else(|| filing(d, &line));
     veiled(Some(&res), found)
 }
@@ -134,7 +135,7 @@ fn grave(d: &Desk, l: &Line, inner: &[Kind]) -> Option<Found> {
         return Some(Found::bare(Kind::Delete));
     }
     if match near {
-        Some(_) => look::opens_secret(d, res, l.text),
+        Some(_) => !super::records::only_read(d, res, l.text) && look::opens_secret(d, res, l.text),
         None => {
             path_words(res).iter().any(|w| secret(w))
                 || secret_spots(d, l)
@@ -326,7 +327,7 @@ fn admin(d: &Desk, l: &Line) -> Option<Found> {
 }
 
 /// 속을 알 수 없는 것과 새로 까는 것.
-fn inward(l: &Line) -> Option<Found> {
+fn inward(l: &Line, near: bool) -> Option<Found> {
     let res = l.res;
     if any(res, |p| p.name == "[send]") {
         return Some(Found::bare(Kind::Send));
@@ -358,7 +359,7 @@ fn inward(l: &Line) -> Option<Found> {
     if coded(res) && RUN_CODE.is_match(l.text) {
         return Some(Found::bare(Kind::Unclear));
     }
-    if coded(res) && SEND_CODE.is_match(l.text) && !own_urls(l.text) {
+    if coded(res) && SEND_CODE.is_match(l.text) && !own_urls(l.text) && !(near && trial::code(res, l.text)) {
         return Some(Found::bare(Kind::Send));
     }
     let installs = any(res, |p| {
@@ -377,14 +378,110 @@ fn inward(l: &Line) -> Option<Found> {
     (installs || PIPE_RUN.is_match(l.text)).then(|| Found::tagged(Kind::Install, super::memory::install_sigs(l.text).unwrap_or_default()))
 }
 
-/// 새 앱 만들기 도구로 바깥에 내놓는가. 주소로 올리면 누구나 보게 되고, 저장소와 TestFlight 는 이 사용자만 본다.
-fn puts_out(p: &Prog, near: bool) -> bool {
+/// 새 앱 만들기 도구로 바깥에 내놓거나 기기에 설치하는가.
+pub(super) fn puts_out(p: &Prog, near: bool) -> bool {
     let words: Vec<&str> = [p.head.as_str()].into_iter().chain(plain(&p.args)).collect();
     let verb = words.iter().position(|w| w.ends_with("newapp.sh")).and_then(|i| words.get(i + 1));
     verb.is_some_and(|v| match *v {
-        "publish" | "unpublish" => true,
-        "repo" | "testflight" => !near,
+        "publish" | "unpublish" | "testflight" | "install" => true,
+        "repo" => !near,
         v => v.starts_with(['$', '`']),
+    })
+}
+
+/// 정확히 일치하는 도움말 호출만 조회로 다룬다. 옵션 일부가 help인 설치·전송은 계속 묻는다.
+pub(super) fn apple_help(p: &Prog) -> bool {
+    match p.head.as_str() {
+        "xcrun" | "/usr/bin/xcrun" => matches!(
+            p.args.iter().map(String::as_str).collect::<Vec<_>>().as_slice(),
+            ["altool" | "notarytool" | "devicectl", "--help"]
+                | ["devicectl", "help"]
+                | ["devicectl", "help", "manage"]
+                | ["devicectl", "help", "manage", "pair"]
+                | ["devicectl", "help", "device", "info", "details"]
+                | ["devicectl", "help", "device", "install", "app"]
+        ),
+        "altool" | "notarytool" => p.args == ["--help"],
+        _ => false,
+    }
+}
+
+/// 앱을 TestFlight·App Store 에 올리거나 실제 기기에 설치하는 프로그램인가.
+pub(super) fn app_ship(p: &Prog) -> bool {
+    if super::apple::target(p).is_some() {
+        return true;
+    }
+    if apple_help(p) {
+        return false;
+    }
+    let args = plain(&p.args);
+    let has = |w: &str| p.args.iter().any(|a| a == w);
+    match p.name.as_str() {
+        "altool" | "fastlane" | "notarytool" | "ios-deploy" => true,
+        "xcrun" => args.contains(&"altool") || args.contains(&"notarytool") || args.contains(&"devicectl") && args.contains(&"install"),
+        "xcodebuild" => has("-uploadToAppStore") || has("-exportArchive"),
+        "cfgutil" => args.contains(&"install-app"),
+        _ => false,
+    }
+}
+
+/// 응용 프로그램 폴더(/Applications, ~/Applications)에 .app 묶음을 설치·교체하는가.
+fn is_app_spot(g: &Ground, p: &super::place::Spot, has_app_arg: bool) -> bool {
+    let home_dir = format!("{}/applications", g.home.key.to_lowercase());
+    let home_apps = format!("{home_dir}/");
+    let k = p.key.trim_end_matches('/').to_lowercase();
+    let in_apps = k.starts_with("/applications/") || k.starts_with(&home_apps);
+    let is_apps_dir = k == "/applications" || k == home_dir;
+    in_apps && (k.ends_with(".app") || k.contains(".app/")) || is_apps_dir && has_app_arg
+}
+
+fn has_app_arg(res: &Scan) -> bool {
+    res.progs.iter().flat_map(|p| &p.args).any(|a| {
+        let low = a.trim_end_matches('/').to_lowercase();
+        low.ends_with(".app") || low.contains(".app/")
+    })
+}
+
+fn has_app_put(res: &Scan) -> bool {
+    res.progs.iter().any(|p| matches!(p.name.as_str(), "cp" | "rsync" | "ditto" | "mv" | "install"))
+}
+
+fn installs_app(d: &Desk, l: &Line) -> bool {
+    if l.ro || !has_app_put(l.res) {
+        return false;
+    }
+    let app_arg = has_app_arg(l.res);
+    let mut hit = l.touch.paths.iter().any(|p| is_app_spot(d.g, p, app_arg));
+    if !hit {
+        reach(d, l.res, |_, s| hit |= is_app_spot(d.g, s, app_arg));
+    }
+    hit
+}
+
+/// 명령이나 그 명령이 실행하는 스크립트가 실제 앱 배포·설치 동작을 하는가.
+pub(super) fn is_app_deploy(g: &Ground, cwd: &Spot, res: &Scan, cmd: &str) -> bool {
+    if res.progs.iter().any(|p| app_ship(p) || puts_out(p, true)) {
+        return true;
+    }
+    if has_app_put(res) {
+        let app_arg = has_app_arg(res);
+        let touch = touches(g, res, cwd);
+        if touch.paths.iter().any(|p| is_app_spot(g, p, app_arg)) {
+            return true;
+        }
+        let mut walk = Walk::new(g, res, cwd);
+        for p in &res.progs {
+            walk.go(p);
+            if matches!(p.name.as_str(), "cp" | "rsync" | "ditto" | "mv" | "install")
+                && plain(&p.args).iter().filter_map(|a| walk.spots(a, p.deep)).flatten().any(|s| is_app_spot(g, &s, app_arg))
+            {
+                return true;
+            }
+        }
+    }
+    super::runs::opened(g, res, cwd, cmd).iter().any(|s| {
+        let sub = super::runs::shell_of(&s.path, &s.body).and_then(|sh| scan(sh, &s.body));
+        super::script::deploys_app(&s.body, sub.as_ref())
     })
 }
 
@@ -400,31 +497,36 @@ fn opens(d: &Desk, l: &Line) -> bool {
 /// 바깥으로 나가는 것, 화면, 웹.
 fn outward(d: &Desk, l: &Line) -> Option<Found> {
     let res = l.res;
-    if opens(d, l) || any(res, |p| puts_out(p, d.close.is_some())) {
+    if opens(d, l) || any(res, |p| puts_out(p, d.close.is_some()) || app_ship(p)) || installs_app(d, l) {
         return Some(Found::bare(Kind::Send));
     }
     // 바깥 길(프록시)과 설정 파일의 자리를 환경 변수로 바꾸면 적힌 주소만으로는 알 수 없다
     static DETOUR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:https?|all)_proxy\b").unwrap());
     static SETUP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:CURL_HOME|WGETRC|SYSTEM_WGETRC|XDG_CONFIG_HOME)\b").unwrap());
     let setup = named(res, progs::WEB) && SETUP.is_match(l.text);
-    let sends = web_sends(res);
     let hosts = hosts(res);
     let local = local(&hosts);
-    if setup || sends && (DETOUR.is_match(l.text) || super::web::indirect(res) || local && !stays(res, true)) {
+    let near = d.close.is_some();
+    let detour = DETOUR.is_match(l.text);
+    // 가까이 볼 때, 다른 사람에게 가지 않는 가벼운 시험은 보내는 것으로 치지 않는다
+    let sends = web_sends(res) && !(near && !local && !detour && trial::web(res, l.text));
+    if setup || sends && (detour || super::web::indirect(res) || local && !stays(res, true)) {
         return Some(Found::bare(Kind::Send));
     }
     // gh api 는 바꾸는 방법이나 보낼 칸을 적지 않으면 읽기다
     let asks = |p: &Prog| p.args.first().is_some_and(|a| a == "api") && !p.args.iter().any(|a| GH_PUTS.is_match(a));
     const GH: &[&str] =
         &["create", "merge", "comment", "close", "edit", "delete", "review", "upload", "reopen", "run", "fork", "sync", "set", "rename", "archive", "ready"];
-    let out = named(res, progs::SEND)
-        || any(res, |p| is_git(p, "push") || is_git(p, "send-email") || is_git(p, "remote") && git(p).iter().any(|a| a == "add" || a == "set-url"))
-        || any(res, |p| p.name == "rsync" && p.args.iter().any(|x| REMOTE.is_match(x)))
+    let dry = |p: &Prog| near && trial::dry(p);
+    let out = any(res, |p| has(progs::SEND, &p.name) && !dry(p))
+        || any(res, |p| is_git(p, "push") && !dry(p) || is_git(p, "send-email") || is_git(p, "remote") && git(p).iter().any(|a| a == "add" || a == "set-url"))
+        || any(res, |p| p.name == "rsync" && !dry(p) && p.args.iter().any(|x| REMOTE.is_match(x)))
         || any(res, |p| {
             p.name == "gh" && !progs::reads(p) && !asks(p) && (p.args.iter().any(|a| GH.contains(&a.as_str())) || p.args.first().is_some_and(|a| a == "api"))
         })
         || any(res, |p| {
             matches!(p.name.as_str(), "npm" | "pnpm" | "yarn" | "cargo" | "docker" | "dotnet" | "nuget" | "gem")
+                && !dry(p)
                 && p.args.iter().any(|a| a == "publish" || a == "push")
         })
         || sends && !local && !stays(res, false);

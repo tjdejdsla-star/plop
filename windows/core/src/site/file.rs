@@ -50,7 +50,7 @@ pub fn revert(app: &A, rq: &Rq) -> Res {
     }
 }
 
-/// 되돌려 둔 것들. 변경 창이 "다시 넣기"를 보인다.
+/// 되돌려 둔 것들. 변경 창이 "다시 합치기"를 보인다.
 pub fn taken(job: i64) -> Vec<Value> {
     let row = |s: &Site, t: &Taken| {
         let mut v = json!({"site": s.name, "path": t.path, "commit": t.commit, "at": t.at});
@@ -97,11 +97,11 @@ fn put_back(sites: &Sites, s: &mut Site, commit: &str, job: i64) -> Option<Resul
         if !here {
             stands(s)?;
         }
-        undo::revert(&dir, job, &[commit]).map_err(|why| format!("{why} 다시 넣지 못했어요."))
+        undo::revert(&dir, job, &[commit]).map_err(|why| format!("{why} 다시 적용하지 못했어요."))
     });
     Some(made.map(|made| {
         s.taken[at].again = Some(made.unwrap_or_default());
-        json!({"ok": true, "how": if here { "site" } else { "commit" }, "path": s.taken[at].path, "say": "되돌린 것을 다시 넣었어요."})
+        json!({"ok": true, "how": if here { "site" } else { "commit" }, "path": s.taken[at].path, "say": "되돌린 내용을 다시 적용했어요."})
     }))
 }
 
@@ -109,7 +109,7 @@ fn put_back(sites: &Sites, s: &mut Site, commit: &str, job: i64) -> Option<Resul
 fn stands(s: &Site) -> Result<(), String> {
     let cur = git(&s.origin).word(&["symbolic-ref", "--short", "-q", "HEAD"]);
     match s.base_branch.as_ref().filter(|b| cur.as_ref() != Some(b)) {
-        Some(b) => Err(format!("원본이 {b} 가지가 아니라서 되돌리지 않았어요.")),
+        Some(b) => Err(format!("원본이 {b} 브랜치에 있지 않아서 되돌리지 않았어요.")),
         None => Ok(()),
     }
 }

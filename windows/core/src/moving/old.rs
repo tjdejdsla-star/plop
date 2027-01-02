@@ -67,7 +67,7 @@ fn record(dir: &Path) -> Option<PathBuf> {
 pub fn find(given: &str) -> Result<PathBuf, String> {
     let given = given.trim();
     if given.is_empty() {
-        return Err("옛 plop 의 자료 폴더를 알려 주세요.".into());
+        return Err("이전 plop 의 자료 폴더를 알려 주세요.".into());
     }
     if paths::away(given) {
         return Err("네트워크 폴더에서는 가져오지 않아요. 이 컴퓨터의 폴더를 알려 주세요.".into());
@@ -75,9 +75,9 @@ pub fn find(given: &str) -> Result<PathBuf, String> {
     let top = given.strip_prefix("~/").map(|rest| conf::home().join(rest)).unwrap_or_else(|| given.into());
     let saved = |d: &PathBuf| record(d).is_some() || (d.join("backups").is_dir() && d.join("config.json").is_file());
     let hit = [top.clone(), top.join("data"), top.join("server").join("data")].into_iter().find(saved);
-    let dir = hit.and_then(|d| real(&d)).ok_or("그 폴더에서 옛 plop 의 기록을 찾지 못했어요. plop.db 가 든 자료 폴더를 알려 주세요.")?;
+    let dir = hit.and_then(|d| real(&d)).ok_or("그 폴더에서 이전 plop 의 기록을 찾지 못했어요. plop.db 가 든 자료 폴더를 알려 주세요.")?;
     if real(&conf::data()).is_some_and(|here| here == dir) {
-        return Err("지금 쓰는 자료 폴더예요. 옛 plop 의 자료 폴더를 알려 주세요.".into());
+        return Err("지금 쓰는 자료 폴더예요. 이전 plop 의 자료 폴더를 알려 주세요.".into());
     }
     Ok(dir)
 }
@@ -108,7 +108,7 @@ fn stamp(db: &Path) -> io::Result<Stamp> {
 /// 파일 둘을 그대로 베낀다. 새로 적는 것은 -wal 의 끝에 붙어, 덜 베낀 끝은 SQLite 가 알아서 버린다.
 /// 옛 plop 이 그사이 -wal 을 본 파일에 옮겨 적었으면 둘이 어긋나므로 다시 베낀다.
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
-    let fail = |e: io::Error| format!("옛 기록을 베끼지 못했어요: {e}");
+    let fail = |e: io::Error| format!("이전 기록을 복사하지 못했어요: {e}");
     for n in 0..TRIES {
         std::thread::sleep(Duration::from_millis(if n == 0 { 0 } else { 250 }));
         let before = stamp(from).map_err(fail)?;
@@ -122,7 +122,7 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("옛 plop 이 바빠서 기록을 베끼지 못했어요. 옛 plop 을 끄고 다시 해 주세요.".into())
+    Err("이전 plop 이 사용 중이라 기록을 복사하지 못했어요. 이전 plop 을 종료하고 다시 해 주세요.".into())
 }
 
 /// 베낀 것을 연다. plop 의 기록이 아니면 None.
@@ -137,7 +137,7 @@ fn open(copy: &Path) -> Option<Connection> {
 
 impl Old {
     pub fn open(dir: PathBuf) -> Result<Old, String> {
-        let room = Room::new().map_err(|e| format!("새 자료 폴더에 적지 못했어요: {e}"))?;
+        let room = Room::new().map_err(|e| format!("새 자료 폴더에 저장하지 못했어요: {e}"))?;
         let to = room.at("old.db");
         if let Some(from) = record(&dir) {
             copy(&from, &to)?;
@@ -149,7 +149,7 @@ impl Old {
         let at = backup::rescue_from(&dir.join("backups"), &NAMES, &to, |p| open(p).is_some());
         match at.zip(open(&to)) {
             Some((at, db)) => Ok(Old { dir, db, backup: Some(at), room }),
-            None => Err("옛 기록이 깨져 있어 열지 못했고, 쓸 만한 백업도 없어요.".into()),
+            None => Err("이전 기록이 손상되어 열지 못했고, 사용할 수 있는 백업도 없어요.".into()),
         }
     }
 

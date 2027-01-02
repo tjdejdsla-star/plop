@@ -164,7 +164,7 @@ impl Resolver for Names {
         if all.iter().all(|a| outside(a.ip())) {
             Ok(all)
         } else {
-            Err(ureq::Error::Io(io::Error::new(io::ErrorKind::PermissionDenied, "안쪽 주소")))
+            Err(ureq::Error::Io(io::Error::new(io::ErrorKind::PermissionDenied, "내부 주소")))
         }
     }
 }

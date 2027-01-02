@@ -241,7 +241,7 @@ fn spare(app: &A, shape: &str, cmd: Command, once: bool) {
     let (app, shape, era) = (app.clone(), shape.to_string(), room.era);
     App::thread("자리 켜 두기", move || match Seat::open(&shape, cmd, once, era) {
         Ok(seat) => keep(&app, seat),
-        Err(e) => crate::note!("자리를 켜 두지 못했어요: {e}"),
+        Err(e) => crate::note!("AI를 미리 켜 두지 못했어요: {e}"),
     });
 }
 

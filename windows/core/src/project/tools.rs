@@ -3,7 +3,7 @@ use super::{fit, folders, rules};
 use crate::prelude::*;
 use crate::{addons, extend, memory, schedule};
 
-const BY_ITSELF: &str = "일에 맞게 저절로 붙여요";
+const BY_ITSELF: &str = "작업에 맞게 자동으로 연결해요";
 
 fn names(v: &Value) -> Vec<&str> {
     v.as_array().into_iter().flatten().map(st).collect()
@@ -30,7 +30,7 @@ fn list(s: &Store, name: &str) -> Value {
     };
     let links: Vec<Value> = extend::servers_at(&conf::work_dir()).keys().map(|n| json!({"name": n, "state": link(n)})).collect();
     let kept = items.iter().chain(&links).filter(|x| x["state"] == "on").count();
-    let say = if kept > 0 { format!("이 프로젝트 일에 늘 붙이는 것 {kept}개") } else { BY_ITSELF.into() };
+    let say = if kept > 0 { format!("이 프로젝트에 항상 연결하는 도구 {kept}개") } else { BY_ITSELF.into() };
     json!({"items": items, "mcp": links, "say": say})
 }
 
@@ -49,7 +49,7 @@ pub fn set(app: &A, rq: &Rq) -> Res {
     let off = names(&whole["tools_off"]);
     let both: Vec<&str> = names(&whole["tools"]).into_iter().filter(|n| off.contains(n)).take(3).collect();
     if !both.is_empty() {
-        return bad(400, format!("같은 항목을 붙이기와 빼기에 함께 둘 수 없어요: {}", both.join(", ")));
+        return bad(400, format!("같은 항목을 추가와 제외에 함께 둘 수 없어요: {}", both.join(", ")));
     }
     rules::save(app, &name, &patch)?;
     Ok(list(&app.store, &name).into())

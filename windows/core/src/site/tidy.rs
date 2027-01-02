@@ -41,8 +41,8 @@ pub fn put_away(s: &Site, job: i64) -> Result<(), String> {
             clear(s);
             Ok(())
         }
-        Kept::Torn(_) => Err("겹침을 풀다 만 파일이 있어 자리를 치우지 않았어요".into()),
-        Kept::Failed(why) => Err(format!("고친 것을 가지에 담지 못해 자리를 치우지 않았어요({why})")),
+        Kept::Torn(_) => Err("충돌을 해결하지 못한 파일이 있어서 작업 폴더를 정리하지 않았어요".into()),
+        Kept::Failed(why) => Err(format!("변경 내용을 Git에 저장하지 못해서 작업 폴더를 정리하지 않았어요({why})")),
     }
 }
 
@@ -95,6 +95,7 @@ fn age(s: &mut Site, job: i64) {
             let _ = put_away(s, job);
         }
         State::Open if s.standing() && old(OPEN_DAYS) && put_away(s, job).is_ok() => s.state = State::Left,
+        State::Merged if s.merged_elsewhere => {}
         State::Merged | State::Empty | State::Dropped | State::Undone => {
             if s.standing() {
                 clear(s);
@@ -120,7 +121,7 @@ pub fn clean(app: &A, days: i64) -> usize {
                     continue;
                 }
                 s.state = if s.state == State::Held { State::Held } else { State::Left };
-                s.why.get_or_insert_with(|| "오래돼서 자리만 치웠어요(가지는 남김)".into());
+                s.why.get_or_insert_with(|| "오래된 작업 폴더를 정리했어요(브랜치는 남아 있어요)".into());
                 (hit, n) = (true, n + 1);
             }
             if hit {
@@ -150,7 +151,7 @@ pub fn space(app: &A, fresh: bool) -> Value {
     let old = all.iter().filter(|d| still(d) > 3.0 * DAY).count();
     let gb = size as f64 / 1e9;
     let word = if gb >= 1.0 { format!("{gb:.1} GB") } else { format!("{} MB", (size / 1_000_000).max(1)) };
-    let say = if all.is_empty() { "plop 작업 자리가 없어요".into() } else { format!("plop 작업 자리 {}개 · {word}", all.len()) };
+    let say = if all.is_empty() { "plop 작업 폴더가 없어요".into() } else { format!("plop 작업 폴더 {}개 · {word}", all.len()) };
     let v = json!({"n": all.len(), "gb": (gb * 100.0).round() / 100.0, "old": old, "say": say});
     *sites.space.lock() = Some((now(), v.clone()));
     v

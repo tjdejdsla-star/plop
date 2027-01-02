@@ -15,11 +15,94 @@ function insertFeedback(text){
 }
 const jobFile=()=>X.panel?.file||(X.panel?.status==='done'?null:asList(D.done).find(r=>+r.id===X.job)?.file);   // 끝난 작업에 파일이 없다면 그새 지운 것이다
 /* 이어 시키면 같은 일이 같은 이름의 파일을 고친다. 마지막으로 손댄 때와 다시 불러오기를 누른 때를 붙여야 글도 그림도 새 것을 읽는다. 보고를 다듬는 일(gate)은 파일을 건드리지 않는다 */
-const jobURL=()=>API+'/jobs/'+X.job+'/file?v='+Math.max(0,...asList(X.panel?.runs).filter(r=>r.kind!=='gate').map(r=>+r.finished||0))+(X.asked?'-'+X.asked:'');
+const jobVersion=()=>Math.max(0,...asList(X.panel?.runs).filter(r=>r.kind!=='gate').map(r=>+r.finished||0))+(X.asked?'-'+X.asked:'');
+const jobURL=()=>API+'/jobs/'+X.job+'/file?v='+jobVersion();
+const outputURL=f=>{
+ const base=f?.url||'/jobs/'+X.job+'/file';
+ return API+base+(base.includes('?')?'&':'?')+'v='+jobVersion()
+};
+/* 한 작업이 만든 여러 결과물(시안·보여 줄 것·대표 파일·고친 화면)을 중복 없이 모아 검토 창에서 하나씩 넘겨 본다 */
+function jobOutputs(j=X.panel){
+ if(!X.job)return [];
+ const out=[],seen=new Set(),mainUrl='/jobs/'+X.job+'/file',f=jobFile();
+ const record=j?.drafts||(j?.status==='done'?null:asList(D.done).find(r=>+r.id===X.job)?.drafts);
+ const drafts=asList(record?.all_items||record?.items);
+ for(const it of drafts){
+  if(!it?.file?.url||seen.has(it.file.url))continue;
+  seen.add(it.file.url);
+  out.push({kind:it.file.kind||'html',url:it.file.url,rawUrl:it.file.url,name:it.file.name||it.name||'',label:(it.group?it.group+' · ':'')+(it.name||resultCard.called(it.file.name||'')||'시안'),sub:it.desc||'',preview:it.file.preview||'',draft:true})
+ }
+ for(const m of asList(j?.show)){
+  if(!m?.url||m.kind==='pair'||seen.has(m.url))continue;
+  if(drafts.length&&record.main_is_draft===true&&m.url===mainUrl)continue;
+  const kind=m.kind==='page'?'html':m.kind;
+  seen.add(m.url);
+  const rawName=m.name||((m.main||[mainUrl,'/done/'+X.job+'/doc'].includes(m.url))&&f?.name)||m.caption||m.title||'';
+  const label=m.caption||m.title||(rawName?resultCard.called(rawName).replace(/\.\w+$/,''):'')||(KINDS[kind]||'결과물');
+  const url=m.kind==='doc'?m.url+(m.url.includes('?')?'&':'?')+'html=1':m.url;
+  out.push({kind,url,rawUrl:m.url,name:rawName||label,label,sub:m.name&&m.caption&&m.name!==m.caption?resultCard.called(m.name):'',preview:m.preview||''})
+ }
+ if(f&&!record?.main_is_draft){
+  const url=f.url||mainUrl,shows=asList(j?.show);
+  // 대표 파일과 같은 실물인지는 본체가 경로를 확인해 표시한다. 이름과 종류는 겹칠 수 있다.
+  const dup=out.some(o=>o.rawUrl===url||o.url===url)||
+   shows.some(m=>m?.main&&seen.has(m.url))||
+   (url===mainUrl&&f.kind==='text'&&seen.has('/done/'+X.job+'/doc'));
+  if(!dup){
+   const main={kind:f.kind,url,rawUrl:url,name:f.name||'',label:f.name?resultCard.called(f.name).replace(/\.\w+$/,''):'결과',sub:'',preview:f.preview||''};
+   if(drafts.length)out.push(main);else out.unshift(main)
+  }
+ }
+ asList(j?.shots).forEach((s,i)=>{if(s?.after)out.push({kind:'shot',before:s.before,after:s.after,label:s.name||'화면 '+(i+1)})});
+ if(drafts.length&&(j?.report?.said||asList(j?.report?.said_blocks).length))out.push({kind:'notes',label:'작업 설명'});
+ // 저장할 파일 이름은 유지하고 메뉴에서만 동명 항목을 구분한다.
+ const labels=new Map();
+ for(const o of out){
+  if(!labels.has(o.label))labels.set(o.label,[]);
+  labels.get(o.label).push(o)
+ }
+ for(const rows of labels.values())if(rows.length>1)rows.forEach((o,i)=>{o.label+=' ('+(i+1)+')'});
+ return out
+}
+const KINDS={html:'화면',doc:'글',image:'그림',pdf:'PDF',audio:'소리',video:'영상',text:'글'};
+const FILES=[[/^hwpx?$/,'한글 문서'],[/^docx?$/,'워드 문서'],[/^(xlsx?|numbers)$/,'엑셀 표'],[/^(csv|tsv)$/,'CSV 표'],[/^(pptx?|key)$/,'발표 자료'],[/^(zip|7z|tar|gz)$/,'압축 파일']];
+/* 무슨 파일인지 사람이 쓰는 말로. 고친 화면은 전과 후 가운데 무엇을 보는지가 먼저다 */
+function kindName(f){
+ if(f.kind==='shot')return X.compare&&f.before?'수정 전후':'수정 후';
+ if(f.draft)return '시안';
+ const ext=(/\.([a-z0-9]+)$/i.exec(f.name||'')?.[1]||'').toLowerCase();
+ return FILES.find(([re])=>re.test(ext))?.[1]||KINDS[f.kind]||(f.kind==='notes'?'':'파일')
+}
+const canShow=f=>!!f&&(f.kind in KINDS||f.kind==='shot'||!!f.preview);
+/* 결과 글이 바로 옆 대화에 있다. 여기서 되풀이하면 미리보기가 아니라 요약으로 읽힌다 */
+const saidBeside=()=>!!X.thread&&scopedJob()?.id===X.thread&&!q('#shell').classList.contains('is-alone');
+function activeOutput(j=X.panel){
+ const list=jobOutputs(j);if(!list.length)return null;
+ const index=X.output>=0&&X.output<list.length?X.output:0;
+ return {item:list[index],index,list}
+}
+function indexOfOutput(url){
+ const list=jobOutputs(),same=list.findIndex(o=>o.rawUrl===url||o.url===url);
+ if(same>=0)return same;
+ // 같은 대표 문서를 원본 이름 또는 읽기용 주소로 받을 수 있다. 이름으로는 짝짓지 않는다.
+ if(url===`/jobs/${X.job}/file`){
+  const main=asList(X.panel?.show).find(m=>m.main)?.url;
+  return list.findIndex(o=>o.rawUrl&&[main,`/done/${X.job}/doc`].includes(o.rawUrl));
+ }
+ return -1
+}
+function takeFile(){
+ const url=X.openFileURL;
+ if(!url||!X.panel)return;
+ X.openFileURL=null;
+ const index=indexOfOutput(url);
+ if(index>=0){X.output=index;X.compare=false;X.words=false}
+}
+function chooseOutput(i){X.openFileURL=null;X.words=i<0;X.output=Math.max(0,i);X.compare=false;dismiss();renderInspector()}
 function chooseJob(id,force=false,owner=0,load=true){
  if(!force&&X.job===+id)return;
- cancelTerm();inspectorRequest?.abort();X.job=+id||0;X.owner=+owner||0;X.panel=X.patch=null;X.file='';X.fileData=null;X.folder='';
- X.locate=false;X.compare=false;X.term=null;X.terms=null;X.shot=0;
+ cancelTerm();inspectorRequest?.abort();X.openFileURL=null;X.job=+id||0;X.owner=+owner||0;X.panel=X.patch=null;X.file='';X.fileData=null;X.folder='';
+ X.locate=false;X.compare=false;X.term=null;X.terms=null;X.output=0;X.words=false;
  if(!load||!seesPanel())return;
  loadPanel()
 }
@@ -35,7 +118,7 @@ async function loadPanel(quiet=false,again=false){
  if(again)careLoad(id,true);
  const loadJob=jget('/jobs/'+id+'?desktop=1',sig).then(data=>{
   if(!data.job||data.job.id&&+data.job.id!==id)throw Error('job');
-  if(ready()){X.panel=data.job;X.owner=data.job.thread||X.owner;X.panelBusy=X.panelError=false;renderInspector()}
+  if(ready()){X.panel=data.job;takeFile();X.owner=data.job.thread||X.owner;X.panelBusy=X.panelError=false;renderInspector()}
  }).catch(()=>{if(ready()){X.panelBusy=false;X.panelError=true;renderInspector()}});
  const loadDiff=jget('/jobs/'+id+'/diff',sig).then(data=>{
   if(ready()){X.patch=data;X.diffError=false;renderInspector()}
@@ -53,7 +136,8 @@ function look(d){
  const t=item(d.id),job=Number(d.job)||t?.job;
  if(!job){if(t)visit(t.project,t.id);else message('아직 결과가 없어요');return}
  if(!inWork()){if(!t){pickMade(job);return}visit(t.project,t.id)}   // 홈과 메모에는 결과를 보일 자리가 없다
- X.pin=false;chooseJob(job,false,t?.id,false);showPanel('preview',!X.panel||+X.panel?.id!==job);
+ X.pin=false;chooseJob(job,false,t?.id,false);
+ X.openFileURL=d.url||null;takeFile();showPanel('preview',!X.panel||+X.panel?.id!==job);
  renderConversation()
 }
 function renderInspector(){
@@ -61,19 +145,21 @@ function renderInspector(){
  if(guiding()){renderBeside();return}
  q('#inspect').classList.remove('guiding');
  const n=asList(X.patch?.files).length,job=X.panel,t=scopedJob(),bar=q('#inspect-bar'),output=q('#output');
- const label=t?.title||job?.title||(X.job?'작업 #'+X.job:currentTitle()),where=jobFile()?.name||'';
+ const out=activeOutput(job),f=out?.item||jobFile();
+ const label=t?.title||job?.title||(X.job?'작업 #'+X.job:currentTitle()),where=f?.name||'';
  const tabs=inspectorItems.filter(([k])=>!easy()||k==='preview'),one=tabs.length<2;q('#shell').classList.toggle('one-tab',one);
- const shut=X.tool==='made'?'':icon('inspector','검토 창 닫기','x');
- const back=inRoom()?icon('beside-back','뒤로','back'):'';
+ const {back,shut}=paneKeys(),top=renderNow();
  setHtml('#inspect-tabs',one?'':(back+tabs.map(([k,l])=>btn('inspect-tab',l,l+(k==='changes'&&n?' <small>'+n+'</small>':''),'tab '+(X.tab===k?'chosen':''),{tab:k},'aria-pressed="'+(X.tab===k)+'"')).join('')+
   '<span class="grow"></span>'+(asksContext(job)?icon('meta','작업 정보','info'):'')+shut));
- /* 지금 보이는 것이 무엇인지 앞에 적는다: 시안, 수정 전후, 지난 결과, 결과. 다른 스레드의 것이면 그 이름도 */
- const own=X.tool==='made'||!t||t.id===(X.thread||X.beside),set=pickSet(),what=whatShown(job,set),name=set?set.acts[set.on].label:where?resultCard.called(where).replace(/\.\w+$/,''):own&&what!=='결과'?'':label;
- setHtml(bar,(one?back:'')+(set?'<span class="what">시안</span>'+set.acts.map((a,i)=>btn('pick-shown',`시안 ${i+1} · ${a.label}`,String(i+1),'nth '+(i===set.on?'chosen':''),{i},`aria-pressed="${i===set.on}"`)).join('')+`<span class="named truncate">${esc(name)}</span>`:
-  btn('pick-job','검토할 결과 선택',`<span class="what">${what}</span><span class="truncate">${esc(name)}</span>${ic('chev')}`,'select'))+
-  '<div class="grow"></div>'+(own?'':`<span class="truncate muted">${esc(label)}</span>`)+
+ /* 지금 보이는 것의 이름을 앞에, 무슨 파일인지를 뒤에 적는다. 어느 일의 것인지는 윗단(renderNow)에 있다 */
+ const own=X.tool==='made'||!t||t.id===(X.thread||X.beside),set=pickSet(),many=!set&&out&&out.list.length>1;
+ const name=out?out.item.label:where?resultCard.called(where).replace(/\.\w+$/,''):'',what=out?kindName(out.item):'',head=stateWord(job,!!f),bare=!name&&!X.words;
+ const turn=(by,word,pic)=>icon('select-output',word,pic,{i:out.index+by,focus:'turn'+by},'',out.list[out.index+by]?'':'disabled');
+ setHtml(bar,(one&&!top?back:'')+(set?'<span class="what tag">시안</span>'+set.acts.map((a,i)=>btn('pick-shown',`시안 ${i+1} · ${a.label}`,String(i+1),'nth '+(i===set.on?'chosen':''),{i},`aria-pressed="${i===set.on}"`)).join('')+`<span class="named truncate">${esc(set.acts[set.on].label)}</span>`:
+  (bare?'':`<span class="what tag">${head}</span>`)+btn('pick-job','볼 것 고르기',(bare?head:`<span class="truncate">${esc(name||'작업 설명')}</span>`)+(what?`<span class="what">${what}</span>`:'')+ic('chev'),'select'))+
+  '<div class="grow"></div>'+(many?`<span class="turns">${turn(-1,'이전 결과물','back')}<span>${out.index+1} / ${out.list.length}</span>${turn(1,'다음 결과물','fwd')}</span>`:'')+(own||top?'':`<span class="truncate muted">${esc(label)}</span>`)+
   icon('reload-panel','다시 불러오기','refresh')+icon('pin',X.pin?'고정 해제':'이 결과 고정','tack',{},X.pin?'chosen':'')+
-  (!t?'':X.tool==='made'?textBtn('made-talk',q('#shell').classList.contains('is-alone')?'이어서 부탁하기':'대화 닫기','soft'):own?'':icon('thread','스레드 열기','ext',{id:t.id}))+(one?shut:''));
+  (!t?'':X.tool==='made'?textBtn('made-talk',q('#shell').classList.contains('is-alone')?'이어서 부탁하기':'대화 닫기','soft'):own?'':icon('thread','스레드 열기','ext',{id:t.id}))+(one&&!top?shut:''));
  const tab=X.tab,files=tab==='files',terminal=tab==='terminal';
  output.dataset.tab=tab;
  if(!files&&!terminal){
@@ -82,11 +168,12 @@ function renderInspector(){
   else if(tab==='changes')html=showChanges();
   else if(X.panelBusy&&!job)html=loadable();
   else if(X.panelError&&!job)html=empty('결과를 불러오지 못했어요','',textBtn('reload-panel','다시 불러오기'));
-  else html=set?pickedView(set):preview(job,jobFile());
+  else html=set?pickedView(set):preview(job,f);
   if(setHtml(output,html)){
    if(tab!=='changes')output.scrollTop=0;
    if(q('#report')){const report=q('#report'),v=report.textContent,r=job?.report;try{written(report,v,r)}catch{report.textContent=v}}
    if(q('[data-plain]'))readTextFile(X.job);
+   for(const im of qa('#output .still img'))im.onload=fitDevices;
    loadPages();fitDevices()
   }
  }
@@ -113,30 +200,66 @@ function pickSet(){
  const x=turnCard.list().find(x=>x.id===(X.thread||X.beside||X.owner)&&(+x.card.job||x.job)===X.job),c=x&&turnCard.choices(x.card.ref);
  return c&&!turnCard.comparing(x.card)?{...c,ref:x.card.ref}:null
 }
+const isPage=p=>p.kind==='page'||p.kind==='html';
+const inDevice=(src,name)=>`<div class="device-wrap"><div class="device"><iframe width="390" height="844" sandbox="allow-scripts" title="${name}" referrerpolicy="no-referrer" data-page="${src}"></iframe></div></div>`;
+/* 그림은 기기 틀에 넣지 않고 제 비율로 보인다 */
+const still=(src,name,title='')=>`<div class="device-wrap still">${title?'<b>'+title+'</b>':''}<div class="device"><img alt="${name}" src="${src}"></div></div>`;
 function pickedView(set){
  const p=set.acts[set.on].pic,name=esc(set.acts[set.on].label),src=esc(turnCard.safe(String(p.url)));
- return `<div class="devices"><div class="device-wrap"><div class="device">${p.kind==='page'||p.kind==='html'?`<iframe width="390" height="844" sandbox="allow-scripts" title="${name}" referrerpolicy="no-referrer" data-page="${src}"></iframe>`:`<img alt="${name}" src="${src}">`}</div></div></div>`
+ return `<div class="devices">${(isPage(p)?inDevice:still)(src,name)}</div>`
 }
-function whatShown(j,set){
- const s=asList(j?.shots)[X.shot],f=jobFile();
- if(set)return '시안';
- if(s?.after&&(X.compare||!f||X.shot>0))return X.compare&&s.before?'수정 전후':'수정 후';
- if(!j||!f)return ['running','planning','queued'].includes(j?.status)?'하는 중':'결과';
- return ['running','planning','queued'].includes(j.status)||X.thread&&item(X.thread)?.job!==j.id&&item(X.thread)?.phase==='run'?'지난 결과':'결과'
+/* 다시 하는 동안 남아 있는 것은 새 결과로 읽히지 않게 */
+function stateWord(j,has){
+ const going=['running','planning','queued'].includes(j?.status);
+ return has&&(going||X.thread&&item(X.thread)?.job!==j?.id&&item(X.thread)?.phase==='run')?'지난 결과':'결과'
+}
+const paneKeys=()=>({back:inRoom()?icon('beside-back','뒤로','back'):'',shut:X.tool==='made'?'':icon('inspector','검토 창 닫기','x')});
+/* 보고 있는 일의 지금: 스레드의 상태는 마지막 일의 것이라, 지난 일을 열었으면 그 일의 끝을 말한다 */
+function nowOf(){
+ const t=scopedJob(),j=X.panel,last=+t?.job===X.job,about=+(/^job:(\d+)$/.exec(t?.need?.ref)||[])[1]||t?.job;
+ if(t?.phase==='me'&&t.need&&+about===X.job){
+  const n=t.need,ask=n.text||'';
+  return ['stuck','missed'].includes(n.kind)?{k:'me',word:ask,check:n.note||n.line||''}:{k:'me',word:phases.me,check:String(t.sub||'').startsWith(ask)?t.sub:ask}
+ }
+ if(last&&['run','paused','wait','apply','later'].includes(t.phase))return {k:t.phase,word:phases[t.phase],line:t.sub===phases[t.phase]?'':t.sub};
+ if(!j)return {};
+ const k=({running:'run',planning:'run',queued:'wait'})[j.status];if(k)return {k,word:phases[k]};
+ const look=[X.log,X.besideLog].flatMap(l=>asList(l?.items)).filter(r=>r.kind==='result'&&+r.job===X.job).flatMap(r=>asList(r.lines)).find(l=>l.id==='look');
+ return {word:({failed:'작업 중단',canceled:'취소됨'})[j.status]||phases.done,check:look?.text,how:look?.line}
+}
+/* 끝나지 않은 일의 단계와 지금 하는 일. 지금 하는 일은 그 단계 아래에 두고, 일이나 단계 이름과 같은 말이면 적지 않는다.
+   기다리거나 멈춘 일의 한 줄은 하는 일이 아니라 까닭이라 상태 곁에 둔다 */
+function stepsOf(k,line){
+ const j=X.panel,live=plopLiveJob(X.job),st=live?.status||j?.status;
+ if(!k||!['running','planning','queued'].includes(st))return {};
+ const plan=plopActivePlan(j?.plan,live),all=asList(plan?.actual);
+ const run=k==='run',at=plan?.at??-1,cur=all[at]?.t||'',news=run&&line&&line!==scopedJob()?.title&&!(all.length>1&&plopSameStep(cur,line))?line:'';
+ if(all.length<2)return {now:news};
+ const word=n=>n.s==='d'?'끝남':run&&n===all[at]?phases.run:phases.wait;
+ const row=(n,i)=>`<li${i===at?' class="on" aria-current="step"':''}><span class="sign" role="img" aria-label="${word(n)}">${n.s==='d'?ic('check'):i===at&&run?mark('run'):'<i></i>'}</span><span>${esc(n.t)}${i===at&&news?`<small>${esc(news)}</small>`:''}</span></li>`;
+ return {now:at<0?news:'',turns:at>=0&&run,count:at<0?tl('{1}단계',all.length):tl('{1}단계 중 {2}단계',all.length,at+1),list:`<ol>${all.map(row).join('')}</ol>`}
+}
+/* 창의 맨 위: 어떤 일인지, 지금 상태, 단계와 지금 하는 일, 확인할 것. 결과는 그 아랫줄부터다. 파일과 터미널은 일이 아니라 폴더의 것이라 두지 않는다 */
+function renderNow(){
+ const box=q('#inspect-now'),on=!!X.job&&seesPanel()&&['preview','changes'].includes(X.tab);
+ box.hidden=!on;if(!on)return false;
+ const {k,word,line,check,how}=nowOf(),one=easy(),{back,shut}=paneKeys(),name=scopedJob()?.title||X.panel?.title||'작업 #'+X.job,{now,count,list,turns}=stepsOf(k,line),why=k==='run'?'':line;
+ setHtml(box,`<header>${one?back:''}<h2 class="truncate" title="${esc(name)}">${esc(name)}</h2>${one?shut:''}</header>`+(word?`<dl><dt>상태</dt><dd class="at">${k&&!turns?mark(k):''}<b>${esc(word)}</b>${why||count?`<span>${esc(why||count)}</span>`:''}</dd>${
+  check?`<dt>확인할 것</dt><dd><p>${esc(check)}</p>${how?`<small>${esc(how)}</small>`:''}</dd>`:''}${now?`<dt>지금</dt><dd>${esc(now)}</dd>`:''}${list?`<dt>단계</dt><dd>${list}</dd>`:''}</dl>`:''));
+ return true
 }
 function renderFooter(){
- const f=jobFile(),shots=asList(X.panel?.shots),s=shots[X.shot];
+ const f=activeOutput(X.panel)?.item||jobFile();
  let footer='';
  if(X.tab==='preview'&&X.job){
-  if(pickSet()||['html','image'].includes(f?.kind)||s?.after)footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
-  else footer=easy()?'':`<small>작업 #${X.job}</small>`;
+  if(pickSet()?isPage(pickSet().acts[pickSet().on].pic):f?.kind==='html')footer=btn('device-size','화면 크기 바꾸기',viewports[X.device][2]+ic('chev'),'text')+'<span id="metrics"></span>';
+  else footer=easy()||!f?.name||pickSet()?'':`<small class="truncate">${esc(f.name)}</small>`;
   footer+='<span class="grow"></span>';
   if(markable())footer+=btn('locate','고칠 곳을 눌러 바로 부탁하기',plopMark.icon+'위치 표시','text mark-btn '+(X.locate?'chosen':''),{},'aria-pressed="'+!!X.locate+'"');
-  if(s?.before&&s?.after)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
-  if(shots.length>1)footer+=textBtn('shot','화면 '+(X.shot+1)+' / '+shots.length);
-  if(f)footer+=`<a class="icon" title="결과 파일 열기" target="_blank" rel="noopener noreferrer" href="${esc(jobURL())}">${ic('window')}</a>`;
+  if(f?.kind==='shot'&&f.before)footer+=textBtn('compare','전후 비교',X.compare?'chosen':'');
+  if(canShow(f))footer+=`<a class="icon" title="결과 파일 열기" target="_blank" rel="noopener noreferrer" href="${esc(outputURL(f))}">${ic('window')}</a>`;
   /* 간단히 보기에서 글 결과면 아래 줄에 남는 것이 없다 */
-  if(!easy()||markable()||s?.after)footer+=icon('details','세부 내용','more',{job:X.job});else footer=''
+  if(!easy()||markable()||f?.kind==='shot')footer+=icon('details','세부 내용','more',{job:X.job});else footer=''
  }else if(X.tab==='changes'){
   footer=changesFooter()
  }else if(X.tab==='files'){
@@ -145,22 +268,25 @@ function renderFooter(){
  q('#inspect-footer').hidden=!footer;setHtml('#inspect-footer',footer);fitDevices()
 }
 function preview(j,f){
- const s=asList(j?.shots)[X.shot],src=esc(jobURL());
- const device=(inside,title='')=>`<div class="device-wrap">${title?'<b>'+esc(title)+'</b>':''}<div class="device">${inside}</div></div>`;
- const shot=(path,title)=>/^\/done\/\d+\/shot\/\d+[ab]\?v=\d+$/.test(path)?device(`<img alt="${title}" src="${esc(API+path)}">`,title):'';
- if(s?.after&&(X.compare||!f||X.shot>0))return `<div class="devices">${X.compare&&s.before?shot(s.before,'수정 전'):''}${shot(s.after,'수정 후')}</div>`;
- if(f?.kind==='html'||f?.kind==='image'){
-  const media=f.kind==='html'?`<iframe width="390" height="844" sandbox="allow-scripts" title="${esc(f.name||'화면 미리보기')}" referrerpolicy="no-referrer" data-page="${src}"></iframe>`:`<img alt="${esc(f.name)}" src="${src}">`;
-  return '<div class="devices">'+device(media)+'</div>'
+ const src=esc(outputURL(f)),name=esc(f?.name||'');
+ if(f?.kind==='shot'){
+  const shot=(path,title)=>/^\/done\/\d+\/shot\/\d+[ab]\?v=\d+$/.test(path)?still(esc(API+path),title,X.compare?title:''):'';
+  return `<div class="devices">${X.compare?shot(f.before,'수정 전'):''}${shot(f.after,'수정 후')}</div>`
  }
- if(f?.preview)return `<iframe class="pdf" sandbox="allow-scripts" title="${esc(f.name)}" referrerpolicy="no-referrer" data-page="${esc(API+f.preview.replace('preview=1','preview=html'))}"></iframe>`; // 한글 문서
+ if(f?.kind==='html')return `<div class="devices">${inDevice(src,name||'화면 미리보기')}</div>`;
+ if(f?.kind==='image')return `<div class="devices">${still(src,name)}</div>`;
+ if(f?.kind==='doc')return `<iframe class="html-frame" sandbox="allow-scripts" title="${name}" referrerpolicy="no-referrer" data-page="${src}"></iframe>`;
+ if(f?.preview)return `<iframe class="pdf" sandbox="allow-scripts" title="${name}" referrerpolicy="no-referrer" data-page="${esc(API+f.preview.replace('preview=1','preview=html'))}"></iframe>`; // 한글 문서
  if(f?.kind==='pdf')return `<iframe class="pdf" title="PDF 문서" src="${src}"></iframe>`;
  if(f?.kind==='video'||f?.kind==='audio')return `<div class="media"><${f.kind} controls preload="metadata" src="${src}"></${f.kind}></div>`;
  if(f?.kind==='text')return `<article class="report"><div data-plain="${src}" class="plain-doc">${loadable()}</div></article>`;
+ if(f&&f.kind!=='notes')return empty('여기서는 미리 볼 수 없어요','',`<a class="text" href="${src}" download>내려받기</a>`,'doc');
+ if(['running','planning'].includes(j?.status))return loadable('결과 대기 중');
  const r=j?.report,v=[r?.head,r?.said].filter(Boolean).join('\n\n')||lastWords(j?.result_text)||j?.summary||j?.error||j?.wait_why||'';
- const noText=['running','planning'].includes(j?.status)?loadable('결과 대기 중'):
-  f?'':empty(({done:'완료',failed:'작업 중단',canceled:'취소됨',queued:'대기 중'})[j?.status]||'작업 기록','',textBtn('details','세부 내용','',{job:X.job}));
- return `<article class="report"><h2>${esc(j?.title||'작업 내용')}</h2>${v?`<div id="report">${esc(v)}</div>`:noText}${f?`<a href="${src}" download>${ic('doc')}${esc(f.name)} 내려받기</a>`:''}</article>`
+ const ended=['failed','canceled','queued'].includes(j?.status)?'아직 결과가 없어요':'',more=textBtn('details','세부 내용','',{job:X.job});
+ if(!f&&!X.words&&saidBeside())return empty(ended||'따로 만든 파일은 없어요','',v?textBtn('select-output','작업 설명 보기','',{i:-1}):more,'side');
+ return v?`<article class="report"><h2>${esc(j?.title||'작업 내용')}</h2><div id="report">${esc(v)}</div></article>`:
+  empty(ended||(j?.status==='done'?'완료':'작업 기록'),'',more)
 }
 /* 화면(HTML) 결과. 찍은 자리를 알려면 그 안에서 도는 조각(mark.js)이 있어야 해서 글로 받아 넣는다. 받지 못하면 주소로 연다 */
 function loadPages(){
@@ -175,12 +301,12 @@ const shownHere=()=>{
  const im=q('#output .device img'),fr=q('#output .device iframe,#output iframe.html-frame,#output iframe.pdf[srcdoc]'),tx=q('#output .report,#output .vw-tb');
  return X.tab!=='preview'||!X.job||X.compare?null:im?.naturalWidth?{kind:'image',el:im}:fr?{kind:'page',el:fr}:tx?{kind:'text',el:tx}:null
 };
-const markable=()=>{if(pickSet())return false;const f=jobFile();return X.tab==='preview'&&!!X.job&&!X.compare&&!['pdf','video','audio'].includes(f?.kind)&&!!(f||X.panel?.report||X.panel?.result_text)};
+const markable=()=>{if(pickSet())return false;const f=activeOutput(X.panel)?.item||jobFile();return X.tab==='preview'&&!!X.job&&!X.compare&&(f&&f.kind!=='notes'?canShow(f)&&!['pdf','video','audio'].includes(f.kind):!f&&!!q('#report'))};
 function markHere(){
- const key=X.job+'|'+jobURL();
+ const f=activeOutput(X.panel)?.item||jobFile(),key=X.job+'|'+outputURL(f);
  if(marker&&markJob!==key){const same=markJob.split('|')[0]===String(X.job);if(same)marker.finish();else{marker.end();marker=null;X.locate=false}}
  markJob=key;
- if(!marker&&markable())marker=plopMark.on({host:q('#evidence'),read:shownHere,send:list=>sendMarks(X.job,list.map(m=>({...m,file:jobFile()?.name||''}))),scroll:by=>q('#output').scrollBy({top:by,behavior:'smooth'}),off:on=>{X.locate=!!on;renderFooter()}});
+ if(!marker&&markable())marker=plopMark.on({host:q('#evidence'),read:shownHere,send:list=>sendMarks(X.job,list.map(m=>({...m,file:f?.name||''}))),scroll:by=>q('#output').scrollBy({top:by,behavior:'smooth'}),off:on=>{X.locate=!!on;renderFooter()}});
  if(marker){marker.arm(X.locate&&markable());marker.redraw()}
  const b=q('#inspect-footer [data-do=locate]');if(b){b.classList.toggle('chosen',!!X.locate);b.setAttribute('aria-pressed',String(!!X.locate))}
 }
@@ -189,7 +315,7 @@ async function sendMarks(job,marks){
  const t=ids().find(t=>+t.job===+job)||scopedJob();if(!t){message('있던 스레드에서 고칠 수 있어요');throw Error('thread')}
  if(X.thread!==t.id)visit(t.project,t.id);
  const key=currentKey(),text=plopMark.said(marks),takeBack=sayNow(draft(),key,text,{marks});
- try{const r=await post('/capture',{text,thread:t.id,marks,rid:rid()},60000);if(!Array.isArray(r?.parts)&&!r?.talk?.id&&r?.ok!==true)throw Error('receipt');received(key);refresh(true)}
+ try{const r=await post('/capture',{text,thread:t.id,marks,rid:rid()},60000);if(!sendTok.accepted(r))throw Error('receipt');received(key,r);refresh(true)}
  catch(e){takeBack();message(failure(e,'보내지 못했어요. 다시 눌러 주세요'));throw e}
 }
 plopMark.wide=(job,marks)=>X.on&&sendMarks(job,marks);
@@ -198,7 +324,7 @@ async function readTextFile(id){
  try{const res=await fetch(el.dataset.plain,{cache:'no-store',signal:sig});
   if(!res.ok||Number(res.headers.get('content-length'))>2500000)throw Error();
   const text=await res.text();if(id!==X.job||!el.isConnected)return;
-  const f=jobFile(),name=String(f?.name||''),ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
+  const f=activeOutput(X.panel)?.item||jobFile(),name=String(f?.name||''),ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
   const ctype=(res.headers.get('content-type')||'').toLowerCase();
   const body=text.replace(/^\uFEFF/,'').slice(0,160000);
   if(ext==='html'||ext==='htm'||/^text\/html\b/.test(ctype)||/^\s*(?:<!doctype\s+html\b|<html[\s>])/i.test(body)){
@@ -228,10 +354,10 @@ async function readTextFile(id){
 function fitDevices(){
  if(!ui||!q('#output'))return;
  for(const wrap of qa('.device-wrap')){
-  const el=q('.device',wrap),frame=q('iframe',el),[w,h]=viewports[X.device];
-  const scale=Math.min((wrap.clientWidth-4)/w,(wrap.clientHeight-(q('b',wrap)?32:4))/h);
-  if(scale<=0)continue;
-  el.style.width=w*scale+'px';el.style.height=h*scale+'px';el.dataset.device=X.device;
+  const el=q('.device',wrap),frame=q('iframe',el),im=wrap.matches('.still')&&q('img',el),[w,h]=im?[im.naturalWidth,im.naturalHeight]:viewports[X.device];
+  const scale=Math.min((wrap.clientWidth-4)/w,(wrap.clientHeight-(q('b',wrap)?32:4))/h,im?1:Infinity);
+  if(!(scale>0)||!w)continue;
+  el.style.width=w*scale+'px';el.style.height=h*scale+'px';if(!im)el.dataset.device=X.device;
   if(frame){if(+frame.width!==w)frame.width=w;if(+frame.height!==h)frame.height=h;frame.style.transform='scale('+scale+')'}
   if(q('#metrics'))q('#metrics').textContent=w+' × '+h+' · '+Math.round(scale*100)+'%'
  }

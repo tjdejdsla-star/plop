@@ -1,17 +1,19 @@
-//! 슈퍼의 작업 사본 합치기와 그 뒤에만 할 수 있는 전송을 확인한다. 실행에 필요한 허락은 permissions에서 바로 묻는다.
+//! Super 로 맡긴 일은 하는 동안 묻지 않는다. 허락이 필요한 것은 하지 않고 적어 두었다가, 다 한 뒤에 한 번만 여쭌다.
 //!
 //!   defer    하는 동안: 물었을 동작을 하지 않고 적어 두고(AI 에게는 바로 답한다), 허락받은 동작은 한 번 지나가게 한다
-//!   settle   다 한 뒤: 원본에 넣기, 올리기, 적어 둔 동작, 남겨 둔 단계를 카드 한 장에 모은다
-//!   answer   그 카드의 답: 적용하기, 고칠 곳 말하기, 원본에만 넣기, 버리기
-//!   apply    허락한 대로 원본에 넣고 나머지를 같은 대화에 이어서 시킨다
+//!   settle   다 한 뒤: 원본에 합치기, 올리기, 적어 둔 동작, 남겨 둔 단계를 카드 한 장에 모은다
+//!   answer   그 카드의 답: 적용하기, 고칠 곳 말하기, 합치기만 하기, 버리기
+//!   apply    허락한 대로 원본에 합치고 나머지를 같은 대화에 이어서 시킨다
 //!   back     그만두거나 다른 말을 했을 때 거두고 도로 적기
-//!   print    같은 동작인지 견줄 지문     read·words   적어 둔 동작을 쉬운 말로     split   명령을 낱말로
+//!   print    같은 동작인지 견줄 지문     read·words·asked   적어 둔 동작을 쉬운 말로     split   명령을 낱말로
 //!
 //! 무엇을 위험하다고 볼지는 여기서 바꾸지 않는다(permissions). 허락은 도구, 입력, 폴더, 그 명령이 여는 파일의 내용이 모두 같을 때 한 번만 통한다.
 mod answer;
 mod apply;
+mod asked;
 mod back;
 mod defer;
+mod install;
 mod print;
 mod read;
 mod settle;
@@ -20,24 +22,33 @@ mod split;
 mod tests;
 mod words;
 
+use crate::agents::left;
 use crate::permissions::levels::{self, Level};
 use crate::prelude::*;
+use crate::result::lines;
 use crate::site::rec::owner;
 use crate::store::Finish;
+use crate::{schedule, threads};
 use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use read::dot;
+
 pub use answer::{answer_card, refusal};
 pub use back::{forget, heard, unsay, withdrawn};
+pub(crate) use defer::{apple_waits, has_command, install_command, install_sent, installation_listed};
 pub use defer::{blind, defer, ship, take, Deed, SHIP_NOTE};
+pub(crate) use install::mismatch as install_mismatch;
+pub(crate) use read::{letter, letter_headers};
+pub(crate) use settle::{already_in, merge_only, waiting_for_pick};
 pub use settle::{need_of, save_point, settle};
 pub use words::does;
 
 pub const KIND: &str = "마지막 확인";
 /// 허용 기록에 남는 말
-pub const NOTE: &str = "마지막에 여쭐 것";
+pub const NOTE: &str = "마지막에 확인할 것";
 /// 마지막 카드에서 허락한 것을 시키는 말의 첫머리. 사람이 이어 한 말과 가른다
 const MARK: &str = "[마지막 확인]";
 
@@ -55,6 +66,10 @@ struct Rec {
     #[serde(rename = "self")]
     own: Vec<String>,
     sites: Vec<Seat>,
+    /// 결과에 적어 청한 예약
+    books: Vec<Book>,
+    /// 이미 답을 들은 예약. 이어 한 차례의 결과에 같은 줄이 또 적혀도 다시 여쭙지 않는다
+    booked: Vec<Book>,
     /// 떠 있는 카드
     card: i64,
     /// 고칠 곳을 말해서 거둔 동작의 이름
@@ -80,6 +95,8 @@ struct Item {
     input: Value,
     cwd: String,
     job: i64,
+    /// 명령을 미룬 시점의 전송 대상. 설정 파일이 나중에 바뀌어도 원래 확인할 내용이 사라지지 않는다.
+    apple: Option<crate::ship::review::Destination>,
     /// 이 컴퓨터 밖으로 나가나
     out: bool,
     /// 도구 입력을 그대로 보여 줄 수 없을 때, AI 에게 어떻게 다시 하라고 할지
@@ -104,6 +121,21 @@ struct Hold {
     q: String,
     pick: String,
     does: String,
+}
+
+/// 청한 예약 하나.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Book {
+    id: String,
+    when: String,
+    text: String,
+}
+
+impl Book {
+    fn same(&self, b: &Book) -> bool {
+        (&self.when, &self.text) == (&b.when, &b.text)
+    }
 }
 
 /// 추천대로 정한 것.
@@ -145,15 +177,19 @@ struct Seat {
 #[serde(default)]
 struct Sent {
     fp: Vec<String>,
+    /// 같은 설치를 다시 묻지 않기 위한 값. 실행 허락은 원래 명령의 지문에만 준다.
+    installs: Vec<String>,
     to: Vec<String>,
 }
 
 /// 허락 하나. 하루가 지나거나 나갈 커밋이 달라지면 통하지 않는다.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Leave {
     until: f64,
     heads: Value,
+    /// 직접 복사하는 설치는 명령에 git이 없어도 허락 뒤 원본이 바뀔 수 있다.
+    install: Option<String>,
     x: Item,
 }
 
@@ -257,13 +293,13 @@ pub fn choose(s: &Store, j: &Row, q: &str, pick: &str, does: &str, hold: bool) -
     let said = if hold {
         rec.holds.retain(|h| h.q != q);
         let id = rec.next('h');
-        let said = format!("'{q}' 는 마지막에 여쭐게요.");
+        let said = format!("마지막에 확인할게요: {q}");
         rec.holds.push(Hold { id, q, pick, does: does.into() });
         said
     } else {
         const MOST: usize = 10;
         rec.chose.retain(|c| c.q != q);
-        let said = format!("'{q}' 는 추천대로 '{pick}' 쪽으로 정했어요.");
+        let said = format!("추천대로 골랐어요: {q} → {pick}");
         rec.chose.push(Chose { q, pick });
         rec.chose.drain(..rec.chose.len().saturating_sub(MOST));
         said
@@ -272,7 +308,23 @@ pub fn choose(s: &Store, j: &Row, q: &str, pick: &str, does: &str, hold: bool) -
     said
 }
 
-/// plop 이 하지 않는 것(다른 계정 고르기, 은행 로그인): 마지막 카드에 '직접 할 것' 한 줄.
+/// 결과에 적어 청한 예약을 마지막 카드에 함께 올린다.
+pub fn book(s: &Store, j: &Row, when: &str, text: &str) {
+    let (root, _one) = (owner(j), alone());
+    let mut rec = Rec::load(s, root);
+    let new = Book { id: String::new(), when: when.into(), text: text.into() };
+    if rec.books.iter().chain(&rec.booked).any(|b| b.same(&new)) || schedule::has(s, text, threads::of(s, "job", root)) {
+        return;
+    }
+    rec.books.retain(|b| b.text != new.text);
+    let id = rec.next('b');
+    rec.books.push(Book { id, ..new });
+    rec.save(s, root);
+}
+
+const BY_HAND: &str = "직접 마무리하기";
+
+/// plop 이 하지 않는 것(결제 누르기, 은행 로그인): 끝에 '직접 할 것' 한 줄로 알린다.
 pub fn by_hand(s: &Store, j: &Row, what: &str) {
     const MOST: usize = 6;
     let (root, what) = (owner(j), head(&one_line(what), 160));
@@ -289,16 +341,52 @@ pub fn by_hand(s: &Store, j: &Row, what: &str) {
     s.note_quiet(j.i("id"), &format!("직접 해 주셔야 해요: {what}"));
 }
 
+/// 결과 글에서 사용자의 몫을 적는 줄의 이름
+const MINE: &str = r"내가\s*할\s*일";
+
 /// 결과 글 끝에 대신 정한 것과 직접 해 주실 것을 붙인다.
 fn finishing(app: &A, j: &Row, fin: &mut Finish) {
     let Some(text) = fin.text.as_mut().filter(|t| !t.trim().is_empty()) else { return };
+    let once = j.s("kind") != "review" && on(&app.store, j);
+    if let Some(site) = lines::last(text, "로그인").and_then(|l| site(&l)).filter(|_| once && j.b("parent")) {
+        by_hand(&app.store, j, &(site + words::LOGIN)); // 나눈 일의 결과는 바로 보이지 않는다. 큰 일의 몫으로 모은다
+    }
     let rec = Rec::load(&app.store, owner(j));
     let chose: Vec<String> = rec.chose.iter().map(|c| format!("- {} '{}'", c.q, c.pick)).collect();
     let own: Vec<String> = rec.own.iter().map(|w| format!("- {w}")).collect();
-    for (head, rows) in [("이렇게 정했어요", chose), ("직접 해 주셔야 하는 것", own)] {
+    for (head, rows) in [("이렇게 정했어요", chose), ("직접 해 주셔야 하는 일", own)] {
         if !rows.is_empty() && !text.contains(head) {
             *text = format!("{}\n\n{head}\n{}", text.trim_end(), rows.join("\n"));
         }
+    }
+    // 여쭐 것이 없으면 마지막 카드도 없다. AI 가 빠뜨려도 내 몫으로 남은 것은 결과에서 바로 보여야 한다
+    if !rec.own.is_empty() && lines::all(text, MINE).is_empty() {
+        *text = format!("{text}\n\n내가 할 일: {BY_HAND} | {} | 오늘", rec.own.join(" · "));
+    }
+    if once {
+        sign_in(text);
+    }
+}
+
+/// '로그인:' 줄이 말하는 곳. 웹 주소면 사이트만, 아니면 적힌 이름 그대로.
+fn site(line: &str) -> Option<String> {
+    let [url, _] = lines::columns::<2>(line);
+    let name = if left::web(&url) { left::host(&url) } else { url.trim() };
+    Some(head(name, 60)).filter(|n| !n.is_empty() && !n.contains("://"))
+}
+
+/// 로그인이 필요하다고 적었으면 '내가 할 일' 한 줄로도 보인다. 카드가 없을 때도 결과에서 바로 알아야 한다.
+fn sign_in(text: &mut String) {
+    let Some(line) = lines::last(text, "로그인") else { return };
+    let [_, what] = lines::columns::<2>(&line);
+    let Some(site) = site(&line).filter(|site| !lines::all(text, MINE).iter().any(|m| m.contains(site))) else { return };
+    let what = if what.is_empty() { String::new() } else { format!("{} ", dot(&head(&what.replace('|', " "), 60))) };
+    let row = format!("내가 할 일: {site}{} | {what}로그인한 뒤 이 대화에 이어서 해 달라고 말해 주세요. | 오늘", words::LOGIN);
+    // 앞의 몇 줄만 보이므로 이미 적힌 것보다 앞에 둔다. 이것이 있어야 일이 이어진다
+    let first = text.lines().position(|l| !lines::all(l, MINE).is_empty());
+    match first {
+        Some(n) => *text = text.lines().enumerate().flat_map(|(k, l)| (k == n).then_some(row.as_str()).into_iter().chain([l])).collect::<Vec<_>>().join("\n"),
+        None => *text = format!("{}\n\n{row}", text.trim_end()),
     }
 }
 

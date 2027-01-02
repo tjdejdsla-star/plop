@@ -28,16 +28,17 @@
 #messages>h2{font-size:15px;margin-block:30px 14px}
 .message{font-size:15px;line-height:1.73;letter-spacing:-.016em;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .message+.message,.worklist+.message,.event-result+.message,.rc+.message,.message+.rc,.rc+.rc,.asked{margin-top:25px}
+:is(.message,.worklist,.event-result,.heard,.rc:not(.rc-wait))+.tc-here{margin-top:24px}   /* 물음이 앞 결과의 제목에 이어 읽히지 않게 */
 .asked{margin-bottom:6px;color:var(--faint);font-size:13px;text-align:right}
 .user{display:flex;justify-content:flex-end;align-items:center}
 .again{display:flex;margin-right:4px;opacity:0;transition:opacity .12s}.user:hover .again,.again:focus-within{opacity:1}
 .again .icon{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;color:var(--faint)}.again .icon:hover{color:var(--ink)}.again svg{width:16px;height:16px}
-.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:20px 20px 5px 20px}
+.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:23px}
 .message.response{text-align:left}
 .response>.state{display:flex;width:fit-content;min-height:14px}
 .response>.answer+.state{margin-top:7px}
 /* 답에 딸린 사진과 파일(previews.css)이 이 화면의 색을 쓰게 한다 */
-.md-list,.rt,.gl-box,.tk-pics,.tk-att{--s-ink:var(--ink);--s-mute:var(--mute);--s-line:var(--line);--s-fill:var(--hover);--s-fill2:var(--hover);--s-bg:var(--paper)}
+.md-list,.rt,.has-lead,#home-say,.gl-box,.tk-pics,.tk-att{--s-ink:var(--ink);--s-mute:var(--mute);--s-line:var(--line);--s-fill:var(--hover);--s-fill2:var(--hover);--s-bg:var(--paper)}
 .user .tk-pics{--s-bg:transparent}
 .answer,.report,.editor,.block,.source,.diff,.terminal pre,[data-plain]{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
 .md{font-size:inherit;line-height:inherit;color:inherit;overflow-wrap:anywhere}
@@ -168,7 +169,8 @@
 .turn-bar b{color:var(--ink);font-weight:640}.turn-bar>svg{width:14px;height:14px;color:var(--faint)}
 .heard+.message,.heard+.asked{margin-top:32px}.heard+.rc{margin-top:24px}
 #messages .worklist>.receipt:last-child{border-bottom:0}
-.relay,.earlier{margin:8px auto 15px;display:flex}
+.earlier{margin:8px auto 15px;display:flex}
+.relay{display:flex;justify-content:flex-start;max-width:100%;margin:12px 0 12px -8px;padding:4px 8px;text-align:left;white-space:normal}
 .jump{position:absolute;bottom:10px;left:50%;translate:-50% 0;border:1px solid var(--line);border-radius:50%;background:var(--field);box-shadow:var(--shade)}
 /* 내 차례가 길면 그 안에서만 넘기고, 작성칸은 늘 온전히 보인다 */
 #dock{flex:none;display:flex;flex-direction:column;padding-bottom:19px;max-height:62%}
@@ -177,7 +179,7 @@
 .turn-head{gap:6px;min-height:28px;margin-bottom:6px;font-size:13px}.turn-head b{color:var(--ink);font-weight:640}.turn-head .text{min-height:28px;font-size:13px}
 #composer{border-radius:20px;border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
 #composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}
-#entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:24vh;min-height:43px;letter-spacing:-.013em}
+#entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:calc(var(--seen,100vh)*.24);min-height:43px;letter-spacing:-.013em}
 /* 단추 높이 28, 그림 단추 너비 28, 사이 4. 누르거나 고를 때 자리가 움직이지 않는다 */
 .inputActions{margin-top:8px;gap:4px;color:var(--mute)}
 .inputActions>div:not(.grow){display:flex;flex:none;min-width:0}.inputActions>div:empty:not(.grow){display:none}

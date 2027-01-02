@@ -131,6 +131,7 @@ fn followup(app: &A, rq: &Rq) -> Res {
     if !followup::follow(app, &j, text, &once) {
         return bad(409, "그사이 이 일의 상태가 바뀌었어요. 다시 해 주세요.");
     }
+    crate::talk::greet::write(app, j.i("id"));
     ok()
 }
 

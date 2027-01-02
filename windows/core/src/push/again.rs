@@ -100,7 +100,7 @@ mod tests {
     }
 
     fn ask(s: &Store) -> i64 {
-        s.add_ask(crate::store::NewAsk { kind: "명령".into(), title: "물음".into(), ..Default::default() })
+        s.add_ask(crate::store::NewAsk { kind: "명령".into(), title: "질문".into(), ..Default::default() })
     }
 
     #[test]

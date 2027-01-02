@@ -44,9 +44,9 @@ rx!(
     BROKEN_EN,
     r"(?i)quota (reached|exceeded)|rate.?limit(ed)? (reached|exceeded)|usage limit|limit reached|upgrade your (plan|subscription)|try again later|internal server error|overloaded|you've hit your|resets? in \d"
 );
-rx!(BROKEN_KO, r"한도(에|가)?\s*(닿아|찼|다 차)|사용량(을)? 다 (써|썼)|답을 받지 못|결과를 받지 못|결과가 비어");
+rx!(BROKEN_KO, r"한도(에|가)?\s*(닿아|도달해|도달했|찼|다 차)|사용량(을)? (다|모두) (써|썼)|답을 받지 못|결과를 받지 못|결과가 비어");
 rx!(LIMIT_WORD, r"(?i)quota|rate.?limit|usage limit|limit|한도|사용량");
-const BROKEN_LIMIT: &str = "사용량 한도에 닿아 결과를 받지 못했어요.";
+const BROKEN_LIMIT: &str = "사용 한도에 도달해 결과를 받지 못했어요.";
 const BROKEN_ERROR: &str = "AI 쪽 오류로 결과를 받지 못했어요.";
 
 // 판단 한 줄

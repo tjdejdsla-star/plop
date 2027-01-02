@@ -68,18 +68,20 @@ pub struct No {
     pub note: &'static str,
     /// AI 에게 줄 말
     pub say: String,
-    /// 사용자가 직접 할 것 한 줄(마지막 카드에 적는다). 다시 찾으면 되는 것이면 비어 있다
+    /// 사람이 확인할 동작. 다시 찾으면 되는 것이면 비어 있다
     pub by_hand: String,
+    /// 허용 단추로 대신 실행할 수 없고 사용자가 직접 해야 하는 일.
+    pub personal: bool,
 }
 
 impl No {
     fn how(say: &str) -> No {
-        No { note: HOW, say: say.into(), by_hand: String::new() }
+        No { note: HOW, say: say.into(), by_hand: String::new(), personal: false }
     }
 
     fn own(whose: Own) -> No {
         let say = if whose == Own::Plop { BY_PLOP } else { READ_ONLY };
-        No { note: OWN, say: say.into(), by_hand: String::new() }
+        No { note: OWN, say: say.into(), by_hand: String::new(), personal: false }
     }
 
     /// plop 이나 Claude 의 화면이라 어느 단계에서도 하지 않는 것인가.
@@ -105,7 +107,7 @@ fn mine(tab: &Tab, what: &str, why: &str) -> No {
         "[실행하지 않음] {why} 결제, 주문 확정, 제출, 올리기, 보내기, 지우기처럼 남는 일은 사용자가 직접 누른다. 다른 길(주소, 스크립트, Enter)로 돌아가서 하지 않는다. \
          바로 앞까지 해 두고 그 탭을 열어 둔 채 나머지 일을 끝까지 하고, 결과의 '내가 할 일:' 에 어디서 무엇을 누르면 되는지 적는다."
     );
-    No { note: LEFT, say, by_hand: format!("{at} 에서 {what}") }
+    No { note: LEFT, say, by_hand: format!("{at} 에서 {what}"), personal: true }
 }
 
 /// 돈을 내는 화면인가: 주소가 그런 꼴이거나, 카드 번호 칸이나 결제 방법을 본 화면.
@@ -458,7 +460,7 @@ impl Gate {
     /// 이 도구를 막아야 하면 그 까닭. 훅과 허락 도구가 같은 동작(id)을 두 번 물으면 처음 판정을 그대로 준다.
     pub fn stop(&self, job: i64, tool: &str, input: &Value, id: &str) -> Option<No> {
         if scripted(tool) {
-            return Some(No { note: SCRIPTED, say: BY_CLAUDE.into(), by_hand: String::new() });
+            return Some(No { note: SCRIPTED, say: BY_CLAUDE.into(), by_hand: String::new(), personal: false });
         }
         let t = tool_of(tool)?;
         if !tool.starts_with(TRUE) {

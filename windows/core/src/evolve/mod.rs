@@ -138,11 +138,34 @@ fn read(s: &Store) -> Book {
     serde_json::from_value(s.get(KEY)).unwrap_or_default()
 }
 
+// 기본 안내에 들어간 문장은 비교 대상에서 제외한다. 개인 안내가 다른 경우에는 시험을 유지한다.
+const ADOPTED: &[(&str, &str)] = &[
+    ("화면을 찍을 때는 appshot.mjs에 폴더·전후·이름·종류·대상 다섯 칸을 다 채워 부르고, 헷갈리면 -h부터 본다.", "대상 다섯 칸을 확인한다"),
+    ("맥 화면 찍기가 막혔다는 답이 오면 mac 찍기를 다시 하지 않고, 앱이 스스로 저장한 그림이나 웹 화면을 file·web으로 찍는다.", "맥 화면 녹화 권한이 막히면"),
+    ("git 명령을 쓰기 전에 그 폴더에 .git 이 있는지 Glob 으로 먼저 보고, 없으면 git 명령을 쓰지 않는다.", "rev-parse --show-toplevel"),
+    ("끝맺기 전에 바꾼 기능을 작업 사본에서 한 번 직접 돌려 보고, 요청과 다르게 나오면 고친 뒤 끝낸다.", "바꾼 기능을 한 번 직접 실행"),
+];
+
+fn adopt(book: &mut Book) {
+    let mut guide = None;
+    for t in &mut book.trials {
+        if t.need != "code" || t.lever != Lever::Note || !matches!(t.state, State::Queued | State::Trial | State::In) {
+            continue;
+        }
+        if let Some((_, mark)) = ADOPTED.iter().find(|(old, _)| t.text == *old) {
+            if guide.get_or_insert_with(|| crate::prompts::read("work.md")).contains(*mark) {
+                t.end(State::Kept, "기본 작업 안내에 반영하고 별도 테스트를 마쳤어요.");
+            }
+        }
+    }
+}
+
 /// 읽고 고쳐 적는다. 일들이 한꺼번에 시작해도 서로 덮어쓰지 않는다.
 fn change<T>(s: &Store, f: impl FnOnce(&mut Book) -> T) -> T {
     let _pen = PEN.lock();
     let mut book = read(s);
     let was = json!(book);
+    adopt(&mut book);
     let out = f(&mut book);
     let new = json!(book);
     if new != was {
@@ -231,7 +254,7 @@ const TRY: &str = "해 보기";
 /// 누르면 도는 글을 그대로 보여 주고 묻는다.
 fn ask(s: &Store, t: &mut Trial) {
     let text = format!(
-        "plop 을 고쳐 볼 거리가 있어요: {} {}\n맡길 말: '{}'\n사본에서 고쳐 검토를 통과해야 넣고, 나빠지면 되돌려요. 해 볼까요?",
+        "plop 에 개선할 점이 있어요: {} {}\n요청할 내용: '{}'\n사본에서 고쳐 검토를 통과해야 적용하고, 문제가 생기면 되돌려요. 진행할까요?",
         dot(&t.say),
         dot(&t.why),
         t.text

@@ -100,7 +100,7 @@ fn read(web: &Web, place: &Place) -> Result<String, String> {
 fn open(web: &Web, path: &str) -> Result<String, String> {
     let got = web.get(&format!("https://www.pinterest.com/{path}"), &LONG).map_err(|m| said(&m))?;
     if !link::parse(&got.url).is_some_and(|u| ours(&u)) {
-        return Err("핀터레스트 밖으로 넘어가는 주소".into());
+        return Err("핀터레스트 외부로 연결되는 주소".into());
     }
     Ok(String::from_utf8_lossy(&got.body).into_owned())
 }

@@ -131,7 +131,10 @@ fn by_name(tab: &Tab, got: &Found, told: bool, path: &str, query: &str) -> Optio
         // 뜻을 모르면 마무리 화면에서는 사용자에게 남긴다
         let dim = (last || foreign(read)) && !goes && !has(&CALM, &plain);
         if told || odd || has(&COMMIT, &plain) || !goes && glued(&GLUED, &plain) || dim {
-            return left(tab, &got.name, &format!("'{}' 은(는) 누르지 않는다.", clean(&got.name, 40)));
+            let mut no = left(tab, &got.name, &format!("'{}' 은(는) 누르지 않는다.", clean(&got.name, 40)))?;
+            // 뜻과 대상이 분명한 한 단추만 허락을 받아 대신 누를 수 있다.
+            no.personal = odd || !(has(&COMMIT, &plain) || glued(&GLUED, &plain));
+            return Some(no);
         }
     }
     if way || goes && names.iter().any(|x| glued(&GLUED, &LIST.replace_all(x, " "))) {

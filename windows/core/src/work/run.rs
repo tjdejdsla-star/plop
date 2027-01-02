@@ -8,7 +8,7 @@ use crate::app::A;
 use crate::engines::{self, Fail};
 use crate::store::Row;
 use crate::util::*;
-use crate::{route, site};
+use crate::{kin, route, site};
 use serde_json::{json, Value};
 
 pub const AFTER_LIMIT: &str = "사용 한도 때문에 멈췄던 일이다. 하던 데서 이어서 끝까지 해 줘.";
@@ -22,6 +22,9 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
         let Some(j) = app.store.job(jid).filter(|j| j.s("status") == "running") else { return };
         if folders::missing(app, &j) {
             return ending::fail(app, &j, LOST_FOLDER, "");
+        }
+        if let Err(why) = kin::joint::prepare(app, &j) {
+            return ending::fail(app, &j, why, "");
         }
         let c = match next {
             Ok(c) => c,
@@ -84,7 +87,7 @@ pub fn run(app: &A, jid: i64, first: Result<Choice, NoAi>) {
 fn finishes(app: &A, j: &Row, c: &Choice) -> bool {
     let (on, strong) = (finish::on(j), route::finishes(&c.pick.model));
     if on && !strong {
-        app.store.note_quiet(j.i("id"), "지금 완주를 맡을 만큼 센 AI 가 없어서 보통 일로 해요.");
+        app.store.note_quiet(j.i("id"), "지금 완주를 맡을 수 있는 AI가 없어서 일반 작업으로 진행해요.");
     }
     on && strong
 }
@@ -165,14 +168,14 @@ fn hand_over(app: &A, j: &Row, c: &Choice, took: &Took, fail: Fail) -> Before {
     let jid = j.i("id");
     let broke = took.out.unpaid();
     let (long, short) = match fail {
-        _ if broke => ("충전 잔액이 없어요", "한도에 닿아"),
-        Fail::Limit => ("사용 한도에 닿았어요", "한도에 닿아"),
+        _ if broke => ("충전 잔액이 없어요", "한도에 도달해"),
+        Fail::Limit => ("사용 한도에 도달했어요", "한도에 도달해"),
         Fail::Login => ("로그인이 풀렸어요", "로그인이 풀려"),
         Fail::Down if took.mute => ("답 없이 멈췄어요", "답 없이 멈춰"),
         Fail::Down => ("응답이 없어요", "응답이 없어"),
         _ => ("끝까지 하지 못했어요", "끝까지 하지 못해"),
     };
-    app.store.note_quiet(jid, &format!("{}: {long}. 다음 AI 로 넘겨서 이어 합니다.", c.pick.label));
+    app.store.note_quiet(jid, &format!("{}: {long}. 다음 AI가 이어서 해요.", c.pick.label));
     steps::failed(app, jid, fail, broke);
     if j.s("kind") != "review" {
         if !matches!(fail, Fail::Limit | Fail::Login | Fail::Down) {
@@ -258,7 +261,7 @@ fn rest_line(c: &Choice, took: &Took, fail: Fail, first: &str, until: f64, befor
         return format!("{label} 충전 잔액이 없어 멈췄어요. {when}쯤 다시 해 봐요.");
     }
     if fail == Fail::Limit {
-        return format!("{label} 사용 한도에 닿아 멈췄어요. {when}쯤 자동으로 이어서 합니다.");
+        return format!("{label} 사용 한도에 도달해 멈췄어요. {when}쯤 자동으로 이어서 해요.");
     }
     let first = engines::get(first).map(|e| e.label()).or(before.map(|b| b.label.clone())).unwrap_or_else(|| "앞 AI".into());
     format!("{label}에서 끝내지 못해 멈췄어요. {first} 한도가 풀리는 {when}쯤 자동으로 이어서 해요.")

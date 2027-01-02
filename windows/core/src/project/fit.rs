@@ -49,7 +49,7 @@ fn each(d: &Value) -> impl Iterator<Item = (&'static str, Result<Value, String>)
 /// 모양이 다른 것을 그냥 다듬으면 빈 값이 되어 적어 둔 것이 사라진다.
 fn shaped(k: &str, v: &Value) -> Result<(), String> {
     match k {
-        "env" if !v.is_object() => Err("env 는 이름과 값을 짝지은 묶음이어야 해요.".into()),
+        "env" if !v.is_object() => Err("env 는 이름과 값으로 된 객체여야 해요.".into()),
         "dirs" | "keys" | "tools" | "tools_off" | "mcp" if !v.is_array() => Err(format!("{k} 는 목록이어야 해요.")),
         _ => Ok(()),
     }
@@ -114,7 +114,7 @@ fn shared(v: &Value) -> Result<Value, String> {
         if inside(x) {
             Ok(json!(x))
         } else {
-            Err(format!("함께 쓸 파일에는 저장소 안의 자리만 적어요: {x}"))
+            Err(format!("함께 쓸 파일에는 저장소 안의 경로만 적을 수 있어요: {x}"))
         }
     };
     all.into_iter().take(20).map(one).collect()
@@ -136,7 +136,7 @@ fn prefix(v: &Value) -> Result<Value, String> {
     match st(v).trim() {
         "" => Ok(json!(PREFIX)),
         p if BRANCH.is_match(p) && !p.contains("..") && !p.contains("//") && !p.contains("/.") => Ok(json!(p)),
-        _ => Err("브랜치 이름 앞에 붙일 말은 영문, 숫자, - _ . / 로 31자까지예요.".into()),
+        _ => Err("브랜치 이름의 접두어는 영문, 숫자, - _ . / 로 31자까지예요.".into()),
     }
 }
 

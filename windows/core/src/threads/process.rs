@@ -25,7 +25,7 @@ rx!(
 rx!(INTAKE, r"^(요청 접수|상세 계획을 세우는)");
 rx!(
     PLOP_SAY,
-    r"^(Haiku가 한 일이라|직접 돌려 (본|볼)|다른 Claude 가 결과|Codex 한도|.{0,20}한도 때문에|서버가 다시 켜져|설정을 바꿨어요|올리기를 여쭤봤어요|결과 화면에서|.{0,12}이\(가\) 끝맺는 말)"
+    r"^(Haiku가 한 일이라|직접 돌려 (본|볼)|실행 검토|다른 Claude 가 결과|Codex 한도|.{0,20}한도 때문에|서버가 다시 켜져|설정을 바꿨어요|올리기를 여쭤봤어요|올려도 되는지 확인을 요청했어요|결과 화면에서|.{0,12}이\(가\) 끝맺는 말)"
 );
 rx!(GOAL, r"^이해한 목표\s*[:：]\s*");
 rx!(MARKS, r"\*\*|__|`|^#+\s*|^[-*]\s+");
@@ -145,20 +145,25 @@ pub fn files(job: i64, path: &str, shown: &[Value]) -> Vec<Value> {
     let mut out: Vec<Value> = named
         .map(|s| {
             let mut f = json!({"name": s["name"], "kind": word(s)});
-            // 앱에서 본문 그림과 별도로 한글 원본을 받을 수 있어야 한다.
-            if s["kind"] == "file" && matches!(ext(st(&s["name"])).as_str(), "hwp" | "hwpx") {
+            // 앱에서 본문 그림과 별도로 PDF·문서 원본을 바로 열거나 받을 수 있어야 한다.
+            if matches!(st(&s["kind"]), "pdf" | "file") && truthy(&s["url"]) {
                 f["url"] = s["url"].clone();
+            } else if s["kind"] == "doc" {
+                if let Some(url) = st(&s["url"]).strip_suffix("/doc").filter(|u| u.contains("/show/")) {
+                    f["url"] = json!(format!("{url}?raw=1"));
+                }
             }
             f
         })
         .collect();
     let name = &*nfc(base_name(path));
-    if path.is_empty() || out.iter().any(|o| o["name"] == name) {
+    let url = format!("/jobs/{job}/file");
+    if path.is_empty() || shown.iter().any(|s| s["main"] == true || (truthy(&s["name"]) && s["url"] == url)) {
         return out;
     }
     let mut it = json!({"name": name, "kind": file_word(name)});
     if result::files::seen(path).is_some() {
-        it["url"] = json!(format!("/jobs/{job}/file"));
+        it["url"] = json!(url);
     }
     out.insert(0, it);
     out
@@ -197,8 +202,11 @@ fn phases(plan: &[Value], details: &[Value], head: &str, said: &str) -> (Vec<Val
         let notes = details.iter().find(|d| d["index"] == i).and_then(|d| d["notes"].as_array()).cloned().unwrap_or_default();
         let real: Vec<(&Value, String)> =
             notes.iter().map(|n| (&n["at"], one_line(st(&n["t"])))).filter(|(_, t)| !t.is_empty() && !INTAKE.is_match(t)).collect();
-        let items: Vec<(String, String)> =
-            real.iter().filter(|(_, t)| !NOISE.is_match(t) && !repeats(t)).map(|(at, t)| (hm(num(at)), crate::util::head(&clean(t), 120))).collect();
+        let items: Vec<(String, String)> = real
+            .iter()
+            .filter(|(_, t)| !NOISE.is_match(t) && !repeats(t))
+            .map(|(at, t)| (hm(num(at)), crate::util::head(&clean(super::text::display_note(t)), 120)))
+            .collect();
         let name = match one_line(st(&p["t"])) {
             t if t.is_empty() => format!("단계 {}", i + 1),
             t => t,
@@ -318,14 +326,15 @@ fn plain_change(c: &mut Value) {
 /// 펼쳐 보는 과정에는 지나온 단계와 한 일만. 뺀 것은 작업 기록에 있고 전체 시간은 카드의 맨 아래 줄에 있다.
 pub fn tidy(p: &mut Value) {
     const KEEP: [&str; 6] = ["name", "done", "now", "desc", "time", "sec"];
-    let short = duration(0.0);
+    // 뒤의 것은 전에 저장한 기록에 남은 같은 뜻의 말
+    let short = [duration(0.0), "1분 안쪽".into()];
     let Some(p) = p.as_object_mut() else { return };
     if let Some(phases) = p.get_mut("phases").and_then(Value::as_array_mut) {
         let mine = |x: &Value| x["kind"] != "plan" && x["past"] != true;
         let fresh = phases.iter().any(mine);
         phases.retain(|x| if fresh { mine(x) } else { x["kind"] != "plan" });
         for x in phases.iter_mut().filter_map(Value::as_object_mut) {
-            x.retain(|k, v| KEEP.contains(&k.as_str()) && !(k == "time" && *v == short.as_str()));
+            x.retain(|k, v| KEEP.contains(&k.as_str()) && !(k == "time" && short.iter().any(|s| *v == s.as_str())));
         }
         p.shift_remove("step_now");
     }
@@ -446,5 +455,42 @@ mod tests {
         let (p, now) = phases(&plan, &details, "여행 일정을 사흘로 정리해 표로 만들었어요.", "");
         assert_eq!((p[0]["steps"].clone(), p[0]["items"].as_array().unwrap().len(), now), (json!(2), 1, None));
         assert_eq!(p[0]["desc"], "자료를 읽었어요.");
+        let old = [json!({"index": 0, "notes": [{"at": 1.0, "t": "기억한 허락: 연결된 도구 'blog' 쓰기 (list_posts)"}]})];
+        assert_eq!(phases(&plan, &old, "", "").0[0]["desc"], "글 목록 보기");
+    }
+
+    #[test]
+    fn same_named_documents_in_different_folders_keep_all_three_addresses() {
+        let work = crate::result::files::tests::room();
+        let main = "작업실/drafts/안내.txt";
+        let second = "작업실/안내.txt";
+        let last = "작업실/일정.txt";
+        for path in [main, second, last] {
+            std::fs::write(work.join(path), path).unwrap();
+        }
+        let rep = json!({"show_files":[{"path":second},{"path":last}]});
+        let shown = crate::result::show::of(5, "공연 자료", main, &rep, &[]);
+        let rows = files(5, main, &shown.show);
+        assert_eq!(rows[0]["name"], rows[1]["name"]);
+        let urls: Vec<_> = rows.iter().map(|f| st(&f["url"])).collect();
+        assert_eq!(urls, ["/jobs/5/file", "/done/5/show/0?raw=1", "/done/5/show/1?raw=1"]);
+    }
+
+    #[test]
+    fn pdf_and_document_files_keep_their_urls() {
+        let shown = [
+            json!({"kind": "pdf", "name": "플롭-109-도시계획-기본서.pdf", "url": "/done/109/show/0", "main": true}),
+            json!({"kind": "file", "name": "안내문.docx", "url": "/done/109/show/1"}),
+            json!({"kind": "image", "name": "표지.png", "url": "/done/109/show/2"}),
+            json!({"kind": "doc", "name": "첫 글.md", "url": "/done/109/show/3/doc"}),
+            json!({"kind": "doc", "name": "둘째 글.txt", "url": "/done/109/show/4/doc"}),
+        ];
+        let list = files(109, "workbench/drafts/플롭-109-도시계획-기본서.pdf", &shown);
+        assert_eq!(list.len(), 5);
+        assert_eq!((&list[0]["name"], &list[0]["kind"], &list[0]["url"]), (&json!("플롭-109-도시계획-기본서.pdf"), &json!("PDF"), &json!("/done/109/show/0")));
+        assert_eq!((&list[1]["name"], &list[1]["kind"], &list[1]["url"]), (&json!("안내문.docx"), &json!("워드 문서"), &json!("/done/109/show/1")));
+        assert!(list[2]["url"].is_null());
+        assert_eq!(list[3]["url"], "/done/109/show/3?raw=1");
+        assert_eq!(list[4]["url"], "/done/109/show/4?raw=1");
     }
 }

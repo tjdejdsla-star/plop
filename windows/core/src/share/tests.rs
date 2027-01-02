@@ -53,7 +53,7 @@ fn with_relay(at: &str) -> parking_lot::MutexGuard<'static, ()> {
 fn finished(title: &str) -> i64 {
     let s = &test_app().store;
     s.ins(
-        "INSERT INTO jobs(title,status,summary,result_text,created,finished) VALUES(?,'done','두 곳을 견주었어요.','## 표\n- 가격: 3만 원',?,?)",
+        "INSERT INTO jobs(title,status,summary,result_text,created,finished) VALUES(?,'done','두 곳을 비교했어요.','## 표\n- 가격: 3만 원',?,?)",
         (title, now(), now()),
     )
 }

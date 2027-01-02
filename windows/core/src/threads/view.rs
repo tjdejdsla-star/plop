@@ -5,8 +5,8 @@
 use super::card::{card, must};
 use super::page::{marks, select, visible, Page};
 use super::rounds::{self, History};
-use super::text::{ask_text, bubble, doing, plain, process, report, rx};
-use super::{finish, lay, results, who};
+use super::text::{bubble, doing, plain, process, report, rx};
+use super::{finish, handed, lay, results, who};
 use crate::models;
 use crate::permissions::START;
 use crate::prelude::*;
@@ -44,6 +44,7 @@ fn r_one(app: &A, rq: &Rq) -> Res {
         d["cards"] = json!(3);
     }
     crate::talk::race::tag(s, &mut items);
+    crate::result::passed::thread(s, &page, id, &mut items);
     crate::gitpr::tag(app, [&mut d]);
     d["items"] = json!(items);
     d["origin"] = json!(origin(s, &t));
@@ -113,7 +114,7 @@ impl Timeline {
         );
         for r in &mut rows {
             let all = r.json("extra");
-            let extra = if r.s("role") == "me" { json!({"marks": all["marks"]}) } else { all }; // 내 말에 딸린 다른 것은 그리는 데 쓰지 않는다
+            let extra = if r.s("role") == "me" { json!({"marks": all["marks"], "handed": all["handed"]}) } else { all }; // 내 말에 딸린 다른 것은 그리는 데 쓰지 않는다
             r.set("extra", extra);
         }
         let mut jobs: HashMap<i64, Row> = page.raw(thread).iter().map(|j| (j.i("id"), j.clone())).collect();
@@ -259,17 +260,27 @@ impl Items<'_> {
         }
     }
 
+    /// 한 말에서 나온 일들인가. 같은 곳으로 갔으면 한 번만 알린다.
+    fn kin(&self, a: i64, b: i64) -> bool {
+        let [a, b] = [a, b].map(|j| (self.tl.jobs.get(&j).and_then(|j| j.oi("entry_id")), self.tl.born.get(&j)));
+        a.0.is_some() && a.0 == b.0 || a.1.is_some() && a.1 == b.1
+    }
+
     fn relay(&mut self, job: i64, row: &Row) {
         let to = self.home_of(job);
-        let told = self.tl.rows.iter().filter_map(|r| relocated(r.v("extra"))).any(|(j, t)| t == to && (j == job || j == 0));
-        if self.tl.threads.contains_key(&to) && !told && self.linked.insert((job, to)) {
+        let same = |(j, t): (i64, i64)| t == to && (j == job || j == 0 || self.kin(j, job) && self.home_of(j) == to);
+        let told = self.tl.rows.iter().filter_map(|r| relocated(r.v("extra"))).chain(self.linked.iter().copied()).any(same);
+        if self.tl.threads.contains_key(&to) && !told {
+            self.linked.insert((job, to));
             self.out.push(json!({"kind": "relay", "relocated": {"thread": to}, "at": row.v("at")}));
         }
     }
 
     fn moved(&mut self, row: &Row, (job, to): (i64, i64)) {
         let there = to != self.thread && self.tl.threads.contains_key(&to) && (job == 0 || self.tl.home.get(&job) == Some(&to));
-        if there && self.linked.insert((job, to)) {
+        let told = self.linked.iter().any(|(j, t)| *t == to && (*j == job || self.kin(*j, job)));
+        if there && !told {
+            self.linked.insert((job, to));
             let mut it = talk(self.s, row, self.tl);
             it["relay"] = json!(true); // 말풍선이 아니라 간 곳을 여는 줄로 그린다
             self.out.push(it);
@@ -279,8 +290,9 @@ impl Items<'_> {
 
 fn talk(s: &Store, r: &Row, tl: &Timeline) -> Value {
     let me = r.s("role") == "me";
-    let mut it =
-        json!({"kind": "talk", "id": r.i("id"), "who": if me { "me" } else { "plop" }, "text": bubble(r.s("text")), "at": r.v("at"), "done": r.b("done")});
+    let said = if me { handed::line(s, r) } else { handed::Said::own(bubble(r.s("text"))) };
+    let it = json!({"kind": "talk", "id": r.i("id"), "who": if me { "me" } else { "plop" }, "at": r.v("at"), "done": r.b("done")});
+    let mut it = said.on(it, "text", "parts");
     if !me && r.b("engine") {
         it["ai"] = json!(models::family(r.s("engine"), ""));
         it["model"] = json!(models::label(r.s("engine"), ""));
@@ -289,7 +301,14 @@ fn talk(s: &Store, r: &Row, tl: &Timeline) -> Value {
     if let Some((_, to)) = relocated(extra) {
         let dest = tl.threads.get(&to);
         let project = dest.and_then(|d| d.os("project").map(|p| json!(p))).unwrap_or(extra["relocated"]["project"].clone());
-        it["relocated"] = json!({"job": extra["relocated"]["job"], "thread": to, "project": project, "title": dest.map(|d| d.v("title"))});
+        let gone = &extra["relocated"];
+        // 앞 일을 기다리는 동안에는 그것이 까닭이다
+        let waits = gone["waits"] == true && tl.jobs.get(&int(&gone["job"])).is_some_and(|j| ["planning", "queued"].contains(&j.s("status")));
+        let why = if waits { json!(handed::WAITS) } else { gone["why"].clone() };
+        it["relocated"] = json!({"job": gone["job"], "thread": to, "project": project, "title": dest.map(|d| d.v("title")), "why": why});
+        if waits {
+            it["relocated"]["waits"] = json!(true);
+        }
         it["to_thread"] = json!(to);
         it["to_project"] = project;
     }
@@ -366,10 +385,11 @@ fn media(extra: &Value) -> Vec<Value> {
 fn job(s: &Store, j: &Row, runs: &[Row]) -> Value {
     let rep = report(j);
     let summary = if truthy(&rep["head"]) { st(&rep["head"]) } else { j.s("summary") };
-    let mut it = json!({
+    let it = json!({
         "kind": "job", "id": j.i("id"), "title": j.s("title"), "status": j.s("status"), "at": j.v("created"),
-        "summary": summary, "steps": who::run_steps(j, runs), "ask": ask_text(j.s("raw")),
+        "summary": summary, "steps": who::run_steps(j, runs),
     });
+    let mut it = handed::of_job(s, j).on(it, "ask", "ask_parts");
     who::fill(&mut it, &who::meta(j));
     let plan = who::plan_steps(s, j);
     if !plan.is_empty() {
@@ -410,13 +430,9 @@ fn events(s: &Store, page: &Page, t: &Row, items: Vec<Value>) -> Vec<Value> {
             }
             out.extend(add.next());
         }
-        let to = int(&it["relocated"]["thread"]);
-        let at = it["at"].clone();
-        let title = if to > 0 && to != t.i("id") { super::card::row(s, to).map(|d| plain(d.s("title"), Some(40))) } else { None };
+        let gone = handed::gone(s, &it, t.i("id"));
         out.push(it);
-        if let Some(title) = title {
-            out.push(json!({"kind": "moved", "to": {"id": to, "title": title}, "at": at}));
-        }
+        out.extend(gone);
     }
     out.extend(add);
     out
@@ -433,9 +449,16 @@ fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
     out.extend(crate::choice::lines(s, &family));
     for j in jobs {
         let Some(rec) = page.drafts.get(&j.i("id")).filter(|r| truthy(&r["picked"]) && truthy(&r["picked_at"])) else { continue };
-        let k = rec["picked"].as_str().map(String::from).unwrap_or_else(|| rec["picked"].to_string());
-        let name = if k.chars().count() == 1 || k.chars().all(|c| c.is_ascii_digit()) { format!("{k}안") } else { k };
-        out.push(json!({"kind": "answer", "t": format!("시안 고르기 · {name}"), "q": "시안 고르기", "pick": format!("{name} 할게요"), "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
+        let (q, name, pick) = if rec["choices"].as_array().is_some_and(|keys| keys.len() > 1) {
+            let Some(chosen) = crate::drafts::chosen(rec) else { continue };
+            (chosen.what, chosen.name.clone(), chosen.name)
+        } else {
+            // 예전 판에는 이름 없이 고른 번호만 남아 있기도 하다.
+            let k = rec["picked"].as_str().map(String::from).unwrap_or_else(|| rec["picked"].to_string());
+            let name = if k.chars().count() == 1 || k.chars().all(|c| c.is_ascii_digit()) { format!("{k}안") } else { k };
+            (crate::drafts::PICK_TITLE.to_string(), name.clone(), format!("{name} 할게요"))
+        };
+        out.push(json!({"kind": "answer", "t": format!("{q} · {name}"), "q": q, "pick": pick, "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
     }
     let own: Vec<i64> = jobs.iter().map(|j| j.i("id")).collect();
     for r in select(s, "SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN ({ids})", &own) {
@@ -471,6 +494,35 @@ fn answer(a: &Row) -> Value {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+
+    #[test]
+    fn draft_answers_keep_each_topic_in_the_room_and_thread() {
+        let s = memory_store();
+        s.x("INSERT INTO threads(id,title,state,created,updated) VALUES(1,'시안','open',100,120)", []);
+        s.x("INSERT INTO thread_items(thread,kind,ref,at) VALUES(1,'job',7,100)", []);
+        s.x("INSERT INTO jobs(id,title,raw,status,created) VALUES(7,'시안','','done',100)", []);
+        let j = s.job(7).unwrap();
+        let room = || super::super::told::picked(&s, &[&j]);
+        let thread = || answers(&s, &Page::detail(&s, 1), &[&j]);
+        let mut rec = json!({"items":[
+            {"key":"A","group":"잠금 화면","name":"가운데"},{"key":"B","group":"잠금 화면","name":"왼쪽"},
+            {"key":"C","group":"모아보기","name":"날짜순"},{"key":"D","group":"모아보기","name":"제목순"}
+        ],"choices":["B"]});
+        s.set("drafts:7", rec.clone());
+        assert!(room().is_empty() && thread().is_empty());
+        rec["picked_at"] = json!(120);
+        rec["picked"] = json!("D");
+        rec["choices"] = json!(["B", "D"]);
+        s.set("drafts:7", rec);
+        let (r, t) = (room(), thread());
+        assert_eq!(r[0]["what"], "주제마다 시안을 하나씩 골랐어요");
+        assert_eq!(r[0]["pick"], "잠금 화면 · 왼쪽, 모아보기 · 제목순");
+        assert_eq!(t[0]["q"], r[0]["what"]);
+        assert_eq!(t[0]["chose"], r[0]["pick"]);
+        s.set("drafts:7", json!({"items":[{"key":"A","name":"왼쪽"},{"key":"B","name":"오른쪽"}],"picked":"A","picked_at":135}));
+        assert_eq!(room()[0]["what"], "시안 2개 가운데 하나를 골라 주세요");
+        assert_eq!(thread()[0]["chose"], "A안");
+    }
 
     #[test]
     fn my_words_come_before_the_job_they_made() {

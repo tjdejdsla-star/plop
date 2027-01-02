@@ -110,7 +110,7 @@ fn list(app: &A, rq: &Rq) -> Res {
             })
         })
         .collect();
-    let say = if want == "claude" && items.len() > 1 { "한도를 다 쓰면 다음 계정으로 넘겨요." } else { "" };
+    let say = if want == "claude" && items.len() > 1 { "한도를 다 쓰면 다음 계정으로 바꿔요." } else { "" };
     let mut out = json!({"items": items, "say": say});
     if want == "all" {
         // 설정의 '계정' 목록은 메일과 Drive 에 쓰는 Google 계정도 함께 보인다
@@ -184,7 +184,7 @@ fn order(app: &A, rq: &Rq) -> Res {
     let names: Vec<String> = rq.json()?["names"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
     let mine: Vec<String> = accounts().into_iter().filter(|a| a.maker.id == "claude").map(|a| a.name).collect();
     if names.len() != mine.len() || !mine.iter().all(|m| names.contains(m)) {
-        return bad(400, format!("Claude 계정을 모두 차례대로 적어 주세요: {}", mine.join(", ")));
+        return bad(400, format!("Claude 계정을 모두 순서대로 적어 주세요: {}", mine.join(", ")));
     }
     let c = conf::get();
     let mut roles = c["roles"].clone();

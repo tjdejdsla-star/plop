@@ -63,13 +63,13 @@ impl Why {
         match self {
             Why::Limit { ai, until } => {
                 let when = until.map(|at| format!(" ({}쯤 풀려요)", clock(at))).unwrap_or_default();
-                format!("받아 뒀어요. 지금은 {ai} 사용 한도에 닿아 있어요{when}. 풀리면 기다리던 말 {n}개를 모아 정리한 뒤 차례로 할게요.")
+                format!("받아 뒀어요. 지금은 {ai} 사용 한도에 도달한 상태예요{when}. 풀리면 대기 중인 메시지 {n}개를 모아 정리한 뒤 순서대로 할게요.")
             }
-            Why::NoAi => format!("받아 뒀어요. 지금은 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결하면 기다리던 말 {n}개를 차례로 할게요."),
-            Why::Login(how) => format!("받아 뒀어요. {how} 로그인하면 기다리던 말 {n}개를 차례로 할게요."),
-            Why::Join => format!("앞에 보낸 말과 한 묶음으로 받아 뒀어요. AI 를 쓸 수 있게 되면 함께 할게요. (기다리는 말 {n}개)"),
-            Why::Offline => "plop 이 꺼져 있던 동안 받은 말이라 받아 뒀어요. 모아서 정리한 뒤 차례로 할게요.".into(),
-            Why::Restart => "plop 이 다시 켜지느라 끊긴 말이라 받아 뒀어요. 모아서 정리한 뒤 차례로 다시 할게요.".into(),
+            Why::NoAi => format!("받아 뒀어요. 지금은 쓸 수 있는 AI 가 없어요. 설정 > AI 에서 연결하면 대기 중인 메시지 {n}개를 순서대로 할게요."),
+            Why::Login(how) => format!("받아 뒀어요. {how} 로그인하면 대기 중인 메시지 {n}개를 순서대로 할게요."),
+            Why::Join => format!("앞에 보낸 메시지와 함께 받아 뒀어요. AI를 쓸 수 있게 되면 함께 할게요. (대기 중인 메시지 {n}개)"),
+            Why::Offline => "plop 이 꺼져 있던 동안 받은 메시지라 받아 뒀어요. 모아서 정리한 뒤 순서대로 할게요.".into(),
+            Why::Restart => "plop 이 다시 시작되면서 중단된 메시지라 받아 뒀어요. 모아서 정리한 뒤 순서대로 다시 할게요.".into(),
         }
     }
 }
@@ -253,7 +253,7 @@ fn arrange(s: &Store, rows: Vec<Row>) -> String {
     if total < 2 && late.is_empty() {
         return String::new();
     }
-    let mut lines = vec![format!("{since} 기다리던 말 {total}개를 {}묶음으로 정리했어요. 이 순서로 차례로 할게요.", plan.len())];
+    let mut lines = vec![format!("{since} 대기 중이던 메시지 {total}개를 {}묶음으로 정리했어요. 이 순서대로 할게요.", plan.len())];
     lines.extend(plan.iter().enumerate().map(|(n, g)| format!("{}. {}", n + 1, g.title(t))));
     if folded > 0 {
         lines.push(format!("같은 링크를 다시 보낸 것 {folded}개는 앞 말에 합쳤어요."));

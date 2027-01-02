@@ -53,7 +53,7 @@ pub fn run(app: &A, job: i64, s: &Site, v: &Value) {
         Ok(Ok(())) => format!("검사를 통과해서 합쳤어요 · PR #{n}"),
         Ok(Err(_)) | Err(_) => {
             note(app, job, s, "merge", json!(false));
-            format!("검사는 통과했는데 저절로 합치지 못했어요 · PR #{n}")
+            format!("검사는 통과했지만 자동으로 합치지 못했어요 · PR #{n}")
         }
     };
     app.store.note_quiet(job, &line);

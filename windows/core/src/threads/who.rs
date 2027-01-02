@@ -86,13 +86,11 @@ pub fn plan_steps(s: &Store, j: &Row) -> Vec<Value> {
         crate::store::fill_step_meta(&mut p, &models::display_pick(j));
         p
     };
-    let round = |p: &Value| int(&p["followup"]);
-    let live = plan.iter().filter(|p| round(p) > 0 && p["s"] != "d").map(round).max();
-    plan.iter().filter(|p| !st(&p["t"]).trim().is_empty() && live.is_none_or(|r| round(p) == r)).map(plan_step).collect()
+    crate::store::progress_steps(&plan).map(plan_step).collect()
 }
 
 fn plan_step(p: &Value) -> Value {
-    let mut row = json!({"t": head(&one_line(st(&p["t"])), 60), "s": p["s"].as_str().unwrap_or("w")});
+    let mut row = json!({"t": super::text::step_name(st(&p["t"])), "s": p["s"].as_str().unwrap_or("w")});
     let who = first(&[st(&p["engine"]), st(&p["who"])]);
     let model = st(&p["model"]);
     let ai = models::family(who, model);

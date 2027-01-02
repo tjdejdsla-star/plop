@@ -19,7 +19,7 @@ use url::Url;
 /// 틀린 암호로 계정이 잠기지 않게, 한 일에서 한 사이트에 누르는 횟수와 사이트 수
 const PER_SITE: i64 = 3;
 const SITES: usize = 3;
-const REST: &str = "나머지를 끝까지 하세요. 이 로그인은 마지막 확인에 적어 두었어요.";
+const REST: &str = "나머지를 끝까지 하세요. 이 로그인은 사용자가 직접 할 것으로 적어 두었어요.";
 
 rx!(SITE, r"^[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?$");
 
@@ -149,7 +149,9 @@ pub(super) fn run<B: Browser>(t: &Turn<'_>, open: impl FnOnce(&str) -> Result<B,
         Ok(done) => {
             log(t, &done.host, times + 1);
             let say = match done.left {
-                true => "눌렀지만 아직 로그인 화면이에요. 인증 번호나 Mac 암호가 필요하면 직접 넣지 말고, 나머지를 끝까지 하세요.",
+                true => {
+                    "눌렀지만 아직 로그인 화면이에요. 인증 번호나 Mac 암호가 필요하면 직접 넣지 말고, 결과의 '내가 할 일:' 에 적은 뒤 나머지를 끝까지 하세요."
+                }
                 false => "로그인 단추를 눌렀어요. 화면을 다시 확인하세요.",
             };
             Ok(json!({"ok": !done.left, "site": done.host, "pressed": done.steps, "say": say}))

@@ -69,8 +69,8 @@ fn a_fix_to_plop_is_built_once_it_lands_and_mended_when_it_does_not_build() {
     own::watch(&d.app);
     assert_eq!(lines(2).lines().count(), 2, "짓는 동안에는 또 부르지 않는다");
     assert_eq!((built(json!({"ok": true})).0, built(json!({"ok": true})).0), (200, 409));
-    assert_eq!(talk(&d), "「글씨 키우기」\n고친 것을 넣고 plop 을 다시 켰어요.");
-    assert!(d.notes(id).contains("고친 것을 넣고 plop 을 다시 켰어요."));
+    assert_eq!(talk(&d), "「글씨 키우기」\n변경 내용을 적용하고 plop 을 다시 시작했어요.");
+    assert!(d.notes(id).contains("변경 내용을 적용하고 plop 을 다시 시작했어요."));
     assert_eq!(without_english([failed.replace("「글씨 키우기」\n", ""), talk(&d).replace("「글씨 키우기」\n", "")]), [""; 0]);
 }
 

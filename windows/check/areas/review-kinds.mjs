@@ -240,9 +240,10 @@ async function media(t, lines) {
 
 /// 여기서 열어 보일 수 없는 파일과, 있다고 했지만 없는 파일.
 async function files(t, lines) {
-  await t.check('엑셀처럼 여기서 못 여는 파일: 요약과 내려받기가 나오고, 받은 것이 결과와 같음', async () => {
+  await t.check('엑셀처럼 여기서 못 여는 파일: 무슨 파일인지와 내려받기가 나오고, 받은 것이 결과와 같음', async () => {
     await open(t, lines['정산 엑셀 만들기']);
-    await reads(t, '/정산 엑셀 만들기 (결과예요|다 됐어요)/');
+    await t.sees(BAR + '.select >> text=엑셀 표');
+    await reads(t, '여기서는 미리 볼 수 없어요');
     for (const link of ['#output a[download]', '#messages a.rc-file']) {
       const got = await t.download(() => t.press(link));
       if (!/정산\.xlsx$/.test(got)) throw Error('이름이 달라요: ' + got);
@@ -253,14 +254,17 @@ async function files(t, lines) {
     await open(t, lines['정리 코드 짜기']);
     await reads(t, 'print("안녕")');
   });
-  await t.check('있다고 한 파일이 없을 때: 빈 칸이 아니라 결과 말이 보임', async () => {
+  await t.check('있다고 한 파일이 없을 때: 없다고 알리고, 작업 설명 보기를 누르면 결과 말이 보임', async () => {
     await open(t, lines[LOST]);
+    await reads(t, '따로 만든 파일은 없어요');
+    await t.press('#output ' + does('select-output'));
     await reads(t, '/만들었다고 했지만 없어요/');
   });
-  await t.check('결과 파일을 지운 뒤 다시 불러오기: 깨진 칸 대신 결과 말이 보임', async () => {
+  await t.check('결과 파일을 지운 뒤 다시 불러오기: 깨진 칸 대신 없다고 알리고, 결과 말을 볼 수 있음', async () => {
     await open(t, lines['안내 글 쓰기']);
     unlinkSync(join(drafts(t), readdirSync(drafts(t)).find(n => n.endsWith('안내.txt'))));
     await t.press(BAR + does('reload-panel'));
+    await t.press('#output ' + does('select-output'));
     await reads(t, '/안내 글 쓰기 (결과예요|다 됐어요)/');
   }, { fine: /404/ });
 }
@@ -270,21 +274,22 @@ async function shots(t, line) {
   const names = () => t.page.locator('#output .device-wrap b').allInnerTexts();
   await t.check('고친 화면: 고친 뒤의 화면이 보이고, 전후 비교를 누르면 앞뒤가 나란히 보임', async () => {
     await open(t, line);
-    await t.same(async () => (await names()).join(), '수정 후', '고친 뒤 화면이 보이지 않아요');
+    await t.sees(BAR + '.select >> text=수정 후');
     await t.press(FOOT + does('compare'));
     await t.same(async () => (await names()).join(), '수정 전,수정 후', '앞뒤가 나란히 보이지 않아요');
     await t.until(() => t.page.locator('#output img').evaluateAll(l => l.length === 2 && l.every(i => i.naturalWidth) && l[0].src !== l[1].src), '그림이 그려지지 않아요');
     await t.press(FOOT + does('compare'));
-    await t.same(async () => (await names()).join(), '수정 후', '비교가 꺼지지 않아요');
+    await t.sees(BAR + '.select >> text=수정 후');
+    await t.same(() => t.count('#output img'), 1, '비교가 꺼지지 않아요');
   });
-  await t.check('고친 화면이 여럿: 누를 때마다 다음 화면으로 넘어가고 처음으로 돌아옴', async () => {
+  await t.check('고친 화면이 여럿: 화살표로 다음 화면과 앞 화면을 오감', async () => {
     await open(t, line);
     const src = () => t.page.locator('#output img').getAttribute('src'), first = await src();
-    await t.sees(FOOT + does('shot') + ' >> text=1 / 2');
-    await t.press(FOOT + does('shot'));
-    await t.sees(FOOT + does('shot') + ' >> text=2 / 2');
+    await t.sees(BAR + '.turns >> text=1 / 2');
+    await t.press(BAR + '[title="다음 결과물"]');
+    await t.sees(BAR + '.turns >> text=2 / 2');
     if (await src() === first) throw Error('그림이 바뀌지 않아요');
-    await t.press(FOOT + does('shot'));
+    await t.press(BAR + '[title="이전 결과물"]');
     await t.same(src, first, '처음 화면으로 돌아오지 않아요');
   });
 }
@@ -359,7 +364,8 @@ async function unfinished(t) {
   await t.check('멈춘 일: 멈췄다고 보이고, 세부 내용에서 까닭을 볼 수 있음', async () => {
     const line = await t.give('멈추는 일', { want: 'me' });
     await open(t, line);
-    await reads(t, '/마치지 못했어요/');
+    await reads(t, '아직 결과가 없어요');
+    await t.sees('#inspect-now >> text=상태');
     await t.press(FOOT + does('details'));
     await t.sees('.sheet >> text=자리가 없어요');
     await t.keys('Escape');

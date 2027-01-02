@@ -75,7 +75,7 @@ fn a_pin_and_a_board_are_read() {
     });
     let said = told(&site.web(), "https://pin.it/abc");
     for has in
-        ["핀터레스트 핀: 털모자", "설명: 따뜻한 모자.\n", "낱말: 뜨개질, 스키", "만든 곳 / 모으는 이", "대표 색 #cc6992, 원본 800x600", "받아 둔 그림 2장"]
+        ["핀터레스트 핀: 털모자", "설명: 따뜻한 모자.\n", "태그: 뜨개질, 스키", "만든 곳 / 모으는 이", "대표 색 #cc6992, 원본 800x600", "받아 둔 그림 2장"]
     {
         assert!(said.contains(has), "{has}: {said}");
     }

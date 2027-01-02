@@ -110,7 +110,7 @@ pub fn restore(s: &Store, id: i64) -> Result<Value, Bad> {
         return Ok(done);
     }
     if t.b("purged") {
-        return bad(410, "30일이 지나 되살릴 수 없어요.");
+        return bad(410, "30일이 지나 복원할 수 없어요.");
     }
     if let Some(p) = t.os("project").or(t.os("cand")) {
         revive_project(s, p);
@@ -179,7 +179,7 @@ fn restore_project(s: &Store, name: &str) -> Result<Value, Bad> {
         };
     };
     if p.b("purged") {
-        return bad(410, "30일이 지나 되살릴 수 없어요.");
+        return bad(410, "30일이 지나 복원할 수 없어요.");
     }
     revive_project(s, &name);
     let threads = s.q("SELECT id FROM threads WHERE deleted_by=? AND deleted_at IS NOT NULL AND IFNULL(purged,0)=0", [&name]);
@@ -250,6 +250,11 @@ pub fn sweep(s: &Store) {
 
 /// 스레드 하나를 아주 지운다: 묶인 말과, 끝난 일과 그 물음·결과. 아직 도는 일이 있으면 그 일과 스레드는 남긴다.
 fn purge(s: &Store, id: i64) {
+    crate::drafts::drop_all(&erase(s, id));
+}
+
+/// 기록에서 지우고, 지운 일을 돌려준다.
+fn erase(s: &Store, id: i64) -> Vec<i64> {
     let _g = s.lock();
     let items = s.q("SELECT kind,ref FROM thread_items WHERE thread=?", [id]);
     let of = |kind: &str| items.iter().filter(|i| i.s("kind") == kind).map(|i| i.i("ref")).collect::<Vec<i64>>();
@@ -280,6 +285,7 @@ fn purge(s: &Store, id: i64) {
     if kept.is_empty() {
         s.x("DELETE FROM threads WHERE id=?", [id]);
     }
+    gone
 }
 
 /// 최근 삭제된 항목에 있는 것만 아주 지운다.

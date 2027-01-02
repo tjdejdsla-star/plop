@@ -183,7 +183,7 @@ mod tests {
         let t = said(r#"생각이에요. {"line":"여행에 쓸 만해요","fit":"88","small":true,"safe":true,"act":"<b>넣기</b>!","same":[3,"4"],"date":"2026-12-25","needs":["pay","x"]} 끝"#).unwrap();
         assert_eq!((t.fit, t.act.as_str(), t.same.as_slice(), t.needs.as_slice()), (88, "b넣기b", &[3, 4][..], &["pay".to_string()][..]));
         assert_eq!(said("모르겠어요"), None);
-        assert_eq!(said(r#"{"items": []}"#), None, "다른 물음의 답");
+        assert_eq!(said(r#"{"items": []}"#), None, "다른 질문의 답");
     }
 
     #[test]

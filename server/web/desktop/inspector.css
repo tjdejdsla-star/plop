@@ -1,6 +1,29 @@
 #inspect-tabs{gap:4px;padding-left:15px}
 #inspect-tabs .tab{font-size:14px;border-radius:0;position:relative;height:100%;background:none;padding:0 12px}
 #inspect-tabs .tab.chosen:after{content:"";position:absolute;inset:auto 11px -1px;height:2px;border-radius:1px;background:currentColor}
+/* 윗단의 이름표와 아랫줄의 "결과"는 같은 세로줄에서 시작한다 */
+#inspect-now{flex:none;max-height:40%;overflow:auto;padding:12px 20px;border-bottom:1px solid var(--line);font-size:13px;line-height:18px}
+#inspect-now header{display:flex;align-items:center;gap:8px}
+#inspect-now h2{flex:1;min-width:0;margin:0;font-size:14px;line-height:20px;font-weight:640;color:var(--ink)}
+#inspect-now header .icon{flex:none;width:28px;min-height:28px;margin-block:-4px}
+#inspect-now header .icon:last-child{margin-right:-8px}
+#inspect-now header .icon:first-child{margin-left:-8px}
+#inspect-now dl{display:grid;grid-template-columns:minmax(48px,max-content) minmax(0,1fr);gap:4px 8px;margin:8px 0 0}
+#inspect-now :is(dt,small){color:var(--mute);font-size:13px}
+#inspect-now dd{margin:0;color:var(--text);overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#inspect-now dd :is(p,small){display:block;margin:0}
+#inspect-now .at{display:flex;align-items:center;gap:8px}
+#inspect-now .at b{flex:none;font-weight:500}
+#inspect-now .at>span:last-child:not(.state){min-width:0;color:var(--mute)}
+/* 단계 이름은 자르지 않고 줄을 바꾼다. 표시는 첫 줄에 맞춘다 */
+#inspect-now ol{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+#inspect-now li{display:grid;grid-template-columns:12px minmax(0,1fr);gap:8px;color:var(--mute);word-break:keep-all}
+#inspect-now li.on{color:var(--ink);font-weight:500}
+#inspect-now li small{display:block;font-weight:400}
+#inspect-now .sign{display:grid;place-items:center;height:18px;color:var(--mute)}
+#inspect-now .sign svg{width:12px;height:12px}
+#inspect-now .sign>i{width:4px;height:4px;border-radius:2px;background:var(--faint)}
+#inspect-now .state{width:12px;height:18px}
 #inspect-bar,#inspect-footer{height:42px;flex:none;gap:4px;padding:0 13px;border-bottom:1px solid var(--line);font-size:12px}
 #inspect-bar .select{color:var(--text);max-width:57%;font-size:13px}
 #inspect-bar .truncate.muted{max-width:36%;direction:rtl;text-align:left;unicode-bidi:plaintext}

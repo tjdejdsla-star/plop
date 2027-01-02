@@ -2,7 +2,7 @@
 import { does } from '../hand.mjs';
 
 export const title = '작업실: 줄에 선 일';
-const GO = '#messages .rc-step >> text=이어서 하기';
+const GO = '.thread-line .rc-step >> text=이어서 하기';
 const SLOW = [{ wait: 60 }, { end: '요약: 다 했어요.\n파일: 없음' }];
 
 export async function run(t) {
@@ -13,6 +13,7 @@ export async function run(t) {
     const { id } = await t.until(() => named('앞의 일', 'running'), '일이 시작되지 않아요', 20), turn = how => t.post(`/jobs/${id}/${how}`, {});
     await t.press(does('thread', { id: row.id }));
     await turn('pause');
+    await t.press('.thread-line .line-main');
     await t.sees(GO);
     await t.post('/capture', { text: '뒤의 일 해 줘', from: 'windows' });
     await t.until(() => named('뒤의 일', 'running'), '자리가 비었는데 다음 일이 시작되지 않아요', 20);

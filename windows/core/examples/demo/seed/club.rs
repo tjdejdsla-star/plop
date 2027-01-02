@@ -100,7 +100,7 @@ fn notes(w: &World) {
     );
     w.start(id, ago - 0.5, OPUS, 2, 3.0);
     w.note(id, ago - 1.0, w.t("받아 적은 글이 52쪽이에요. 앞에서부터 읽고 있어요.", "The transcript is 52 pages. Reading from the start."));
-    w.note(id, ago - 6.0, w.t("Claude: 사용 한도에 닿았어요. 다음 AI 로 넘겨서 이어 해요.", "Claude: 사용 한도에 닿았어요. 다음 AI 로 넘겨서 이어 해요."));
+    w.note(id, ago - 6.0, w.t("Claude: 사용 한도에 도달했어요. 다음 AI가 이어서 해요.", "Claude: 사용 한도에 도달했어요. 다음 AI가 이어서 해요."));
     w.note(id, ago - 6.1, w.t("Claude 한도로 끊겨 Gemini가 넘김 파일을 받아 이어받았어요.", "Claude 한도로 끊겨 Gemini가 넘김 파일을 받아 이어받았어요."));
     let mut plan = w.s().job(id).map(|j| j.v("plan").clone()).unwrap_or_default();
     for (i, mut p) in plan.as_array().cloned().unwrap_or_default().into_iter().enumerate().skip(1) {
@@ -111,7 +111,7 @@ fn notes(w: &World) {
         (p["started"], p["finished"], p["dur_ms"]) = (json!(from), json!(from + 240.0), json!(240_000));
         plan[i] = p;
     }
-    let mut pick = w.pick(NEON, w.t("Claude가 한도에 닿아 Gemini가 이어받았어요.", "Claude hit its limit, so Gemini took over."));
+    let mut pick = w.pick(NEON, w.t("Claude가 한도에 도달해 Gemini가 이어받았어요.", "Claude hit its limit, so Gemini took over."));
     (pick["by"], pick["fell"]) = (json!("handoff"), json!(true));
     w.s().update_job(id, json!({"plan": plan, "engine": NEON.0, "model": NEON.2, "pick": pick, "handoff": {"n": 1, "from": "Claude", "to": "Gemini", "fail": "limit", "file": format!("data/handoff/{id}.md")}}));
     let doc = w.draft(&format!("플롭-{id}-{}.md", w.t("모임-정리", "meeting")), w.t(include_str!("text/meeting.ko.md"), include_str!("text/meeting.en.md")));

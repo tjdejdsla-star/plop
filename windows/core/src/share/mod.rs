@@ -41,7 +41,7 @@ fn room(app: &A) -> Result<link::Room, Bad> {
 /// 중계에 이 방의 주인으로 말한다. ok 가 아닌 답은 그대로 오류다.
 fn tell(room: &link::Room, what: &str, mut body: Value) -> Result<Value, Bad> {
     body["room"] = json!(room.name);
-    let far = |e: ureq::Error| Bad::new(502, format!("중계에 닿지 못했어요({}).", outside::why(&e)));
+    let far = |e: ureq::Error| Bad::new(502, format!("중계 서버에 연결하지 못했어요({}).", outside::why(&e)));
     let ask = outside::agent(0, Duration::from_secs(20)).post(format!("{}/v1/share/{what}", room.relay));
     let got: Value = ask.header("authorization", format!("Bearer {}", room.token)).send_json(&body).map_err(far)?.body_mut().read_json().map_err(far)?;
     match st(&got["error"]) {
@@ -107,7 +107,7 @@ fn make(app: &A, rq: &Rq) -> Res {
     let base = format!("{}/s/{id}", room.relay);
     let until = Some(num(&got["until"])).map(|t| if t > 1e11 { t / 1000.0 } else { t }).filter(|t| *t > 0.0).unwrap_or_else(|| now() + days as f64 * 86400.0);
     if let Err(e) = os::secret_set(&place(id), key.as_bytes()) {
-        note!("보낸 링크의 열쇠를 적어 두지 못했어요: {e}"); // 링크는 이미 열려 있다. 다시 복사할 수만 없다
+        note!("공유한 링크의 키를 저장하지 못했어요: {e}"); // 링크는 이미 열려 있다. 다시 복사할 수만 없다
     }
     let row = json!({"id": id, "job": job, "title": what["title"], "url": base, "until": until as i64, "at": now() as i64});
     let writing = app.of::<Writing>();

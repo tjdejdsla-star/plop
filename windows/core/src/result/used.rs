@@ -59,11 +59,11 @@ fn say(s: &Store, sec: f64, by: &[(&str, f64)]) -> Value {
         }
     }
     if let Some(pct) = out["five"].as_f64() {
-        text.push(format!("5시간 한도 {}", if pct < 1.0 { "1% 안쪽".into() } else { format!("약 {}%", pct.round()) }));
+        text.push(format!("5시간 한도 {}", if pct < 1.0 { "1% 미만".into() } else { format!("약 {}%", pct.round()) }));
     }
     if money > 0.0 {
         out["money"] = json!(cents(money));
-        text.push(format!("종량제 {}", if money < 0.01 { "$0.01 안쪽".into() } else { format!("${money:.2}") }));
+        text.push(format!("종량제 {}", if money < 0.01 { "$0.01 미만".into() } else { format!("${money:.2}") }));
     }
     out["text"] = json!(text.join(" · "));
     out
@@ -111,7 +111,7 @@ mod tests {
         let first = between(&s, 1, since, until).unwrap();
         assert_eq!((&first["sec"], &first["time"], &first["cost"]), (&json!(180), &json!("3분"), &json!(0.3)));
         let (since, until) = window(&ends, 0).unwrap();
-        assert_eq!(between(&s, 1, since, until).unwrap()["text"], "1분 안쪽");
+        assert_eq!(between(&s, 1, since, until).unwrap()["text"], "1분 미만");
         assert!(between(&s, 9, 0.0, 999.0).is_none() && window(&ends, 2).is_none());
     }
 

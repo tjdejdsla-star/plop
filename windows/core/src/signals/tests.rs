@@ -75,7 +75,7 @@ fn a_server_that_misses_twice_asks_and_comes_back_by_itself() {
     assert_eq!(rows.len(), 1, "꺼져 있는 동안 한 번만 알린다");
     let (t, need) = (rows[0].i("thread"), p.card(rows[0].i("thread")));
     assert!(st(&need["text"]).starts_with("상점 서버가 ") && need["kind"] == "signal");
-    assert_eq!(ids(&need), ["go", "skip"], "믿는 곳이면 '늘 맡기기'는 없다");
+    assert_eq!(ids(&need), ["go", "skip"], "믿는 곳이면 '항상 맡기기'는 없다");
     assert!(p.lines(t)[0].starts_with("서버 · 상점 서버가"));
 
     p.knock(true);
@@ -161,7 +161,7 @@ fn only_words_that_were_chosen_get_through() {
     assert_eq!((p.rows("")[0].s("state"), p.rows("")[0].v("thread")), ("filtered", &Value::Null));
     assert!(card::fire(&p.app, News { text: "배포 끝".into(), ..plain("hook:b", "hook") }).is_some());
     let log = p.call("GET", "/signals/log", Value::Null).unwrap();
-    assert_eq!((&log["items"][0]["why"], &log["items"][1]["why"]), (&json!("답을 기다려요"), &json!("거르는 말에 걸려 알리지 않았어요")));
+    assert_eq!((&log["items"][0]["why"], &log["items"][1]["why"]), (&json!("답을 기다려요"), &json!("제외 조건에 해당해 알리지 않았어요")));
 }
 
 /// GitHub 이 가진 것. 주소의 앞부분 → 답
@@ -230,7 +230,7 @@ fn only_a_new_failure_on_the_default_branch_is_told() {
     let rows = p.rows("");
     assert_eq!(rows.iter().map(|r| r.s("key")).collect::<Vec<_>>(), ["github:2"], "다른 가지, 남의 갈래, PR, 멈춘 것은 빼고 한 번만");
     assert!(rows[0].b("trusted") && ["me/app", "main", "abcdef1", "runs/2"].iter().all(|w| rows[0].s("task").contains(w)));
-    assert!(rows[0].s("ask").contains("1시간 넘게 아무도"), "{}", rows[0].s("ask"));
+    assert!(rows[0].s("ask").contains("1시간 넘게 해결되지"), "{}", rows[0].s("ask"));
 
     put(&site, RUNS, runs([run(9, "success", "main"), run(8, "failure", "main")]));
     github_look(&p, &site);
@@ -527,31 +527,31 @@ fn every_sentence_has_its_english() {
         "blog · 다시 켜졌어요 (꺼져 있던 시간 약 3분).",
         "서버 감시",
         "blog 빌드 실패",
-        "blog 저장소의 원본(main)에서 'test' 실행이 실패했는데 1시간 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?",
-        "blog 저장소의 원본(main)에서 'test' 실행이 실패했는데 90분 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?",
-        "다른 곳에서 손보는 가지라 카드를 내렸어요.",
+        "blog 저장소의 기본 브랜치(main)에서 'test' 실행이 실패했는데 1시간 넘게 해결되지 않았어요. 원인을 찾아 고쳐 볼까요?",
+        "blog 저장소의 기본 브랜치(main)에서 'test' 실행이 실패했는데 90분 넘게 해결되지 않았어요. 원인을 찾아 고쳐 볼까요?",
+        "다른 곳에서 작업 중인 브랜치라 카드를 내렸어요.",
         "그 뒤에 한 실행이 성공해서 카드를 내렸어요.",
         github::NO_GH,
         github::NO_LOGIN,
-        "GitHub 가 20초 넘게 답이 없어 이번엔 건너뛰었어요(시간 넘김)",
+        "GitHub 가 20초 넘게 답이 없어 이번엔 건너뛰었어요(시간 초과)",
         "blog 서버는 이미 지켜보고 있어요. 1분 넘게 응답이 없으면 먼저 물어볼게요.",
         "blog 서버를 지켜볼게요. 1분 넘게 응답이 없으면 바로 맡길게요.",
         "blog 서버는 이미 지켜보고 있어요.",
         "blog 서버는 이제 지켜보지 않아요.",
-        pc!("이 PC 밖 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 더해 주세요."),
+        pc!("외부 주소는 자동화 > 지켜보기 > 서버가 멈추면 아래 칸에서 추가해 주세요."),
         "blog 같은 서버가 2개 있어요(포트 8711, 포트 9000). 주소를 함께 말해 주세요.",
         pc!("blog 서버를 이 PC 에서 찾지 못했어요. \"blog http://주소 멈추면 알려 줘\"처럼 주소를 함께 말해 주세요."),
         "지켜보는 것 가운데 그런 항목은 없어요.",
         "어느 서버인지 이름이나 주소를 함께 말해 주세요.",
         "이미 처리했거나 없는 신호예요.",
         "http:// 나 https:// 로 시작하는 주소여야 해요.",
-        "바깥 알림 받기가 꺼져 있어요.",
+        "외부 알림 받기가 꺼져 있어요.",
         "키가 맞지 않아요.",
         "1분에 20번까지만 받아요. 잠시 뒤 다시 보내 주세요.",
-        "deploy 알림이 왔어요. 살펴보고 처리해 둘까요?",
+        "deploy 알림이 왔어요. 확인하고 처리해 둘까요?",
         "새 키예요. 지금만 보여요. 예전 키로 온 알림은 더 받지 않아요.",
         "키를 지웠어요. 다시 받으려면 새 키를 만들어 주세요.",
-        "시험 알림이 잘 왔어요.",
+        "테스트 알림이 정상적으로 도착했어요.",
         "거르기 말(이 말이 있을 때만)에 걸려 스레드를 열지 않았어요.",
     ];
     assert_eq!(without_english(said), [""; 0]);

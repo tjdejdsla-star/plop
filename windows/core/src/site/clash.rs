@@ -63,11 +63,11 @@ pub fn resolve(app: &A, rq: &Rq) -> Res {
     };
     let title = app.store.job(id).map(|j| j.s("title").to_string()).unwrap_or_default();
     app.of::<Sites>().on_job(id, || settle_all(id, &title, side)).map_err(|why| Bad::new(409, why))?;
-    app.store.note_quiet(id, if side == Side::Origin { "겹친 곳은 원본 것으로 두었어요." } else { "겹친 곳은 이 일 것으로 두었어요." });
+    app.store.note_quiet(id, if side == Side::Origin { "충돌한 곳은 원본 내용을 썼어요." } else { "충돌한 곳은 이 작업의 내용을 썼어요." });
     let mut out = routes::merge(app, id);
     let got = |k: &str| truthy(&out["result"][k]);
     if got("empty") && !["merged", "held", "conflict"].iter().any(|k| got(k)) {
-        (out["ok"], out["say"]) = (json!(true), json!("겹친 곳을 원본 것으로 두니 더 합칠 것이 없어요."));
+        (out["ok"], out["say"]) = (json!(true), json!("충돌한 곳을 원본 내용으로 두니 더 합칠 것이 없어요."));
     }
     out["choice"] = d["choice"].clone();
     Ok(out.into())
@@ -80,7 +80,7 @@ pub fn redo(app: &A, id: i64) -> Result<(), String> {
     work::say(app, id, &settle::again(id, &site.name, &files(id), None))
 }
 
-const NOWHERE: &str = "겹침을 풀 자리가 없어요.";
+const NOWHERE: &str = "해결할 충돌이 없어요.";
 
 fn settle_all(job: i64, title: &str, side: Side) -> Result<(), String> {
     let rec = rec::load(job);
@@ -89,9 +89,9 @@ fn settle_all(job: i64, title: &str, side: Side) -> Result<(), String> {
         return Err(NOWHERE.into());
     }
     if waiting.iter().any(|s| !s.standing()) {
-        return Err("작업 자리가 치워져서 고를 수 없어요. '다시 풀게 하기'를 눌러 주세요.".into());
+        return Err("작업 폴더를 정리해서 고를 수 없어요. '다시 해결하기'를 눌러 주세요.".into());
     }
-    waiting.into_iter().try_for_each(|s| take(s, job, title, side).map_err(|why| format!("겹침을 풀지 못했어요: {why}")))
+    waiting.into_iter().try_for_each(|s| take(s, job, title, side).map_err(|why| format!("충돌을 해결하지 못했어요: {why}")))
 }
 
 /// 자리에 최신 원본을 받아들이되, 겹친 곳은 고른 쪽으로 한다.
@@ -139,8 +139,8 @@ fn finish(g: &Git<'_>, s: &Site, side: Side) -> Result<(), String> {
 pub fn buttons(job: i64) -> Vec<Value> {
     let one = |id: &str, label: &str, choice: &str, ask: &str| json!({"id": id, "label": label, "do": "post", "url": format!("/site/{job}/resolve"), "body": {"choice": choice}, "place": "row", "ask": ask});
     vec![
-        one("site_redo", "다시 풀게 하기", "redo", "최신 원본을 받아 겹친 곳을 다시 풀게 할까요?"),
-        one("site_theirs", "이 일 것으로 합치기", "theirs", "겹친 곳은 이 일이 고친 것으로 하고 원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."),
-        one("site_mine", "원본 것으로 합치기", "mine", "겹친 곳은 원본 것을 그대로 두고 나머지만 합칠까요? 나중에 되돌리기로 돌릴 수 있어요."),
+        one("site_redo", "다시 해결하기", "redo", "최신 원본을 가져와 충돌을 다시 해결할까요?"),
+        one("site_theirs", "이 작업 내용으로 합치기", "theirs", "충돌한 곳은 이 작업의 내용으로 원본에 합칠까요? 나중에 되돌릴 수 있어요."),
+        one("site_mine", "원본 내용으로 합치기", "mine", "충돌한 곳은 원본 내용을 그대로 두고 나머지만 합칠까요? 나중에 되돌릴 수 있어요."),
     ]
 }

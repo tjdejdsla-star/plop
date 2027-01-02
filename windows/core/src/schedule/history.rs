@@ -170,17 +170,17 @@ pub fn why(s: &Store, id: i64) -> (Vec<String>, Option<Booked>) {
         out.push("plop 일꾼이 멈춰 있어 일이 시작되지 않아요.".into());
     }
     if running(s, &b) {
-        out.push("앞 차례의 일이 아직 안 끝났어요.".into());
+        out.push("이전 실행이 아직 끝나지 않았어요.".into());
         if asking(s, &b) {
-            out.push("그 일이 물음에 답을 기다리고 있어요.".into());
+            out.push("그 작업이 답을 기다리고 있어요.".into());
         }
     }
     if ["건너", "알리지 않음"].iter().any(|w| b.note.contains(w)) {
-        out.push(format!("지난 차례: {}.", b.note));
+        out.push(format!("지난 실행: {}.", b.note));
     }
     if let Some(next) = b.next.filter(|_| b.status == "on") {
         let fine = if out.is_empty() { "잘 켜져 있어요. " } else { "" };
-        out.push(format!("{fine}다음 차례는 {}.", is(&say::time(next, at))));
+        out.push(format!("{fine}다음 실행은 {}.", is(&say::time(next, at))));
     }
     (out, Some(b))
 }

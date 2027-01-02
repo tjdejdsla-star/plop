@@ -243,7 +243,7 @@ fn access(app: &A, service: &str, grant: &str) -> Result<String, Trouble> {
 fn r_state(app: &A, rq: &Rq) -> Res {
     here(rq, false)?;
     let paused: Vec<&str> = SERVICES.iter().map(|(k, _, _)| *k).filter(|k| connectors::paused(k)).collect();
-    Ok(json!({"mac": direct::access(), "google": shown(app), "paused": paused}).into())
+    Ok(json!({"mac": direct::access(app), "google": shown(app), "paused": paused}).into())
 }
 
 fn r_google(app: &A, rq: &Rq) -> Res {

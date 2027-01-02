@@ -17,12 +17,14 @@
 //!   route_line  말이 어디로 갔는지 알리고, 사람이 옮긴 것을 기억한다
 mod about;
 mod amend;
+mod answered;
 pub mod attach;
 mod capture;
 pub mod council;
 mod doing;
 mod draw;
 mod drop;
+pub mod greet;
 pub mod hand;
 mod heard;
 pub mod held;
@@ -77,6 +79,8 @@ pub struct Line {
     pub att: String,
     /// 결과 위에 찍은 곳(spots.rs). 말풍선에 남는다
     pub marks: Value,
+    /// 다른 일이 보낸 말이면 그 일과 까닭: {"job": 12, "why": "…"}. 말풍선에 남고, 받는 AI 가 읽는 글에는 섞지 않는다
+    pub handed: Value,
     /// 보고 있던 자리와 보낼 때 고른 것: {"thread": 3, "job": 12, "room": "여행", "project": "여행", "perm": "read", "folder": {…}, "refs": "@ 로 가리킨 것"}
     pub here: Value,
 }
@@ -84,17 +88,24 @@ pub struct Line {
 impl Line {
     /// 내 말풍선에 딸려 남길 것.
     fn extra(&self) -> Value {
-        if self.marks.is_null() {
-            json!({})
-        } else {
-            json!({"marks": self.marks})
+        let mut out = json!({});
+        for (k, v) in [("marks", &self.marks), ("handed", &self.handed)] {
+            if !v.is_null() {
+                out[k] = v.clone();
+            }
         }
+        out
     }
 }
 
 /// 받아서 처리를 시작하고 바로 답한다(POST /capture 의 답과 같은 모양).
 pub fn take(app: &A, line: Line) -> Result<Value, Bad> {
     sort::take(app, line)
+}
+
+/// 질문 카드에 적은 글을 그 스레드에서 한 말로 읽는다.
+pub fn answer(app: &A, thread: i64, ask: i64, text: &str) -> Result<Value, Bad> {
+    take(app, Line { text: text.into(), src: "hub".into(), mode: "auto".into(), here: json!({"thread": thread, "answers": ask}), ..Line::default() })
 }
 
 /// plop 이 먼저 말한다(예약이 끝났거나 알릴 것이 있을 때).
@@ -169,6 +180,10 @@ struct Turn {
     look: bool,
     /// 앞 대화까지 읽고 풀어 쓴 뜻. 그 연결을 열어 다시 묻는다
     means: Option<String>,
+    /// 이 말을 읽는 동안 답을 기다리는 필수 질문(asks)
+    asked: Vec<i64>,
+    /// 판단을 적지 않고 답해서 같은 AI 에게 다시 묻는다
+    judged: bool,
     want: Option<String>,
     here: Value,
 }

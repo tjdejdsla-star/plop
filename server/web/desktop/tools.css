@@ -2,8 +2,8 @@
 .empty strong{font-weight:640;font-size:15px;color:var(--text)}
 .empty p{font-size:13px;line-height:1.6;max-width:320px}
 .empty>svg{color:var(--quiet);width:27px;height:27px;margin-bottom:9px;stroke-width:1.35}
-.empty button{margin-top:8px}
-.empty:not(:has(.primary)) button{background:var(--chosen);font-weight:640;color:var(--text);padding:0 14px}
+.empty :is(button,a){margin-top:8px}
+.empty:not(:has(.primary)) :is(button,a){background:var(--chosen);font-weight:640;color:var(--text);padding:0 14px}
 .empty.busy{font-size:13px}
 #library{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper);z-index:3}
 #layer{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding:clamp(28px,14vh,150px) 32px 34px;background:#0004;z-index:8}

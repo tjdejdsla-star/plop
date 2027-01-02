@@ -22,7 +22,7 @@ fn place(cwd: &str) -> String {
         return project.rsplit('/').next().unwrap_or("").into();
     }
     if cwd.contains("/scratch-") {
-        return "임시 작업 자리".into();
+        return "임시 작업 폴더".into();
     }
     if !cwd.is_empty() && Path::new(cwd) == Path::new(&conf::home().to_string_lossy().replace('\\', "/")) {
         return "홈 폴더".into();
@@ -78,9 +78,9 @@ fn text(all: &[Value], count: impl Fn(&str) -> usize) -> String {
         return "열려 있는 세션 없음".into();
     }
     let turn = if count("wait") > 0 { format!(", 내 차례 {}개", count("wait")) } else { String::new() };
-    let mut lines = vec![format!("열려 있는 세션 {}개 (일하는 중 {}개{turn}, 쉬는 중 {}개)", all.len(), count("busy"), count("idle"))];
+    let mut lines = vec![format!("열려 있는 세션 {}개 (작업 중 {}개{turn}, 대기 중 {}개)", all.len(), count("busy"), count("idle"))];
     lines.extend(all.iter().take(12).map(|x| {
-        let word = [("busy", "일하는 중"), ("wait", "내 차례"), ("idle", "쉬는 중")].iter().find(|(s, _)| x["state"] == *s).map_or("", |(_, w)| w);
+        let word = [("busy", "일하는 중"), ("wait", "내 차례"), ("idle", "대기 중")].iter().find(|(s, _)| x["state"] == *s).map_or("", |(_, w)| w);
         format!("- {} [{}] {word} · {}", st(&x["name"]), st(&x["where"]), ago(&x["moved"]))
     }));
     if all.len() > 12 {
@@ -146,7 +146,7 @@ mod tests {
         assert!((119..=120).contains(&int(&got[1]["moved"])), "소수 끝자리만큼은 덜 셀 수 있다");
         assert_eq!(
             text(&got, |s| got.iter().filter(|x| x["state"] == s).count()).lines().next(),
-            Some("열려 있는 세션 2개 (일하는 중 1개, 내 차례 1개, 쉬는 중 0개)")
+            Some("열려 있는 세션 2개 (작업 중 1개, 내 차례 1개, 대기 중 0개)")
         );
     }
 }

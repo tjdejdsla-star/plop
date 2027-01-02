@@ -116,14 +116,29 @@ fn the_first_use_waits_for_a_person() {
         let sent = std::thread::spawn(move || said(door::serve(&a, &ask("/keybox/use/asked/v1/models", &[("authorization", &b)]))));
         let card = app.store.wait_for(5.0, || app.store.one("SELECT * FROM asks WHERE job_id=? AND status='pending'", [jid])).unwrap();
         assert!(card.s("title").contains("asked 키를 빌려줄까요") && !card.s("more").contains(REAL));
+        let line = st(&crate::turn::card::of(&app.store, &card)["line"]).to_string();
+        assert!(line.contains("받는 곳: ") && line.contains("\n보내는 내용: 내용 없이 요청만\n키 값은 AI에게 보이지 않아요."), "{line}");
         app.store.decide(card.i("id"), allow, None);
         sent.join().unwrap()
     };
     let no = answer(false);
-    assert_eq!((no.0, no.1.contains("허락하지 않았어요")), (403, true));
+    assert_eq!((no.0, no.1.contains("허용하지 않았어요")), (403, true));
     assert_eq!(answer(true).0, 200);
     let again = door::serve(app, &ask("/keybox/use/asked/v1/models", &[("authorization", &bearer)]));
     assert_eq!(said(again).0, 200, "이 일이 끝날 때까지는 다시 묻지 않는다");
+}
+
+#[test]
+fn a_super_job_does_not_wait_for_a_key() {
+    let (host, heard) = place("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n");
+    let _held = with_key("later", &host, "job");
+    let (app, jid) = (test_app(), running());
+    crate::permissions::round::open(&app.store, jid, Some(crate::permissions::levels::Level::Super));
+    let got = said(door::serve(app, &ask("/keybox/use/later/v1/models", &[("x-api-key", &ticket(jid))])));
+    assert!(got.0 == 403 && got.1.contains("적어 두었고"), "{got:?}");
+    assert!(heard.lock().is_empty());
+    assert_eq!(app.store.get(&format!("lastask:{jid}"))["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(app.store.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='pending'", [jid]), 0);
 }
 
 #[test]
@@ -136,7 +151,7 @@ fn it_goes_only_where_it_may_and_stops_at_the_limit() {
     assert_eq!(go(&[("x-plop-host", "evil.example.com")]).0, 403);
     assert!(heard.lock().is_empty(), "정해 두지 않은 곳으로는 아무것도 나가지 않는다");
     assert_eq!(go(&[]).0, 402);
-    assert!(go(&[]).1.contains("잠시 쉬고 있어요"), "잔액이 없다던 키는 쉰다");
+    assert!(go(&[]).1.contains("잠시 사용을 멈췄어요"), "잔액이 없다던 키는 쉰다");
     assert_eq!(heard.lock().len(), 1);
     shelf::edit(&app.store, "walls", |k| (k.empty_at, k.limit) = (None, 1));
     assert_eq!(go(&[]).0, 429);
@@ -170,7 +185,7 @@ fn a_key_is_kept_by_its_looks_only() {
     assert_eq!(value("Looks").as_deref(), Some("sk-ant-9999"));
     assert!(!s.get("keybox").to_string().contains("sk-ant"));
     for (d, say) in [
-        (json!({"name": "한글", "value": "x"}), "키 이름은 영문·숫자·.-_ 로 40자 안에서 지어 주세요."),
+        (json!({"name": "한글", "value": "x"}), "키 이름은 영문·숫자·.-_ 로 40자 이내로 입력해 주세요."),
         (json!({"name": "a", "value": " "}), "키 값이 비어 있어요."),
         (json!({"name": "a", "value": "x\ny"}), "지금은 한 줄짜리 키만 맡길 수 있어요."),
         (json!({"name": "a", "value": "x", "ask": "가끔"}), "묻는 방식은 once(이번만)·job(이 일 동안)·always(늘) 가운데 하나예요."),
@@ -189,5 +204,5 @@ fn a_test_says_whether_the_key_is_taken() {
     let t = probe::test(app, "tried").unwrap();
     assert_eq!((&t["ok"], &t["code"]), (&json!(false), &json!(401)));
     assert_eq!(shelf::one(&app.store, "tried").unwrap().tested.unwrap()["say"], t["say"]);
-    assert_eq!(probe::test(app, "tried").unwrap_err().msg, "방금 시험했어요. 10초 뒤에 다시 해 주세요.");
+    assert_eq!(probe::test(app, "tried").unwrap_err().msg, "방금 테스트했어요. 10초 뒤에 다시 해 주세요.");
 }

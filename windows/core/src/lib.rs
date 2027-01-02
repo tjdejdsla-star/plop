@@ -43,6 +43,7 @@ pub mod hitch;
 pub mod http;
 pub mod i18n;
 pub mod keybox;
+pub mod kin;
 pub mod lastask;
 pub mod limitwatch;
 pub mod link;

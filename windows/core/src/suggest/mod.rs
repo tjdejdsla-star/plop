@@ -165,7 +165,7 @@ fn settings(app: &A, rq: &Rq) -> Res {
         c.insert("on".into(), json!(on));
     }
     if !d["at"].is_null() {
-        clock(st(&d["at"])).ok_or(Bad::new(400, "때는 07:30 같은 모양이어야 해요."))?;
+        clock(st(&d["at"])).ok_or(Bad::new(400, "시각은 07:30 같은 형식이어야 해요."))?;
         c.insert("at".into(), d["at"].clone());
     }
     if !d["n"].is_null() {

@@ -1,8 +1,8 @@
 function attachmentButton(m){
   var button=h('button','md-download'), name=m.name||'첨부 파일';
   button.type='button';
-  button.append(h('strong','md-filename',name),h('span','md-save','내려받기 ↓'));
-  button.setAttribute('aria-label',name+' 내려받기');
+  button.append(h('strong','md-filename',name),h('span','md-save','다운로드 ↓'));
+  button.setAttribute('aria-label',name+' 다운로드');
   button.addEventListener('pointerdown',mediaStop);
   button.onclick=async function(e){
     e.stopPropagation();
@@ -21,14 +21,15 @@ function attachmentButton(m){
   };
   return button;
 }
-// 12-17 결과 카드의 파일 한 줄: 줄을 누르면 미리 보기(없으면 내려받기), 오른쪽 화살표는 내려받기
+// 12-17 결과 카드의 파일 한 줄: 줄을 누르면 미리 보기(없으면 다운로드), 오른쪽 화살표는 다운로드
 function fileRowEl(m){
-  var nm=m.name||'첨부 파일', ext=mediaExt(m), row=h('div','md-frow'), dl=attachmentButton(m), pg=h('span','md-fthumb');
+  var nm=m.rowLabel||m.name||'첨부 파일', ext=mediaExt(m), row=h('div','md-frow'), dl=attachmentButton(m), pg=h('span','md-fthumb');
   for(var i=0;i<5;i++) pg.appendChild(h('i'));
   pg.setAttribute('aria-hidden','true');
   var tx=h('span','md-ftx'); tx.append(h('strong',null,nm),h('small',null,{HWP:'한글 문서',HWPX:'한글 문서',PDF:'PDF',DOCX:'워드 문서',XLSX:'엑셀 표',PPTX:'발표 자료'}[ext]||(ext?ext+' 파일':'파일')));
-  row.tabIndex=0; row.setAttribute('role','button'); row.setAttribute('aria-label',nm+(m.preview?' 미리 보기':' 내려받기'));
-  dl.textContent=''; dl.className='md-fdl'; dl.setAttribute('aria-label',nm+' 내려받기');
+  if(m.rowLabel) tx.firstChild.classList.add('md-numbered');
+  row.tabIndex=0; row.setAttribute('role','button'); row.setAttribute('aria-label',nm+(m.preview?' 미리 보기':' 다운로드'));
+  dl.textContent=''; dl.className='md-fdl'; dl.setAttribute('aria-label',nm+' 다운로드');
   dl.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   var go=function(){ if(m.preview) viewOpen({kind:'html',title:nm,name:nm.replace(/\.[^.]+$/,'')+' 미리보기.html',src:mediaSrc(m.preview.replace('preview=1','preview=html'))}); else dl.click() };
   row.addEventListener('pointerdown',mediaStop);
@@ -93,7 +94,7 @@ function mediaTone(img,host){
   const ctx=canvas.getContext('2d');if(!ctx)return;
   try{
     // 원본을 바꾸지 않고 사진 맨 아래 한 줄의 색만 유리판 뒤에 이어 놓는다.
-    const card=host.closest('.rt-visual,.md-visual,.md-photo,.md-vid,.tc-drafts .tc-opt');
+    const card=host.closest('.rt-visual,.md-visual,.md-photo,.md-vid,.tc-drafts .tc-opt,.rc-draft-card');
     const aspect=card&&!card.closest(".rt-portrait")?1.6:box.width/box.height||w/h;
     if(card){
       mediaRim(source,host,w,h,aspect);
@@ -179,6 +180,17 @@ function fitWebThumb(img){
 function mediaPageThumb(img,src){
   if(/^\/(done|jobs)\/\d+\/(?:show\/\d+\/|draft\/[A-Za-z0-9]+\/)?thumb$/.test(src))fitWebThumb(img);
 }
+// 연결이 잠깐 끊긴 것과 서버가 원본이 없다고 확인한 것을 구별한다.
+async function missingPhoto(src,button,still){
+  try{
+    if(new URL(src,location.href).origin!==location.origin)return;
+    const r=await fetch(src,{redirect:'error'});
+    await r.body?.cancel();
+    if((r.status===404||r.status===410)&&still()){
+      button.textContent='원본 사진이 없어요';button.disabled=true;
+    }
+  }catch(_){}
+}
 function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psrc=m.play_url?mediaSrc(m.play_url):src, th=m.thumb?mediaSrc(m.thumb):'';
   var cap=m.caption||'', nm=m.name||'', title=opt.title||cap||nm||({image:'그림',audio:'소리',video:'영상',page:'화면',pdf:'PDF',doc:'글'}[k]||'결과');
   if(k==='file'&&opt.row) return fileRowEl(m);
@@ -213,6 +225,7 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
     im.onerror=function(){
       if(im.getAttribute('src')!==src){im.src=src;return}
       open.hidden=true;retry.hidden=false;
+      missingPhoto(src,retry,()=>!retry.hidden);
     };
     im.onload=()=>mediaTone(im,open);
     im.src=th||src;
@@ -278,7 +291,8 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
   }
   if(k==='page'||k==='pdf'||k==='doc'){
     var pg=h('button','md-it md-preview md-'+k), top=h('span','md-head');
-    var titleEl=h('strong','md-name',cap||nm||title);
+    var titleEl=h('strong','md-name',m.rowLabel||cap||nm||title);
+    if(m.rowLabel) titleEl.classList.add('md-numbered');
     pg.type='button';
     top.append(h('span','md-type',k==='page'?'웹페이지':k==='pdf'?'PDF':'문서'),titleEl,
       h('span','md-more',k==='doc'?'전체 읽기 ↗':k==='page'?mediaCommand(m).text:'열기 ↗'));
@@ -290,7 +304,7 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
         pg.classList.add('md-visual');pg.setAttribute('aria-label',titleEl.textContent+' '+mediaCommand(m).text);
         pg.title=mediaCommand(m).text;
         frame.append(pi,mediaBadge(m));top.replaceChildren(titleEl);pg.prepend(frame);
-        if(m.title){
+        if(m.title&&!m.rowLabel){
           titleEl.textContent=m.title;
           if(cap&&cap!==m.title)titleEl.append(h('span','md-sub',cap));
           pg.setAttribute('aria-label',m.title+' '+mediaCommand(m).text);
@@ -302,7 +316,7 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
         pi.onerror=()=>{frame.hidden=true;top.append(mediaBadge(m))};
       }else{pi.onerror=function(){pi.remove()};pg.appendChild(pi)}
     }else if(k==='doc'&&vwPath(src)){
-      previewExcerpt(pg,titleEl,src);
+      previewExcerpt(pg,titleEl,src,m.rowLabel);
     }
     pg.addEventListener('pointerdown',mediaStop);
     pg.onclick=function(e){
@@ -324,6 +338,15 @@ function mediaItemEl(m,opt){ opt=opt||{}; var k=m.kind, src=mediaSrc(m.url), psr
 function mediaListEl(list,opt){ if(!list||!list.length) return null; var box=h('div','md-list'+(opt&&opt.compact?' sm':''));
   list.forEach(function(m){ var el=mediaItemEl(m,opt); if(el) box.appendChild(el) }); groupPhotos(box); return box.children.length?box:null }
 function showListEl(d,show){ if(!show||!show.length) return null; var box=h('div','sh-show'), pairs=[];
+  const seen=new Set(), counts=new Map(), order=new Map();
+  const label=m=>m.kind==='file'?m.name:/^(doc|pdf|page)$/.test(m.kind)?m.caption||m.name:'';
+  show=show.filter(m=>{
+    if(m.url&&seen.has(m.url)) return false;
+    if(m.url) seen.add(m.url);
+    const name=label(m);
+    if(name) counts.set(name,(counts.get(name)||0)+1);
+    return true
+  });
   const oneWeb=show.filter(x=>mediaCommand(x).page).length===1;
   function flushPairs(){
     if(!pairs.length) return;
@@ -333,6 +356,12 @@ function showListEl(d,show){ if(!show||!show.length) return null; var box=h('div
   }
   show.forEach(function(s){
     if(s.kind==='pair'){ pairs.push({name:s.name||'',before:s.before||'',after:s.after||''}); return }
+    const name=label(s);
+    if(counts.get(name)>1){
+      const n=(order.get(name)||0)+1;
+      order.set(name,n);
+      s={...s,rowLabel:name+' ('+n+')'}
+    }
     flushPairs(); var el=mediaItemEl(s,{title:s.title||s.caption||d.title||s.name,row:true}); if(el) box.appendChild(el);   // 12-18: 파일은 미리 보기·받기 한 줄
   });
   flushPairs(); groupPhotos(box); return box.children.length?box:null }
@@ -356,7 +385,7 @@ function groupPhotos(box){
   }
   commit();
 }
-function previewExcerpt(button,heading,src){
+function previewExcerpt(button,heading,src,rowLabel){
   if(!('IntersectionObserver' in window)) return;
   const observer=new IntersectionObserver(entries=>{
     if(!entries.some(e=>e.isIntersecting)) return;
@@ -366,7 +395,7 @@ function previewExcerpt(button,heading,src){
       return r.json();
     }).then(doc=>{
       if(!button.isConnected||!Array.isArray(doc.blocks)) return;
-      if(typeof doc.title==='string'&&doc.title.trim()) heading.textContent=doc.title;
+      if(!rowLabel&&typeof doc.title==='string'&&doc.title.trim()) heading.textContent=doc.title;
       const lines=doc.blocks.filter(b=>b&&!b.in_fold&&['h','p','li','quote','callout'].includes(b.t)
         &&typeof b.text==='string'&&b.text!==heading.textContent).slice(0,2)
         .map(b=>b.text.slice(0,320).replace(/\*\*([^*]+)\*\*/g,'$1'));

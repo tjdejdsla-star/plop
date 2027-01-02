@@ -33,8 +33,7 @@
 .rm{display:flex;flex-direction:column;gap:14px;max-width:680px;margin:0 auto;padding:12px 0 20px}
 .rm-me{align-self:flex-end;max-width:78%;padding:10px 15px;border-radius:var(--plop-corner,19px);background:#EDEDED;color:var(--s-ink,var(--ink));font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .t-dark .rm-me{background:#2A2A2A}
-.rm-me.wait{opacity:.6}
-.rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:11.5px;color:var(--s-mute,var(--ink3))}
+.rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:13px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .rm-pl.rich{box-sizing:border-box;width:96%;max-width:96%}
 /* plop 이 전하는 결과와 물음: 말풍선 없이 폭을 다 쓴다 */
@@ -44,7 +43,8 @@
 .rm-ans{align-self:stretch;margin:0;font-size:11.5px;line-height:18px;color:var(--s-mute,var(--ink3))}
 @media(max-width:900px){
 .rm-pl{box-sizing:border-box;padding:12px 18px;border-radius:20px;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
-.t-dark .rm-pl{box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
+.rm-pl.note{padding:0;box-shadow:none}
+.t-dark .rm-pl:not(.note){box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
 }
 /* 12-18 꼬리·파란 줄 이름: 파랑은 무채색 규칙의 예외(사용자가 고름), 줄로 가는 자리에만 */
 .rm{--rm-blue:#2F6FDB;--rm-blue-bg:rgb(47 111 219/.1)}

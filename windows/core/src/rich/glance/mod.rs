@@ -48,7 +48,7 @@ pub(super) enum Form {
 const WORDS: [(Form, &str, &str); 16] = [
     (Form::Change, "change", "전후 변화 바뀐것"),
     (Form::Gain, "gain", "달라진수 전후수 수변화"),
-    (Form::Compare, "compare", "견주기 비교"),
+    (Form::Compare, "compare", "비교하기 비교 견주기"),
     (Form::Can, "can", "되는것 되는일 가능 범위"),
     (Form::Share, "share", "비중 비율 구성비"),
     (Form::Number, "number", "수 숫자 점수 순위"),

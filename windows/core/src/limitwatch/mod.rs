@@ -97,9 +97,9 @@ fn line(app: &A) -> Option<Value> {
     if let Some(r) = rest.iter().min_by(|a, b| a.until.total_cmp(&b.until)) {
         let work = engines::chain(app, Role::Work, None);
         if work.is_empty() {
-            let text = format!("사용 한도에 닿아 {}쯤까지 쉬어요 · 풀리면 스스로 이어서 해요", clock(r.until));
+            let text = format!("사용 한도에 도달해 {}쯤까지 대기해요 · 풀리면 자동으로 이어서 해요", clock(r.until));
             return Some(
-                json!({"key": format!("stop:{}", slot(r.until)), "level": "stop", "text": text, "short": "사용 한도에 닿아 일을 멈췄어요", "until": r.until as i64}),
+                json!({"key": format!("stop:{}", slot(r.until)), "level": "stop", "text": text, "short": "사용 한도에 도달해 작업을 멈췄어요", "until": r.until as i64}),
             );
         }
         let who = name(&r.e, &r.model);
@@ -107,11 +107,11 @@ fn line(app: &A) -> Option<Value> {
         let (tail, short) = match stand_in(app, r, &work) {
             Some((by, label)) => {
                 (d["by"], d["by_label"]) = (json!(by), json!(label));
-                (format!("{} 대신 해요", ga_apart(&label)), format!("{} 한도에 닿아 {} 대신 해요", ga_apart(&who), ga_apart(&label)))
+                (format!("{} 대신 해요", ga_apart(&label)), format!("{} 한도에 도달해 {} 대신 해요", ga_apart(&who), ga_apart(&label)))
             }
-            None => ("풀리면 스스로 이어서 해요".into(), format!("{} 한도에 닿았어요", ga_apart(&who))),
+            None => ("풀리면 자동으로 이어서 해요".into(), format!("{} 한도에 도달했어요", ga_apart(&who))),
         };
-        d["text"] = json!(format!("{} {}쯤까지 쉬어요 · {tail}", neun_apart(&who), clock(r.until)));
+        d["text"] = json!(format!("{} {}쯤까지 대기해요 · {tail}", neun_apart(&who), clock(r.until)));
         d["short"] = json!(short);
         return Some(d);
     }
@@ -123,7 +123,7 @@ fn line(app: &A) -> Option<Value> {
     let left = app.store.n("SELECT COUNT(*) FROM jobs WHERE status IN ('planning','queued','running') AND IFNULL(kind,'')!='project'", []);
     let said = format!("{who} {label} 한도를 {pct:.0}% 썼어요");
     (left > 0).then(|| {
-        json!({"key": format!("near:{kind}:{}", reset as i64), "level": "warn", "text": format!("{said} · 남은 일 {left}개는 모자라면 다른 AI 로 넘겨요"),
+        json!({"key": format!("near:{kind}:{}", reset as i64), "level": "warn", "text": format!("{said} · 남은 일 {left}개는 한도가 부족하면 다른 AI가 이어서 해요"),
             "short": said, "until": reset as i64})
     })
 }

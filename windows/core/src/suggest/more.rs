@@ -26,7 +26,7 @@ pub fn start(app: &A, id: i64) -> Option<(Value, &'static str)> {
         Some((i.clone(), !busy))
     })?;
     if !new {
-        return Some((shelf::public(s, &item), "지금 알아보는 중이에요. 다 되면 이 자리에 보여 줄게요."));
+        return Some((shelf::public(s, &item), "지금 알아보는 중이에요. 끝나면 여기에 보여 드릴게요."));
     }
     let memo = memo::adopt(s, &item);
     let shown = shelf::public(s, &item);
@@ -96,7 +96,7 @@ pub fn dig(app: &A, id: i64, q: &str) -> Option<&'static str> {
         found["at"] = json!(now());
         put(&a.store, found);
     });
-    Some("알아보고 있어요. 다 되면 여기에 적어 둘게요.")
+    Some("알아보고 있어요. 끝나면 여기에 알려 드릴게요.")
 }
 
 fn answer(app: &A, i: &Value, q: &str) -> Value {

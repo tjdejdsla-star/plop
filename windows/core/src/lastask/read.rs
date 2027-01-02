@@ -1,7 +1,7 @@
 //! 적어 둔 동작 하나를 읽어 쉬운 말로 푼다. 정해진 꼴로 다 읽어 낸 명령만 풀어 쓰고, 조금이라도 모르는 것이 있으면 짐작하지 않는다.
 use super::{split, Item};
 use crate::conf;
-use crate::permissions::plain::{shall, slug, stem};
+use crate::permissions::plain::{self, reason, shall, slug, stem};
 use crate::permissions::services::{self, Level};
 use crate::permissions::{real, shell_of, Shell};
 use crate::prelude::*;
@@ -61,15 +61,23 @@ pub struct Fact {
     pub blind: bool,
     /// plop 이 지은 물음: '파일을 지울까요?'. 카드에 이것 하나뿐이면 제목이 된다
     pub ask: String,
-    /// 못 푼 명령의 이름: "'파일 지우기'가 들어 있어요."
+    /// 결과 글에 적힌 올리기라 text 가 AI 의 글일 수 있다
+    pub ships: bool,
+    /// 못 푼 명령의 이름: "명령에 '파일 지우기'가 포함돼 있어요."
     pub named: Option<String>,
     /// 못 풀었어도 덧붙일 말
     pub inside: Vec<String>,
+    /// 왜 하려 했는지. AI 의 말이라 plop 이 읽은 것과 따로 둔다
+    pub why: Option<String>,
     pub push: Vec<Push>,
     pub gone: Vec<String>,
     pub cwd: PathBuf,
     /// 누구나 보는 저장소
     pub open: bool,
+    /// 화면이 나눠 그릴 조각. 무엇이 어느 칸인지 아는 것(메일)만 담는다
+    pub parts: Vec<Value>,
+    /// 다 읽어 낸 명령의 조각: 지울 항목과 스크립트
+    pub tiles: Vec<Value>,
 }
 
 /// 폴더 → 프로젝트 이름, 없으면 폴더 이름.
@@ -115,7 +123,7 @@ fn names(all: &[String], most: usize) -> (String, bool) {
     if all.len() <= most {
         return (all.join(", "), true);
     }
-    (format!("{} 밖에 {}개", all[..most].join(", "), all.len() - most), false)
+    (format!("{} 외 {}개", all[..most].join(", "), all.len() - most), false)
 }
 
 /// 지울 것들의 보일 이름과, 모두 도는 폴더 안의 것인지. 전체 경로는 안의 것이면 그 폴더부터, 밖의 것이면 집부터 적는다.
@@ -158,44 +166,65 @@ impl Item {
     }
 
     pub fn fact(&self) -> Fact {
+        use crate::ship::review::Destination::*;
+        if let Some(dest @ (Connect | Flight | Store)) = self.apple {
+            let line = match dest {
+                Connect => "앱 빌드를 애플에 전송해요. 심사 제출과 공개는 하지 않아요.",
+                Flight => "TestFlight용 빌드를 애플에 전송해요.",
+                _ => "App Store로 전송할 내용은 아래 명령에서 확인할 수 있어요.",
+            };
+            let says = vec![line.to_string()];
+            return Fact {
+                kind: "올리기".into(),
+                text: dest.label().into(),
+                ask: dest.question(),
+                inside: says.clone(),
+                says,
+                why: self.reason().filter(|_| !self.why.is_empty()),
+                grave: self.grave,
+                ..Fact::default()
+            };
+        }
         if let Some(steps) = self.read() {
-            return self.told(&steps);
+            return Fact { why: self.reason().filter(|_| !self.why.is_empty()), ..self.told(&steps) };
         }
         if let Some(mail) = mail(self) {
             return mail;
         }
         let (title, grave, ask) = (&self.title, self.grave, stem(&self.ask).map(|s| shall(&s)).unwrap_or_default());
-        let (line, why) = self.reason();
-        let kind = title.rsplit(' ').next().filter(|k| super::words::does(k).is_some()).unwrap_or("실행하기").to_string();
+        let (inside, why) = (self.rows(), self.reason());
+        let last = title.rsplit(' ').next().filter(|k| super::words::does(k).is_some()).unwrap_or("실행하기");
+        let kind = if self.ships() { "올리기" } else { last }.to_string();
         if self.shell().is_none() {
             let named = format!("'{} 해요.", tie(title, "'을", "'를"));
-            let inside: Vec<String> = line.into_iter().chain(why).collect();
             let says = std::iter::once(named.clone()).chain(inside.clone()).collect();
-            return Fact { kind, text: title.clone(), ask, named: Some(named), says, inside, grave, other: true, ..Fact::default() };
+            return Fact { kind, text: title.clone(), ask, named: Some(named), says, inside, why, grave, other: true, ..Fact::default() };
         }
-        let known = !["명령", "스크립트"].iter().any(|w| title.contains(w));
-        let named = known.then(|| format!("'{} 들어 있어요.", tie(title, "'이", "'가")));
+        let known = !["명령", "스크립트", "코드 실행"].iter().any(|w| title.contains(w));
+        let named = known.then(|| format!("명령에 '{} 포함돼 있어요.", tie(title, "'이", "'가")));
         // 공개 저장소라는 말 같은 알림은 못 풀어도 남긴다
-        let inside: Vec<String> = line.into_iter().chain(why).collect();
         if ask.is_empty() {
             let says = std::iter::once("명령 1개를 실행해요.".to_string()).chain(named.clone()).chain(inside.clone()).collect();
-            return Fact { kind: "실행하기".into(), text: "명령 실행하기".into(), named, says, inside, grave, blind: true, ..Fact::default() };
+            return Fact { kind: "실행하기".into(), text: "명령 실행하기".into(), named, says, inside, why, grave, blind: true, ..Fact::default() };
         }
-        Fact { kind, text: title.clone(), ask, named, says: inside.clone(), inside, grave, blind: true, ..Fact::default() }
+        Fact { kind, text: title.clone(), ask, ships: self.ships(), named, says: inside.clone(), inside, why, grave, blind: true, ..Fact::default() }
     }
 
-    /// 누르면 생기는 일 한 줄과 AI 가 적은 까닭. plop 이 읽은 것과 AI 의 말을 섞지 않는다.
-    fn reason(&self) -> (Option<String>, Option<String>) {
+    /// plop 이 읽은 줄들. 예전 기록에는 AI 의 말이 맨 앞에 붙어 있어 뗀다. plop 의 말 속에 같은 글이 있어도 그것은 plop 의 말이다.
+    fn rows(&self) -> Vec<String> {
         let why = self.why.trim_end_matches(['.', ' ']);
-        // AI 의 말은 늘 맨 앞에 붙어 있다. plop 의 말 속에 같은 글이 있어도 그것은 plop 의 말이다
-        let line = self.line.strip_prefix(why).filter(|l| l.is_empty() || l.starts_with('.')).map_or(&*self.line, |l| l.trim_start_matches('.')).to_string();
-        let line = Some(line.trim()).filter(|l| !l.is_empty()).map(dot);
-        let why = match why {
-            "" if self.ask.is_empty() => None, // 까닭을 적지 않던 때의 것이거나 결과 글에 적힌 올리기
-            "" => Some("AI가 까닭은 적지 않았어요.".into()),
-            w => Some(format!("AI가 적은 까닭: {w}.")),
-        };
-        (line, why)
+        let line = self.line.strip_prefix(why).filter(|l| l.is_empty() || l.starts_with('.')).map_or(&*self.line, |l| l.trim_start_matches('.'));
+        let line = line.lines().map(str::trim).filter(|l| !l.is_empty());
+        line.map(|l| if l.contains(": ") { l.to_string() } else { dot(l) }).collect()
+    }
+
+    /// 왜 하려 했는지 한 줄.
+    fn reason(&self) -> Option<String> {
+        match reason(&self.why, None).as_str() {
+            "" if self.ask.is_empty() || self.ships() => None, // 까닭을 적지 않던 때의 것이거나 결과 글에 적힌 올리기
+            "" => Some("AI가 이유를 적지 않았어요.".into()),
+            w => Some(format!("이유: {w}")),
+        }
     }
 
     /// 다 읽어 낸 명령.
@@ -204,7 +233,7 @@ impl Item {
         let (at, sure) = (place(&cwd), known(&cwd, self.job));
         let main = steps.iter().position(|s| !matches!(s, Step::Run(..)));
         let mut f =
-            Fact { full: true, grave: self.grave, cwd: cwd.clone(), kind: "실행하기".into(), text: "스크립트 돌리기".into(), ..Fact::default() };
+            Fact { full: true, grave: self.grave, cwd: cwd.clone(), kind: "실행하기".into(), text: "코드 실행하기".into(), ..Fact::default() };
         for (k, s) in steps.iter().enumerate() {
             match s {
                 Step::Push(p) => {
@@ -217,6 +246,8 @@ impl Item {
                     (f.full, f.grave) = (f.full && all && (sure || !here), true);
                     let from = if here { format!("{at} 폴더에서 ") } else { String::new() };
                     f.says.push(format!("{from}{} 지워요.", tie(&names, "을", "를")));
+                    let room = if here { at.as_str() } else { "" };
+                    f.tiles.extend(plain::parts(&plain::rows(&[("폴더", room), ("지울 항목", &names)], "")));
                     f.gone.extend(gone.iter().cloned());
                 }
                 Step::Run(name, args) => {
@@ -228,8 +259,10 @@ impl Item {
                         Some((true, Step::Push(_))) => "올리기 전에 ",
                         Some(_) => "지우기 전에 ",
                     };
-                    let with = if args.is_empty() { String::new() } else { format!("(붙인 값: {})", args.join(" ")) };
-                    f.says.push(format!("{when}{at} 폴더의 스크립트 {name}를 돌려요{with}."));
+                    let with = if args.is_empty() { String::new() } else { format!("(옵션: {})", args.join(" ")) };
+                    let line = format!("{when}{at} 폴더의 코드 파일 {name}를 실행해요{with}.");
+                    f.tiles.push(json!({"as": "note", "text": one_line(&line)})); // 폴더 이름이 이름표처럼 읽히지 않게 바로 한마디로 둔다
+                    f.says.push(line);
                 }
             }
         }
@@ -321,8 +354,7 @@ fn mail(x: &Item) -> Option<Fact> {
             return None;
         }
         let to = ["to", "cc", "bcc"].iter().filter(|k| truthy(&x.input[**k])).flat_map(|k| people(&x.input[*k])).collect();
-        let has = x.input.as_object().into_iter().flatten().any(|(k, v)| k.to_lowercase().contains("attach") && truthy(v));
-        (to, st(&x.input["subject"]).to_string(), if has { "있어요".into() } else { String::new() })
+        (to, st(&x.input["subject"]).to_string(), plain::attached(&x.input))
     };
     if to.is_empty() || to.iter().any(String::is_empty) {
         return None;
@@ -335,24 +367,106 @@ fn mail(x: &Item) -> Option<Fact> {
     }];
     if !files.is_empty() {
         says.push(format!("첨부: {files}."));
+    } else if x.input.as_object().into_iter().flatten().any(|(k, v)| k.to_lowercase().contains("attach") && truthy(v)) {
+        says.push("첨부 파일이 있어요.".into());
     }
+    let why = x.reason();
+    let parts = pieces(x, why.as_deref().unwrap_or(""));
     // 본문은 펼쳐야 보인다
-    Some(Fact { kind: "보내기".into(), text: "메일 보내기".into(), says, mail: true, ..Fact::default() })
+    Some(Fact { kind: "보내기".into(), text: "메일 보내기".into(), says, mail: true, why, parts, ..Fact::default() })
 }
 
-const PARTS: [(&str, &str); 5] = [("to", "받는 사람"), ("cc", "함께 받는 사람"), ("bcc", "숨은 받는 사람"), ("subject", "제목"), ("body", "본문")];
+/// 메일을 카드의 조각으로. 보내기 전에 다 읽을 수 있게 글을 줄이지 않고, 이름을 모르는 칸은 적힌 그대로 끝에 붙인다.
+/// 글이 어느 칸인지 모르면 빈 목록이고, 그때는 원문을 그대로 편다.
+fn pieces(x: &Item, why: &str) -> Vec<Value> {
+    let (mut rows, mut rest): (Vec<(&str, String)>, Vec<String>) = (vec![], vec![]);
+    let own = st(&x.input["what"]).split_once("\n\n").filter(|_| x.tool == MAIL);
+    if let Some((head, _)) = own {
+        for row in head.lines() {
+            match row.split_once("  ").filter(|(k, _)| plain::role(k).is_some()) {
+                Some((k, v)) => rows.push((k, v.into())),
+                None => rest.push(row.into()),
+            }
+        }
+    } else {
+        rows.extend(letter_headers(&x.input));
+        rest.extend(extra(&x.input));
+    }
+    let content = own.map_or_else(|| mail_body(&x.input), |o| o.1.to_owned());
+    let body = content.trim();
+    if x.tool == MAIL && own.is_none() {
+        return vec![];
+    }
+    let mut out = plain::parts(why);
+    // 제목은 한 줄로만 정리한다. 긴 제목도 본문과 함께 끝까지 읽을 수 있어야 한다.
+    for (k, v) in rows {
+        if k == "제목" && !v.trim().is_empty() {
+            out.push(json!({"as": "head", "label": k, "text": one_line(&v)}));
+        } else {
+            out.extend(plain::parts(&plain::rows(&[(k, &v)], "")));
+        }
+    }
+    if !out.iter().any(|p| p["as"] == "head" && p["label"] == "제목") {
+        out.push(json!({"as": "head", "label": "제목", "text": "제목 없음"}));
+    }
+    // 본문을 알 수 없는 형식은 제목과 주소만 나누고, 별도의 원문 보기를 유지한다.
+    if body.is_empty() {
+        return out;
+    }
+    out.push(json!({"as": "text", "label": "내용", "text": body, "whole": true}));
+    if !rest.is_empty() {
+        out.push(json!({"as": "raw", "label": "기타 항목", "text": rest.join("\n")}));
+    }
+    out
+}
 
-/// 메일을 사람이 읽는 꼴로. 이름을 모르는 칸도 빼지 않고 그대로 적는다.
+const PARTS: [(&str, &str); 6] = [("to", "받는 사람"), ("cc", "참조"), ("bcc", "숨은 참조"), ("subject", "제목"), ("attachments", "첨부"), ("body", "본문")];
+/// 본문 앞에 적는 칸의 수
+const HEADS: usize = PARTS.len() - 1;
+
+/// 이름을 아는 칸의 글. 주소나 파일이 묶음으로 적혀 있으면 그 이름만.
+fn called(v: &Value) -> String {
+    let named = |p: &Value| ["email", "filename", "name", "path"].iter().map(|k| st(&p[*k])).find(|t| !t.is_empty()).map(String::from);
+    match v {
+        Value::Array(l) => l.iter().map(|p| named(p).unwrap_or_else(|| raw(p))).collect::<Vec<_>>().join(", "),
+        Value::Null => String::new(),
+        v => named(v).unwrap_or_else(|| raw(v)),
+    }
+}
+
+fn raw(v: &Value) -> String {
+    v.as_str().map_or_else(|| plain::detail::fields("", v, &[]).join("\n"), String::from)
+}
+
+fn extra(input: &Value) -> impl Iterator<Item = String> {
+    let mut skip = PARTS.to_vec();
+    if !truthy(&input["body"]) {
+        skip.extend(HTML.map(|key| (key, "본문")));
+    }
+    plain::detail::fields("", input, &skip).into_iter()
+}
+
+const HTML: [&str; 4] = ["html", "htmlBody", "html_body", "bodyHtml"];
+
+fn mail_body(input: &Value) -> String {
+    if truthy(&input["body"]) {
+        return raw(&input["body"]);
+    }
+    let html = HTML.iter().map(|k| st(&input[*k])).find(|v| !v.is_empty()).unwrap_or("");
+    crate::reading::html::mail_text(html)
+}
+
+/// 일반 권한 카드도 마지막 확인과 같은 전송 항목을 쓴다. 본문은 여기서 읽지 않는다.
+pub(crate) fn letter_headers(input: &Value) -> impl Iterator<Item = (&str, String)> + '_ {
+    PARTS[..HEADS].iter().filter(|(k, _)| truthy(&input[*k])).map(|(k, name)| (*name, called(&input[*k])))
+}
+
+/// 주소·제목·본문은 그대로 두고 나머지 칸에는 쉬운 이름을 붙인다.
 pub fn letter(input: &Value) -> String {
-    let one = |v: &Value| match v {
-        Value::String(s) => s.clone(),
-        Value::Array(l) => l.iter().map(|p| p.as_str().map_or_else(|| p.to_string(), String::from)).collect::<Vec<_>>().join(", "),
-        v => v.to_string(),
-    };
-    let known = PARTS[..4].iter().filter(|(k, _)| truthy(&input[*k])).map(|(k, name)| format!("{name}: {}", one(&input[*k])));
-    let rest = input.as_object().into_iter().flatten().filter(|(k, _)| !PARTS.iter().any(|p| p.0 == *k)).map(|(k, v)| format!("{k}: {}", one(v)));
-    let body = Some(&input["body"]).filter(|b| truthy(b)).map(|b| format!("본문:\n{}", one(b)));
-    known.chain(rest).chain(body).collect::<Vec<_>>().join("\n")
+    let known = letter_headers(input).map(|(name, value)| format!("{name}: {value}"));
+    let text = mail_body(input);
+    let body = (!text.is_empty()).then(|| format!("본문:\n{text}"));
+    known.chain(extra(input)).chain(body).collect::<Vec<_>>().join("\n")
 }
 
 #[cfg(test)]

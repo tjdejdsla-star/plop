@@ -4,13 +4,13 @@ use crate::result::files::tests::{room, Room};
 use crate::store::{Finish, NewJob};
 use crate::testing::without_english;
 
-fn write(work: &Room, name: &str) -> String {
+pub(super) fn write(work: &Room, name: &str) -> String {
     std::fs::write(work.join("작업실/drafts").join(name), format!("<h1>{name}</h1>")).unwrap();
     format!("작업실/drafts/{name}")
 }
 
 /// 시안 둘을 낸 일.
-fn job(app: &A, work: &Room) -> i64 {
+pub(super) fn job(app: &A, work: &Room) -> i64 {
     let id = app
         .store
         .add_job(NewJob { title: "포스터 만들기".into(), raw: "포스터 만들어 줘".into(), status: "running".into(), ..Default::default() });
@@ -20,7 +20,7 @@ fn job(app: &A, work: &Room) -> i64 {
     id
 }
 
-fn end(app: &A, id: i64, text: &str) {
+pub(super) fn end(app: &A, id: i64, text: &str) {
     let j = app.store.job(id).unwrap();
     let mut fin = Finish { summary: Some("만들었어요.".into()), path: crate::result::digest(&j, text).fin.path, text: Some(text.into()) };
     read::finishing(app, &j, &mut fin);
@@ -34,7 +34,7 @@ fn seen(app: &A) -> Map<String, Value> {
     out
 }
 
-fn call(app: &A, id: i64, body: Value) -> Result<Value, (u16, String)> {
+pub(super) fn call(app: &A, id: i64, body: Value) -> Result<Value, (u16, String)> {
     let rq = Rq::new("POST", &format!("/jobs/{id}/pick"), Default::default(), body.to_string().into(), crate::http::Peer::Phone("t".into()));
     match crate::http::handle(app, rq) {
         Reply::Json(v) => Ok(v),
@@ -263,10 +263,113 @@ fn skipping_a_draft_via_pick_closes_and_restores_both_card_and_mine() {
 }
 
 #[test]
+fn job_detail_includes_drafts_for_inspector() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let mut d = json!({});
+    crate::result::done::job(&app, &app.store.job(id).unwrap(), &mut d, false);
+    assert_eq!(d["drafts"]["items"].as_array().map(Vec::len), Some(2));
+    assert_eq!(d["drafts"]["items"][0]["key"], "A");
+    assert_eq!(d["drafts"]["items"][1]["key"], "B");
+    assert_eq!(d["drafts"]["items"][1]["file"]["url"], format!("/jobs/{id}/draft/B"));
+    assert_eq!(d["card"]["files"].as_array().unwrap().len(), 2);
+    assert_eq!(d["card"]["files"][1]["url"], d["drafts"]["items"][1]["file"]["url"]);
+}
+
+#[test]
+fn drafts_keep_both_groups_and_the_report_after_closing() {
+    let work = room();
+    let app = work.app();
+    let s = &app.store;
+    let id = s.add_job(NewJob { title: "화면 시안".into(), raw: "두 화면 시안 각 3안".into(), status: "running".into(), ..Default::default() });
+    let main = write(&work, "비교.html");
+    let mut text = String::new();
+    for k in 'A'..='F' {
+        let group = if k < 'D' { "잠금 화면" } else { "모아보기" };
+        let path = write(&work, &format!("{k}.html"));
+        text.push_str(&format!("시안: {k} | 배치{k} | 설명 | {path} | 주제={group}\n"));
+    }
+    end(&app, id, &format!("{text}요약: 화면을 만들었어요.\n파일: {main}"));
+    let another = write(&work, "추가.html");
+    s.update_job(id, json!({"report": {"show_files":[{"path": "작업실/drafts/A.html"}, {"path": another}]}}));
+    let detail = || {
+        let mut d = json!({});
+        crate::result::done::job(&app, &s.job(id).unwrap(), &mut d, true);
+        d
+    };
+    assert_eq!(s.job(id).unwrap().s("path"), main);
+    let rec = || s.get(&key(id));
+    assert_eq!(picks(id, &rec()).len(), 3);
+    assert_eq!(picks(id, &rec())[0]["group"], "잠금 화면");
+    let active = seen(&app);
+    let picker = &active["done"][0]["drafts"];
+    assert_eq!(picker["items"].as_array().unwrap().len(), 3);
+    assert_eq!(picker["all_items"].as_array().unwrap().len(), 6);
+    assert_eq!(picker["items"][0]["key"], "A");
+    call(&app, id, json!({"skip":true})).unwrap();
+    let d = detail();
+    assert_eq!(d["drafts"]["state"], "closed");
+    assert_eq!(d["card"]["drafts"]["items"].as_array().unwrap().len(), 6);
+    assert_eq!(seen(&app)["done"][0]["drafts"]["items"].as_array().unwrap().len(), 6);
+    let rows = d["card"]["files"].as_array().unwrap().iter().filter(|f| !f["draft_key"].is_null()).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 6);
+    for (key, row) in ('A'..='F').zip(rows) {
+        let name = format!("{key}.html");
+        assert!(st(&row["name"]).starts_with(if key < 'D' { "잠금 화면" } else { "모아보기" }));
+        let rq = Rq::new("GET", st(&row["url"]), Default::default(), Default::default(), crate::http::Peer::Phone("t".into()));
+        assert!(matches!(crate::http::handle(&app, rq), Reply::File(f) if f.path.ends_with(&name)));
+    }
+    for show in [&d["show"], &d["card"]["show"]] {
+        let urls = show.as_array().unwrap().iter().map(|i| st(&i["url"])).collect::<Vec<_>>();
+        assert_eq!(urls, [format!("/jobs/{id}/file"), format!("/done/{id}/show/1")]);
+    }
+    call(&app, id, json!({"skip":false})).unwrap();
+    assert_eq!(call(&app, id, json!({"key":"B","note":"크게"})).unwrap()["pending"], true);
+    assert_eq!(s.job(id).unwrap().s("status"), "done");
+    assert_eq!(picks(id, &rec())[0]["group"], "모아보기");
+    assert_eq!(seen(&app)["done"][0]["drafts"]["items"][0]["key"], "D");
+    assert!(call(&app, id, json!({"key":"B"})).is_err());
+    let answer = call(&app, id, json!({"key":"F","note":"작게"})).unwrap();
+    assert_eq!(answer["picked"], "F");
+    assert_eq!(answer["say"], PICKED_PER_TOPIC);
+    assert_eq!(call(&app, id, json!({"skip":true})), Err((409, PICKED_PER_TOPIC.into())));
+    let j = s.job(id).unwrap();
+    for term in ["B.html", "F.html", "크게", "작게"] {
+        assert!(j.s("followup").contains(term));
+    }
+    assert_eq!(rec()["choices"], json!(["B", "F"]));
+    let mut snap = Map::new();
+    let mut list = d["show"].as_array().unwrap().clone();
+    snapshot(s, &j, &mut snap, &mut list);
+    assert_eq!(list.len(), 1);
+    let url = st(&snap["files"][0]["url"]);
+    assert_eq!(url, format!("/jobs/{id}/draft/report-1"));
+    assert_eq!(snap["files"][6]["draft_key"], "F");
+    let last = write(&work, "최종.html");
+    s.update_job(id, json!({"status":"running"}));
+    end(&app, id, &format!("요약: 마무리했어요.\n파일: {last}"));
+    let selection = "잠금 화면 · 배치B, 모아보기 · 배치F";
+    let out = seen(&app);
+    assert_eq!(out["done"][0]["from_drafts"]["selection"], selection);
+    assert_eq!(out["done"][1]["drafts"]["selection"], selection);
+    let mut final_job = json!({});
+    view::for_job(&app, &s.job(id).unwrap(), &mut final_job);
+    assert_eq!(final_job["from_drafts"]["selection"], selection);
+    let rq = Rq::new("GET", url, Default::default(), Default::default(), crate::http::Peer::Phone("t".into()));
+    assert!(matches!(crate::http::handle(&app, rq), Reply::File(f) if f.path.ends_with("비교.html")));
+}
+
+#[test]
 fn what_people_see_has_english() {
     let texts = [
+        PICKED_PER_TOPIC,
         "시안 3개를 나란히 보고 마음에 드는 하나를 눌러 주세요. 고르면 그 안으로 이어서 마무리해요.",
         "시안 3개를 만들었어요. 고르면 그 안으로 이어서 마무리해요.",
+        "이 시안이 마음에 들면 골라 주세요",
+        "시안을 보고 마음에 들면 눌러 주세요. 고르면 그 안으로 이어서 마무리해요.",
+        "새 시안을 만들었어요. 고르면 그 안으로 이어서 마무리해요.",
+        "이걸로 하기",
         "새 시안을 만들지 못했어요. 앞 시안에서 고를 수 있어요.",
         "고를 시안이 없어요.",
         "이미 A안으로 이어서 하고 있어요.",
@@ -279,4 +382,109 @@ fn what_people_see_has_english() {
         "시안을 다시 만들어요.",
     ];
     assert_eq!(without_english(texts), [""; 0]);
+}
+
+#[test]
+fn repeated_letters_do_not_merge_topics_or_repeat_a_file() {
+    let work = room();
+    let _app = work.app();
+    let mut text = String::new();
+    for title in ["모아보기", "잠금 화면"] {
+        for key in 'A'..='C' {
+            let p = write(&work, &format!("{title}-{key}.html"));
+            text.push_str(&format!("시안: {key} | {title} {key} | 기능 보기 | {p} | 주제={title}\n"));
+            text.push_str(&format!("시안: Z | 같은 파일 | {p} | 주제=기타\n"));
+        }
+    }
+    let rows = read::items(&text);
+    assert_eq!(rows.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), ["A", "B", "C", "D", "E", "F"]);
+    assert_eq!(rows[3].group, "잠금 화면");
+    assert!(rows[3].path.ends_with("-A.html"));
+    let mut rec = Rec { items: rows, ..Default::default() };
+    assert_eq!(rec.current().len(), 3);
+    assert!(!rec.choose(&rec.items[2].clone(), "첫째").unwrap());
+    assert_eq!(rec.current()[0].key, "D");
+    assert!(rec.choose(&rec.items[3].clone(), "둘째").unwrap());
+    assert_eq!(rec.notes, ["첫째", "둘째"]);
+}
+
+#[test]
+fn a_legacy_catalog_can_only_relabel_public_drafts_in_that_job() {
+    let work = room();
+    let app = work.app();
+    let id = job(&app, &work);
+    let make = |k: char| Item { key: k.to_string(), path: write(&work, &format!("{k}.html")), name: format!("{k}안"), ..Default::default() };
+    let rec = Rec {
+        round: 2,
+        state: "open".into(),
+        path: app.store.job(id).unwrap().s("path").into(),
+        items: ('D'..='F').map(make).collect(),
+        history: vec![Old { round: 1, items: ('A'..='C').map(make).collect(), ..Default::default() }],
+        ..Default::default()
+    };
+    let path = conf::drafts_dir().join(format!("플롭-{id}-시안묶음-2.json"));
+    let mut rows = ('A'..='F')
+        .map(|k| {
+            json!({"key":k,"group": if k < 'D' { "모아보기" } else { "잠금 화면" },
+                                           "name":format!("보기 {k}")})
+        })
+        .collect::<Vec<_>>();
+    let save = |rows: &[Value]| std::fs::write(&path, json!(rows).to_string()).unwrap();
+    save(&rows);
+    let catalog = groups::catalog(id, &rec).unwrap();
+    assert_eq!(catalog.len(), 6);
+    assert_eq!(catalog[0].group, "모아보기");
+    assert_eq!(catalog[3].group, "잠금 화면");
+    assert_eq!(catalog[0].path, rec.history[0].items[0].path);
+    rec.save(&app.store, id);
+    let current = seen(&app);
+    assert_eq!(current["done"][0]["drafts"]["items"].as_array().map(Vec::len), Some(3));
+    assert!(groups::catalog(id + 1, &rec).is_none());
+    let s = &app.store;
+    let card = || {
+        let mut d = json!({});
+        crate::result::done::job(&app, &s.job(id).unwrap(), &mut d, true);
+        d["card"].clone()
+    };
+    let resume = json!({"skip":false,"round":2,"shown":["A","B","C","D","E","F"]});
+    assert!(card()["drafts"]["resume"].is_null());
+    assert!(call(&app, id, resume.clone()).is_err());
+    call(&app, id, json!({"skip":true,"round":2})).unwrap();
+    let before = s.get(&key(id));
+    assert_eq!(card()["drafts"]["resume"], true);
+    assert_eq!(card()["next"][0]["id"], "resume_drafts");
+    assert_eq!(card()["next"][0]["body"], resume);
+    assert_eq!(card()["drafts"]["items"].as_array().unwrap().len(), 6);
+    for stale in [json!({"key":"F"}), json!({"skip":false,"round":2,"shown":["F"]}), json!({"skip":false,"round":1,"shown":["A","B","C","D","E","F"]})] {
+        assert!(call(&app, id, stale).is_err());
+    }
+    assert_eq!(s.get(&key(id)), before);
+    save(&rows[..5]);
+    assert!(call(&app, id, resume.clone()).is_err());
+    save(&rows);
+    call(&app, id, resume.clone()).unwrap();
+    assert!(call(&app, id, resume.clone()).is_err());
+    assert!(card()["drafts"]["resume"].is_null());
+    let current = || picks(id, &s.get(&key(id)));
+    assert_eq!(current().len(), 3);
+    assert_eq!(current()[0]["group"], "모아보기");
+    assert!(call(&app, id, json!({"key":"E"})).is_err());
+    assert_eq!(call(&app, id, json!({"key":"B","note":"밝게"})).unwrap()["pending"], true);
+    assert_eq!(current()[0]["group"], "잠금 화면");
+    call(&app, id, json!({"skip":true,"round":2})).unwrap();
+    assert_eq!(card()["drafts"]["resume"], true);
+    call(&app, id, resume.clone()).unwrap();
+    assert_eq!(current()[0]["group"], "잠금 화면");
+    assert_eq!(call(&app, id, json!({"key":"D"})).unwrap()["picked"], "D");
+    assert_eq!(s.get(&key(id))["choices"], json!(["B", "D"]));
+    assert!(call(&app, id, resume).is_err());
+    save(&rows[..5]);
+    assert!(groups::catalog(id, &rec).is_none());
+    rows[0]["key"] = json!("X");
+    save(&rows);
+    assert!(groups::catalog(id, &rec).is_none());
+    rows[0]["key"] = json!("A");
+    rows[0]["path"] = json!("another.html");
+    save(&rows);
+    assert!(groups::catalog(id, &rec).is_none());
 }

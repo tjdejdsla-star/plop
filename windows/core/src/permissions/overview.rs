@@ -7,14 +7,14 @@ use crate::util::cut;
 use crate::work;
 use serde_json::{json, Map, Value};
 
-const KEEPS: &[&str] = &["지우기(정리대기로 옮겨요)", "비밀 파일", "운영 서버 고치기", "Claude·plop·바깥 연결 끄기"];
-const SUPER_KEEPS: &[&str] = &["원본 삭제·인증 정보", "운영 서버·보안 설정 변경", "결제·외부 전송", pc!("PC 접근 권한")];
-const MODE_WORDS: &[(&str, &str)] = &[("allow", "허용"), ("remember", "처음만 묻기"), ("ask", "늘 묻기"), ("block", "허용 안 함")];
+const KEEPS: &[&str] = &["지우기(정리대기로 옮겨요)", "비밀 파일", "운영 서버 고치기", "Claude·plop·원격 연결 끄기"];
+const SUPER_KEEPS: &[&str] = &["원본 삭제·인증 정보", "운영 서버·보안 설정 변경", "결제·중요한 외부 전송", pc!("PC 접근 권한")];
+const MODE_WORDS: &[(&str, &str)] = &[("allow", "허용"), ("remember", "처음만 묻기"), ("ask", "항상 묻기"), ("block", "허용 안 함")];
 const GROUPS: &[(&str, &[&str])] = &[
     ("읽기·찾기", &["read_out", "web", "tools"]),
     ("파일 고치기", &["write_work", "write_shop", "write_out"]),
     ("실행·앱", &["command", "apps", "press", "install", "tweak"]),
-    ("바깥으로", &["send"]),
+    ("외부 전송", &["send"]),
     (pc!("plop·PC·서버"), &["system", "hub", "servers"]),
     ("비밀·지우기", &["secret", "delete"]),
 ];
@@ -22,8 +22,8 @@ const GROUPS: &[(&str, &[&str])] = &[
 const ALLOW_LEVELS: &[(&str, &str, &str, &str)] = &[
     ("off", "끔", "아래 종류별 설정대로 물어요.", ""),
     ("all", "일반 작업", "파일 읽기와 고치기, 프로그램 실행, 인터넷 검색은 묻지 않아요. 나머지는 아래 설정대로 물어요.", ""),
-    ("most", "대부분", pc!("설치, 바깥으로 보내기, PC 깊은 설정만 묻고 나머지는 묻지 않아요. 지우기는 정리대기로 옮기고 비밀 파일과 운영 서버는 고치지 않아요."), pc!("대부분을 켜면 plop 의 AI 가 파일 고치기, 프로그램 실행, plop 자신 고치기, 화면 누르기까지 묻지 않고 해요. 설치, 바깥으로 보내기, PC 깊은 설정만 여쭤봐요.")),
-    ("every", "전부", pc!("묻지 않고 끝까지 해요. 지우기는 정리대기로 옮기고, 비밀 파일·운영 서버 고치기·결제·Claude 끄기는 묻지 않고 하지 않아요. PC 앞에서 직접 하셔야 하는 것만 알려요."), pc!("전부를 켜면 plop 의 AI 가 프로그램 설치, 바깥으로 보내기(git push, 메일), PC 설정 바꾸기, plop 밖 Claude 세션의 허락까지 묻지 않고 바로 해요. 되돌리기 어려운 일도 있어요. 지우기는 정리대기로 옮기고, 비밀 파일·운영 서버 고치기·결제·Claude 끄기는 하지 않아요. 믿고 맡길 때만 켜 주세요.")),
+    ("most", "대부분", pc!("설치, 외부 전송, PC 시스템 설정만 묻고 나머지는 묻지 않아요. 지울 파일은 정리대기로 옮기고 비밀 파일과 운영 서버는 고치지 않아요."), pc!("대부분을 켜면 plop 의 AI 가 파일 고치기, 프로그램 실행, plop 고치기, 화면 누르기까지 묻지 않고 해요. 설치, 외부 전송, PC 시스템 설정만 물어봐요.")),
+    ("every", "전부", pc!("묻지 않고 끝까지 해요. 지울 파일은 정리대기로 옮기고, 비밀 파일·운영 서버 고치기·결제·Claude 끄기는 하지 않아요. PC 앞에서 직접 하셔야 하는 것만 알려 드려요."), pc!("전부를 켜면 plop 의 AI 가 프로그램 설치, 외부 전송(메일 발송, 파일 업로드 등), PC 설정 바꾸기, plop 에서 시작하지 않은 Claude 세션의 권한 요청까지 묻지 않고 바로 처리해요. 되돌리기 어려운 작업도 있어요. 지울 파일은 정리대기로 옮기고, 비밀 파일·운영 서버 고치기·결제·Claude 끄기는 하지 않아요. 믿고 맡길 때만 켜 주세요.")),
 ];
 
 pub fn wait_min(c: &Value) -> i64 {
@@ -93,7 +93,7 @@ pub fn overview(c: &Value) -> Value {
         "level_entries": scope("perm_entries"),
         "supermode": {"on": level == Level::Super, "threads": supers("perm_threads"), "jobs": supers("perm_jobs"), "keeps": SUPER_KEEPS},
         "custom": !same(if wide { "none" } else { "normal" }),
-        "super": {"on": level == Level::Super, "label": "Super", "desc": "하는 동안 묻지 않고 끝까지 해요. 원본에 넣기, 원본 삭제, 외부 전송은 다 한 뒤 한 번에 여쭤봐요.",
+        "super": {"on": level == Level::Super, "label": "Super", "desc": "묻지 않고 끝까지 진행해요. 꼭 필요한 것만 마지막에 한 번에 확인해요.",
             "warn": "다른 폴더의 파일도 수정하고 프로그램을 실행할 수 있어요. 모든 변경을 되돌릴 수 있는 건 아니에요.",
             "keeps": SUPER_KEEPS},
         "modes": [{"id": "allow", "label": "항상 허용"}, {"id": "remember", "label": "처음 한 번만 묻기"}, {"id": "ask", "label": "매번 묻기"}, {"id": "block", "label": "금지"}],
@@ -164,7 +164,7 @@ fn narrow(v: &Value, key: &str, name: &str, cap: usize, mut t: Map<String, Value
         _ => String::new(),
     };
     if id.is_empty() {
-        return Err(format!("{key} 는 {{\"{name}\": …, \"level\": …}} 꼴이어야 해요."));
+        return Err(format!("{key} 는 {{\"{name}\": …, \"level\": …}} 형식이어야 해요."));
     }
     let id = cut(&id, 120);
     match v["level"].as_str().unwrap_or("") {

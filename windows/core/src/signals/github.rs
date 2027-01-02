@@ -18,7 +18,7 @@ const LIMIT: Duration = Duration::from_secs(25);
 /// 본 것을 이만큼만 기억한다
 const SEEN: usize = 1500;
 const BROKEN: [&str; 3] = ["failure", "timed_out", "startup_failure"];
-pub(super) const NO_GH: &str = pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 지켜볼 수 있어요.");
+pub(super) const NO_GH: &str = pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 설치하고 로그인하면 지켜볼 수 있어요.");
 pub(super) const NO_LOGIN: &str = "gh 로 GitHub 에 로그인돼 있지 않아요. 명령 창에서 gh auth login 을 해 주세요.";
 /// gh 는 로그인이 필요하면 이 번호로 끝난다
 const NEEDS_LOGIN: i32 = 4;
@@ -28,7 +28,7 @@ pub fn ask(path: &str) -> Result<Value, String> {
     let gh = proc::find(&name, &["C:/Program Files/GitHub CLI".into()]).ok_or(NO_GH)?;
     let mut cmd = Command::new(gh);
     cmd.args(["api", path]).env("GH_PROMPT_DISABLED", "1").env("GH_NO_UPDATE_NOTIFIER", "1");
-    let o = proc::output(&mut cmd, None, LIMIT).map_err(|_| format!("GitHub 가 {}초 넘게 답이 없어 이번엔 건너뛰었어요(시간 넘김)", LIMIT.as_secs()))?;
+    let o = proc::output(&mut cmd, None, LIMIT).map_err(|_| format!("GitHub 가 {}초 넘게 답이 없어 이번엔 건너뛰었어요(시간 초과)", LIMIT.as_secs()))?;
     match o.code {
         0 => Ok(parse(&o.out)),
         NEEDS_LOGIN => Err(NO_LOGIN.into()),
@@ -207,7 +207,7 @@ fn settle(app: &A, repo: &Repo, flows: &BTreeMap<String, Flow>) {
         let d = old.json("detail");
         let (of, run) = (st(&d["of"]), int(&d["run"]));
         if run > 0 && !of.ends_with(&format!(" {}", repo.branch)) {
-            card::resolve(&app.store, old.s("key"), "다른 곳에서 손보는 가지라 카드를 내렸어요.", None);
+            card::resolve(&app.store, old.s("key"), "다른 곳에서 작업 중인 브랜치라 카드를 내렸어요.", None);
         } else if run > 0 && flows.get(of).is_some_and(|f| f.passed >= run) {
             card::resolve(&app.store, old.s("key"), "그 뒤에 한 실행이 성공해서 카드를 내렸어요.", None);
         }
@@ -250,7 +250,7 @@ fn failed(app: &A, repo: &Repo, (last, r): (&Value, &Value), quiet: f64) {
             source: "github",
             key: format!("github:{id}"),
             title: format!("{name} 빌드 실패"),
-            ask: format!("{name} 저장소의 원본({branch})에서 '{flow}' 실행이 실패했는데 {long} 넘게 아무도 손대지 않았어요. 원인을 찾아 고쳐 볼까요?"),
+            ask: format!("{name} 저장소의 기본 브랜치({branch})에서 '{flow}' 실행이 실패했는데 {long} 넘게 해결되지 않았어요. 원인을 찾아 고쳐 볼까요?"),
             task: format!(
                 "GitHub {full} 저장소의 원본 가지 {branch} 에서 '{flow}' 실행이 실패했어요(커밋 {}, {url}). 먼저 gh 로 그 뒤에 성공한 실행이 있는지, \
                  다른 AI 나 사람이 이미 고치고 있는지(열린 PR, 새로 올라온 가지) 보고, 그렇다면 고치지 말고 그렇게 알려 주세요. \

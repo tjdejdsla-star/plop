@@ -81,7 +81,7 @@ impl Rpc {
             (true, false) => Some(In::Tell { method, params }),
             (false, false) => Some(In::Ask { id, method, params }),
             (false, true) => {
-                let why = |e: &Value| head(e["message"].as_str().unwrap_or("까닭을 알려 주지 않았어요"), 600);
+                let why = |e: &Value| head(e["message"].as_str().unwrap_or("이유를 알려 주지 않았어요"), 600);
                 Some(In::Answer(int(&id), if m["error"].is_null() { Ok(m["result"].take()) } else { Err(why(&m["error"])) }))
             }
         }

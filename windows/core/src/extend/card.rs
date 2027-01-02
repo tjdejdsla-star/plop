@@ -97,8 +97,8 @@ pub fn needs(s: &Store, threads: &[i64]) -> HashMap<i64, Value> {
 fn need(c: &Row) -> Value {
     let step = match c.s("kind") {
         "connect" => "연결하기",
-        "add" => "붙일지 고르기",
-        "update" => "새 판 받을지 고르기",
+        "add" => "추가할지 고르기",
+        "update" => "업데이트할지 고르기",
         "import" => "옮길 것 고르기",
         _ => "고르기",
     };

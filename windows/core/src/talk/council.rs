@@ -45,11 +45,34 @@ fn matters(route: &Value, it: &Value, said: &str) -> bool {
     }
 }
 
+/// 받은 글과 그 가운데 이 일의 몫. 글 전체만 보이면 따로 나눈 일을 빠진 것으로 알고 이 계획에 더한다.
+pub(super) struct Share {
+    pub text: String,
+    pub own: String,
+    /// 같은 글에서 따로 맡긴 일들
+    pub others: Vec<String>,
+}
+
+impl Share {
+    pub(super) fn show(&self) -> String {
+        let same = |a: &str, b: &str| a.split_whitespace().eq(b.split_whitespace());
+        if self.others.is_empty() && same(&self.own, &self.text) {
+            return self.text.clone();
+        }
+        let others: String = self.others.iter().map(|o| format!("\n- {}", one_line(o))).collect();
+        let others = if others.is_empty() { others } else { format!("\n\n[이 글에서 이미 따로 맡긴 일 - 이 계획에 넣지 않는다]{others}") };
+        format!(
+            "{}\n\n[이 계획이 맡은 몫]\n{}{others}\n\n(계획에는 맡은 몫만 담는다. 글의 나머지는 사정과 조건을 읽는 데만 쓰고, 거기 든 다른 부탁은 빠진 것으로 보지 않는다. \
+             제목, 지시문, 미션, 통과 기준에 다른 부탁이 섞여 있으면 뺀다.)",
+            self.text, self.own
+        )
+    }
+}
+
 /// 함께 볼 계획 하나.
 pub(super) struct Talk {
     pub it: Value,
-    /// 받은 글
-    pub text: String,
+    pub share: Share,
     /// 미션으로 나눠도 되나
     pub split: bool,
     /// 계획을 세운 AI 와 모델
@@ -132,7 +155,7 @@ impl Talk {
         s.update_job_quiet(id, json!({"council": {"plan": seen}}));
         let (by, changes) = (st(&seen["by"]), st(&seen["changes"]));
         if !by.is_empty() {
-            let what = if changes.is_empty() { " (고친 것 없음).".into() } else { format!(": {changes}") };
+            let what = if changes.is_empty() { " (변경 없음).".into() } else { format!(": {changes}") };
             s.note_quiet(id, &format!("{} 계획을 함께 봤어요{what}", route::words::ga(by)));
         } else if let Some(why) = seen["skipped"].as_str() {
             s.note_quiet(id, why);
@@ -141,7 +164,7 @@ impl Talk {
 
     /// 다른 AI 가 본 계획과, 누가 무엇을 고쳤는지. 답이 이상하면 처음 계획 그대로.
     fn look(&self, app: &A, j: &Row) -> (Value, Value) {
-        let asked = ASKED.is_match(&self.text);
+        let asked = ASKED.is_match(&self.share.text);
         let Some(c) = work::second(app, j, self.planner.0.name(), asked) else {
             return (self.it.clone(), json!({"skipped": "함께 볼 다른 큰 AI 가 없어서 계획은 혼자 세웠어요."}));
         };
@@ -163,17 +186,17 @@ impl Talk {
     /// 계획을 보여 주고 고칠 곳을 고치게 한다.
     fn check(&self, other: &Seat) -> Option<(Value, String)> {
         let ask = prompts::read("council_plan.md").replace("{planner}", &self.planner.0.label());
-        other.ask(&ask.replace("{plan}", &pretty(&self.parts(&self.it))).replace("{text}", &self.text))
+        other.ask(&ask.replace("{plan}", &pretty(&self.parts(&self.it))).replace("{text}", &self.share.show()))
     }
 
     /// 계획을 보지 않고 따로 세우게 한 뒤, 처음 세운 AI 가 둘을 합친다.
     fn apart(&self, other: &Seat) -> Option<(Value, String)> {
         let mine = self.parts(&self.it);
         let keys = mine.as_object()?.keys().cloned().collect::<Vec<_>>().join(", ");
-        let (theirs, _) = other.ask(&prompts::read("council_solo.md").replace("{keys}", &keys).replace("{text}", &self.text))?;
+        let (theirs, _) = other.ask(&prompts::read("council_solo.md").replace("{keys}", &keys).replace("{text}", &self.share.show()))?;
         let (ai, model) = &self.planner;
         let ask = prompts::read("council_merge.md").replace("{a_name}", &ai.label()).replace("{b_name}", &other.ai.label());
-        let ask = ask.replace("{a}", &pretty(&mine)).replace("{b}", &pretty(&self.parts(&theirs))).replace("{text}", &self.text);
+        let ask = ask.replace("{a}", &pretty(&mine)).replace("{b}", &pretty(&self.parts(&theirs))).replace("{text}", &self.share.show());
         Seat { ai, model, ..*other }.ask(&ask)
     }
 
@@ -187,7 +210,7 @@ impl Talk {
             out["checks"] = self.it["checks"].clone();
         }
         let who = |v: &Value| v["missions"].as_array().into_iter().flatten().filter_map(|m| m["who"].as_str().map(String::from)).collect::<BTreeSet<_>>();
-        named::mark(std::slice::from_mut(&mut out), &self.text);
+        named::mark(std::slice::from_mut(&mut out), &self.share.text);
         if who(&out) != who(&self.it) {
             out["missions"] = self.it["missions"].clone();
         }

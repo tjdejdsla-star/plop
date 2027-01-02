@@ -61,10 +61,10 @@ pub fn merge(app: &A, id: i64) -> Value {
     let title = app.store.job(id).map(|j| j.s("title").to_string()).unwrap_or_default();
     let (sum, _) = gather(app, id, &title, "", Which::Hand(None));
     let put = sum.merged.iter().map(|(name, n)| format!("{name} 원본에 합쳤어요(파일 {n}개)."));
-    let held = sum.held.iter().map(|(name, why)| format!("{name} 는 {why}."));
+    let held = sum.held.iter().map(|(name, why)| format!("{name}: {why}."));
     let clash = sum.clash.iter().map(|(name, files)| {
         let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
-        format!("{name} 는 다른 작업과 겹쳐서 못 합쳤어요({shown}). '이어서 말하기'로 겹침을 풀게 할 수 있어요.")
+        format!("{name}: 다른 작업과 충돌해서 합치지 못했어요({shown}). '이어서 말하기'로 충돌을 해결하게 할 수 있어요.")
     });
     // 안 된 것을 앞에 둔다. 화면은 첫 줄만 보인다
     let lines: Vec<String> = held.chain(clash).chain(put).collect();
@@ -92,7 +92,7 @@ pub fn recount(app: &A, id: i64) {
 fn flip(app: &A, rq: &Rq, again: bool) -> Res {
     let id = still(app, rq)?;
     let (out, status) = turn(app, id, again);
-    let (good, back) = if again { ("원본에 다시 넣었어요", "undo") } else { ("원본에서 되돌렸어요", "redo") };
+    let (good, back) = if again { ("원본에 다시 합쳤어요", "undo") } else { ("원본에서 되돌렸어요", "redo") };
     let ok = out.failed.is_empty();
     let say = out.failed.first().map_or(good, String::as_str).to_string();
     let v = json!({"ok": ok, "done": out.done, "failed": out.failed, "py": false, "status": status});
@@ -107,7 +107,7 @@ fn turn(app: &A, id: i64, again: bool) -> (undo::Undone, Value) {
         (out, rec.status())
     });
     card::withdraw(app, id);
-    let name = if again { "다시 넣기" } else { "되돌리기" };
+    let name = if again { "다시 합치기" } else { "되돌리기" };
     for m in out.done.iter().chain(&out.failed) {
         app.store.note_quiet(id, &format!("{name}: {m}"));
     }
@@ -115,13 +115,13 @@ fn turn(app: &A, id: i64, again: bool) -> (undo::Undone, Value) {
     (out, status)
 }
 
-/// 원본에 넣은 것이 있으면 되돌린다 → (된 것, 안 된 것).
+/// 원본에 합친 것이 있으면 되돌린다 → (된 것, 안 된 것).
 pub fn take_back(app: &A, id: i64) -> (Vec<String>, Vec<String>) {
     if !super::mark(app, id).can_undo {
         return Default::default();
     }
     if super::active(app, id) {
-        return (vec![], vec![format!("일 #{id} 이 아직 멈추지 않아서 원본에 넣은 것을 되돌리지 못했어요")]);
+        return (vec![], vec!["작업이 아직 멈추지 않아서 원본에 합친 내용을 되돌리지 못했어요".into()]);
     }
     let out = turn(app, id, false).0;
     (out.done, out.failed)
@@ -158,7 +158,7 @@ fn drop(app: &A, rq: &Rq) -> Res {
     let branch = d["branch"] == true;
     let (n, stuck, status) = put_away(app, id, branch);
     card::withdraw(app, id);
-    let words = stuck.unwrap_or_else(|| if n > 0 { "자리에 둔 것을 합치지 않고 버렸어요." } else { "버릴 자리가 없어요." }.into());
+    let words = stuck.unwrap_or_else(|| if n > 0 { "변경 내용을 합치지 않고 버렸어요." } else { "버릴 변경 내용이 없어요." }.into());
     app.store.note_quiet(id, &words);
     Ok(said(app, id, json!({"ok": n > 0, "status": status}), &words, if n > 0 && !branch { "back" } else { "" }))
 }
@@ -176,10 +176,10 @@ fn restore(app: &A, id: i64) -> Res {
         (n, rec.status())
     });
     if n == 0 {
-        return bad(409, "되살릴 것이 없어요.");
+        return bad(409, "복원할 내용이 없어요.");
     }
-    app.store.note_quiet(id, "버린 것을 되살렸어요.");
-    Ok(said(app, id, json!({"ok": true, "status": status}), "버린 것을 되살렸어요", ""))
+    app.store.note_quiet(id, "버린 변경 내용을 복원했어요.");
+    Ok(said(app, id, json!({"ok": true, "status": status}), "버린 변경 내용을 복원했어요", ""))
 }
 
 fn clean(app: &A, rq: &Rq) -> Res {

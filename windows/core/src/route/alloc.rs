@@ -348,9 +348,9 @@ impl<'a> Walk<'a> {
                 let up = top as i64 - self.step as i64;
                 self.step = top;
                 let t = if r.feel {
-                    "어렵고 섬세한 설계·디자인이라 가장 센 단계로"
+                    "어렵고 섬세한 설계·디자인이라 가장 높은 단계로"
                 } else {
-                    "어렵고 큰 설계·판단이라 가장 센 단계로"
+                    "어렵고 큰 설계·판단이라 가장 높은 단계로"
                 };
                 if up != 0 {
                     self.note("top", t, up);
@@ -422,9 +422,9 @@ impl<'a> Walk<'a> {
         self.step = (self.step.max(self.base) + self.redo as usize).min(limit).min(self.last);
         if self.step > was {
             let t = if self.redo == 1 {
-                "앞 결과가 모자라 다시 하는 일이라 한 단계 올려".to_string()
+                "이전 결과가 부족해 다시 하는 일이라 한 단계 올려".to_string()
             } else {
-                format!("앞 결과가 모자라 {}번째 다시 하는 일이라 더 올려", self.redo)
+                format!("이전 결과가 부족해 {}번째 다시 하는 일이라 더 올려", self.redo)
             };
             let d = self.step as i64 - was as i64;
             self.note("redo", t, d);

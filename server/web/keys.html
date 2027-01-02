@@ -37,7 +37,7 @@ button.b.quiet{border-color:transparent;color:var(--sub)}
 <body>
 <main>
   <h1>키 보관소</h1>
-  <p class="lead">AI 는 키를 빌려 쓰기만 하고 볼 수는 없어요. 키는 이 Mac 의 열쇠고리에만 있어요.</p>
+  <p class="lead">AI 는 키를 빌려 쓰기만 하고 볼 수는 없어요. 키는 이 Mac 의 키체인에만 저장돼요.</p>
   <div class="seg" role="tablist">
     <button class="on" data-t="keys">키</button>
     <button data-t="add">맡기기</button>
@@ -87,7 +87,7 @@ async function api(body) {
 
 function draw(d) {
   const st = $("#state");
-  const warn = !d.helper ? "키 보관소 도우미가 없어요. 설치를 다시 해 주세요." : d.locked ? "Mac 열쇠고리가 잠겨 있어요. Mac 에 로그인하면 키를 다시 쓸 수 있어요." : "";
+  const warn = !d.helper ? "키 보관소 도우미가 없어요. 설치를 다시 해 주세요." : d.locked ? "Mac 키체인이 잠겨 있어요. Mac 에 로그인하면 키를 다시 쓸 수 있어요." : "";
   st.hidden = !warn; st.textContent = warn;
   const L = $("#list");
   if (!d.keys.length) { L.innerHTML = '<div class="empty">맡긴 키가 없어요. 맡기기에서 넣거나, 옛 파일에서 옮겨 주세요.</div>'; }
@@ -103,7 +103,7 @@ function draw(d) {
       <div class="edit">
         <label>쓸 수 있는 곳 <input data-f="hosts" value="${esc(k.hosts.join(", "))}"></label>
         <label>빌려줄 때 <select data-f="ask">${Object.entries(ASK).map(([v, t]) => `<option value="${v}" ${v === k.ask ? "selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label>키를 붙이는 자리 <select data-f="auth">${Object.entries(AUTH).map(([v, t]) => `<option value="${v}" ${v === k.auth ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>키를 넣는 위치 <select data-f="auth">${Object.entries(AUTH).map(([v, t]) => `<option value="${v}" ${v === k.auth ? "selected" : ""}>${t}</option>`).join("")}</select></label>
         <label>한 달 한도(번, 0 은 없음) <input data-f="limit" type="number" min="0" value="${k.limit || 0}"></label>
         <div class="btns"><button class="b dark" data-act="save">저장</button><button class="b" data-act="remove">보관소에서 빼기</button></div>
         <div class="msg"></div>
@@ -111,7 +111,7 @@ function draw(d) {
   }).join("");
   const O = $("#oldlist");
   const waiting = d.old_waiting || [], plain = d.plain || [];
-  O.innerHTML = `<div class="note">예전에는 키를 파일로 두었어요. 옮기면 열쇠고리로 들어가고, 옮긴 뒤에는 평문 사본을 지워도 plop 이 그대로 돌아요.</div>` +
+  O.innerHTML = `<div class="note">예전에는 키를 파일에 저장했어요. 옮기면 키체인에 저장되고, 옮긴 뒤에는 평문 사본을 지워도 plop 이 그대로 작동해요.</div>` +
     (waiting.length ? `<div class="row"><div class="top"><div><span class="name">옮길 파일 ${waiting.length}개</span><div class="meta">${esc(waiting.join(", "))}</div></div>
       <button class="b dark" id="mig">옮기기</button></div></div>` : "") +
     (plain.length ? `<div class="row"><div class="top"><div><span class="name">남은 평문 사본 ${plain.length}개</span>

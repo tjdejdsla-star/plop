@@ -136,7 +136,7 @@ impl Book {
             os::secret_del(ACCOUNTS);
             return Ok(());
         }
-        let raw = serde_json::to_vec(self).map_err(|_| Trouble::new("Google 연결 정보를 적지 못했어요."))?;
+        let raw = serde_json::to_vec(self).map_err(|_| Trouble::new("Google 연결 정보를 저장하지 못했어요."))?;
         os::secret_set(ACCOUNTS, &raw).map_err(|_| Trouble::new(pc!("자격 증명 관리자에 Google 연결 정보를 저장하지 못했어요.")))
     }
 

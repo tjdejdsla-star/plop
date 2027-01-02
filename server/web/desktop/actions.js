@@ -94,12 +94,13 @@ async function action(b,e){
   case 'full-result':auxiliary('made',()=>openJobResult(job),{title:madeOwner(job)?.title||'결과',one:true});break;
   case 'look':inRoom()&&id&&b.closest('#messages,#activity')?openBeside(id):look(d);break;
   case 'pick-shown':pickSet()?.pick(+d.i);break;
+  case 'select-output':chooseOutput(+d.i||0);break;
   case 'beside':openBeside(id);break;
   case 'beside-back':besideBack();break;
   case 'beside-big':visit('',id);break;
   case 'beside-ends':X.ends=!X.ends;renderBeside();break;
   case 'beside-send':await sendBeside();break;
-  case 'work-stop':case 'work-on':await pauseWork(doing(),a==='work-stop');break;
+  case 'work-stop':case 'work-on':if(!taskLine.pick(X.thread)&&doing())await pauseWork(doing(),a==='work-stop');break;
   case 'listen':listen();break;
   case 'send':if(b.dataset.phrase)sendDesktopReply(b);else await sendRequest();break;
   case 'request-mode':permissionPicker();break;
@@ -148,12 +149,11 @@ async function action(b,e){
   case 'details':await details(job);break;
   case 'inspect-tab':showPanel(d.tab);break;
   case 'meta':popup('meta','작업 정보',metadata());break;
-  case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 계속 띄워 둬요':'고정을 풀었어요');break;
+  case 'pin':X.pin=!X.pin;renderInspector();message(X.pin?'이 결과를 위에 고정해요':'고정을 해제했어요');break;
   case 'reload-panel':await loadPanel(false,true);break;
   case 'resize-preview':X.device=d.key;write('device',X.device);layout();renderFooter();break;
   case 'locate':X.locate=!X.locate;markHere();break;
   case 'compare':X.compare=!X.compare;layout();renderInspector();break;
-  case 'shot':X.shot=(X.shot+1)%X.panel.shots.length;renderInspector();break;
   case 'change':X.file=X.tab==='changes'&&X.file===d.i?'':d.i;if(X.tab==='changes')redrawChanges();else showPanel('changes',false);break;
   case 'checked':toggleCheck(+d.i);break;
   case 'issue':addText(d.url);break;
@@ -178,7 +178,7 @@ async function action(b,e){
   case 'stop-port':await portStop(d.port);break;
   case 'term-write':terminalWrite();break;
   case 'term-interrupt':shell?.type('\x03');break;
-  case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>돌고 있는 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;
+  case 'term-stop':popup('end-term','터미널을 종료할까요?','<p>실행 중인 명령도 함께 멈춰요.</p>',dialogActions('stop-term','종료'));break;
   case 'stop-term':if(X.term)await post('/term/'+encodeURIComponent(X.term)+'/close',{});X.term=null;await loadTerms();break;
   case 'dismiss':dismiss();break
  }
@@ -191,6 +191,7 @@ function setupEvents(){
  let beside=false;   // 글을 끌어 고르다 말풍선 밖에서 놓은 것은 다른 곳을 누른 것이 아니다
  addEventListener('pointerdown',e=>{beside=!e.button&&sayOut()&&besideSay(e)},true);
  addEventListener('click',e=>{if(beside&&sayOut()&&besideSay(e))sayAtHome('');beside=false},true);
+ digRowGestures(ui,id=>{const item=digOf(id);if(item)memoDrop(item)});
  ui.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-do]');if(e.target===q('#layer')){dismiss();return}
   if(!b||b.disabled||b.dataset.doing)return;
@@ -233,8 +234,9 @@ function setupEvents(){
  /* 붙여 넣은 그림과 파일은 작성칸이 받는다. 빈 곳을 눌러 초점이 없어도. 엑셀처럼 글과 그림을 함께 담아 두는 것은 글로 붙는다 */
  doc.addEventListener('paste',e=>{
   const kept=e.clipboardData,el=ui.activeElement,elsewhere=el&&el.id!=='entry'&&(el.matches('input,textarea')||shell?.pre.contains(el));
-  if(!X.on||X.tool||X.popup||X.aux||S.settingsOpen||elsewhere||!kept?.files.length||kept.getData('text/plain'))return;
-  e.preventDefault();addFiles(kept.files)
+  if(e.defaultPrevented||!X.on||X.tool||X.popup||X.aux||S.settingsOpen)return;
+  if(el?.id==='beside-entry')attPaste(e,()=>message('사진은 스레드를 열고 붙여 주세요'));   // 옆칸 답장은 첨부를 받지 않는다
+  else if(!elsewhere&&kept)attPaste(e,addFiles)
  });
  const box=q('#chat');
  box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();box.classList.add('hovering')}};
@@ -243,7 +245,16 @@ function setupEvents(){
  const log=q('#log');log.addEventListener('scroll',()=>{if(log.clientHeight===X.tall)followEnd()},{passive:true});   // 창의 높이가 막 바뀌었으면 아래에서 본다
  for(const own of ['wheel','pointerdown','keydown'])log.addEventListener(own,()=>{X.going=null},{passive:true});
  log.addEventListener('scrollend',towardTurn);   // 굴리던 힘이 남아 가던 길이 끊겼으면 이어서 간다
- new ResizeObserver(()=>{if(X.ended)log.scrollTop=log.scrollHeight;followEnd()}).observe(log);   // 끝을 보고 있었으면 창이 낮아지거나 작성칸이 커져도 끝을 본다
+ new ResizeObserver(messageHeightChanged).observe(q('#messages'));
+ log.addEventListener('foldroom',followEnd);   // 접은 자리를 다 잡은 뒤 끝을 다시 잰다
+ // 카드가 누름을 받아 펼치기 전에 자리를 적는다. 그래서 먼저 달고 위에서 먼저 듣는다.
+ ui.addEventListener('click',e=>{if(e.target.closest('#messages [aria-expanded="false"],#messages summary'))holdPlace()},true);
+ new ResizeObserver(()=>{
+  if(X.ended&&!foldRoom.folding(log))log.scrollTop=log.scrollHeight;
+  followEnd();
+  const note=q('#toast');
+  if(note&&!note.hidden)noteSpot(note);
+ }).observe(log);
  q('#tabs').onscroll=tabEdges;new ResizeObserver(tabEdges).observe(q('#tabs'));
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
  setupGrips();openSea()
@@ -314,6 +325,7 @@ studioKeys=function(e){
  if(el?.id==='entry'&&followUp.shortcut(e,el)&&sendDesktopReply(q('#composer .send.follow-up'))){hit();return true}
  if(el?.id==='entry'&&key==='Enter'&&!e.shiftKey&&!e.altKey){hit();if(q('.send').dataset.do==='send')q('.send').click()}
  if(key==='Escape'){
+  if(taskLine.close()){hit();return true}
   if(el?.id==='entry'){hit();if(q('.send').dataset.do==='work-stop')q('.send').click();else el.blur()}
   else if(marker?.has())return true;   // 찍어 둔 핀이 있으면 한 곳씩 거두는 것이 먼저
   else if(X.locate){hit();X.locate=false;markHere()}

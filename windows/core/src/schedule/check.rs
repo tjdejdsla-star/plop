@@ -10,7 +10,7 @@ const PAGE: u64 = 8 << 20;
 /// 페이지의 답을 기다리는 시간
 const PATIENCE: Duration = Duration::from_secs(15);
 
-pub const SKIP: &str = "바뀐 것이 없어 이번 차례를 건너뜀";
+pub const SKIP: &str = "변경된 내용이 없어 이번 실행을 건너뜀";
 
 pub fn key(id: i64) -> String {
     format!("sched:ck:{id}")

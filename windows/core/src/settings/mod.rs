@@ -25,7 +25,7 @@ const PAGES: [Page; 18] = [
     page("notify.sound", "notify", "알림 소리", "알림 소리 소리 벨 진동", "notice"),
     page("notify.quiet", "notify", "조용한 시간", "조용한 시간 방해 금지 밤 알림 끄기", "notice"),
     page("notify.when", "notify", "알림 받을 때", "알림 언제 끝남 실패 확인할 것 푸시", "notice"),
-    page("perm.level", "perm", "권한 단계", "권한 단계 basic manual auto super 허락 허용", ""),
+    page("perm.level", "perm", "권한 단계", "권한 단계 basic manual auto super 허락 허용 외부 전송", ""),
     page("ai.order", "ai", "맡길 AI", "맡길 ai 모델 claude gemini codex 순서 엔진", ""),
     page("ai.accounts", "ai", "AI 계정", "계정 로그인 claude 계정 바꾸기 전환", ""),
     page("usage.read", "usage", "사용량", "사용량 한도 읽기 잔액 크레딧 돈", ""),
@@ -33,13 +33,13 @@ const PAGES: [Page; 18] = [
     page("mac.devices", "mac", "연결된 기기", "기기 폰 연결 짝 끊기 아이폰", "link"),
     page("keys", "keys", "키 보관소", "키 api 키 열쇠 보관소 비밀", "keybox"),
     page("addons", "addons", "내 기능", "내 기능 애드온 에이전트 기능 붙이기", "addons"),
-    page("signals", "signals", "지켜보기", "지켜보기 바깥 신호 서버 멈춤 웹훅 github 깃허브 알림 받기", "signals"),
+    page("signals", "signals", "지켜보기", "지켜보기 외부 알림 바깥 신호 서버 멈춤 웹훅 github 깃허브 알림 받기", "signals"),
     page("schedule", "schedule", "자동화", "자동화 예약 되풀이 반복", "schedule"),
     page("memory", "memory", "기억", "기억 메모리 나에 대해", "memory"),
     page("backup", "backup", "백업", "백업 되살리기 복원", "backup"),
     page("diag", "diag", "문제 알리기", "진단 문제 알리기 오류 보고 로그", "diag"),
     page("lang", "lang", "언어", "언어 영어 한국어 language", ""),
-    page("update", "update", "새 판", "업데이트 새 판 버전", "selfupdate"),
+    page("update", "update", "업데이트", "업데이트 새 버전 새 판", "selfupdate"),
 ];
 
 fn plain(s: &str) -> String {

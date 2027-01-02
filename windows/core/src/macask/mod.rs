@@ -176,7 +176,7 @@ fn set(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     if matches!(d["event"].as_str(), Some("new" | "gone")) {
         look(app, is_away());
-        return Ok(json!({"ok": true, "sent": 0, "why": "plop 이 스스로 살펴요"}).into());
+        return Ok(json!({"ok": true, "sent": 0, "why": "plop 이 자동으로 확인해요"}).into());
     }
     let on = d["on"].as_bool().ok_or_else(|| Bad::new(400, "on 은 true 또는 false 여야 해요."))?;
     conf::patch("macask", json!({"on": on})).map_err(|e| Bad::new(500, e))?;

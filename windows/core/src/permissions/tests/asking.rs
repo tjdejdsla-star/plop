@@ -34,6 +34,9 @@ impl Bench {
             v => panic!("{cmd}: 카드가 아니라 {v:?}"),
         }
     }
+    fn waiting(&self) -> i64 {
+        self.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", [])
+    }
     fn note(&self, id: i64) -> String {
         self.app.store.ask(id).unwrap().s("note").to_string()
     }
@@ -58,6 +61,20 @@ fn reading_passes_and_leaves_a_line() {
     assert_eq!((a.s("status"), a.s("note"), a.s("tool_name")), ("allowed", "자동 허용", "PowerShell"));
 }
 
+#[test]
+fn permission_settings_describe_the_action_without_command_names() {
+    let view = overview::overview(&json!({}));
+    let items = view["items"].as_array().unwrap();
+    let send = items.iter().find(|i| i["id"] == "send").unwrap();
+    assert_eq!(send["label"], "외부 전송");
+    assert!(send["desc"].as_str().unwrap().contains("메일과 메시지는 매번 확인"));
+    for item in items {
+        for word in ["git push", "(defaults)", "(data)", "바깥으로 보내기"] {
+            assert!(!item.to_string().contains(word), "{item}");
+        }
+    }
+}
+
 /// 진행 화면은 이 기록에서 지금 하는 일을 읽는다.
 #[test]
 fn a_running_job_says_what_it_does_and_not_where() {
@@ -72,8 +89,15 @@ fn a_running_job_says_what_it_does_and_not_where() {
         ("Write", at("data.json"), "파일 만드는 중"),
         ("Read", at("표지.png"), "사진 보는 중"),
         ("Grep", json!({"pattern": "x"}), "파일을 찾는 중"),
+        ("mcp__blog__list_posts", json!({}), "글 목록 보는 중"),
+        ("mcp__wiki__search_pages", json!({}), "페이지 찾는 중"),
+        ("mcp__files__list_directory", json!({}), "폴더 내용 보는 중"),
         ("WebSearch", json!({"query": "한글 글꼴"}), "‘한글 글꼴’ 찾아보는 중"),
-        ("PowerShell", json!({"command": "Get-ChildItem"}), "컴퓨터에서 확인하는 중"),
+        ("PowerShell", json!({"command": "Get-ChildItem"}), "폴더 확인하는 중"),
+        ("Bash", json!({"command": "cd /d/Work && grep -rn 제목 pages"}), "파일 찾아보는 중"),
+        ("Bash", json!({"command": "sed -n '1,20p' pages/a.md"}), "파일 읽는 중"),
+        ("Bash", json!({"command": "git -C /d/Work/pages status"}), "코드 기록 확인하는 중"),
+        ("Bash", json!({"command": "echo 끝"}), "컴퓨터에서 확인하는 중"),
         ("PowerShell", json!({"command": "Get-ChildItem", "description": "글꼴이 있는지 보려고"}), "글꼴이 있는지 보는 중"),
     ] {
         assert_eq!(b.by(b.job, tool, input), Verdict::Allow, "{tool} {now}");
@@ -115,11 +139,17 @@ fn a_press_that_buys_is_left_to_the_person() {
     gate.called(b.job, "f1", &tool("find"), &json!({"tabId": 7, "query": "단추"}));
     gate.result(b.job, "f1", &format!("ref_1 button \"결제하기\"\nref_2 button \"장바구니에 담기\"\n\n{tabs}"), false);
     let press = |n: i64| b.by(b.job, &tool("computer"), json!({"action": "left_click", "tabId": 7, "ref": format!("ref_{n}")}));
-    let v = press(1);
-    assert!(denied(&v).contains("내가 할 일"), "{v:?}");
-    let a = b.app.store.one("SELECT * FROM asks ORDER BY id DESC", []).unwrap();
-    assert_eq!(a.s("status"), "denied");
+    assert!(denied(&press(1)).contains("내가 할 일"));
+    assert_eq!(b.waiting(), 0, "맡긴 일은 멈추지 않고 사용자 몫으로 남긴다");
+    assert_eq!(b.app.store.get(&format!("lastask:{}", b.job))["self"].as_array().map(Vec::len), Some(1));
     assert_eq!(press(2), Verdict::Allow);
+    // 바로 답하는 대화는 끝에 모아 여쭐 자리가 없어 그 자리에서 묻는다
+    b.app.store.update_job(b.job, json!({"kind": "quick"}));
+    gate.called(b.job, "f2", &tool("find"), &json!({"tabId": 7, "query": "단추"}));
+    gate.result(b.job, "f2", &format!("ref_1 button \"결제하기\"\n\n{tabs}"), false);
+    let Verdict::Ask(id) = press(1) else { panic!("대화에서는 그 자리에서 묻는다") };
+    let a = b.app.store.ask(id).unwrap();
+    assert_eq!((a.s("status"), a.s("kind")), ("pending", "중요한 작업"));
 }
 
 /// Auto 는 마지막에 모아 여쭙지 않으니 그 자리에서 묻는다. 허락해도 다음 누르기는 다시 찾은 이름으로 본다.
@@ -153,7 +183,7 @@ fn a_press_that_buys_is_asked_at_once_in_auto() {
     }
 }
 
-/// 앱 화면도 Chrome 과 같다: Super 는 남기고, Auto 는 이름을 아는 것만 묻고, 그 아래는 모르는 것도 그때마다 묻는다.
+/// 앱 화면도 Chrome 과 같다: Super 와 Auto 는 이름을 아는 것만 묻고, 그 아래는 모르는 것도 그때마다 묻는다.
 #[test]
 fn a_press_in_an_app_goes_through_the_same_door() {
     let refs = super::super::pressgate::tests::snap("Mail", "창", &["보내기", "다음"]);
@@ -251,20 +281,62 @@ fn reading_only_changes_nothing() {
 }
 
 #[test]
-fn super_asks_only_what_matters_and_only_once_each() {
+fn super_writes_down_what_matters_and_asks_only_in_a_talk() {
     let b = bench(json!({"perm_level": "super"}));
     assert_eq!(b.run("npm run build"), Verdict::Allow);
     assert_eq!(b.run("'x' > $HOME\\a.txt"), Verdict::Allow);
-    // 맡긴 일은 하지 않고 적어 두었다가 끝에 여쭌다. 바로 답하는 일은 사람이 앞에 있어 그때 묻는다
-    assert!(denied(&b.run("cd C:\\shop && git push origin main")).contains("적어 두었고"));
-    assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
-    b.app.store.update_job_quiet(b.job, json!({"kind": "quick"}));
-    for cmd in ["git push origin main", "Remove-Item build", "Get-Content .env", "npm run deploy", "Set-ExecutionPolicy Bypass"] {
+    for cmd in ["cd C:\\shop && git push origin main", "cd C:\\shop && Remove-Item build", "cd C:\\shop && npm run deploy"] {
+        assert!(denied(&b.run(cmd)).contains("적어 두었고"), "{cmd}");
+    }
+    assert_eq!(b.waiting(), 0, "맡긴 일은 하는 동안 묻지 않는다");
+    b.app.store.update_job(b.job, json!({"kind": "quick"}));
+    for cmd in [
+        "git push origin main",
+        "Remove-Item build",
+        "Get-Content .env",
+        r"Get-Content 'C:\Work\인증 키 (2).key'",
+        "npm run deploy",
+        "Set-ExecutionPolicy Bypass",
+    ] {
         let id = b.card(cmd);
         let a = b.app.store.ask(id).unwrap();
         assert_eq!((a.s("kind"), a.s("sig")), ("중요한 작업", ""), "{cmd}");
         b.app.store.decide(id, true, None);
         b.card(cmd); // 한 번 허용해도 다음에 다시 묻는다
+    }
+}
+
+#[test]
+fn guide_text_and_file_names_across_levels() {
+    let long = format!("python3 - <<'PY'\n# {}\nsample = '''if item.key == other.key {{}}'''\nPY", "설명 ".repeat(3100));
+    for level in ["auto", "super"] {
+        let b = bench(json!({"perm_level": level}));
+        b.app.store.update_job(b.job, json!({"kind": "quick"})); // 그 자리에서 묻는 대화
+        let run = |cmd: &str| {
+            let input = json!({"command": cmd});
+            let call = Call { job: Some(b.job), tool: "Bash", input: &input, id: "" };
+            decide_on(&b.app, &call, Some("/Users/me/Work/workbench"), b.conf.clone(), super::unix()).verdict
+        };
+        for body in ["'Avoid /Google/Chrome/User Data/Default'", "'''예시\n/Library/Mail/\n/Google/Chrome/User Data/'''"] {
+            let cmd = format!("python3 - <<'PY'\nfrom pathlib import Path\nPath('안내.txt').write_text({body})\nPY");
+            assert_eq!(run(&cmd), Verdict::Allow, "{level}");
+        }
+        for cmd in ["cat design-tokens.json", "cat password-guide.txt", long.as_str()] {
+            let v = run(cmd);
+            if level == "super" {
+                assert_eq!(v, Verdict::Allow);
+            } else {
+                assert!(denied(&v).contains("비밀 파일"));
+            }
+        }
+        for cmd in ["cat .env", "python3 - <<'PY'\nfrom pathlib import Path\nPath('/Google/Chrome/User Data/안내.txt').write_text('hi')\nPY"] {
+            let v = run(cmd);
+            if level == "super" {
+                assert!(matches!(v, Verdict::Ask(_)), "{v:?}");
+            } else {
+                assert!(denied(&v).contains("비밀 파일"));
+            }
+        }
     }
 }
 
@@ -348,8 +420,8 @@ fn the_card_speaks_plainly() {
     let a = b.app.store.ask(b.card("git push origin main")).unwrap();
     let card = b.app.store.ask_card(&a);
     assert_eq!(card["title"], "GitHub에 올려도 될까요?");
-    assert_eq!(card["does"], json!(["깃 저장소에 올리기(push)"]));
-    assert_eq!(card["if_yes"], pc!("내용이 이 PC 밖으로 나가요. 보낸 것은 되돌리기 어려워요."));
+    assert_eq!(card["does"], json!(["코드 저장소에 올리기"]));
+    assert_eq!(card["if_yes"], "내용이 외부로 전송돼요. 전송한 뒤에는 되돌리기 어려워요.");
     assert_eq!(card["detail"], "git push origin main");
     assert_eq!(card["remember"], true);
 }
@@ -360,7 +432,7 @@ fn a_secret_file_in_the_work_folder_is_not_called_outside() {
     let Verdict::Ask(id) = b.by(b.job, "Read", json!({"file_path": r"D:\Work\.env"})) else { panic!("묻지 않았어요") };
     let card = b.app.store.ask_card(&b.app.store.ask(id).unwrap());
     assert_eq!(card["title"], "비밀번호가 든 파일을 봐도 될까요?");
-    assert_eq!(card["why"], "'비밀 파일이 얽힌 동작' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.");
+    assert_eq!(card["why"], "'비밀 파일 접근' 종류는 매번 묻게 되어 있어요. 설정의 권한에서 바꿀 수 있어요.");
 }
 
 #[test]
@@ -389,7 +461,7 @@ fn a_session_outside_is_let_through_or_stopped_and_never_gets_a_card() {
     let rows = b.app.store.q("SELECT status, frm, note FROM asks ORDER BY id", []);
     let said: Vec<&str> = rows.iter().map(|a| a.s("status")).collect();
     assert_eq!(said, ["allowed", "denied", "passed", "passed"]);
-    assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", &*format!("{}: Claude·plop·바깥 연결 끄기", pc!("PC 에서 직접 묻기"))));
+    assert_eq!((rows[0].s("frm"), rows[2].s("note")), ("Claude 세션 · 가게", &*format!("{}: Claude·plop·원격 연결 끄기", pc!("PC 에서 직접 묻기"))));
 }
 
 #[test]
@@ -402,4 +474,25 @@ fn a_session_outside_presses_a_page_only_when_its_own_window_says_so() {
     assert_eq!(ask(json!({"action": "left_click", "tabId": 7, "coordinate": [1, 2]})), None);
     assert_eq!(ask(json!({"action": "key", "tabId": 7, "text": "Return"})), None);
     assert_eq!(ask(json!({"action": "screenshot", "tabId": 7})), Some(Verdict::Allow));
+}
+
+#[test]
+fn super_reads_cloud_documents_with_parentheses_but_protects_settings() {
+    let b = bench(json!({"perm_level": "super"}));
+    let run = |file: &str| {
+        let input = json!({"command": format!(r#"npx -y kordoc@4.24.52 "/Users/me/Library/{file}" --keep-layout-tables -o "/Users/me/Work/결과.md""#)});
+        let call = Call { job: Some(b.job), tool: "Bash", input: &input, id: "" };
+        decide_on(&b.app, &call, Some("/Users/me/Work"), b.conf.clone(), super::mac::mac()).verdict
+    };
+    for path in [
+        "CloudStorage/GoogleDrive-demo/내 드라이브/미술/(000)계획서.hwp",
+        "CloudStorage/OneDrive-demo/[팀] 자료/계획서 (2).hwpx",
+        "Mobile Documents/com~apple~CloudDocs/초안(1).hwp",
+    ] {
+        assert_eq!(run(path), Verdict::Allow, "{path}");
+    }
+    assert_eq!(b.app.store.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
+    for path in ["Launch*/a.plist", "Preferences/(설정).plist", "CloudStorage/test/../../LaunchAgents/(a).plist", "CloudStorage/test/(자료)/.env"] {
+        assert!(matches!(run(path), Verdict::Ask(_) | Verdict::Deny(_)), "{path}");
+    }
 }

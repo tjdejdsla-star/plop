@@ -318,8 +318,8 @@ mod tests {
 
     #[test]
     fn a_kind_of_permission_is_translated_inside_quotes() {
-        let b = book(json!({"'{1}' 종류예요. 처음 한 번만 물어요.": "This is a '{1}' action.", "프로그램 실행": "Run programs"}));
-        assert_eq!(b.say("'프로그램 실행' 종류예요. 처음 한 번만 물어요."), "This is a 'Run programs' action.");
+        let b = book(json!({"'{1}' 종류의 작업이에요. 처음 한 번만 확인해요.": "This is a '{1}' action.", "프로그램 실행": "Run programs"}));
+        assert_eq!(b.say("'프로그램 실행' 종류의 작업이에요. 처음 한 번만 확인해요."), "This is a 'Run programs' action.");
     }
 
     #[test]

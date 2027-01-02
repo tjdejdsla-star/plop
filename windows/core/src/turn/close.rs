@@ -102,7 +102,7 @@ fn msg(app: &A, rq: &Rq) -> Res {
     let (from, to) = if undo { ("closed", "waiting") } else { ("waiting", "closed") };
     let hit = s.x("UPDATE msgs SET status=?, read=1 WHERE id=? AND dir='in' AND status=? AND (expires IS NULL OR expires>?)", (to, id, from, now()));
     if hit == 0 {
-        return bad(409, "이미 답했거나 끝난 물음이에요.");
+        return bad(409, "이미 답했거나 끝난 질문이에요.");
     }
     if !undo {
         s.notify("clear", "", "", json!({"nids": [format!("msg-{id}")]}));

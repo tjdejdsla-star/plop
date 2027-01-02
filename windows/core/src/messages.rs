@@ -35,7 +35,7 @@ fn reply(app: &A, rq: &Rq) -> Res {
     let Some(text) = text else { return bad(400, "답(text 또는 option)이 필요해요.") };
     match app.store.msg_reply(asked.s("agent"), &text, Some(id), d["option"].clone()) {
         Some(id) => Ok(json!({"id": id}).into()),
-        None => bad(409, "이미 답했거나 끝난 물음이에요."),
+        None => bad(409, "이미 답했거나 끝난 질문이에요."),
     }
 }
 

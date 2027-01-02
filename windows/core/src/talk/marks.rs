@@ -6,9 +6,11 @@ pub const TASK: &str = "[일로 넘김]";
 pub const FEEDBACK: &str = "[플롭 피드백]";
 pub const KEEP: &str = "[적어 두기]";
 pub const WHEN: &str = "[예약]";
+/// 기다리는 질문에 대한 판단(answered.rs)
+pub const ANSWER: &str = "[답]";
 /// 답 아래에 띄울 파일과 사진(shown.rs)
 const SHOW: &str = "[보여주기]";
-const MARKS: [&str; 4] = [TASK, FEEDBACK, KEEP, WHEN];
+const MARKS: [&str; 5] = [TASK, FEEDBACK, KEEP, WHEN, ANSWER];
 /// 기억해 둘 것(memory). 뒤에 번호나 "프로젝트"가 붙기도 한다: `[기억 3] …`
 const REMEMBER: &str = "[기억";
 /// 답 끝에 붙어 오지만 화면에는 글로 보이지 않는 줄(기억, 링크 메모, 제안, 보여 주기).
@@ -16,7 +18,7 @@ const QUIET: [&str; 5] = ["[기억]", "[기억 ", "[링크메모]", "[적용제�
 
 static LEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\s*)(?:[-*+•>]\s+)?(`+|\*\*|__)?\s*").unwrap());
 static EMPTY_FENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(```|~~~)[\w-]*[ \t]*\n[ \t]*\1[ \t]*$\n?").unwrap());
-static ACK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[^\n.!?]{0,20}[.!] ?)?[^\n.!?]{0,80}게요[.! ]*$").unwrap());
+static ACK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:[^\n.!?]{0,20}[.!] ?)?(?:[^\n.!?]{0,160}게요[.!]* ?){1,3}$").unwrap());
 
 /// 답에서 뗀 표시 줄 하나. 표시만 있는 줄은 body 가 빈 글(받은 말 그대로 맡긴다).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,12 +128,12 @@ pub fn hide(growing: &str) -> String {
     shown.trim_end().to_string()
 }
 
-/// 넘긴다고 받아 말하는 한 문장인가("네, 표지를 다시 만들게요.").
+/// 넘긴다고 받아 말하는 말인가("네, 표지를 다시 만들게요."). 부탁이 여럿이면 세 문장까지 이어진다.
 pub fn is_ack(ans: &str) -> bool {
     ACK.is_match(ans).unwrap_or(false)
 }
 
-/// 여기까지 온 글이 받아 말하는 한 문장이거나 그 앞부분인가.
+/// 여기까지 온 글이 받아 말하는 말이거나 그 앞부분인가.
 pub fn acking(shown: &str) -> bool {
     is_ack(shown) || is_ack(&format!("{shown}게요"))
 }

@@ -64,7 +64,7 @@ pub fn page(rq: &Rq, name: &str) -> Res {
         blob.headers.push(("content-encoding", "gzip".into()));
     } else {
         let mut plain = vec![];
-        GzDecoder::new(&blob.body[..]).read_to_end(&mut plain).map_err(|_| Bad::new(500, "화면을 풀지 못했어요."))?;
+        GzDecoder::new(&blob.body[..]).read_to_end(&mut plain).map_err(|_| Bad::new(500, "화면 파일을 열지 못했어요."))?;
         blob.body = plain.into();
     }
     Ok(Reply::Bytes(blob))
@@ -130,9 +130,9 @@ mod tests {
         assert!(html.contains("<script src=\"/app.js?v=") && app.len() > 900_000);
         // 화면은 켜져 있는 컴퓨터의 말만 한다
         let (wrong, locked) = if cfg!(target_os = "macos") {
-            (["이 PC", "자격 증명 관리자"], "키는 Mac 키체인에 잠가 두고")
+            (["이 PC", "자격 증명 관리자"], "키는 Mac 키체인에 안전하게 저장하고")
         } else {
-            (["이 Mac", "키체인"], "키는 Windows 자격 증명 관리자에 잠가 두고")
+            (["이 Mac", "키체인"], "키는 Windows 자격 증명 관리자에 안전하게 저장하고")
         };
         for part in [&html, &app] {
             let part = part.replace("이 Mac(PC)", ""); // 다른 컴퓨터의 단추 이름은 그쪽이 무엇이든 맞게 둘 다 적는다
@@ -146,6 +146,18 @@ mod tests {
         assert!(text("prompts/work.md").unwrap().contains("맥\\s*앱"));
         assert!(text("prompts/talk.md").unwrap().len() > 1000);
         assert!(crate::util::parse(&text("cards.json").unwrap()).is_object());
+    }
+
+    /// 사진 아랫줄에서 이어 깐 색이 둥근 위 모서리까지 올라가면 어두운 사진의 모서리가 희끗해진다.
+    #[test]
+    fn the_colour_under_a_picture_stops_short_of_its_rounded_top() {
+        let html = text("index.html").unwrap();
+        let painted: Vec<&str> = html.split("background-image:var(--picture-strip);").skip(1).collect();
+        assert!(!painted.is_empty());
+        for rule in painted {
+            let rule = rule.split('}').next().unwrap_or("");
+            assert!(rule.contains("background-position:bottom;background-size:100% calc(100% - 24px)"), "{rule}");
+        }
     }
 
     #[test]

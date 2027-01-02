@@ -102,7 +102,7 @@ pub fn must(s: &Store, id: i64) -> Result<Row, Bad> {
     row(s, id).ok_or_else(|| Bad::new(404, "그런 스레드가 없어요."))
 }
 
-/// GET /threads?project=이름|-&limit=&archived=1 · ?job=N 은 그 일이 든 스레드 하나.
+/// GET /threads?project=이름|-&limit=&archived=1 · ?after_id=N 은 번호순으로 이어 읽고, ?job=N 은 그 일이 든 스레드 하나.
 fn r_list(app: &A, rq: &Rq) -> Res {
     let s = &app.store;
     if let Some(job) = rq.q("job") {
@@ -110,9 +110,16 @@ fn r_list(app: &A, rq: &Rq) -> Res {
         let rows: Vec<Row> = super::of(s, "job", job).and_then(|t| row(s, t)).into_iter().collect();
         return Ok(json!({"job": job, "threads": cards(s, &rows)}).into());
     }
-    let limit = rq.q_int("limit", 30, 1, 100);
+    let limit = rq.q_int("limit", 30, 1, 300);
     let kept = if rq.q("archived") == Some("1") { "IS NOT NULL" } else { "IS NULL" };
-    let rest = format!("state!='hidden' AND archived_at {kept} ORDER BY IFNULL(pinned,0) DESC, updated DESC LIMIT ?");
+    // 전체를 이어 읽을 때는 도중에 다른 대화가 갱신되더라도 바뀌지 않는 번호 순서로 준다.
+    let order = if let Some(n) = rq.q("after_id") {
+        let Some(id) = n.parse::<i64>().ok().filter(|id| *id >= 0) else { return bad(400, "줄 번호가 이상해요.") };
+        format!("AND id>{id} ORDER BY id")
+    } else {
+        "ORDER BY IFNULL(pinned,0) DESC, updated DESC".into()
+    };
+    let rest = format!("state!='hidden' AND archived_at {kept} {order} LIMIT ?");
     let rows = match rq.q("project").filter(|p| !p.is_empty()) {
         Some("-") => s.q(&format!("SELECT * FROM threads WHERE project IS NULL AND {rest}"), [limit]),
         Some(p) => s.q(&format!("SELECT * FROM threads WHERE project=? AND {rest}"), (p, limit)),
@@ -181,3 +188,21 @@ fn context_line(it: &Value, exclude: &[i64]) -> Option<String> {
 
 /// 걸음과 카드가 같은 이름을 쓰게 다시 내보낸다.
 pub use who::meta;
+
+#[test]
+fn reading_all_threads_never_skips_one_when_an_old_thread_changes() {
+    let p = crate::testing::Plop::new();
+    let open = |name| super::open(p.store(), None, name);
+    let (first, second, third) = (open("하나"), open("둘"), open("셋"));
+    let list = |after| {
+        let path = format!("/threads?limit=2&after_id={after}");
+        let answer = p.call("GET", &path, Value::Null).unwrap();
+        answer["threads"].as_array().unwrap().iter().map(|t| int(&t["id"])).collect::<Vec<_>>()
+    };
+    assert_eq!(list(0), [first, second]);
+    p.store().x("UPDATE threads SET updated=?, pinned=1 WHERE id=?", (now(), first));
+    assert_eq!(list(second), [third]);
+    assert!(list(third).is_empty());
+    assert_eq!(p.call("GET", "/threads?after_id=-1", Value::Null), Err(400));
+    assert_eq!(p.call("GET", "/threads?limit=1", Value::Null).unwrap()["threads"][0]["id"], first);
+}

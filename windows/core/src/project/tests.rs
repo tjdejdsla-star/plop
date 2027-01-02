@@ -75,7 +75,7 @@ fn a_repository_is_received_and_bound() {
     assert_eq!(folders::fetch(&from, &work).unwrap().1, "이미 받아 둔 폴더라 그대로 묶었어요.");
     assert!(folders::fetch("https://git.example/a/..", &work).is_err());
     let why = p.call_with("POST", "/project/앱/folders", json!({"clone": "--upload-pack=x"}), &[]).unwrap_err();
-    assert!(why.1.contains("Git 주소 모양이 아니에요"));
+    assert!(why.1.contains("Git 주소 형식이 아니에요"));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn rules_are_checked_and_the_repository_has_its_say() {
     let got = put(json!({"dir": top, "setup": ["npm ci"], "pr": "never", "commit": "feat: {title} (#{n})", "color": "#FFAA00"})).unwrap();
     assert_eq!((&got["plop"]["color"], &got["rules"]["pr"], &got["rules"]["setup"]), (&json!("#ffaa00"), &json!("never"), &json!(["make"])));
     assert_eq!((&got["rules"]["branch_prefix"], &got["repo"]["env"]), (&json!("ai/"), &Value::Null), "저장소는 환경 값과 색을 정하지 못한다");
-    assert!(st(&got["repo_error"]).contains("저장소 안의 자리만"));
+    assert!(st(&got["repo_error"]).contains("저장소 안의 경로만"));
     for (bad, why) in [
         (json!({"shared": ["../x"]}), "함께 쓸 파일에는"),
         (json!({"pr": "yes"}), "pr 은"),
@@ -159,14 +159,14 @@ fn only_plain_values_leave_the_env_file() {
 fn what_a_person_reads_has_english() {
     let said = [
         "기억 3줄 · 맡아 둔 자동화 2개 · 폴더 1곳",
-        "이 프로젝트 일에 늘 붙이는 것 2개",
+        "이 프로젝트에 항상 연결하는 도구 2개",
         "값 2개를 이 프로젝트 일에 넣어 둘게요. 비밀로 보이는 1개(API_KEY)는 읽지 않았어요. 키 보관소에 넣고 프로젝트에 이어 주세요.",
-        "프로젝트 규칙을 적지 못했어요: x",
+        "프로젝트 규칙을 저장하지 못했어요: x",
         "policy 는 ask, run, skip 가운데 하나예요.",
-        "env 는 이름과 값을 짝지은 묶음이어야 해요.",
+        "env 는 이름과 값으로 된 객체여야 해요.",
         "tools 는 목록이어야 해요.",
         "그 폴더는 Super 단계에서만 묶을 수 있어요: /x",
-        "가지 이름을 바꾸지 못했어요: x",
+        "브랜치 이름을 바꾸지 못했어요: x",
     ];
     assert_eq!(without_english(said), [""; 0]);
 }
@@ -207,7 +207,7 @@ fn a_commit_line_follows_the_form() {
 fn tools_and_links_are_picked_for_a_project() {
     let (p, work) = room();
     let got = p.call("GET", "/project/앱/tools", Value::Null).unwrap();
-    assert_eq!(got["say"], "일에 맞게 저절로 붙여요");
+    assert_eq!(got["say"], "작업에 맞게 자동으로 연결해요");
     assert_eq!(p.call("POST", "/project/앱/tools", json!({"tools": ["표"], "tools_off": ["표"]})), Err(400));
     p.call("POST", "/project/앱/tools", json!({"tools": ["표"], "mcp": ["지도"]})).unwrap();
     let all = || Map::from_iter(["지도", "메일"].map(|k| (k.to_string(), json!({}))));

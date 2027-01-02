@@ -13,7 +13,7 @@ fn painters(d: &Desk, bad: Option<&'static str>) {
             if bad == Some(name) {
                 return hold(stop, 30.0, "");
             }
-            assert!(req.prompt.contains("[여러 AI 로 견주기]"));
+            assert!(req.prompt.contains("[여러 AI 로 비교하기]"));
             edit(&req.cwd, "README.md", "첫 줄", word);
             done(&format!("첫 줄을 바꿨어요.\n\n요약: 첫 줄을 {word}로 바꿨어요"))
         });
@@ -24,6 +24,7 @@ fn painters(d: &Desk, bad: Option<&'static str>) {
 fn race_in(d: &Desk, home: &Home, stop: Option<usize>) -> (String, Vec<i64>, i64) {
     let line = Line { text: "첫 줄을 예쁘게 바꿔 줘".into(), src: "hub".into(), here: json!({"race": []}), ..Line::default() };
     let out = race::start(&d.app, line, &[("claude".into(), "Claude".into()), ("gemini".into(), "Gemini".into())]);
+    assert!(out["say"].as_str().unwrap().contains("첫 줄"), "{out}");
     let ids: Vec<i64> = out["jobs"].as_array().unwrap().iter().map(|j| j.as_i64().unwrap()).collect();
     for id in &ids {
         d.app.store.set(&format!("folder:job:{id}"), json!({"path": home.0}));
@@ -73,10 +74,10 @@ fn only_the_picked_one_goes_into_the_original() {
     let path = acts[1]["call"]["path"].as_str().unwrap();
     assert_eq!(d.ask("POST", path, json!({"text": "둘 다"})).0, 400);
     let (code, out) = d.ask("POST", path, acts[1]["call"]["body"].clone());
-    assert_eq!((code, &out["picked"], &out["say"]), (200, &json!(ids[1]), &json!("Gemini 안을 원본에 넣었어요.")), "{out}");
+    assert_eq!((code, &out["picked"], &out["say"]), (200, &json!(ids[1]), &json!("Gemini의 결과를 원본에 합쳤어요.")), "{out}");
     assert!(home.read("README.md").contains("붉은 줄"));
     let look = |id: i64| d.ask("GET", &format!("/jobs/{id}?cards=3"), Value::Null).1["job"]["card"]["lines"][0]["text"].clone();
-    assert_eq!((look(ids[1]), look(ids[0])), (json!("원본에 들어갔어요"), json!("버렸어요. 원본은 그대로예요")));
+    assert_eq!((look(ids[1]), look(ids[0])), (json!("원본에 합쳤어요"), json!("버렸어요. 원본은 그대로예요")));
     let v = d.ask("GET", &format!("/race/{group}"), Value::Null).1;
     assert_eq!((&v["picked"], &v["jobs"][0]["status"], &v["jobs"][0]["label"]), (&json!(ids[1]), &json!("done"), &json!("Claude")));
     assert_eq!(d.ask("POST", path, json!({"pick": 0})).0, 409);
@@ -122,9 +123,9 @@ fn when_only_one_finishes_it_is_offered_alone() {
     painters(&d, Some("gemini"));
     let (_, ids, t) = race_in(&d, &home, Some(1));
     let need = card(&d, t);
-    assert_eq!((&need["kind"], &need["text"]), (&json!("merge"), &json!("원본에 넣을까요?")), "{need}");
+    assert_eq!((&need["kind"], &need["text"]), (&json!("merge"), &json!("원본에 합칠까요?")), "{need}");
     let site = d.ask("GET", &format!("/jobs/{}?cards=3", ids[0]), Value::Null).1["job"]["card"]["lines"][0].clone();
-    assert_eq!((&site["text"], &site["acts"][0]["label"]), (&json!("원본에 넣을까요?"), &json!("원본에 넣기")), "{site}");
+    assert_eq!((&site["text"], &site["acts"][0]["label"]), (&json!("원본에 합칠까요?"), &json!("원본에 합치기")), "{site}");
 }
 
 #[test]
@@ -145,22 +146,22 @@ fn a_race_needs_two_ais_and_its_words_have_english() {
     assert_eq!(d.ask("POST", "/race", json!({"text": "표 만들어 줘", "engines": ["nobody"]})).0, 404);
     assert_eq!(d.ask("GET", "/race/r999", Value::Null).0, 404);
     let left = without_english([
-        "견줄 AI 가 둘 이상 있어야 해요. 지금 쓸 수 있는 AI 가 모자라요.",
+        "비교하려면 AI가 둘 이상 필요해요. 지금 쓸 수 있는 AI가 부족해요.",
         "고른 AI 가운데 지금 쓸 수 없는 것이 있어요. 설정 > AI 에서 확인해 주세요.",
-        "같은 일을 Claude, Gemini에게 따로 맡겼어요. 다 끝나면 견줘 보고 고르게 할게요.",
-        "여러 AI 가 한 것 가운데 어느 안으로 할까요?",
-        "고른 안만 원본에 넣고 나머지는 버려요. 버린 것은 되살릴 수 있어요.",
-        "Claude 안으로 했어요.",
-        "Claude 안을 원본에 넣었어요.",
-        "여러 AI 로 견준 것 가운데 이 안을 골랐어요.",
-        "견준 것 가운데 다른 안을 골라 이 안은 원본에 넣지 않았어요.",
-        "그 견주기를 찾지 못했어요.",
+        "‘Edit the first line’ 작업을 Claude, Gemini에게 따로 맡겼어요. 모두 끝나면 결과를 비교해서 보여 드릴게요.",
+        "여러 AI의 결과 중 어느 것으로 할까요?",
+        "선택한 결과만 원본에 합치고 나머지는 버려요. 버린 결과는 복원할 수 있어요.",
+        "Claude의 결과로 정했어요.",
+        "Claude의 결과를 원본에 합쳤어요.",
+        "여러 AI의 결과 중 이 결과를 골랐어요.",
+        "비교한 결과 중 다른 것을 골라서 이 결과는 원본에 합치지 않았어요.",
+        "비교 기록을 찾지 못했어요.",
         "이미 골랐어요.",
-        "견준 안 가운데 하나를 골라 주세요.",
-        "여러 AI 로 견주기는 plop 화면에서 골라 주세요.",
-        "원본에 아직 안 넣었어요",
-        "여러 AI 로 견주는 안이라 고른 것만 넣어요.",
-        "견줄 다른 AI 는 끝내지 못했어요.",
+        "비교한 결과 중 하나를 골라 주세요.",
+        "여러 AI 비교는 plop 화면에서 골라 주세요.",
+        "원본에 아직 안 합쳤어요",
+        "여러 AI의 결과를 비교하는 중이라 고른 것만 합쳐요.",
+        "비교할 다른 AI는 끝내지 못했어요.",
         "고르지 않아 모두 그대로 두었어요",
         "고르지 않음",
     ]);

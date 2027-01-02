@@ -81,7 +81,7 @@ pub fn add_new(app: &A, tools: &[Value]) -> Option<String> {
     let next = if first { Some(fresh(&add)) } else { merged(&roles, &add) };
     if let Some(next) = &next {
         if let Err(e) = conf::save(json!({"roles": next})) {
-            crate::note!("찾은 AI 를 역할에 더하지 못했어요: {e}");
+            crate::note!("찾은 AI 를 역할에 추가하지 못했어요: {e}");
             return None;
         }
     }

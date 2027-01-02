@@ -101,6 +101,9 @@ pub struct Site {
     pub took: Option<String>,
     pub held_at: Option<f64>,
     pub merged_at: Option<f64>,
+    /// 다른 경로에서 원본에 넣은 작업은 확인만 한다. 그 자리와 가지의 정리는 맡지 않는다.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub merged_elsewhere: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub branch_gone: bool,
     /// 자리를 내자마자 바뀐 것으로 보인 파일(줄 끝 설정 탓). 일이 고친 것이 아니다
@@ -220,7 +223,7 @@ pub fn load(job: i64) -> Rec {
 pub fn save(app: &A, rec: &Rec) {
     let made = fs::create_dir_all(folder()).and_then(|_| write_file(&place(rec.job), json!(rec).to_string().as_bytes()));
     if let Err(e) = made {
-        note!("자리의 기록을 적지 못했어요: {e}");
+        note!("작업 폴더 기록을 저장하지 못했어요: {e}");
     }
     app.of::<Sites>().mark(rec);
     super::landed::keep(&app.store, rec);

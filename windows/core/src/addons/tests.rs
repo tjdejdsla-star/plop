@@ -134,7 +134,7 @@ fn the_screen_can_neither_plant_nor_see_a_command() {
     assert_eq!(h.post("/addons/cmd", json!({"prompt": "바꾼 지시예요"})), Err(403));
     let warn = |on: bool| st(&h.post("/addons/cmd", json!({"on": on})).unwrap()["warn"]).to_string();
     assert_eq!(warn(false), "");
-    assert!(warn(true).contains(pc!("이 PC 에서 명령을 돌려요")));
+    assert!(warn(true).contains(pc!("이 PC에서 명령을 실행해요")));
     warn(false);
     assert_eq!(warn(true), "", "한 번만 알린다");
 }
@@ -264,13 +264,13 @@ fn one_line_changes_an_addon_and_can_be_undone() {
 fn a_spoken_wish_becomes_one_proposal_and_a_yes_attaches_it() {
     let h = Home::new();
     let (say, id) = plan::heard(h.app(), "매일 아침 책 골라 주는 에이전트 만들어 줘", None, true).unwrap();
-    assert!(say.contains("짜 볼게요"));
+    assert!(say.contains("정리해 볼게요"));
     let (p, asked) = plan::made(h.app(), &id, None, book_plan());
     assert!(asked.contains("매일 아침 책 골라 주는 에이전트") && !asked.contains("{have}"));
     assert!(book::load(h.s()).is_empty(), "붙이기 전에는 아무것도 생기지 않는다");
     let thread = p.thread.unwrap();
     let card = inbox::brief(h.s()).me.into_iter().find(|t| t["id"] == thread).unwrap()["need"].clone();
-    assert_eq!((&card["acts"][0]["label"], st(&card["acts"][0]["call"]["path"])), (&json!("붙이기"), format!("/addons/plan/{id}/attach").as_str()));
+    assert_eq!((&card["acts"][0]["label"], st(&card["acts"][0]["call"]["path"])), (&json!("추가하기"), format!("/addons/plan/{id}/attach").as_str()));
 
     let hear = |text: &str| plan::heard(h.app(), text, Some(thread), true).unwrap();
     assert_eq!(hear("저녁 7시로 해 줘").1, id);
@@ -278,7 +278,7 @@ fn a_spoken_wish_becomes_one_proposal_and_a_yes_attaches_it() {
     later["when"] = json!({"at": ["19:00"]});
     let (_, asked) = plan::made(h.app(), &id, Some("저녁 7시로 해 줘"), later);
     assert!(asked.contains("다르게 말한 것: 저녁 7시로 해 줘") && asked.contains("08:00"), "앞의 안을 살린다");
-    assert_eq!(hear("응 붙여 줘").0, "'책 추천'을 붙였어요. 매일 19:00에 돌아요.");
+    assert_eq!(hear("응 붙여 줘").0, "'책 추천'을 추가했어요. 매일 19:00에 실행돼요.");
     assert_eq!((h.get("/addons")["addons"][0]["made"].clone(), h.attach(&p, json!({}))), (json!("me"), Err(409)));
     assert!(plan::heard(h.app(), "고마워", Some(thread), true).is_none(), "정한 뒤의 말은 그냥 대화다");
 }
@@ -289,7 +289,7 @@ fn the_same_addon_is_fixed_or_attached_apart() {
     h.put("book", json!({"name": "책 추천", "when": {"at": ["08:00"]}}), "책을 골라요.");
     let same = json!({"fit": "same", "same": "book", "name": "책 추천", "prompt": "저녁에 읽을 책을 골라요.", "when": {"at": ["19:00"]}});
     let p = h.plan("저녁 책 추천", same.clone());
-    assert_eq!(labels(&p), ["고치기", "따로 붙이기", "그만두기"]);
+    assert_eq!(labels(&p), ["고치기", "따로 추가하기", "그만두기"]);
     h.attach(&p, json!({})).unwrap();
     assert_eq!((&h.one("book")["when_label"], &h.one("book")["prompt"]), (&json!("매일 19:00"), &json!("저녁에 읽을 책을 골라요.")));
     let apart = h.attach(&h.plan("저녁 책 추천", same), json!({"as_new": true})).unwrap();
@@ -303,7 +303,7 @@ fn what_needs_a_command_or_is_no_addon_becomes_a_job() {
     let h = Home::new();
     let build = h.plan("매일 8시에 받은 파일을 나눠 줘", json!({"fit": "pc", "name": "폴더 정리", "task": "파일 이름으로 나눠 옮겨요."}));
     let plain = h.plan("이 회의록 번역해 줘", json!({"fit": "not", "not_why": "한 번이면 돼요."}));
-    assert_eq!((labels(&build)[0].as_str(), labels(&plain)[0].as_str()), ("만들어 붙이기", "그냥 맡기기"));
+    assert_eq!((labels(&build)[0].as_str(), labels(&plain)[0].as_str()), ("만들어 추가하기", "그냥 맡기기"));
     let sent = [build, plain].map(|p| h.attach(&p, json!({})).unwrap()["plan"].clone());
     assert!(sent.iter().all(|p| p["state"] == "sent") && h.get("/addons")["addons"] == json!([]));
     let text = h.job(&sent[0]["job"]);
@@ -330,12 +330,16 @@ fn a_proposal_can_be_dropped_and_a_failure_says_why() {
 // ---------------------------------------------------------------- 다른 조각에 보이는 것
 #[test]
 fn tools_and_commands_are_told_where_they_are_used() {
+    #[cfg(target_os = "macos")]
+    let data = crate::temp::data("addon-tools");
     let h = Home::new();
     let tool = json!({"kind": "tool", "name": "환율 계산", "use": {"when": "환율을 물을 때", "cmd": "python {dir}/calc.py"}});
     h.put("calc", tool, "");
     h.put("meet", json!({"name": "회의 정리", "palette": {"say": "회의 정리하기", "key": "Cmd+Shift+F7"}}), "정리해요.");
     h.put("meet2", json!({"name": "둘째", "palette": {"key": "cmd+shift+f7"}}), "정리해요.");
     let note = super::tools_note(h.s(), "환율 알려 줘", &Value::Null);
+    #[cfg(target_os = "macos")]
+    assert!(crate::toolkit::ours(&data.join("tools/newapp/newapp.sh")));
     assert!(note.contains("환율 계산: 환율을 물을 때") && note.contains("calc.py") && !note.contains("{dir}"));
     h.post("/addons/calc", json!({"on": false})).unwrap();
     // Mac 에는 딸린 도구가 늘 있어 빈 글이 아닐 수 있다
@@ -355,27 +359,27 @@ fn every_sentence_has_its_english() {
     let mut said: Vec<String> = [&same, &build, &not].iter().flat_map(|p| labels(p).into_iter().chain([p.offer().0])).collect();
     said.extend(
         [
-            pc!("파이썬으로 도는 기능인데 이 PC 에 파이썬이 없어요. python.org 에서 깔고 다시 해 주세요."),
+            pc!("Python 으로 실행되는 기능인데 이 PC 에 Python 이 없어요. python.org 에서 설치한 뒤 다시 해 주세요."),
             pc!("'ffmpeg' 프로그램이 이 PC 에 없어요."),
-            "명령을 돌리지 못했어요: denied",
+            "명령을 실행하지 못했어요: denied",
             "명령이 실패했어요(3): denied",
-            "기능을 적지 못했어요: denied",
-            "기능을 적지 못했어요.",
-            "돌리려면 드라이브 연결이 필요해요.",
+            "기능을 저장하지 못했어요: denied",
+            "기능을 저장하지 못했어요.",
+            "실행하려면 드라이브 연결이 필요해요.",
             "기능을 짜지 못했어요. 짜는 동안 plop 이 꺼졌어요. 다시 말해 주세요.",
-            "'Books'를 붙였어요. 매일 08:00에 돌아요.",
+            "'Books'를 추가했어요. 매일 08:00에 실행돼요.",
             "'Books'를 이 말대로 고쳤어요.",
-            pc!("PC 에서 만들어 붙이는 일로 맡겼어요. 다 붙이면 알릴게요."),
+            pc!("PC 에서 만들어 추가하는 작업으로 맡겼어요. 추가가 끝나면 알릴게요."),
             "보통 부탁으로 맡겼어요.",
-            "어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 줄게요.",
+            "어떤 기능으로 만들지 정리해 볼게요. 정리가 끝나면 제안을 보여 줄게요.",
             "말한 대로 다시 짜 볼게요.",
-            "붙이지 않았어요.",
-            pc!("명령으로 도는 기능이라 PC 에서 고치는 일로 맡겼어요. 다 고치면 알릴게요."),
-            pc!("plop 밖에서 온 기능이라 이 PC 에서 명령을 돌려요 · 믿는 곳에서 받은 것만 켜 주세요"),
-            pc!("명령이 있는 기능은 PC 에서만 붙일 수 있어요. plop 에게 만들어 달라고 말해 주세요."),
+            "추가하지 않았어요.",
+            pc!("명령을 실행하는 기능이라 PC 에서 수정하는 작업으로 맡겼어요. 다 고치면 알릴게요."),
+            pc!("외부에서 만든 기능이라 이 PC에서 명령을 실행해요 · 믿을 수 있는 곳에서 받은 것만 켜 주세요"),
+            pc!("명령이 있는 기능은 PC 에서만 추가할 수 있어요. plop 에게 만들어 달라고 말해 주세요."),
             pc!("그 단축키는 쓸 수 없어요. Ctrl 이나 Alt 를 함께 누르는 키로, plop 이 쓰는 키는 빼고 골라 주세요."),
             "지금 하고 있어요. 끝난 뒤 지워 주세요.",
-            "도구는 plop 이 일하다 맞을 때 꺼내 써요.",
+            "도구는 plop 이 필요할 때 사용해요.",
         ]
         .map(String::from),
     );

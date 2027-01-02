@@ -108,10 +108,14 @@ pub fn asks_first(dir: &Path) -> bool {
 }
 
 /// 아직 묻지 않은 폴더를 하나씩 열어 macOS 가 묻게 한다. 창마다 사람이 답할 때까지 돌아오지 않는다.
-pub fn ask_folders() {
-    for name in GUARDED.into_iter().filter(|n| folder(n).is_none()) {
-        let _ = std::fs::read_dir(crate::conf::home().join(name));
-    }
+pub fn ask_folders() -> [Option<bool>; GUARDED.len()] {
+    GUARDED.map(|name| {
+        folder(name).or_else(|| match std::fs::read_dir(crate::conf::home().join(name)) {
+            Ok(_) => Some(true),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Some(false),
+            Err(_) => None,
+        })
+    })
 }
 
 /// Apple 이벤트를 받을 앱을 적는 값(AEDesc).

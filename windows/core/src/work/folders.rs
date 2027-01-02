@@ -5,25 +5,13 @@ use crate::conf;
 use crate::permissions::round;
 use crate::store::Row;
 use crate::util::*;
+use crate::workfolders::{job_dir, saved};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-fn saved(app: &A, j: &Row) -> Value {
-    if let Some(dir) = crate::own::home(&app.store, j) {
-        return json!({"path": dir.to_string_lossy()});
-    }
-    let jobs = [j.oi("id"), j.oi("parent")];
-    let mut keys: Vec<String> = jobs.iter().flatten().filter(|n| **n > 0).map(|n| format!("folder:job:{n}")).collect();
-    keys.extend(j.oi("entry_id").map(|n| format!("folder:entry:{n}")));
-    keys.iter().map(|k| app.store.get(k)).find(|v| v.is_object()).unwrap_or(Value::Null)
-}
-
 /// 이 일을 맡길 때 정한 폴더. 정하지 않았으면 작업 폴더.
 pub fn home_of(app: &A, j: &Row) -> PathBuf {
-    match st(&saved(app, j)["path"]) {
-        "" => conf::work_dir(),
-        p => PathBuf::from(p),
-    }
+    job_dir(&app.store, j)
 }
 
 /// 이 일이 지금 도는 폴더: 따로 난 자리가 있으면 그 자리, 없으면 정한 폴더.
@@ -34,13 +22,13 @@ pub fn folder_of(app: &A, j: &Row) -> PathBuf {
 
 /// 정해 둔 폴더가 그 자리에 없나(옮겼거나 이름을 바꿨다).
 pub fn missing(app: &A, j: &Row) -> bool {
-    let p = st(&saved(app, j)["path"]).to_string();
+    let p = st(&saved(&app.store, j)["path"]).to_string();
     !p.is_empty() && !Path::new(&p).is_dir()
 }
 
 /// 작업 정보에 보일 것: 어느 폴더에서, 어떤 권한으로 하는지. 정한 것이 없으면 None.
 pub fn receipt(app: &A, j: &Row) -> Option<Value> {
-    let v = saved(app, j);
+    let v = saved(&app.store, j);
     let mut out = json!({});
     let given = [format!("reqperm:job:{}", j.i("id")), format!("reqperm:entry:{}", j.i("entry_id"))];
     let level = match round::of(&app.store, j.i("id")) {
@@ -68,5 +56,5 @@ fn short(path: &str) -> String {
 
 /// 지시문에 붙일 폴더 안내. 정하지 않았으면 빈 글.
 pub fn note(app: &A, j: &Row) -> String {
-    crate::workfolders::note(&saved(app, j))
+    crate::workfolders::note(&saved(&app.store, j))
 }

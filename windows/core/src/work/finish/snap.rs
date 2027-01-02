@@ -21,11 +21,20 @@ const SHOTS: &str = "shot";
 const WRITES: [&str; 5] = ["write", "edit", "replace", "patch", "file_change"];
 
 /// 자리 하나의 파일들.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Place {
     pub dir: PathBuf,
     pub tree: String,
+    /// 담을 때 서 있던 커밋. 예전 기록에는 없다
+    pub at: String,
+}
+
+/// 파일이 같으면 같은 모습이다. 그사이 커밋만 했어도 결과물은 그대로다.
+impl PartialEq for Place {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.dir, &self.tree) == (&other.dir, &other.tree)
+    }
 }
 
 /// 결과물의 모습: git 자리는 나무 하나로, 나머지 파일은 내용의 이름으로.
@@ -34,6 +43,8 @@ pub struct Place {
 pub struct Snap {
     pub sites: BTreeMap<String, Place>,
     pub files: BTreeMap<PathBuf, String>,
+    /// 이력은 남기되, 담지 못한 파일이 있으면 재시작 때 판정은 새로 받는다.
+    partial: bool,
 }
 
 impl Snap {
@@ -44,7 +55,11 @@ impl Snap {
 
     /// 틀림없이 같은 모습인가. 담지 못한 자리가 있으면 알 수 없다.
     pub fn same(&self, other: &Snap) -> bool {
-        self == other && self.sites.values().all(|s| !s.tree.is_empty())
+        self.sites == other.sites && self.files == other.files && self.sites.values().all(|s| !s.tree.is_empty())
+    }
+
+    pub(super) fn can_resume(&self) -> bool {
+        !self.partial && !self.bare() && self.sites.values().all(|s| !s.tree.is_empty())
     }
 }
 
@@ -80,10 +95,11 @@ fn walk(p: PathBuf, out: &mut Vec<PathBuf>) {
 }
 
 /// 이 일이 만든 파일들: 쓰는 도구가 고친 것, 답(text)에 적은 결과 파일, 이 일의 이름으로 둔 것.
-fn paths(app: &A, j: &Row, text: &str) -> BTreeSet<PathBuf> {
+fn paths(app: &A, j: &Row, text: &str) -> (BTreeSet<PathBuf>, bool) {
     let (jid, home) = (j.i("id"), work::home_of(app, j));
     let wrote = |c: &serde_json::Value| WRITES.iter().any(|w| st(&c["tool"]).to_lowercase().contains(w)) && !st(&c["file_path"]).is_empty();
-    let mut out: Vec<PathBuf> = app.store.tool_calls(jid, 1000).iter().filter(|c| wrote(c)).map(|c| home.join(st(&c["file_path"]))).collect();
+    let calls = app.store.tool_calls(jid, 1000);
+    let mut out: Vec<PathBuf> = calls.iter().filter(|c| wrote(c)).map(|c| home.join(st(&c["file_path"]))).collect();
     let told = result::digest(j, text).fin.path;
     out.extend(j.os("path").map(String::from).into_iter().chain(told).filter_map(|p| files::full(&p)));
     let (shot, mine) = (is_shot(jid), mark(jid));
@@ -92,7 +108,8 @@ fn paths(app: &A, j: &Row, text: &str) -> BTreeSet<PathBuf> {
             walk(e.path(), &mut out);
         }
     }
-    out.iter().filter(|p| !shot(p)).filter_map(|p| files::real(p)).filter(|p| p.is_file()).collect()
+    let partial = calls.len() >= 1000 || out.len() >= FILES;
+    (out.iter().filter(|p| !shot(p)).filter_map(|p| files::real(p)).filter(|p| p.is_file()).collect(), partial)
 }
 
 /// 지금 결과물의 모습을 담는다. 가지와 기록은 그대로다.
@@ -100,21 +117,29 @@ pub fn take(app: &A, jid: i64, text: &str) -> Snap {
     let Some(j) = app.store.job(jid) else { return Snap::default() };
     let mut s = Snap::default();
     for site in tree::open_now(&j) {
-        let tree = tree::tree(&site.dir, None).unwrap_or_default();
-        s.sites.insert(site.name, Place { dir: site.dir, tree });
+        let (tree, at) = (tree::tree(&site.dir).unwrap_or_default(), tree::head_of(&site.dir).unwrap_or_default());
+        s.sites.insert(site.name, Place { dir: site.dir, tree, at });
     }
     let inside: Vec<PathBuf> = s.sites.values().filter_map(|s| files::real(&s.dir)).collect();
     let mut size = 0;
-    for p in paths(app, &j, text).into_iter().filter(|p| !inside.iter().any(|d| p.starts_with(d))).take(FILES) {
+    let (paths, partial) = paths(app, &j, text);
+    s.partial = partial;
+    for p in paths.into_iter().filter(|p| !inside.iter().any(|d| p.starts_with(d))).take(FILES) {
         size += fs::metadata(&p).map_or(0, |m| m.len());
         if size > BYTES {
+            s.partial = true;
             break;
         }
-        let Ok(body) = fs::read(&p) else { continue };
+        let Ok(body) = fs::read(&p) else {
+            s.partial = true;
+            continue;
+        };
         let name = head(&sha256_hex(&body), 32);
         let kept = shelf(jid).join(&name);
         if kept.exists() || write_file(&kept, &body).is_ok() {
             s.files.insert(p, name);
+        } else {
+            s.partial = true;
         }
     }
     s
@@ -123,12 +148,18 @@ pub fn take(app: &A, jid: i64, text: &str) -> Snap {
 /// 앞선 판(want)으로 되돌린다. now 는 방금 담은 모습, last 는 AI 가 마지막으로 만든 모습이다. 그 뒤에 다른 손이 바꾼 파일은 건드리지 않는다.
 /// 되돌리지 못한 것의 이름을 돌려준다.
 pub fn put_back(app: &A, jid: i64, want: &Snap, now: &Snap, last: Option<&Snap>) -> Vec<String> {
-    let start: BTreeMap<String, String> = app.store.job(jid).iter().flat_map(tree::open_now).map(|s| (s.name, s.base)).collect();
+    let open: Vec<tree::Open> = app.store.job(jid).iter().flat_map(tree::open_now).collect();
     let mut left = vec![];
     for (name, cur) in &now.sites {
-        // 그 판 뒤에 연 자리는 처음 모습으로
-        let to = want.sites.get(name).map(|p| &p.tree).filter(|t| !t.is_empty()).or_else(|| start.get(name));
-        if to != Some(&cur.tree) && to.and_then(|t| tree::tree(&cur.dir, Some(t))).is_none() {
+        let Some(site) = open.iter().find(|s| s.name == *name) else {
+            left.push(name.clone());
+            continue;
+        };
+        // 그 판 뒤에 연 자리는 처음 모습으로. 담을 때의 커밋을 모르면 처음 것 위에 얹되, 그사이 원본에 넣고 다시 연 자리면 어느 것 위인지 알 수 없다
+        let old = want.sites.get(name).filter(|p| !p.tree.is_empty());
+        let (tree, at) = old.map_or((&site.base, &site.base), |p| (&p.tree, if p.at.is_empty() { &site.base } else { &p.at }));
+        let lost = site.again && old.is_some_and(|p| p.at.is_empty());
+        if *tree != cur.tree && (lost || !tree::back(site, jid, tree, at)) {
             left.push(name.clone());
         }
     }

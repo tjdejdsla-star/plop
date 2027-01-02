@@ -1,5 +1,6 @@
 //! 확인 카드(asks 표): AI 가 허용을 물으면 하나 생기고, 답하거나 시간이 지나면 닫힌다.
 use super::*;
+use crate::threads::text::ask_text;
 use crate::{choice, lastask};
 use std::time::Duration;
 
@@ -79,8 +80,10 @@ impl Store {
         // 받는 사람과 제목이 든 줄은 잠금 화면에 쓰지 않는다
         let plain = Some(&more["plain"]).filter(|p| !(p["out"] == true && p["label"] == "내용"));
         let told = if more["plain"].is_object() { plain.map_or("", |p| st(&p["line"])) } else { st(&more["does"][0]) };
-        let said = if more["plain"].is_object() { "" } else { say.as_str() };
-        let line = [from.as_str(), said, told].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+        // AI 가 까닭을 적지 않았으면 카드는 하던 단계로 대신하지만, 알림은 어느 일인지를 벌써 말했다
+        let said = if more["plain"].is_object() && !say.is_empty() { st(&more["plain"]["why"]) } else { say.as_str() };
+        let told = told.replace('\n', " · ");
+        let line = [from.as_str(), said, told.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
         let text = if ["플롭 직접 전송", "플롭 본문 변경", "중요한 작업"].contains(&a.kind.as_str()) {
             title.clone() // 받는 사람과 본문은 plop 의 카드 안에만 둔다
         } else if line.is_empty() {
@@ -155,14 +158,18 @@ impl Store {
             let word = match a.s("status") {
                 _ if a.s("kind") == lastask::KIND => a.s("note"),
                 "allowed" if start => "시작",
-                "denied" if start => "담아 두기",
+                "denied" if start => "나중에",
                 "expired" if start => "답이 없었어요",
                 "allowed" => "허용",
                 "denied" => "거절",
                 "expired" => "답이 없어 자동 거절",
                 w => w,
             };
-            self.note_quiet(jid, &format!("확인 '{}': {word}", a.s("title")));
+            // 허용한 연결 동작은 자동 허용과 같은 진행 제목을 쓴다. 거절과 만료는 실행으로 보이지 않게 한다.
+            let tool = a.s("tool_name");
+            let step = (word == "허용" && tool.starts_with("mcp__")).then(|| crate::permissions::step_for(tool, &a.json("tool_input"))).flatten();
+            let line = step.map_or_else(|| format!("확인 '{}': {word}", a.s("title")), |step| format!("{word}: {step}"));
+            self.note_quiet(jid, &line);
         }
         self.changed();
         self.notify("clear", "", "", json!({"nids": [format!("ask-{aid}")]})); // 한쪽에서 답하면 다른 기기 알림을 지운다
@@ -209,11 +216,13 @@ impl Store {
     /// 일이 자리를 비웠다: 허용을 기다리던 카드를 닫는다.
     /// 고르는 카드는 일이 끝난 뒤에도 답할 수 있어서, 멈춘 일의 것만 내린다. 끝난 뒤에 묻는 카드는 그대로 둔다.
     pub fn cancel_asks_of(&self, jid: i64) {
-        let ended = self.job(jid).is_some_and(|j| ["done", "failed"].contains(&j.s("status")));
+        let job = self.job(jid);
+        let ended = job.as_ref().is_some_and(|j| ["done", "failed"].contains(&j.s("status")));
+        let paused = job.is_some_and(|j| matches!(j.s("status"), "queued" | "running"));
         for a in self.q("SELECT * FROM asks WHERE status='pending' AND job_id=?", [jid]).iter().filter(|a| !outlives(a)) {
             if !choice::is_choice(a) {
                 self.expire_ask(a.i("id"));
-            } else if !ended {
+            } else if !ended && !(paused && choice::required(&a.json("more"))) {
                 choice::drop_card(self, a.i("id"), choice::STOPPED);
             }
         }
@@ -222,8 +231,8 @@ impl Store {
     /// 확인 카드에 보일 '어느 일에서': 일 번호와 이름, 지금 단계. 미션이면 속한 큰 일을 이름으로, 미션은 part 로.
     pub fn ask_job(&self, jid: Option<i64>) -> Option<Value> {
         let j = self.job(jid?)?;
-        // 바깥 신호로 생긴 일은 첫 줄만 보인다
-        let asked = |r: &Row| head(&one_line(r.s("raw").split("\n\n아래 구분선 안은 바깥에서 들어온 글이에요").next().unwrap_or("")), 120);
+        // 바깥에서 들어온 글, 붙인 파일의 자리, 어느 일이 보냈는지 적은 표시는 뗀다
+        let asked = |r: &Row| head(&one_line(&ask_text(r.s("raw"))), 120);
         let mut d = json!({"id": j.i("id"), "title": j.s("title")});
         if let Some(cur) = plan_of(&j).iter().find(|s| s["s"] == "c") {
             d["step"] = json!(head(st(&cur["t"]), 80));
@@ -338,6 +347,21 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         s.decide(id, false, Some("싫어요"));
         assert_eq!(h.join().unwrap(), "denied");
+    }
+
+    #[test]
+    fn a_notice_names_the_job_the_reason_and_the_place_in_one_line() {
+        let s = memory_store();
+        let heard = std::sync::Arc::new(parking_lot::Mutex::new(vec![]));
+        let ear = heard.clone();
+        s.notify_fns.write().push(std::sync::Arc::new(move |_: &str, _: &str, text: &str, _: &Value| ear.lock().push(text.to_string())));
+        let line = "받는 곳: up.example.com\n보낸 것은 되돌리기 어려워요.";
+        for (say, why) in [("사진 맡기려고", "사진을 맡기려고 해요."), ("", "'사진 고르기' 단계에서 요청했어요.")] {
+            let more = json!({"say": say, "plain": {"text": "인터넷으로 내용을 보낼까요?", "why": why, "line": line, "label": "명령", "out": true}});
+            s.add_ask(NewAsk { kind: "명령".into(), what: "curl".into(), from: "메뉴판".into(), more, ..Default::default() });
+        }
+        let to = "받는 곳: up.example.com · 보낸 것은 되돌리기 어려워요.\ncurl";
+        assert_eq!(*heard.lock(), [format!("'메뉴판' 일에서 · 사진을 맡기려고 해요. · {to}"), format!("'메뉴판' 일에서 · {to}")]);
     }
 
     #[test]

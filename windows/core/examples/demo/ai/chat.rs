@@ -11,7 +11,13 @@ pub const HAND: &str = "[일로 넘김]";
 
 /// 받은 말. 대화 글의 맨 끝에 붙어 온다.
 pub fn heard(prompt: &str) -> &str {
-    prompt.rsplit_once("[받은 말]\n").map_or(prompt, |(_, said)| said).split("\n\n[").next().unwrap_or("").trim()
+    let said = prompt.rsplit_once("[받은 말]\n").map_or(prompt, |(_, said)| said).split("\n\n[").next().unwrap_or("").trim();
+    plop_core::rules::strip_tag(said).0
+}
+
+#[test]
+fn project_metadata_does_not_hide_the_request_ending() {
+    assert_eq!(heard("[받은 말]\n준비물에 필기구를 추가해 줘\n(프로젝트: 독서)"), "준비물에 필기구를 추가해 줘");
 }
 
 pub fn answer(t: &Tool, said: &str) -> String {

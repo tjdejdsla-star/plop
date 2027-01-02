@@ -6,7 +6,7 @@
 use super::ga;
 use crate::app::A;
 use crate::conf;
-use crate::store::{plan_of, scrub, Row};
+use crate::store::{plan_of, scrub, Row, Store};
 use crate::util::*;
 use regex::Regex;
 use serde_json::{json, Value};
@@ -92,7 +92,7 @@ pub fn leave(app: &A, jid: i64, b: &Broken<'_>) {
     }
     save_meta(jid, &json!({"n": n, "from": b.label, "model": b.model, "fail": b.fail, "at": now(), "dead_sid": b.dead.unwrap_or(""), "to": ""}));
     show(app, jid);
-    app.store.note_quiet(jid, &format!("다음 AI 가 이어받을 수 있게 넘김 파일을 남겼어요 (차례 {n})."));
+    app.store.note_quiet(jid, &format!("다음 AI가 이어서 할 수 있게 인계 파일을 남겼어요 ({n}번째)."));
 }
 
 fn show(app: &A, jid: i64) {
@@ -178,6 +178,12 @@ fn failed_calls(calls: &[Value]) -> Vec<String> {
         }
     }
     out.split_off(out.len().saturating_sub(6))
+}
+
+/// 일이 시작한 뒤로 고친 파일 모두.
+pub fn edited(s: &Store, jid: i64) -> Vec<String> {
+    let all = s.q("SELECT DISTINCT tool, file_path FROM tool_calls WHERE job_id=? AND file_path!=''", [jid]);
+    all.iter().filter(|c| EDITS.contains(&c.s("tool").to_lowercase().as_str())).map(|c| c.s("file_path").to_string()).collect()
 }
 
 /// 고친 파일 가운데 지금도 있는 것.
@@ -332,6 +338,13 @@ pub fn write_baton(app: &A, j: &Row, summary: &str, path: Option<&str>, text: &s
 /// 바통 글. 없으면 빈 글.
 pub fn baton(jid: i64) -> String {
     std::fs::read_to_string(baton_file(jid)).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+/// 다른 일이 읽을 줄들: 바통의 결론·바꾼 것·고친 파일·주의점과 사용자가 답한 카드.
+pub fn learned(app: &A, jid: i64) -> Vec<String> {
+    let baton = baton(jid);
+    let told = |l: &&str| ["- 결론", "- 바꾼 것", "- 고친 파일", "- 주의점"].iter().any(|h| l.starts_with(h));
+    baton.lines().filter(told).map(String::from).chain(decided(app, jid).into_iter().take(3)).collect()
 }
 
 /// 앞 대화 대신 바통만 들고 새로 시작할 때 일 글 맨 앞에 붙일 글.

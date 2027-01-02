@@ -42,7 +42,7 @@ pub fn heard(app: &A, text: &str, by_ai: bool) -> Option<String> {
             talk::say(app, &format!("받지 못했어요. {}", e.msg), Value::Null);
         }
     });
-    Some("받아서 살펴볼게요. 다 보면 붙일지 묻는 카드를 보여 줄게요.".into())
+    Some("다운로드해서 확인할게요. 확인이 끝나면 추가할지 묻는 카드를 보여 드릴게요.".into())
 }
 
 fn behind(app: &A, go: impl FnOnce(&A) + Send + 'static) {

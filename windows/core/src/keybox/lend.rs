@@ -3,6 +3,7 @@
 //! 표는 켜져 있는 동안 기억에만 둔다. plop 이 꺼지면 일도 함께 꺼지므로 다시 켰을 때 살아 있을 표가 없다.
 use super::shelf::{self, Key};
 use crate::lastask;
+use crate::permissions::plain;
 use crate::prelude::*;
 use crate::store::NewAsk;
 use parking_lot::Mutex;
@@ -90,6 +91,8 @@ pub struct Want {
     pub text: String,
     /// 그것들의 지문
     pub print: String,
+    /// 카드에 적을 보내는 것. 값은 옮기지 않고 얼마나 보내는지만 적는다
+    pub sent: String,
 }
 
 impl Want {
@@ -105,6 +108,9 @@ impl Want {
 /// 하는 동안 묻지 않는 일이면 이 요청 하나를 마지막 카드에 적어 둔다.
 fn later(app: &A, j: &Row, name: &str, w: &Want) -> Result<String, Bad> {
     const KIND: &str = "키";
+    if j.s("kind") == "review" || crate::permissions::trying(app, j.i("id")) {
+        return bad(403, "검토 중에는 키를 빌려 쓸 수 없어요.");
+    }
     let input = json!({"key": name, "host": w.host, "method": w.method, "path": w.path, "sent": w.print});
     if lastask::take(&app.store, j, KIND, &input, "/") {
         return Ok("once".into());
@@ -118,12 +124,12 @@ fn later(app: &A, j: &Row, name: &str, w: &Want) -> Result<String, Bad> {
 /// 이번 요청에 빌려줘도 되는가. 처음이면 허락 카드를 띄우고 답을 기다린다.
 pub fn allow(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<(), Bad> {
     if k.empty_at.is_some_and(|t| now() - t < REST) {
-        return bad(402, format!("'{name}' 키는 잔액이 없다는 답을 받아 잠시 쉬고 있어요."));
+        return bad(402, format!("'{name}' 키는 잔액이 부족해 잠시 사용을 멈췄어요."));
     }
     if k.limit > 0 && month(&app.store, name).0 >= k.limit {
-        let (title, text) = (format!("{name} 키가 이번 달 한도에 닿았어요"), format!("한도 {}번. 키 보관소에서 한도를 바꿀 수 있어요.", k.limit));
+        let (title, text) = (format!("{name} 키가 이번 달 한도에 도달했어요"), format!("한도 {}번. 키 보관소에서 한도를 바꿀 수 있어요.", k.limit));
         say_once(app, &format!("limit-{name}"), &title, &text, 86400.0);
-        return bad(429, format!("'{name}' 키가 이번 달 한도({}번)에 닿았어요.", k.limit));
+        return bad(429, format!("'{name}' 키가 이번 달 한도({}번)에 도달했어요.", k.limit));
     }
     let lent = app.of::<Lent>();
     let had = lent.tickets.lock().get(&jid).is_some_and(|t| t.allowed.contains(name));
@@ -144,17 +150,20 @@ pub fn allow(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<(), 
 
 /// 허락 카드. 허락했으면 덧붙인 말(once, always)을 준다.
 fn ask(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<String, Bad> {
-    let (s, from, once) = (&app.store, label(&app.store, jid), k.ask == "once");
-    if let Some(j) = s.job(jid).filter(|j| lastask::on(s, j)) {
-        return later(app, &j, name, want);
+    let s = &app.store;
+    let doer = s.job(jid);
+    if let Some(j) = doer.as_ref().filter(|j| lastask::on(s, j)) {
+        return later(app, j, name, want);
     }
+    let (from, once) = (label(s, jid), k.ask == "once");
     let (host, what) = (&want.host, want.line());
     let more = json!({
         "say": format!("'{from}'{} {name} 키로 {host} 에 요청을 보내려 해요.", if jong(&from) { "이" } else { "가" }),
-        "does": ["키 값은 AI 에게 보이지 않고 plop 이 대신 붙여 보내요.", format!("보내는 곳: {host}")],
+        "does": ["키 값은 AI에게 보이지 않고 plop 이 대신 넣어서 보내요.", format!("보내는 곳: {host}")],
         "if_yes": if once { "이번만".to_string() } else { format!("이 일이 끝날 때까지 {name} 키를 빌려 써요.") },
         "if_no": "이 요청은 실패하고, AI 는 키 없이 할 수 있는 길로 이어 가요.",
-        "detail": what, "key": name,
+        "detail": format!("{}\n{}", want.url(), want.text), "key": name, "once": once,
+        "why": plain::doing(doer.as_ref()), "to": host, "sent": want.sent,
     });
     let id = s.add_ask(NewAsk {
         kind: "키".into(),
@@ -168,8 +177,9 @@ fn ask(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<String, Ba
         more,
         ..NewAsk::default()
     });
-    let a = s.wait_ask(id, ASK_WAIT + 5.0).ok_or_else(|| Bad::new(403, "허락 답을 기다리다 시간이 지났어요"))?;
+    let a = s.wait_ask(id, ASK_WAIT + 5.0).ok_or_else(|| Bad::new(403, "허용 여부를 기다리다 시간이 지났어요"))?;
     match a.s("status") {
+        "allowed" if once => Ok("once".into()),
         "allowed" => {
             let note = a.s("note").to_string();
             if note == "always" {
@@ -177,8 +187,8 @@ fn ask(app: &A, jid: i64, name: &str, k: &Key, want: &Want) -> Result<String, Ba
             }
             Ok(note)
         }
-        "denied" => bad(403, "허락하지 않았어요"),
-        _ => bad(403, "허락 답을 기다리다 시간이 지났어요"),
+        "denied" => bad(403, "허용하지 않았어요"),
+        _ => bad(403, "허용 여부를 기다리다 시간이 지났어요"),
     }
 }
 

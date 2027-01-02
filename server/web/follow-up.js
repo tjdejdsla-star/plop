@@ -14,7 +14,7 @@ const followUp=(()=>{
   if(/수정|고쳤|바꿨|반영했|업데이트|바뀌|바꾼/.test(s))return '바뀐 점만 정리해 줘';
   if(/설정|사용법|설치|순서|절차|사용할 수/.test(s))return '예시를 하나 보여 줘';
   if(/자료|원문|조사|출처/.test(s))return '참고한 자료를 정리해 줘';
-  if(/문서|보고서|계획|초안|작성|목록/.test(s))return '빠진 내용이 있는지 짚어 줘';
+  if(/문서|보고서|계획|초안|작성|목록/.test(s))return '빠진 내용이 있는지 확인해 줘';
   return s.length>=100?'핵심만 세 줄로 요약해 줘':''
  }
  function offer(key,source,previous){

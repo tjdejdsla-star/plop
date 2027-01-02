@@ -40,7 +40,7 @@ impl Asked {
 }
 
 /// 한 명이 해 본 것.
-#[derive(Default)]
+#[derive(Default, serde::Serialize)]
 pub struct Eye {
     /// 이 대화의 이름과 화면에 보일 이름
     pub who: String,
@@ -52,6 +52,44 @@ pub struct Eye {
     pub ran: Vec<String>,
     /// 기준 → 찍은 사진
     pub pics: BTreeMap<String, PathBuf>,
+}
+
+impl Eye {
+    /// 중간에 본 것은 정식 집계 전까지만 보관한다. 실행 기록은 합산 기록과 같은 길이로 한정한다.
+    pub fn receipt(&self) -> Option<Value> {
+        if self.ran.is_empty() || self.who.is_empty() || self.label.is_empty() {
+            return None;
+        }
+        let mut eye = serde_json::to_value(self).ok()?;
+        eye["ran"] = json!(self.ran[self.ran.len().saturating_sub(12)..]);
+        (eye.to_string().len() <= 48 * 1024).then_some(eye)
+    }
+
+    /// 슬롯의 판정 근거가 온전히 남았을 때만 같은 단계에서 이어 쓴다.
+    pub fn restore(v: &Value, asked: &Asked) -> Option<Self> {
+        let mut eye = Self {
+            who: v["who"].as_str()?.into(),
+            label: v["label"].as_str()?.into(),
+            better: serde_json::from_value(v["better"].clone()).ok()?,
+            ran: serde_json::from_value(v["ran"].clone()).ok()?,
+            pics: serde_json::from_value(v["pics"].clone()).ok()?,
+            ..Self::default()
+        };
+        if eye.ran.is_empty() || eye.who.is_empty() || eye.label.is_empty() || eye.pics.values().any(|p| !p.is_file()) {
+            return None;
+        }
+        for (k, row) in v["got"].as_object()? {
+            let result = match row[0].as_str()? {
+                "pass" => "pass",
+                "fail" => "fail",
+                "unsure" => "unsure",
+                "wrong" => "wrong",
+                _ => return None,
+            };
+            eye.got.insert(k.clone(), (result, row[1].as_str()?.to_string()));
+        }
+        asked.keys.iter().all(|k| eye.got.contains_key(k)).then_some(eye)
+    }
 }
 
 /// 답을 읽는다. 실제로 해 본 것(ran)이 없으면 통과로 치지 않는다.

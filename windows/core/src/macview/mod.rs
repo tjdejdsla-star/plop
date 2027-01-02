@@ -20,10 +20,10 @@ use std::sync::Arc;
 #[cfg(target_os = "macos")]
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Sharing-Settings.extension";
 #[cfg(not(target_os = "macos"))]
-const FAR: &str = "집 밖에서는 아직 볼 수 없어요. PC 의 plop 에서 설정 › PC › 기기를 열고 ‘집 밖에서도 화면 보기’를 켜 주세요. 같은 Wi-Fi 에서는 그냥 열려요.";
+const FAR: &str = "외부에서는 아직 볼 수 없어요. PC 의 plop 에서 설정 › PC › 기기를 열고 ‘외부에서도 화면 보기’를 켜 주세요. 같은 Wi-Fi 에서는 그냥 열려요.";
 #[cfg(target_os = "macos")]
 const FAR: &str =
-    pc!("밖에서는 Tailscale 로 볼 수 있어요. 폰과 PC 에서 Tailscale 을 켜고 plop 앱을 완전히 닫았다 다시 열어 주세요. 같은 Wi-Fi 에서는 그냥 열려요.");
+    pc!("외부에서는 Tailscale 로 볼 수 있어요. 폰과 PC 에서 Tailscale 을 켜고 plop 앱을 완전히 닫았다 다시 열어 주세요. 같은 Wi-Fi 에서는 그냥 열려요.");
 /// 폰이 한 번에 보내는 조각의 가장 큰 크기. 글쇠와 손가락 자리뿐이라 넉넉하다
 const PIECE_MOST: usize = 1 << 20;
 /// 한 번에 주고받는 글의 길이
@@ -65,7 +65,13 @@ fn is_phone(rq: &Rq) -> bool {
 fn status(_: &A, rq: &Rq) -> Res {
     let phone = is_phone(rq);
     let user = if phone { line::user() } else { String::new() };
-    Ok(json!({"ok": true, "link": phone, "on": line::is_on(), "user": user, "relay": relay_ok(), "displays": line::displays()}).into())
+    Ok(json!({"ok": true, "link": phone, "on": line::is_on(), "user": user, "relay": relay_ok(), "displays": line::displays(), "keys": keys()}).into())
+}
+
+/// 이 컴퓨터의 화면 공유가 ⌘ 와 ⌥ 로 알아듣는 글쇠. 보는 쪽(아이폰 앱·화면 창)이 이 이름대로 보낸다.
+/// macOS 는 Alt 를 ⌘ 로, Meta 를 ⌥ 로 읽는다.
+fn keys() -> Value {
+    json!({"cmd": "super", "opt": if cfg!(target_os = "macos") { "meta" } else { "alt" }})
 }
 
 /// 앱 없이 브라우저로 이은 폰이 보는 화면. 다른 곳의 것은 하나도 부르지 못하고, plop 안에만 끼울 수 있다.
@@ -124,11 +130,11 @@ fn send(app: &A, rq: &Rq) -> Res {
     let sight = mine(app, rq, st(&d["sid"]))?;
     let data = d["d"].as_str().filter(|s| s.len() <= PIECE_MOST).and_then(|s| STANDARD.decode(s).ok());
     let (Some(n), Some(data)) = (d["n"].as_u64(), data) else {
-        return bad(400, "모양이 맞지 않아요.");
+        return bad(400, "형식이 맞지 않아요.");
     };
     match sight.put(n, data) {
         Ok(true) => ok(),
-        Ok(false) => bad(409, "차례가 맞지 않아요."),
+        Ok(false) => bad(409, "순서가 맞지 않아요."),
         Err(_) => {
             app.of::<Sights>().drop_one(app, &sight.sid);
             bad(404, "끝난 화면이에요.")
@@ -163,7 +169,7 @@ fn copy(app: &A, rq: &Rq) -> Res {
     let d = rq.json()?;
     seeing(app, rq, st(&d["sid"]))?;
     let Some(text) = d["text"].as_str().filter(|t| !t.is_empty() && t.len() <= CLIP_MOST * 4) else {
-        return bad(400, "모양이 맞지 않아요.");
+        return bad(400, "형식이 맞지 않아요.");
     };
     match clip::write(text) {
         true => ok(),
@@ -233,7 +239,7 @@ fn relay(app: &A, rq: &Rq) -> Res {
     let on = given(&rq.json()?)?;
     conf::patch("macview", json!({"relay": on})).map_err(|e| Bad::new(500, e))?;
     if let Some(link) = link::of(app) {
-        link.wrote(if on { pc!("밖에서도 PC 화면 보기를 켰어요") } else { pc!("밖에서도 PC 화면 보기를 껐어요") }, "");
+        link.wrote(if on { pc!("외부에서 PC 화면 보기를 켰어요") } else { pc!("외부에서 PC 화면 보기를 껐어요") }, "");
     }
     ok()
 }

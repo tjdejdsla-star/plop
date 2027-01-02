@@ -90,18 +90,19 @@ fn searches_are_told_one_after_another() {
         (1.2, word("\n부산이 따뜻해요.")),
         (1.2, word(" 제주는 흐려요.")),
     ];
-    let says = told("부산과 제주 날씨 견줘 줘", script);
+    let says = told("부산과 제주 날씨 비교해 줘", script);
     assert_eq!(says[says.len() - 4..], ["‘부산 날씨’ 검색 중", "‘제주 날씨’ 검색 중", "내용 정리하는 중", "답하는 중"], "{says:?}");
 }
 
+/// 번호가 음수인 것은 다른 시험이 만든 답과 겹치지 않게 하려는 것이다.
 #[test]
 fn something_long_is_told_again_and_again() {
     let seat = app().bus.join(true);
-    let out = super::super::doing::keep(app(), 77, "photo", "그림 그리는 중", || {
+    let out = super::super::doing::keep(app(), -77, "photo", "그림 그리는 중", || {
         std::thread::sleep(Duration::from_millis(350));
         5
     });
-    let told = heard(&seat, 77, 300);
+    let told = heard(&seat, -77, 300);
     assert!(out == 5 && (3..=5).contains(&told.len()) && told.iter().all(|t| t == "그림 그리는 중"), "{told:?}");
 }
 

@@ -114,7 +114,7 @@ fn change(k: &mut Key, d: &Value) -> Result<(), Bad> {
         k.hosts = h;
     }
     if !d["auth"].is_null() {
-        k.auth = one_of(&d["auth"], &AUTHS).ok_or_else(|| Bad::new(400, format!("붙이는 자리는 {} 가운데 하나예요.", AUTHS.join(", "))))?;
+        k.auth = one_of(&d["auth"], &AUTHS).ok_or_else(|| Bad::new(400, format!("키를 넣는 위치는 {} 중 하나여야 해요.", AUTHS.join(", "))))?;
     }
     if !d["ask"].is_null() {
         let wrong = || Bad::new(400, "묻는 방식은 once(이번만)·job(이 일 동안)·always(늘) 가운데 하나예요.");
@@ -134,7 +134,7 @@ fn one_of(v: &Value, list: &[&str]) -> Option<String> {
 pub fn put(s: &Store, d: &Value) -> Result<Value, Bad> {
     let name = st(&d["name"]).trim();
     if !NAME.is_match(name) {
-        return bad(400, "키 이름은 영문·숫자·.-_ 로 40자 안에서 지어 주세요.");
+        return bad(400, "키 이름은 영문·숫자·.-_ 로 40자 이내로 입력해 주세요.");
     }
     let value = check_value(st(&d["value"]))?;
     let _g = s.lock();

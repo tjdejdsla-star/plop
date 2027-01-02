@@ -63,10 +63,36 @@ pub fn again(j: &Row) -> Option<Value> {
     Some(report)
 }
 
+/// 같은 요청을 이어서 확인할 때만 쓴다. 보고에는 지시문을 복사하지 않는다.
+fn restart_tag(words: &str) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut tag = DefaultHasher::new();
+    words.hash(&mut tag);
+    format!("{AGAIN}-{:x}", tag.finish())
+}
+
+/// 재시작 직전 검토가 실제 기기나 배포처를 기다리던 경우, 기존 답부터 다시 확인한다.
+/// 고칠 문제가 함께 남았다면 검토가 해당 문제만 골라서 다시 맡긴다.
+pub fn recovered(s: &Store, j: &Row) -> Option<Value> {
+    let mut report = j.json("report");
+    if j.b("session_id") && matches!(st(&report["early"]), CHECK | FIX) {
+        if let Some(job) = s.job(j.i("id")).filter(|r| r.i("step") == 3) {
+            if super::trial::wanted(s, &job).iter().any(|what| crate::ship::prerequisite::unmet(job.s("result_text"), what)) {
+                let words = j.os("followup").filter(|w| !w.is_empty()).unwrap_or(crate::store::RECOVER_AGAIN);
+                report["early"] = json!(restart_tag(words));
+                return Some(report);
+            }
+        }
+    }
+    again(j)
+}
+
 /// 확인하다 멈춘 일이면 나와 있던 결과. 이어 할 때 다시 하지 않고 확인부터 한다.
 pub fn kept(j: &Row) -> Option<String> {
     let text = j.os("result_text").filter(|t| !t.trim().is_empty())?;
-    (j.json("report")["early"] == AGAIN && followup::only_goes_on(j)).then(|| text.to_string())
+    let report = j.json("report");
+    let how = st(&report["early"]);
+    (how == AGAIN && followup::only_goes_on(j) || how.starts_with("again-") && how == restart_tag(j.s("followup"))).then(|| text.to_string())
 }
 
 /// 다시 하느라 앞의 결과가 더는 맞지 않는다.

@@ -110,7 +110,7 @@ impl Gate {
     pub fn public(&self) -> Option<Value> {
         let (state, text) = match self.level {
             Level::Ok => return None,
-            Level::Warn => ("warn", "램이 모자라 새 일을 한 번에 하나씩만 시작해요"),
+            Level::Warn => ("warn", "메모리가 부족해 새 일을 한 번에 하나씩만 시작해요"),
             Level::Crit => ("crit", "램이 거의 없어 새 일은 잠시 기다리게 하고 있어요"),
         };
         let free = self.free.max(0.0);
@@ -152,7 +152,7 @@ mod tests {
         assert!(g.public().is_none());
         assert_eq!(g.look(&cfg, 20.0, || Some((gb(1.5), gb(16.0)))), Level::Warn);
         assert_eq!(g.seats(10, true, &cfg, 20.0), 1);
-        assert_eq!(g.public().unwrap()["text"], "램이 모자라 새 일을 한 번에 하나씩만 시작해요 (남은 램 1.5GB).");
+        assert_eq!(g.public().unwrap()["text"], "메모리가 부족해 새 일을 한 번에 하나씩만 시작해요 (남은 램 1.5GB).");
     }
 
     #[test]

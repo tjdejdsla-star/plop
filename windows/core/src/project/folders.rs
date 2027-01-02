@@ -96,7 +96,7 @@ fn scan(parent: &str) -> Result<Vec<PathBuf>, Bad> {
 fn clone(app: &A, name: &str, url: &str, into: &str) -> Result<(PathBuf, &'static str), Bad> {
     let url = url.trim();
     if !ADDRESS.is_match(url) || url.starts_with('-') {
-        return Err(no("Git 주소 모양이 아니에요(https://…, git@…, 사용자/저장소)."));
+        return Err(no("Git 주소 형식이 아니에요(https://…, git@…, 사용자/저장소)."));
     }
     let short = !url.starts_with("https://") && !url.starts_with("git@");
     let url = if short { format!("https://github.com/{url}.git") } else { url.to_string() };
@@ -111,7 +111,7 @@ pub(super) fn fetch(url: &str, parent: &Path) -> Result<(PathBuf, &'static str),
     let last = url.trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("");
     let repo = last.strip_suffix(".git").unwrap_or(last);
     if !paths::name(repo) {
-        return Err("Git 주소 모양이 아니에요(https://…, git@…, 사용자/저장소).".into());
+        return Err("Git 주소 형식이 아니에요(https://…, git@…, 사용자/저장소).".into());
     }
     let dest = parent.join(repo);
     if dest.join(".git").exists() {

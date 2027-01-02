@@ -1,5 +1,5 @@
 //! 합치지 못하고 자리에 두었을 때 묻는 카드. 답하지 않아도 고친 것은 자리에 그대로 있다.
-use super::{clash, merge, routes, settle};
+use super::{clash, merge, routes, settle, stale};
 use crate::app::{App, A};
 use crate::store::NewAsk;
 use crate::util::*;
@@ -16,15 +16,17 @@ pub fn ask(app: &A, job: i64, why: &str, files: &[String]) {
     let shown = files.iter().take(FILES_SHOWN).cloned().collect::<Vec<_>>();
     let clash = why == settle::TWICE;
     let yes = if clash {
-        "최신 원본을 받아 겹친 곳을 다시 풀고 합쳐요. 결과 화면에서는 어느 쪽 것으로 할지 고를 수도 있어요."
+        "최신 원본을 가져와 충돌을 다시 해결하고 합쳐요. 결과 화면에서는 어느 쪽 내용을 쓸지 고를 수도 있어요."
     } else if why == merge::DIRTY {
-        "고치던 것을 남겨 둔 채 그 위에 합쳐 봐요. 같은 줄을 고쳤으면 합치지 않고 그대로 둬요."
+        "원본에서 고치던 내용은 남겨 둔 채 그 위에 합쳐요. 같은 줄을 고쳤으면 합치지 않고 그대로 둬요."
+    } else if why == stale::WHY {
+        "지금 내용 그대로 원본에 합쳐요. 다른 작업이 바꾼 내용은 예전으로 돌아가요. 나중에 되돌릴 수 있어요."
     } else {
-        "원본에 다시 합쳐 봐요. 나중에 되돌리기로 돌릴 수 있어요."
+        "원본에 다시 합쳐요. 나중에 되돌릴 수 있어요."
     };
     app.store.add_ask(NewAsk {
         kind: KIND.into(),
-        title: format!("'{}' {}", head(j.s("title"), 40), if clash { "겹친 곳을 다시 풀까요?" } else { "원본에 합칠까요?" }),
+        title: format!("'{}' {}", head(j.s("title"), 40), if clash { "충돌을 다시 해결할까요?" } else { "원본에 합칠까요?" }),
         what: shown.join("\n"),
         from: j.s("title").into(),
         job: Some(job),
@@ -32,11 +34,11 @@ pub fn ask(app: &A, job: i64, why: &str, files: &[String]) {
         timeout: Some(WAIT_SEC),
         why: Some(format!("{why}.")),
         more: json!({
-            "say": "고친 것을 아직 원본에 합치지 않았어요.",
+            "say": "변경 내용을 아직 원본에 합치지 않았어요.",
             "does": shown,
             "if_yes": yes,
-            "if_no": "고친 것은 따로 난 자리에 그대로 두고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.",
-            "yes_label": if clash { "다시 풀게 하기" } else { "그래도 합치기" }, "no_label": "나중에", "brief": true, "stay": true, "redo": clash,
+            "if_no": "변경 내용은 그대로 보관하고, 결과 화면에서 언제든 합치거나 버릴 수 있어요.",
+            "yes_label": if clash { "다시 해결하기" } else { "그래도 합치기" }, "no_label": "나중에", "brief": true, "stay": true, "redo": clash,
         }),
         ..Default::default()
     });

@@ -3,10 +3,14 @@ use crate::i18n::shape::hangul;
 use crate::threads::text::rx;
 
 // '받아 오기', '켜지게 하기'처럼 앞말까지 있어야 알아듣는 것
-rx!(ACT, r"(?:(?:켜지게|만들어|바꿔|받아|읽어|써) )?\S+$");
+rx!(ACT, r"(?:(?:켜지게|실행되게|만들어|바꿔|받아|읽어|써) )?\S+$");
 
 /// 이어 주는 꼴 → 본디 말
-const ENDS: [(&str, &str); 27] = [
+const ENDS: [(&str, &str); 36] = [
+    ("끝내", "끝내"),
+    ("건너뛰어", "건너뛰"),
+    ("비워", "비우"),
+    ("달아", "달"),
     ("되돌려", "되돌리"),
     ("물어봐", "물어보"),
     ("건드려", "건드리"),
@@ -21,6 +25,11 @@ const ENDS: [(&str, &str); 27] = [
     ("고쳐", "고치"),
     ("읽어", "읽"),
     ("열어", "열"),
+    ("닫아", "닫"),
+    ("풀어", "풀"),
+    ("붙여", "붙이"),
+    ("떼", "떼"),
+    ("받아", "받"),
     ("넣어", "넣"),
     ("남겨", "남기"),
     ("옮겨", "옮기"),
@@ -72,6 +81,9 @@ pub fn shall(stem: &str) -> String {
 /// '파일을 지워도 될까요?' → ('파일을 지울까요?', '지우기'). 한 가지 일이 아니거나 모르는 말이면 None.
 pub fn will(question: &str) -> Option<(String, String)> {
     let base = stem(question).filter(|s| !s.contains("거나 "))?;
+    if base == "댓글을 달" {
+        return Some((shall(&base), "댓글 달기".into()));
+    }
     let act = format!("{}기", ACT.find(&base)?.as_str());
     if act == "하기" {
         return None;

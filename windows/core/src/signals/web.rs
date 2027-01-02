@@ -51,7 +51,7 @@ rx!(EACH, r"(?i)때마다|매번|whenever|\b(?:every|each)\s+time\b");
 // 알릴 말에 있어서는 안 되는 것: 주소, 이름이 점으로 이어진 것, 전화번호
 rx!(LURE, r"(?i)://|www|[\p{L}\d-][.．。｡]\p{L}{2}|\d+[.．]\d+[.．]\d+|\d{2,4}[-)\s]*\d{3,4}[-\s]*\d{4}|\b1[5-9]\d\d[-\s]\d{4}");
 /// 알릴 말을 그대로 쓸 수 없을 때
-const PLAIN: &str = "바라던 대로 된 것 같아요. 페이지를 열어 봐 주세요.";
+const PLAIN: &str = "원하던 대로 바뀐 것 같아요. 페이지를 확인해 주세요.";
 
 /// 페이지를 두고 한 말이 지켜봐 달라는 뜻인가.
 pub fn wished(say: &str) -> bool {
@@ -215,7 +215,7 @@ fn fresh(a: &str, b: &str) -> String {
 
 fn prompt(r: &Row, title: &str, first: bool, new: &str, gone: &str) -> String {
     let how = if first {
-        "이 페이지를 처음 읽었다. 바라는 일이 이미 이루어져 있으면 met 는 true. 앞으로 새로 생기거나 바뀌기를 기다리는 말이면 아직 견줄 것이 없으니 false."
+        "이 페이지를 처음 읽었다. 바라는 일이 이미 이루어져 있으면 met 는 true. 앞으로 새로 생기거나 바뀌기를 기다리는 말이면 아직 비교할 것이 없으니 false."
     } else {
         "지난번에 읽은 뒤로 바뀐 줄만 적었다. 바라는 일이 이 바뀜으로 이루어졌을 때만 met 는 true. 광고, 조회 수, 시각처럼 상관없는 것이 바뀌었으면 false."
     };

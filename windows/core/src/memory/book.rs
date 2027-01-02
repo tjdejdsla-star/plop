@@ -23,7 +23,7 @@ pub(super) struct Item {
     pub id: i64,
     pub text: String,
     pub kind: String,
-    /// said(직접 말함) noticed(대화에서 알아챔) sheet(한 장에서 고침)
+    /// said(직접 말함) noticed(대화에서 알아챔) sheet(문서에서 수정)
     pub src: String,
     pub at: f64,
     #[serde(skip_serializing_if = "no")]
@@ -142,7 +142,7 @@ fn store(s: &Store, b: &mut Book) {
     let text = sheet::render_me(&b.items);
     match write_file(&sheet::me_path(s), text.as_bytes()) {
         Ok(()) => b.sheet = Some(sheet::ver(&text)),
-        Err(e) => crate::note!("나.md 를 적지 못했어요: {e}"),
+        Err(e) => crate::note!("나.md 를 저장하지 못했어요: {e}"),
     }
     s.set(KEY, json!(b));
     s.changed();

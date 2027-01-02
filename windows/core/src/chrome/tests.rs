@@ -70,9 +70,10 @@ fn a_press_that_buys_never_reaches_the_extension() {
     assert_eq!(press(2).unwrap_err().code, 409, "읽지 않은 자리");
     let seen = ask(json!({"do": "read", "tab": 7, "find": "담기"})).unwrap();
     assert!(st(&seen["items"]).contains("장바구니에 담기") && !st(&seen["items"]).contains("결제하기"));
-    let no = press(1).unwrap_err();
-    assert!(no.code == 403 && no.msg.contains("내가 할 일"), "{no:?}");
+    assert_eq!(press(1).unwrap_err().code, 403);
+    assert_eq!(p.store().n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0, "기다리지 않고 나머지를 한다");
     assert_eq!(did(&all, "click"), 0);
+    ask(json!({"do": "read", "tab": 7})).unwrap();
     press(2).unwrap();
     assert_eq!(did(&all, "click"), 1);
     assert_eq!(press(2).unwrap_err().code, 409, "누른 뒤에는 다시 읽는다");

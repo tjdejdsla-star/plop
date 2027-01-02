@@ -76,12 +76,16 @@ fn stay(w: &World) {
             ..Task::default()
         },
     );
-    w.start(id, 11.5, CARBON, 3, 3.6);
-    w.note(id, 11.0, w.t("일정의 셋째 날이 바다 쪽이라 항구 동네로 정했어요.", "Day three is by the sea, so I settled on the harbour side."));
-    w.note(id, 7.0, w.t("조건에 맞는 곳이 아홉 군데예요.", "Nine places fit."));
-    w.note(
+    w.start(id, 11.5, CARBON, 1, 3.6);
+    w.at(11.0);
+    w.s().note_said(id, w.t("일정의 셋째 날이 바다 쪽이라 항구 동네로 정했어요.", "Day three is by the sea, so I settled on the harbour side."));
+    w.start(id, 11.5, CARBON, 2, 3.6);
+    w.at(7.0);
+    w.s().note_said(id, w.t("조건에 맞는 곳이 아홉 군데예요.", "Nine places fit."));
+    w.start(id, 7.9, CARBON, 2, 3.6);
+    w.at(2.0);
+    w.s().note_said(
         id,
-        2.0,
         w.t("후기 214개에서 계단과 엘리베이터 이야기를 찾고 있어요. 네 곳이 남았어요.", "Going through 214 reviews for stairs and lifts. Four are left."),
     );
 }

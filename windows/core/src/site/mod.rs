@@ -13,7 +13,7 @@
 //!   spots   겹친 자리 보기                     branch  커밋 목록과 합칠 가지 바꾸기
 //!   landed  원본에 들어갔는지 카드에 적을 말   both    카드에서 풀기(둘 다 살려 합치기, 마저 고치기)
 //!   took    원본에 저장하지 않은 바뀜 받기     later   막던 것이 없어지면 저절로 합치기
-//!   tree    자리의 파일들을 담고 되돌리기
+//!   tree    자리의 파일들을 담고 되돌리기   stale   다른 일이 바꾼 것이 옛 내용으로 돌아갔는지 보기
 mod both;
 mod branch;
 mod card;
@@ -35,6 +35,7 @@ mod safe;
 mod settle;
 mod share;
 mod spots;
+mod stale;
 mod story;
 mod tidy;
 mod took;
@@ -49,7 +50,7 @@ pub use diff::{views, View};
 pub use file::taken;
 pub use guide::{guide, review_note};
 pub use later::tick as settle_held;
-pub use merge::commit;
+pub use merge::{commit, receive, FILES_KEPT};
 pub use open::enter;
 pub use routes::take_back;
 pub use settle::{settle, Done, End, LAST, LEFT_OUT};
@@ -258,18 +259,13 @@ pub fn buttons(app: &A, job: i64) -> Vec<Value> {
     let m = mark(app, job);
     let post = |id: &str, label: &str, act: &str, ask: &str| json!({"id": id, "label": label, "do": "post", "url": format!("/site/{job}/{act}"), "place": "row", "ask": ask});
     if m.held {
-        let merge = || vec![post("site_merge", "그래도 합치기", "merge", "원본에 합칠까요? 나중에 되돌리기로 돌릴 수 있어요.")];
+        let merge = || vec![post("site_merge", "그래도 합치기", "merge", "원본에 합칠까요? 나중에 되돌릴 수 있어요.")];
         let mut out = if m.clash { clash::buttons(job) } else { merge() };
-        out.push(post("site_drop", "버리기", "drop", "자리에 둔 고친 것을 합치지 않고 버릴까요?"));
+        out.push(post("site_drop", "버리기", "drop", "보관 중인 변경 내용을 합치지 않고 버릴까요?"));
         return out;
     }
     if m.can_undo {
-        return vec![post(
-            "site_undo",
-            "되돌리기",
-            "undo",
-            "이 일이 원본에 넣은 것을 모두 원래대로 돌릴까요? 다른 작업이 그 뒤 같은 곳을 바꿨으면 그 곳은 그대로 둬요.",
-        )];
+        return vec![post("site_undo", "되돌리기", "undo", "이 작업에서 원본에 합친 내용을 모두 되돌릴까요? 그 뒤에 다른 작업이 바꾼 곳은 그대로 둬요.")];
     }
     vec![]
 }

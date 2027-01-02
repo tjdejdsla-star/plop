@@ -39,7 +39,7 @@ pub fn rebase(app: &A, rq: &Rq) -> Res {
     let n = app.of::<Sites>().on_job(owner, || {
         let mut rec = rec::load(owner);
         if rec.sites.iter().any(Site::on_hub) {
-            return Err(Bad::new(409, "PR 을 올린 뒤에는 합칠 가지를 여기서 바꿀 수 없어요."));
+            return Err(Bad::new(409, "PR을 올린 뒤에는 합칠 브랜치를 여기서 바꿀 수 없어요."));
         }
         let mut n = 0;
         for s in rec.sites.iter_mut().filter(|s| s.state.waits() && bases(s).contains(&name)) {
@@ -52,9 +52,9 @@ pub fn rebase(app: &A, rq: &Rq) -> Res {
         Ok(n)
     })?;
     if n == 0 {
-        return bad(404, "그 이름의 가지를 찾지 못했어요.");
+        return bad(404, "그 이름의 브랜치를 찾지 못했어요.");
     }
-    app.store.note_quiet(id, &format!("합칠 가지를 바꿨어요: {name}"));
+    app.store.note_quiet(id, &format!("합칠 브랜치를 바꿨어요: {name}"));
     super::routes::recount(app, id);
     app.store.changed();
     Ok(json!({"ok": true, "branch": name}).into())

@@ -225,11 +225,11 @@ function accountSheet(){
       <p class="acct-hint">Google AI 구독과 API 요금은 별도예요. 무료 사용에는 한도가 있고 유료 프로젝트는 사용량에 따라 요금이 나가요.</p>
       <p class="acct-hint acct-links"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a><a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">공식 요금표</a></p></div>`:'')+
       (google?`<div class="acct-checks" role="group" aria-label="쓸 기능"><button type="button" role="checkbox" data-account="svc" data-id="mail" aria-checked="${u.mail}">Gmail 보내기</button><button type="button" role="checkbox" data-account="svc" data-id="drive" aria-checked="${u.drive}">Drive에 올리기</button></div>`:'')+
-      (viaKey||!google?'':`<p class="acct-hint">${away?'Google 계정은 plop 이 켜진 Mac 앞에서 더해요.':noapp?'plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 바깥 연결만으로 돼요.':'받은편지함은 읽지 않아요.'}</p>`);
+      (viaKey||!google?'':`<p class="acct-hint">${away?'Google 계정은 plop 이 켜진 Mac 에서 추가해요.':noapp?'plop 이 직접 보내고 올리려면 처음 한 번 Google Cloud 앱을 등록해야 해요. 일정, 메일, 파일을 보는 것은 외부 연결만으로 돼요.':'받은편지함은 읽지 않아요.'}</p>`);
   }
   const ok=u.step===1?`<button type="button" class="s3b dk" data-account="next" ${k?'':'disabled'}>다음</button>`:
     noapp?'<button type="button" class="s3b dk" data-account="register">등록하러 가기</button>':
-    `<button type="submit" class="s3b dk" ${busy||viaKey||(google&&(away||!(u.mail||u.drive)))?'disabled':''}>${viaKey?(busy?'등록 중…':'키로 등록'):k!=='google'?'추가하고 로그인':away?'Mac 에서 더할 수 있어요':'Google에서 계속'}</button>`;
+    `<button type="submit" class="s3b dk" ${busy||viaKey||(google&&(away||!(u.mail||u.drive)))?'disabled':''}>${viaKey?(busy?'등록 중…':'키로 등록'):k!=='google'?'추가하고 로그인':away?'Mac 에서 추가할 수 있어요':'Google에서 계속'}</button>`;
   return `<div class="acct-scrim" data-account="cancel"></div><form class="acct-sheet${u.slide?' in':''}" data-step="${u.step}" role="dialog" aria-modal="true" aria-labelledby="acct-sheet-t">
     <p class="acct-step">${u.step} / 2</p><h3 id="acct-sheet-t">${esc(title)}</h3>${body}${!viaKey&&u.message?`<p role="alert">${esc(u.message)}</p>`:''}
     <div class="acct-acts">${u.step===2?`<button type="button" class="s3b q" data-account="back" ${busy?'disabled':''}>이전</button><span></span>`:''}<button type="button" class="s3b q" data-account="cancel" ${busy?'disabled':''}>취소</button>${ok}</div></form>`;

@@ -135,9 +135,9 @@ mod tests {
 
     #[test]
     fn a_table_keeps_its_shape_and_loses_its_places() {
-        let d = dressed("## 견준 것\n\n\n\n| 이름 | 파일 |\n|---|---|\n| **가** | `drafts/a.md` |\n\n1) 첫째\n```\n## 그대로\n```", "둘을 견줘 줘");
-        assert_eq!(d["text"], "견준 것\n\n이름 · 파일\n가 · 글\n\n1) 첫째\n## 그대로");
-        assert_eq!(d["rich"], "## 견준 것\n\n| 이름 | 파일 |\n|---|---|\n| **가** | 글 |\n\n1. 첫째\n```\n## 그대로\n```");
+        let d = dressed("## 비교한 것\n\n\n\n| 이름 | 파일 |\n|---|---|\n| **가** | `drafts/a.md` |\n\n1) 첫째\n```\n## 그대로\n```", "둘을 비교해 줘");
+        assert_eq!(d["text"], "비교한 것\n\n이름 · 파일\n가 · 글\n\n1) 첫째\n## 그대로");
+        assert_eq!(d["rich"], "## 비교한 것\n\n| 이름 | 파일 |\n|---|---|\n| **가** | 글 |\n\n1. 첫째\n```\n## 그대로\n```");
         let kinds: Vec<&str> = d["blocks"].as_array().unwrap().iter().map(|b| st(&b["t"])).collect();
         assert_eq!(&kinds[..2], ["h", "table"]);
     }

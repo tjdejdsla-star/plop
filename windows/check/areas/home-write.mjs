@@ -132,6 +132,19 @@ const handed = (t, where, kind, name, text) => t.page.locator(where).evaluate((e
   if (kind === 'paste') el.dispatchEvent(new ClipboardEvent('paste', { ...how, clipboardData: data }));
   else for (const step of ['dragover', 'drop']) el.dispatchEvent(new DragEvent(step, { ...how, dataTransfer: data }));
 }, [kind, name, text]);
+/// 글과 함께 담긴 것을 붙여 넣는다. 화면이 가져갔으면(글칸에 글이 들어가지 않으면) 참.
+const pasted = (t, texts, name) => t.page.locator(ENTRY).evaluate(async (el, [texts, name]) => {
+  const data = new DataTransfer();
+  if (name) {
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d').fillRect(0, 0, 20, 20);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!png) throw Error('시험 사진을 만들지 못했어요');
+    data.items.add(new File([png], name, { type: png.type }));
+  }
+  for (const [type, text] of Object.entries(texts)) data.setData(type, text);
+  return !el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, composed: true, cancelable: true, clipboardData: data }));
+}, [texts, name]);
 const files = t => t.page.locator('#attached > span').count();
 
 async function attaching(t) {
@@ -161,6 +174,27 @@ async function attaching(t) {
     await handed(t, '#home-main', 'drop', '놓은 글.txt', '둘');
     await t.sees(/놓은 글\.txt/);
     await none();
+  });
+  await t.check('사진과 함께 복사된 주소나 캡처 이름은 빼고, 글과 표는 그대로 붙음', async () => {
+    const at = 'file:///private/var/mobile/Containers/Data/Application/0A/tmp/IMG_0421.jpeg';
+    const shot = '스크린샷 2027-01-02 오전 2.33.00.png';
+    const labels = [at, 'IMG_0421.jpeg', shot, shot.normalize('NFD'), 'Screenshot 2027-01-02 at 2.33.00\u202fAM.png', '스크린샷 (4).png'];
+    for (const texts of [{}, ...labels.map(label => ({ 'text/plain': label }))]) {
+      const before = await entry(t);
+      if (!await pasted(t, texts, '캡처.png')) throw Error('사진을 붙이지 못했어요');
+      await t.sees(/캡처\.png/);
+      await t.same(() => files(t), 1, '한 장만 붙어야 해요');
+      if (await entry(t) !== before) throw Error('사진을 붙이면서 글이 달라졌어요');
+      await none();
+    }
+    if (await pasted(t, { 'text/plain': '빵\t3000', 'text/html': '<table><tr><td>빵</td></tr></table>' }, '표.png')) throw Error('표가 첨부로 바뀌었어요');
+    for (const text of ['스크린샷 참고 부탁드려요 image.png', shot + '\n확인해 주세요', '캡처\t2027.png']) {
+      if (await pasted(t, { 'text/plain': text }, '캡처.png')) throw Error('함께 복사한 글이 사라졌어요');
+    }
+    for (const text of [...labels, 'file:///var/folders/ab/tmp/capture.png', '일반 글']) {
+      if (await pasted(t, { 'text/plain': text })) throw Error('파일 없이 복사한 글을 가로챘어요');
+    }
+    await t.same(() => files(t), 0, '붙지 말아야 할 것이 붙었어요');
   });
   await t.check('첨부한 채 보내기: AI 가 말과 함께 그 파일을 받고, 칸이 비워짐', async () => {
     await choose(t, made('가계부.txt', '12월 식비 41만 원'));
@@ -300,7 +334,8 @@ async function halting(t) {
     await t.sees(does('send'));
     await t.write(ENTRY, '');
     await t.sees(does('work-on'));
-    await t.press('#messages .rc-step >> text=이어서 하기');
+    await t.press('.thread-line .line-main');
+    await t.press('.thread-line .rc-step >> text=이어서 하기');
     await stopped(false);
     await t.press('#rail ' + does('home'));
   });

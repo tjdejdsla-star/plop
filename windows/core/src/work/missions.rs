@@ -10,7 +10,7 @@ use crate::route::Pick;
 use crate::site::{self, End};
 use crate::store::{Finish, NewJob, Row};
 use crate::util::*;
-use crate::{conf, result};
+use crate::{conf, kin, result};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -60,7 +60,7 @@ pub fn read(v: &Value) -> Vec<Mission> {
             after.dedup();
             let uses: Vec<&str> = m["uses"].as_array().into_iter().flatten().map(st).filter(|s| !s.is_empty()).collect();
             Mission {
-                title: head(st(&m["title"]).trim(), 40),
+                title: crate::store::step_title(st(&m["title"])),
                 body: word(&m["body"]).unwrap_or_else(|| st(&m["title"]).into()),
                 need: word(&m["need"]),
                 lvl: word(&m["level"]),
@@ -143,12 +143,22 @@ pub fn pick_up(app: &A) {
     }
 }
 
-/// 먼저 끝나야 하는 일이 모두 끝났나. 그만둔 것은 끝난 것으로 친다.
+/// 먼저 끝나야 하는 일이 모두 끝났나. 분담한 결과를 합치는 미션은 취소로 대신할 수 없다.
+/// 미션은 저를 거느린 일이 아직 차례를 기다리면 함께 기다리고, 그 일을 줄에 세우는 중이면 다 설 때까지 나서지 않는다.
 pub fn after_done(app: &A, j: &Row) -> bool {
-    before(j).iter().all(|id| app.store.job(*id).is_none_or(|k| ["done", "canceled"].contains(&k.s("status"))))
+    let over = |k: Row| k.s("status") == "done" || k.s("status") == "canceled" && !kin::joint::canceled_check(&app.store, &k);
+    let done = |j: &Row| kin::turns::wait(&app.store, j.i("id")).is_none() && before(j).iter().all(|id| app.store.job(*id).is_none_or(over));
+    let parent = j.oi("parent").and_then(|p| app.store.job(p));
+    done(j)
+        && parent.is_none_or(|p| match p.s("status") {
+            "planning" => false,
+            "queued" => done(&p),
+            _ => true,
+        })
 }
 
-fn before(j: &Row) -> Vec<i64> {
+/// 먼저 끝나야 하는 일들의 번호.
+pub fn before(j: &Row) -> Vec<i64> {
     j.s("after").split(',').filter_map(|a| a.trim().parse().ok()).collect()
 }
 
@@ -168,7 +178,7 @@ pub fn reviewer(app: &A, j: &Row) -> Option<Result<Choice, String>> {
             c.pick.why = format!("만든 AI 와 다른 AI 가 보도록 {}에게 검토를 맡겼어요.", c.pick.label);
             Ok(c)
         }
-        Err(NoAi::Resting(_)) => Err("다른 AI 가 모두 한도에 닿아 쉬는 중이라".into()),
+        Err(NoAi::Resting(_)) => Err("다른 AI가 모두 한도에 도달해".into()),
         Err(NoAi::None(_)) => Err("검토를 맡길 다른 AI 가 없어".into()),
     })
 }
@@ -196,9 +206,13 @@ fn council(p: &Row) -> Value {
     }
 }
 
-/// 검토를 뺀 미션(그만둔 것은 빼고, 만든 차례대로).
+/// 앞 미션이 합치기를 대신하지 않도록 분담한 일의 마지막 미션은 취소해도 자리를 남긴다.
 fn makers(app: &A, pid: i64) -> Vec<Row> {
-    app.store.children(pid).into_iter().filter(|k| k.s("kind") != "review" && k.s("status") != "canceled").collect()
+    app.store
+        .children(pid)
+        .into_iter()
+        .filter(|k| k.s("kind") != "review" && (k.s("status") != "canceled" || kin::joint::canceled_check(&app.store, k)))
+        .collect()
 }
 
 /// 사람에게 줄 결과를 내는 일인가: 나누지 않은 일이거나 앞의 것을 모으는 마지막 미션.
@@ -246,7 +260,16 @@ fn decide(app: &A, pid: i64) -> Option<(Row, Row, Value)> {
     if p.s("status") == "failed" {
         s.update_job(pid, json!({"status": "running", "error": null}));
     }
-    if all.iter().any(|k| k.s("status") != "done") {
+    if makers.iter().any(|k| k.s("status") != "done") {
+        return None;
+    }
+    if last.s("status") != "done" {
+        if kin::joint::canceled_check(s, &last) {
+            for k in s.children(pid).iter().filter(|k| k.s("kind") == "review") {
+                s.update_job_if(k.i("id"), "queued", json!({"status":"canceled", "finished":now(), "hold":null}));
+            }
+            s.update_job(pid, json!({"status": "canceled", "finished": now()}));
+        }
         return None;
     }
     let judge = s.children(pid).into_iter().find(|k| k.s("kind") == "review" && k.s("status") != "canceled");
@@ -272,7 +295,15 @@ fn judged(app: &A, p: &Row, last: &Row, r: &Row, c: &mut Value) -> bool {
         return true;
     }
     if !truthy(&c["review"]["by"]) {
-        let trial::Verdict { ok, notes, .. } = trial::judged(s, p, r.s("result_text"));
+        let mut review = trial::judged(s, p, r.s("result_text"));
+        review.for_repair(last.s("result_text"));
+        if review.waiting {
+            trial::mark(s, pid, &review);
+            c["review"] = json!({"by": who, "ok": false, "notes":head(&review.notes,1500)});
+            s.note_quiet(pid, &format!("{who} 검토: {}", review.line()));
+            return true;
+        }
+        let trial::Verdict { ok, notes, .. } = review;
         c["review"] = json!({"by": who, "ok": ok, "notes": head(&notes, 1500)});
         if ok == Some(false) && !notes.is_empty() {
             c["review"]["fix"] = json!("w");

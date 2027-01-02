@@ -109,7 +109,7 @@ async function states(t) {
     t.acts([
       { when: /허락/, plan: { title: '표 만드는 도구 깔기' }, do: [{ ask: 'winget install Foo', why: '표를 만들려고' }, { end: '요약: 깔았어요.\n파일: 없음' }] },
       { when: /나중/, plan: { title: '커튼 고르기' }, do: [{ ask: 'winget install Bar', why: '치수를 재려고' }, { end: '요약: 골랐어요.\n파일: 없음' }] },
-      { when: /오래/, plan: { title: '벽지 값 견주기' }, do: [{ say: '값을 모으고 있어요.' }, { wait: 600 }] },
+      { when: /오래/, plan: { title: '벽지 값 비교하기' }, do: [{ say: '값을 모으고 있어요.' }, { wait: 600 }] },
       { when: /본 것/, plan: { title: '전등 고르기' }, do: [{ end: '요약: 전등 셋을 골랐어요.\n파일: 없음' }] },
       { when: /새 것/, plan: { title: '문고리 바꾸기' }, do: [{ end: '요약: 문고리를 골랐어요.\n파일: 없음' }] },
     ]);
@@ -122,7 +122,7 @@ async function states(t) {
     await t.post(`/threads/${old.id}/seen`);
     await t.give('새 것으로 남을 문고리 골라 줘', home);
     const sign = name => t.page.locator('#tree .leaf', { hasText: name }).locator('.state').getAttribute('data-state');
-    for (const [name, want] of [['표 만드는 도구 깔기', 'me'], ['벽지 값 견주기', 'run'], ['문고리 바꾸기', 'new'], ['커튼 고르기', 'wait']]) {
+    for (const [name, want] of [['표 만드는 도구 깔기', 'me'], ['벽지 값 비교하기', 'run'], ['문고리 바꾸기', 'new'], ['커튼 고르기', 'wait']]) {
       await t.same(() => sign(name), want, `${name} 의 표시가 달라요`);
     }
     await t.sees('#tree .leaf:has-text("전등 고르기"):not(:has(.state))');   // 다 본 것에는 표시가 없다
@@ -135,7 +135,7 @@ async function finding(t) {
     await start();
     await t.sees('#find:focus');
     await t.page.keyboard.type('벽지');
-    await same(t, leaves, ['벽지 값 견주기'], '찾은 것이 달라요');
+    await same(t, leaves, ['벽지 값 비교하기'], '찾은 것이 달라요');
     await t.write('#find', '여행');
     await same(t, names, ['여행'], '이름이 맞는 프로젝트만 나와야 해요');
   });
@@ -151,7 +151,7 @@ async function finding(t) {
     await check(t, `목록에서 찾기: ${how} 로 닫으면 목록이 다 돌아옴`, async () => {
       if (!await t.count('#find')) await start();
       await t.write('#find', '벽지');
-      await same(t, leaves, ['벽지 값 견주기'], '찾은 것이 달라요');
+      await same(t, leaves, ['벽지 값 비교하기'], '찾은 것이 달라요');
       await leave();
       await t.gone('#find');
       await t.until(async () => (await leaves(t)).length > 4, '목록이 돌아오지 않아요');
@@ -162,7 +162,7 @@ async function finding(t) {
 async function filtering(t) {
   const pick = async k => { await t.press('#filter ' + does('filter')); await t.press('#layer ' + does('by-state', { k })); };
   for (const [k, name, want] of [
-    ['me', '내 차례', ['표 만드는 도구 깔기']], ['run', '하는 중', ['벽지 값 견주기']], ['new', '새 결과', ['문고리 바꾸기']],
+    ['me', '내 차례', ['표 만드는 도구 깔기']], ['run', '하는 중', ['벽지 값 비교하기']], ['new', '새 결과', ['문고리 바꾸기']],
     ['wait', '기다림', ['커튼 고르기']], ['done', '완료', ['전등 고르기']],
   ]) {
     await check(t, `상태로 거르기: ${name} 만 남음`, async () => {
@@ -193,7 +193,7 @@ async function filtering(t) {
 async function folding(t) {
   await check(t, '프로젝트 접기: 스레드가 가려지고 상태 수가 나오며, 다시 읽어도 접혀 있음', async () => {
     await t.press(fold('집 고치는 곳'));
-    await t.gone('#tree .leaf >> text=벽지 값 견주기');
+    await t.gone('#tree .leaf >> text=벽지 값 비교하기');
     await t.sees('#tree .pj[data-p="집 고치는 곳"] .state');
     await t.reload();
     await t.press('#rail ' + does('main'));
@@ -203,7 +203,7 @@ async function folding(t) {
   await check(t, '프로젝트 펼치기: 스레드가 다시 보임', async () => {
     if (await t.attr(fold('집 고치는 곳'), 'aria-expanded') === 'true') await t.press(fold('집 고치는 곳'));
     await t.press(fold('집 고치는 곳'));
-    await t.sees('#tree .leaf >> text=벽지 값 견주기');
+    await t.sees('#tree .leaf >> text=벽지 값 비교하기');
   });
   await check(t, '프로젝트 모두 접기, 모두 펼치기', async () => {
     const all = () => t.page.locator('#tree ' + does('fold')).evaluateAll(l => l.map(b => b.getAttribute('aria-expanded')).join());
@@ -226,7 +226,7 @@ async function opening(t) {
   await check(t, '프로젝트를 누르면: 그 프로젝트의 대화가 열림', async () => {
     await t.press(project('집 고치는 곳'));
     await t.same(() => t.text('#messages h1'), '집 고치는 곳', '다른 것이 열렸어요');
-    await t.sees('#messages >> text=벽지 값 견주기');
+    await t.sees('#messages >> text=벽지 값 비교하기');
   });
   await check(t, '스레드를 누르면: 그 스레드의 대화가 열리고 목록에 골라져 보임', async () => {
     await t.press('#tree .leaf >> text=문고리 바꾸기');

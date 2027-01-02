@@ -135,6 +135,9 @@ impl Look<'_> {
     }
 
     fn gather(&self, sh: Shell, text: &str, cwd: &Spot, args: &[String], deep: u8, out: &mut Told) {
+        if sh == Shell::Bash && super::flow::note_target(text).is_some_and(super::flow::document) {
+            return; // 안내문에 적은 메일 예시는 실제 발송이 아니다
+        }
         let Some(res) = scan_with(sh, text, args) else {
             out.sends |= POST.is_match(text) || MAIL_CODE.is_match(text);
             return out.add(text, DRIVE.is_match(text));
@@ -148,6 +151,9 @@ impl Look<'_> {
         out.add(text, res.progs.iter().any(drives) || coded && DRIVE.is_match(text));
         out.dark |= runs::hidden(self.g, &res, cwd);
         for s in runs::opened(self.g, &res, cwd, text) {
+            if super::script::note_target(&s).is_some_and(super::flow::document) {
+                continue;
+            }
             match runs::shell_of(&s.path, &s.body).filter(|_| deep < 2) {
                 Some(sh) => self.gather(sh, &s.body, s.here.as_ref().unwrap_or(cwd), &s.args, deep + 1, out),
                 None => {

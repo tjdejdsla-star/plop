@@ -12,6 +12,17 @@ const DIG_TABS=[['found','찾아온 것'],['kept','저장한 것'],['installed',
 const digTabs=()=>DIG_TABS.filter(([k])=>k!=='found'||S.dig?.on!==false);
 const digTab=k=>DIG_TABS.find(t=>t[0]===k)[1];
 const digDraws=()=>S.dig?.art!=='none';
+// 그림 사용과 보는 방식은 별개다. 바꾼 기기에만 남기고 메모나 그림을 새로 만들지 않는다.
+let digKeptLayout='';
+try{digKeptLayout=localStorage.getItem('plop.dig.keptLayout')||''}catch{}
+const digKeptGrid=()=>digKeptLayout==='cards'||(digKeptLayout!=='list'&&digDraws());
+function digSwitchKept(){
+  digKeptLayout=digKeptGrid()?'list':'cards';
+  try{localStorage.setItem('plop.dig.keptLayout',digKeptLayout)}catch{}
+}
+const digKeptLabel=()=>digKeptGrid()?'목록으로 보기':'카드로 보기';
+const digKeptIcon=()=>`<svg aria-hidden="true" class="gi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${digKeptGrid()?'<path d="M8 5h13M8 12h13M8 19h13M3 5h.35M3 12h.35M3 19h.35"/>':'<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>'}</svg>`;
+const digKeptHasItems=()=>S.dig?.kept?.length||S.dig?.past?.kept?.length;
 const digPicOf=(d,dark)=>!digDraws()?'':API+(d.pic?dark?d.pic.d:d.pic.l:`/dig/pic/end-${S.dig?.art||'solid'}-${dark?'d':'l'}`);
 const digWorked=d=>['run','done','fail'].includes(d.state);
 /* 찾아온 것에는 아직 정하지 않은 것만 남는다. 저장하거나 맡긴 것은 제 칸으로 가고, 보고 있던 하나(stay)만 다른 것으로 넘어갈 때까지 그대로 있다 */
@@ -83,6 +94,13 @@ function digSavedLine(d,past){
   if(note)return note;
   return [digSaid(d),d.one,d.sum,d.name,d.day].find(v=>typeof v==='string'&&v.trim()&&!digSame(v,d.title))||'';
 }
+// 저장·적용·지난 자료의 목록은 상태와 관계없이 같은 두 줄과 표시 자리를 쓴다.
+function digListText(d,saved,past=false){
+  const title=(!saved&&d.tool)||d.title||'메모';
+  const line=saved?digSavedLine(d,past):(!d.turn&&d.state!=='run'&&d.state!=='read'&&d.used);
+  const note=line&&!digSame(line,title)?String(line).trim().replace(/\s+/g,' '):'';
+  return {title,note};
+}
 function digByline({kind,symbol,source,date}){
   return `<div class="dg-by">${digKindIcon(symbol)}<div class="dg-credit"><b>${esc(source||kind)}</b>${source?`<small>${esc(kind)}</small>`:''}</div>${date?`<span class="dg-date">${esc(date)}</span>`:''}</div>`;
 }
@@ -119,8 +137,9 @@ function digFollow(box,d,was,pad,still){
   if(!box||!d||!was||was===now||was.split(',')[0]!==d.key) return now;
   const me=[...box.querySelectorAll('.dig-me')].pop(), at=me&&me.getBoundingClientRect().top-box.getBoundingClientRect().top;
   if(!me||re&&(at<-me.offsetHeight||at>box.clientHeight)) return now;
-  digLast(box,pad,still);
-  if(!still) (re?me.nextElementSibling:me)?.animate([{opacity:0,transform:'translateY(10px) scale(.94)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
+  // 새로 보낸 말은 보낼 때의 움직임만 쓰고, 답이 올 때는 목록이 따라간다.
+  digLast(box,pad,still||!re);
+  if(!still&&re) me.nextElementSibling?.animate([{opacity:0,transform:'translateY(10px) scale(.94)'},{opacity:1,transform:'none'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'});
   return now;
 }
 /* 위로, 아래로: 글이 자리보다 한참 길 때만, 갈 데가 남은 쪽만 나온다 */
@@ -264,3 +283,126 @@ const digMenu=(d,past)=>[
   d.memo&&(past?['다시 꺼내기','turn','front']:['지난 자료로 옮기기','arch','fold']),
   d.undo&&['저장 취소','back','unkeep']
 ].filter(Boolean);
+
+/* 저장·적용 목록 전용. 끝까지 밀어도 지우지 않는다. 카드는 길게 누르는 기존 메뉴를 쓴다. */
+function digRowGestures(root,drop){
+  const selector='button.dg-row[data-dg],.dig-cards.is-list button.dig-card,button.dig-tool[data-do=memo-one],button.dig-row[data-do=memo-one]';
+  const cards='button.dg-tile,.dig-cards:not(.is-list) button.dig-card';
+  const identify=row=>row?.dataset.dg||row?.dataset.id;
+  let shown=null,finger=null,ignore=null,wheel=null;
+  function eligible(row){
+    if(!row?.isConnected||row.disabled||!row.matches(selector))return false;
+    const at=digAt(identify(row));
+    return at&&at.tab!=='found'&&at.sub!=='bin'&&!(at.d.key.startsWith('s')&&at.d.kept);
+  }
+  function close(){
+    if(!shown)return;
+    const {row,button,title,resize}=shown;shown=null;
+    resize?.disconnect();
+    row.classList.remove('dig-sliding');
+    row.style.removeProperty('--dig-shift');
+    title.remove();
+    window.removeEventListener('keydown',escape,true);
+    button.remove()
+  }
+  function reveal(row,x){
+    if(!eligible(row)){close();return}
+    if(shown&&(!shown.button.isConnected||shown.id!==identify(row)))close();
+    if(row!==shown?.row){
+      close();
+      const id=identify(row),button=doc.createElement('button');
+      button.type='button';button.className='dig-recycle';button.title='삭제';
+      const title=doc.createElement('span');
+      title.setAttribute('aria-hidden','true');
+      title.className='dig-slide-title';
+      title.textContent=row.querySelector('b')?.textContent||'메모';
+      button.setAttribute('aria-label',title.textContent+' 삭제');
+      button.innerHTML=ic('trash');
+      button.onclick=e=>{
+        e.stopPropagation();
+        if(shown?.button!==button||!shown.ready||!eligible(row)||identify(row)!==id)return close();
+        close();drop(id)
+      };
+      row.classList.add('dig-sliding');
+      row.append(title);
+      row.after(button);
+      window.addEventListener('keydown',escape,true);
+      const position=()=>{
+        if(shown?.button!==button)return;
+        if(!row.isConnected||!button.isConnected||identify(row)!==id)return close();
+        button.style.top=(row.offsetTop+row.offsetHeight/2)+'px';
+        button.style.left=(row.offsetLeft+row.offsetWidth-60)+'px';
+      };
+      const resize=typeof ResizeObserver==='function'?new ResizeObserver(position):null;
+      shown={row,id,button,title,resize,ready:false};
+      position();resize?.observe(row);resize?.observe(row.parentElement)
+    }
+    const size=Math.max(0,Math.min(64,x));
+    row.style.setProperty('--dig-shift',String(size/64));
+    shown.button.style.opacity=String(size/64);
+    shown.button.disabled=true;
+  }
+  function finish(row,open){
+    if(!open)return close();
+    reveal(row,64);
+    if(!shown)return;
+    shown.button.disabled=false;shown.ready=true;
+  }
+  root.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    const row=e.target.closest?.(selector),card=e.target.closest?.(cards);
+    finger=null;ignore=null;wheel=null;
+    if(shown?.button.contains(e.target))return;
+    if(shown&&row!==shown.row)close();
+    if(!card&&!eligible(row))return;
+    finger={row:row||card,card,id:e.pointerId,x:e.clientX,y:e.clientY,was:!!shown,drag:false}
+  },true);
+  root.addEventListener('pointermove',e=>{
+    const f=finger;
+    if(!f||f.id!==e.pointerId)return;
+    const dx=f.x-e.clientX,dy=f.y-e.clientY;
+    if(!f.drag){
+      if(Math.hypot(dx,dy)<9)return;
+      if(Math.abs(dx)<=Math.abs(dy)*1.25){finger=null;return}
+      f.drag=true;f.row.setPointerCapture(e.pointerId)
+    }
+    if(!f.card&&(f.was||dx>0))reveal(f.row,(f.was?64:0)+dx)
+  },true);
+  function end(e){
+    const f=finger;
+    if(!f||f.id!==e.pointerId)return;
+    finger=null;
+    if(!f.drag)return;
+    ignore={row:f.row,until:performance.now()+400};
+    const dx=f.x-e.clientX;
+    if(!f.card)finish(f.row,e.type==='pointerup'&&(f.was?dx>-22:dx>=24))
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>{
+    if(name!=='lostpointercapture'||e.target===finger?.row)end(e)
+  },true);
+  root.addEventListener('click',e=>{
+    const row=e.target.closest?.(selector+','+cards);
+    if(!row)return;
+    const shifted=e.detail&&ignore?.row===row&&ignore.until>performance.now();
+    if(shifted||shown?.row===row){e.preventDefault();e.stopImmediatePropagation();if(!shifted)close()}
+    ignore=null
+  },true);
+  function escape(e){
+    if(!shown?.row.isConnected)return close();
+    if(e.key==='Escape'){
+      e.stopImmediatePropagation();e.preventDefault();
+      const row=shown.row;close();row.focus({preventScroll:true})
+    }
+  }
+  root.addEventListener('wheel',e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||finger)return;
+    const row=e.target.closest?.(selector);
+    if(!eligible(row)||Math.abs(e.deltaX)<Math.abs(e.deltaY)*1.5||!e.deltaX)return;
+    const now=performance.now();
+    if(!wheel||wheel.row!==row||now-wheel.at>200||wheel.x*e.deltaX<0)wheel={row,x:0};
+    wheel.at=now;wheel.x+=e.deltaX;
+    if(e.cancelable)e.preventDefault();
+    if(wheel.x>26&&shown?.row!==row)finish(row,true);
+    else if(wheel.x<-22&&shown)close()
+  },{passive:false});
+}

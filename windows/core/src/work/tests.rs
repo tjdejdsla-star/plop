@@ -194,7 +194,7 @@ fn a_limit_hands_the_job_to_the_next_ai() {
     d.start();
     let j = d.until(id, "done");
     assert_eq!((j.s("engine"), j.s("summary")), ("codex", "이어서 했어요"));
-    assert_eq!(j.v("pick")["why"], "Claude가 한도에 닿아 Codex가 이어받았어요.");
+    assert_eq!(j.v("pick")["why"], "Claude가 한도에 도달해 Codex가 이어받았어요.");
     assert_eq!(j.json("handoff")["to"], "Codex");
     let calls = d.fakes.calls();
     assert!(calls[1].prompt.starts_with("[넘겨받은 일]") && calls[1].prompt.contains("사용량 한도에 닿았어요"));
@@ -218,7 +218,7 @@ fn when_every_ai_is_limited_the_job_waits_and_goes_on() {
     d.start();
     let why = d.app.store.wait_for(5.0, || waits::of(&d.app.store, id)).unwrap();
     assert!(why.starts_with("한도가 풀리면 시작 · "), "{why}");
-    assert!(d.notes(id).contains("사용 한도에 닿아 멈췄어요"));
+    assert!(d.notes(id).contains("사용 한도에 도달해 멈췄어요"));
     let calls = d.fakes.calls();
     queue::pause(&d.app, false); // 계속 누르면 쉬던 것도 바로 다시 한다
     d.until(id, "done");
@@ -428,7 +428,7 @@ fn a_job_cut_off_in_the_middle_waits_for_the_connection() {
     d.start();
     d.until(id, "failed");
     let j = d.app.store.job(id).unwrap();
-    assert_eq!(j.s("error"), "인터넷에 연결되지 않아 Claude 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.");
+    assert_eq!(j.s("error"), "인터넷이 끊겨 Claude 에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.");
     assert_eq!(d.fakes.calls().len(), 1, "다른 AI 에게 넘기지 않는다");
     *d.fakes.cut.lock() = false;
     followup::retry(&d.app, id).unwrap();

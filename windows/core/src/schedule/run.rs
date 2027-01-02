@@ -17,7 +17,7 @@ pub const LABEL: &str = "플롭";
 const LATE_OK: f64 = 2.0 * 3600.0;
 /// 이만큼 늦으면 늦었다고 적는다
 const LATE_SAY: f64 = 300.0;
-const QUIET_TAIL: &str = "\n(앞 차례와 견주어 달라진 것이 없으면 결과 첫 줄을 '변화 없음' 한 마디로만 적어 주세요.)";
+const QUIET_TAIL: &str = "\n(앞 차례와 비교해 달라진 것이 없으면 결과 첫 줄을 '변화 없음' 한 마디로만 적어 주세요.)";
 
 /// 때가 된 것을 한 번 살핀다.
 pub fn due(app: &A) {
@@ -26,8 +26,8 @@ pub fn due(app: &A) {
     for b in row::due(s, at) {
         // 한 줄이 잘못돼도 뒤의 예약은 돌고, 그 줄이 다음에도 앞을 막지 않게 멈춰 둔다
         if catch_unwind(AssertUnwindSafe(|| turn(app, &b, at))).is_err() {
-            crate::note!("예약을 돌리다 멈췄어요({}번)", b.id);
-            row::set_status(s, &b, "paused", Some("돌리다 오류가 나 멈춰 뒀어요"));
+            crate::note!("예약 실행 중에 문제가 생겨 멈췄어요({}번)", b.id);
+            row::set_status(s, &b, "paused", Some("실행 중 오류가 나 멈췄어요"));
         }
     }
 }
@@ -57,12 +57,12 @@ fn turn(app: &A, b: &Booked, at: f64) {
     let limit = next.map_or(LATE_OK, |n| LATE_OK.min((n - at) / 2.0));
     if b.kind != REMIND && late > limit {
         if b.rule.repeats() {
-            skip(s, b, &format!("{} 꺼져 있어 {} 차례를 건너뜀", pc!("PC 가"), say::time(planned, at)));
+            skip(s, b, &format!("{} 꺼져 있어 {} 실행을 건너뜀", pc!("PC 가"), say::time(planned, at)));
         } else {
             inbox::ask_missed(app, b, planned);
         }
     } else if b.rule.repeats() && history::running(s, b) {
-        skip(s, b, "앞 차례의 일이 아직 안 끝나 이번 차례를 건너뜀");
+        skip(s, b, "이전 실행이 아직 끝나지 않아 이번 실행을 건너뜀");
     } else if b.checks.any() {
         let (app, b) = (app.clone(), b.clone());
         App::thread("예약 살피기", move || {
@@ -118,7 +118,7 @@ pub fn fire(app: &A, b: &Booked, late: f64, manual: bool) {
         inbox::wait_reply(s, reply, b.id); // 이 차례를 적은 뒤라야 답에서 생긴 일을 여기에 이을 수 있다
     }
     if let Some(n) = b.more.max_runs.filter(|n| b.runs + 1 >= *n) {
-        row::finish(s, b.id, Some(&format!("정한 횟수({n}번)를 다 돌아 멈춤")));
+        row::finish(s, b.id, Some(&format!("정한 횟수({n}번)를 모두 실행해 멈춤")));
     }
     s.changed();
 }

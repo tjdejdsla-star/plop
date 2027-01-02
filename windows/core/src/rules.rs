@@ -58,7 +58,7 @@ pub fn cat(text: &str) -> String {
         match Regex::new(&format!("(?i){pat}")) {
             Ok(re) if has(&re, text) => return name.into(),
             Ok(_) => {}
-            Err(_) => note!("설정의 분류 '{name}' 에 적힌 낱말 꼴이 맞지 않아요"),
+            Err(_) => note!("설정의 분류 '{name}' 에 적힌 단어 형식이 맞지 않아요"),
         }
     }
     default_cat()

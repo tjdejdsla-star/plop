@@ -6,7 +6,7 @@ use super::look::{self, Close};
 use super::place::{Ground, Spot};
 use super::runs::{self, body_of, files, shell_of, Script};
 use super::shell::progs;
-use super::shell::{scan, Prog, Scan};
+use super::shell::{scan, Prog, Scan, Shell};
 use super::words::*;
 use super::{code, real};
 use crate::site::git::git;
@@ -47,7 +47,7 @@ fn ours(s: &Script, near: &Close) -> bool {
 
 /// 이 파일의 지우기가 일을 시작하기 전부터 원본에 있던 것인가: 그때의 글과 같거나, 그 뒤에 더한 줄은 지우지 않는다.
 /// 커밋 날짜는 AI 가 지어낼 수 있어, 자리를 뜰 때 plop 이 적어 둔 커밋(base)에서만 거슬러 본다.
-fn older(path: &Path, body: &str, near: &Close) -> bool {
+fn older(path: &Path, body: &str, near: &Close, kind: Kind) -> bool {
     let Some(j) = near.job.and_then(|j| near.store.job(j)) else { return false };
     let path = PathBuf::from(real(&path.to_string_lossy()));
     let old = rec::load(rec::owner(&j)).sites.iter().filter(|s| !s.base.is_empty()).find_map(|s| {
@@ -57,21 +57,75 @@ fn older(path: &Path, body: &str, near: &Close) -> bool {
         git.text(&["cat-file", "blob", &format!("{rev}:{name}")])
     });
     let Some(old) = old else { return false };
+    // 파일 이름을 변수에 담고 다른 줄에서 열 수 있어, 인증 정보는 글 전체가 같아야 한다.
+    if kind == Kind::Secret {
+        return old == body.trim_end();
+    }
     let had: std::collections::HashSet<&str> = old.lines().map(str::trim).collect();
     let new: Vec<&str> = body.lines().map(str::trim).filter(|l| !had.contains(l)).collect();
     new.iter().all(|l| !code::rubs(l) && !RM_WORD.is_match(l) && !VEIL.is_match(l)) && !vault(&new.join("\n"))
 }
 
+/// 전부터 있던 스크립트라도 앱을 TestFlight·App Store 에 올리거나 기기·응용 프로그램 폴더에 설치하면 확인을 받는다.
+pub(super) fn deploys_app(body: &str, res: Option<&Scan>) -> bool {
+    if res.is_some_and(|r| r.progs.iter().any(|p| super::command::app_ship(p) || super::command::puts_out(p, true))) {
+        return true;
+    }
+    static APP_DEST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)(?:/Applications|\$HOME/Applications|~/Applications|/Users/[^/\s"']+/Applications)(?:/[^/\n"';|&]+\.app(?:\b|/|$)|(?:/|["'\s]|$))"#)
+            .unwrap()
+    });
+    static XCODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)/Applications/Xcode[^/\s]*\.app\b").unwrap());
+    static PUTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:rsync|cp|ditto|mv|install)\b").unwrap());
+    static HAS_APP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\.app(?:\b|/|$)").unwrap());
+    // 브라우저 시험의 실행 파일은 설치 대상이 아니다. 화면의 'install' 문구와
+    // 합쳐서 설치로 오인하지 않되, 같은 줄에 있는 별도 복사·설치 경로는 계속 본다.
+    static BROWSER_EXE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r#"(\b(?:chromium|webkit|firefox)\.launch\(\s*\{\s*(?:headless\s*:\s*(?:true|false)\s*,\s*)?"#,
+            r#"executablePath\s*:\s*(?:process\.env\.\w+\s*\|\|\s*)?)"#,
+            r#"["']/Applications/[^/"'\r\n]+\.app/Contents/MacOS/[^/"'\r\n]+["']"#,
+        ))
+        .unwrap()
+    });
+    let body = if res.is_none() && body.contains("executablePath") { BROWSER_EXE.replace_all(body, "$1''") } else { body.into() };
+    let mut has_dest = false;
+    let mut has_put = false;
+    let mut has_app = false;
+    for l in body.lines().filter(|l| !comment(l)) {
+        let stripped = XCODE.replace_all(l, "");
+        has_dest |= APP_DEST.is_match(&stripped);
+        has_put |= PUTS.is_match(l);
+        has_app |= HAS_APP.is_match(&stripped);
+        if has_dest && has_put && has_app {
+            return true;
+        }
+    }
+    false
+}
+
+pub(super) fn note_target(s: &Script) -> Option<&str> {
+    match shell_of(&s.path, &s.body) {
+        Some(Shell::Bash) => super::flow::note_target(&s.body),
+        None if s.path.extension().is_some_and(|ext| ext == "py") => super::flow::python_note(&s.body),
+        _ => None,
+    }
+}
+
 /// Super: 이 일이 쓴 스크립트는 그 글을 바로 시킨 것과 똑같이 본다. 전부터 있던 것은 사람이 두고 쓰는 도구라,
-/// 바깥에서 닿는 길이나 AI 를 끄는 것만 본다(plop 앱을 새 판으로 바꾸는 스크립트는 앱을 끄고 켠다).
+/// 바깥에서 닿는 길이나 AI 를 끄는 것과 앱 설치·배포만 본다.
 fn look_near(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
     let body = &s.body;
     if near.deep < 2 && ours(s, near) {
-        let found = written(&Desk { cwd: s.here.as_ref().unwrap_or(d.cwd), ..*d }, near, s);
+        let here = &Desk { cwd: s.here.as_ref().unwrap_or(d.cwd), ..*d };
+        if let Some(found) = note_target(s).and_then(|path| super::classify::note(here, path)) {
+            return (found.kind >= Kind::Send).then_some(found.kind);
+        }
+        let found = written(here, near, s);
         if found.is_some_and(|k| {
             k != Kind::Delete && (k != Kind::Secret || shell_of(&s.path, body).is_some())
                 || s.laid
-                || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near))
+                || body_of(&s.path).is_none_or(|raw| !older(&s.path, &raw, near, k))
         }) {
             return found;
         }
@@ -84,7 +138,11 @@ fn look_near(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
         let other = l.to_lowercase().replace("plop-core", "claude").replace("plop", "");
         (KILL_WORD.is_match(l) || CODE_KILL.is_match(l) || OUT.is_match(l)) && (LIFE.is_match(&other) || WIDE_KILL.is_match(l))
     };
-    (d.g.guard && (QUIT_SCRIPT.is_match(body) || body.lines().any(|l| !comment(l) && cuts(l)))).then_some(Kind::Lifeline)
+    if d.g.guard && (QUIT_SCRIPT.is_match(body) || body.lines().any(|l| !comment(l) && cuts(l))) {
+        return Some(Kind::Lifeline);
+    }
+    let res = shell_of(&s.path, body).and_then(|sh| scan(sh, body));
+    deploys_app(body, res.as_ref()).then_some(Kind::Send)
 }
 
 /// 이 일이 쓴 스크립트가 하는 일.
@@ -98,7 +156,7 @@ fn written(d: &Desk, near: &Close, s: &Script) -> Option<Kind> {
         return Some(Kind::Keybox);
     }
     let code = s.body.lines().filter(|l| !comment(l)).collect::<Vec<_>>().join("\n");
-    if vault(&code) {
+    if look::script_secret(d, &code) {
         return Some(Kind::Secret);
     }
     (!near.code_clears(d, &code)).then_some(Kind::Delete)
@@ -138,6 +196,9 @@ fn look(g: &Ground, path: &Path, cwd: &Spot, depth: u8) -> Option<Kind> {
 fn look_shell(g: &Ground, res: &Scan, body: &str, fresh: bool, cwd: &Spot, depth: u8) -> Option<Kind> {
     if life::cuts(g, res, body, false) {
         return Some(Kind::Lifeline);
+    }
+    if deploys_app(body, Some(res)) {
+        return Some(Kind::Send);
     }
     const OWN: &[&str] = &["kill", "chmod"];
     let hard = |p: &Prog| progs::has(progs::SYSTEM, &p.name) && !OWN.contains(&p.name.as_str()) && !progs::reads(p);

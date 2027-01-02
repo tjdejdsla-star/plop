@@ -127,3 +127,18 @@ fn a_hook_that_cannot_ask_refuses() {
         assert_eq!(main(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()), SHUT, "{args:?}");
     }
 }
+
+#[test]
+fn news_is_handed_to_the_ai_that_leads_the_job_and_is_silent_otherwise() {
+    let used = json!({"hook_event_name": "PostToolUse", "tool_name": "Edit"});
+    let (p, seen) = server(vec![(200, json!({"news": "같은 곳을 고쳐요"}))]);
+    let p = Plop { job: Some(7), ..p };
+    let said = p.news(&used).unwrap();
+    assert_eq!(said["hookSpecificOutput"], json!({"hookEventName": "PostToolUse", "additionalContext": "같은 곳을 고쳐요"}));
+    assert!(seen.lock().unwrap()[0].contains("/internal/kin/7"));
+    let (p, _) = server(vec![(200, json!({"news": null}))]);
+    assert_eq!(Plop { job: Some(7), ..p }.news(&used), None);
+    let (p, seen) = server(vec![]);
+    assert_eq!(Plop { job: Some(7), ..p }.news(&json!({"agent_id": "a1"})), None);
+    assert!(seen.lock().unwrap().is_empty());
+}

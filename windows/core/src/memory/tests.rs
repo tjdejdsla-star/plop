@@ -117,7 +117,7 @@ fn what_the_ai_noticed_is_kept_and_told() {
     let id = book::read(&b.app).items[0].id;
     let learn = |lines: &[&str], said: &str| give::learn(&b.app, &lines.iter().map(|l| l.to_string()).collect::<Vec<_>>(), said, Some("상점"));
     let told = learn(&["[기억 프로젝트] 앱 원본은 앱 담당만 고친다", "[기억] 아침에는 짧게 답한다"], "아침엔 바빠");
-    assert_eq!(told, ["'상점' 기억에 적어 둘게요: 앱 원본은 앱 담당만 고친다", "기억해 둘게요: 아침에는 짧게 답한다\n(아니면 \"방금 거 잊어 줘\")"]);
+    assert_eq!(told, ["'상점' 기억에 저장할게요: 앱 원본은 앱 담당만 고친다", "기억해 둘게요: 아침에는 짧게 답한다\n(아니면 \"방금 거 잊어 줘\")"]);
     assert_eq!(
         learn(&[&format!("[기억 {id}] 날씨는 부산 기준")], "앞으로 날씨는 부산으로"),
         ["기억을 바꿨어요: 날씨는 부산 기준\n(앞의 \"날씨는 서울 기준\" 대신)"]
@@ -189,16 +189,16 @@ fn every_sentence_has_its_english() {
         "되돌릴 기억이 없어요.",
         "되돌렸어요: short answers",
         "지울 기억이 없어요.",
-        "기억해 둔 3가지를 모두 지웠어요. 7일 안에는 \"기억 되돌려 줘\"로 되살릴 수 있어요.",
+        "저장된 기억 3개를 모두 지웠어요. 7일 안에는 \"기억 되돌려 줘\"라고 하면 복원할 수 있어요.",
         "잊었어요: short answers",
         "\"tea\"에 맞는 기억을 하나로 짚지 못했어요. \"뭘 기억하고 있어?\"로 번호를 보고 \"3번 잊어 줘\"처럼 말해 주세요.",
         "이미 기억하고 있어요: short answers",
         "기억해 둘게요: short answers",
         "기억을 바꿨어요: short answers\n(앞의 \"long answers\" 대신)",
-        "아직 기억해 둔 것이 없어요. \"기억해 줘: 날씨는 서울 기준\"처럼 말해 주면 적어 둘게요.",
+        "아직 기억해 둔 것이 없어요. \"기억해 줘: 날씨는 서울 기준\"처럼 말해 주면 기억할게요.",
         "기억하고 있는 것 1가지예요.\n1. short answers\n지우려면 \"3번 잊어 줘\"처럼 말해 주세요.",
         "기억을 적지 못했어요. 자료 폴더를 확인해 주세요.",
-        "겹치는 기억 2줄을 합쳤어요. 되돌리기로 한 번에 돌려요.",
+        "중복된 기억 2개를 합쳤어요. '되돌리기'로 한 번에 되돌릴 수 있어요.",
         "2줄을 되돌렸어요.",
         "되돌릴 정리가 없어요.",
     ];
@@ -210,7 +210,7 @@ fn the_screen_reads_and_changes_one_memory_at_a_time() {
     let b = plop();
     let ask = |method: &str, path: &str, body: Value| b.call_with(method, path, body, &[]);
     let made = ask("POST", "/me", json!({"text": "답은 짧게 해 줘", "kind": "me"})).unwrap();
-    assert_eq!((&made["item"]["kind_label"], &made["item"]["src_label"]), (&json!("나에 대해"), &json!("설정에서 적음")));
+    assert_eq!((&made["item"]["kind_label"], &made["item"]["src_label"]), (&json!("나에 대해"), &json!("설정에서 입력")));
     assert_eq!(ask("POST", "/me", json!({"text": "답은 짧게 해 줘"})).unwrap()["same"], true);
     let changed = ask("POST", "/me", json!({"text": "답은 길게 해 줘"})).unwrap();
     assert_eq!(changed["replaced"]["text"], "답은 짧게 해 줘");

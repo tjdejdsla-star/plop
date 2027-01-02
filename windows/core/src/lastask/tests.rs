@@ -10,6 +10,8 @@ use crate::turn::card::MAIL;
 use std::process::Command;
 use std::time::Duration;
 
+#[cfg(unix)]
+mod install;
 mod looks;
 
 const SEE: &str = "보기에서 확인해 주세요.";
@@ -128,18 +130,18 @@ fn clean(s: &Shop, c: &Card) {
 fn the_card_says_in_plain_words_what_will_happen() {
     let s = shop();
     let (_, c) = card(&of(vec![s.seat()], vec![]), &[]);
-    assert_eq!((c.ask.as_str(), c.yes.as_str(), c.no, c.full), ("고친 책방을 원본에 넣을까요?", "넣기", "고친 것 버리기", true));
+    assert_eq!((c.ask.as_str(), c.yes.as_str(), c.no, c.full), ("책방 변경 내용을 원본에 합칠까요?", "합치기", "변경 내용 버리기", true));
     assert!(c.only.is_empty());
     clean(&s, &c);
 
     let two = vec![s.at(1, "sh prep.sh && git push origin main:one"), s.at(2, "git push origin main:two")];
     let (lines, c) = card(&of(vec![s.seat()], two), &[]);
-    assert_eq!((c.ask.as_str(), c.yes.as_str()), ("고친 책방을 GitHub에 올릴까요?", "올리기"));
-    for part in ["책방 파일 1개를 원본에", "me/bookshop", "main의 내용이 가지 one, two 쪽으로 가요.", "책방 폴더의 스크립트 prep.sh"]
+    assert_eq!((c.ask.as_str(), c.yes.as_str()), ("책방 변경 내용을 원본에 합치고 GitHub에 올릴까요?", "올리기"));
+    for part in ["책방 파일 1개를 원본에", "me/bookshop", "main 코드 버전 내용을 one, two 코드 버전에 올려요.", "책방 폴더의 코드 파일 prep.sh"]
     {
         assert!(c.line.contains(part), "{part}: {}", c.line);
     }
-    assert_eq!(lines.iter().map(|l| l.group.as_str()).collect::<Vec<_>>(), ["원본에 넣기", "올리기", "올리기"]);
+    assert_eq!(lines.iter().map(|l| l.group.as_str()).collect::<Vec<_>>(), ["원본에 합치기", "올리기", "올리기"]);
     assert_eq!(c.only, ["a1", "a2"]);
     assert!(c.detail.contains("git push origin main:one") && c.detail.contains("git push origin main:two"));
     clean(&s, &c);
@@ -150,7 +152,7 @@ fn the_card_says_in_plain_words_what_will_happen() {
     assert!(c.line.contains("developer.apple.com 로그인은 직접 해 주세요.") && c.line.contains("직접 해 주실 것: 계정 고르기."), "{}", c.line);
     let hold = Hold { id: "h1".into(), q: "옛 자료를 지울까요?".into(), pick: "남겨 두기".into(), does: "그대로 둬요.".into() };
     let (_, c) = card(&Rec { holds: vec![hold], ..Rec::default() }, &[]);
-    assert_eq!((c.ask.as_str(), c.yes.as_str(), c.no), ("정해 둔 대로 할까요?", "진행하기", "하지 않기"));
+    assert_eq!((c.ask.as_str(), c.yes.as_str(), c.no), ("추천대로 진행할까요?", "진행하기", "하지 않기"));
 }
 
 #[cfg(unix)]
@@ -159,7 +161,7 @@ fn what_is_lost_for_good_is_named() {
     let s = shop();
     let gone = Item { grave: true, ..s.at(1, "rm -rf old/2019-목록.txt old/2020-목록.txt") };
     let (lines, c) = card(&of(vec![s.seat()], vec![gone]), &[]);
-    assert_eq!((c.ask.as_str(), c.yes.as_str(), lines[1].grave), ("파일 2개를 지울까요?", "지우기", true));
+    assert_eq!((c.ask.as_str(), c.yes.as_str(), lines[1].grave), ("책방 변경 내용을 원본에 합치고 파일 2개를 지울까요?", "지우기", true));
     for part in ["old/2019-목록.txt", "old/2020-목록.txt", "되돌릴 수 없어요"] {
         assert!(c.line.contains(part), "{part}: {}", c.line);
     }
@@ -178,10 +180,10 @@ fn a_mail_shows_who_gets_it_only_inside_the_card() {
         assert!(c.line.contains(part), "{part}: {}", c.line);
     }
     let body = &lines[0].detail;
-    assert!(body.contains("함께 받는 사람: lee@example.com") && body.contains("이번 주 금요일에 만나요.") && !body.contains("[\""), "{body}");
+    assert!(body.contains("참조: lee@example.com") && body.contains("이번 주 금요일에 만나요.") && !body.contains("[\""), "{body}");
     assert!(c.only.is_empty());
     clean(&s, &c);
-    assert!(letter(&json!({"to": "a", "reply_to": "x@example.com"})).contains("reply_to: x@example.com"), "모르는 칸도 보인다");
+    assert!(letter(&json!({"to": "a", "reply_to": "x@example.com"})).contains("답장 받을 주소: x@example.com"), "모르는 칸도 보인다");
 
     let told = json!({"what": "보내는 계정  a@example.com\n받는 사람  kim@example.com\n제목  안내\n\n본문"});
     let own = |title: &str, input: Value| Item { tool: MAIL.into(), input, redo: "다시 보내기".into(), title: title.into(), ..s.bash(1, "", "") };
@@ -231,8 +233,8 @@ fn a_command_that_cannot_be_read_whole_is_not_guessed_at() {
     }
     let dark = vec![s.at(1, "for f in *.zip; do scp \"$f\" web@example.com:/srv/books/; done"), s.at(2, "python3 - <<'X'\nprint('책 고치기')\nX")];
     let (_, c) = card(&of(vec![s.seat()], dark), &[]);
-    assert_eq!((c.yes.as_str(), c.full, c.label), ("실행하기", false, "명령"));
-    assert!(c.line.contains(&format!("명령 {SEE}")), "{}", c.line);
+    assert_eq!((c.yes.as_str(), c.full, c.label), ("진행하기", false, "내용"));
+    assert!(c.line.contains(&format!("내용 {SEE}")), "{}", c.line);
     assert!(c.detail.contains("scp \"$f\" web@example.com:/srv/books/") && c.detail.contains("print('책 고치기')"), "펼치면 명령이 그대로");
     clean(&s, &c);
     let open = Item { line: "공개 저장소라 누구나 볼 수 있어요.".into(), ..s.at(1, "git push origin main | cat") };
@@ -383,13 +385,14 @@ fn every_word_around_the_card_is_said_in_english_too() {
     let said = [
         KIND,
         NOTE,
-        "여기 적힌 것은 아직 하지 않았어요.",
-        "다 하고 마지막 확인을 여쭤봤어요.",
-        "'Paper' 는 마지막에 여쭐게요.",
-        "'Paper' 는 추천대로 'Ivory' 쪽으로 정했어요.",
+        "아직 실행하지 않은 작업이에요.",
+        "작업을 마치고 마지막 확인을 요청했어요.",
+        "마지막에 확인할게요: Paper",
+        "추천대로 골랐어요: Paper → Ivory",
         "직접 해 주셔야 해요: Pay",
         "이렇게 정했어요",
-        "직접 해 주셔야 하는 것",
+        "직접 해 주셔야 하는 일",
+        BY_HAND,
         "고칠 곳 말하기",
         "고칠 곳을 적어 주세요.",
         "이어서 고치고 있어요",
@@ -397,41 +400,58 @@ fn every_word_around_the_card_is_said_in_english_too() {
         "이 일을 지금 하고 있어요. 끝난 뒤에 다시 말해 주세요.",
         "이 일을 지금 하고 있어요. 끝난 뒤에 다시 눌러 주세요.",
         "이미 답한 확인이에요.",
-        "카드를 열어 적힌 것을 보고 눌러 주세요.",
-        "카드에 없는 것을 뺐어요. 카드를 다시 열어 주세요.",
-        "원본에만 넣기",
-        "원본에만 넣을 것이 없어요. 카드를 다시 열어 주세요.",
+        "카드를 열어 내용을 확인한 뒤 눌러 주세요.",
+        "카드에 없는 항목이에요. 카드를 다시 열어 주세요.",
+        "합치기만 하기",
+        "합칠 변경 내용이 없어요. 카드를 다시 열어 주세요.",
         "이 화면에서는 내용을 다 볼 수 없어요. 웹의 plop 에서 카드를 펼쳐 보고 눌러 주세요.",
-        "적힌 것이 바뀌어 새로 여쭸어요",
-        "그사이 적힌 것이 바뀌어서 새로 여쭤봤어요. 다시 봐 주세요.",
-        "적용할 것을 하나는 남겨 주세요.",
-        "올리기 · 2개 뺌",
+        "내용이 바뀌어서 카드를 새로 보냈어요",
+        "그사이 내용이 바뀌어서 카드를 새로 보냈어요. 다시 확인해 주세요.",
+        "적용할 항목을 하나 이상 남겨 주세요.",
+        "올리기 · 2개 제외",
         "시작했어요",
         "적용했어요",
-        "바뀐 것이 있어 다시 여쭤볼게요",
-        "겹친 곳을 풀고 있어요",
-        "Books 는 보여 드린 뒤에 바뀌어서 넣지 않았어요. 바뀐 것으로 다시 여쭤볼게요.",
-        "원본에 바로 넣지 못했어요: no room",
+        "내용이 바뀌어서 다시 확인할게요",
+        "충돌을 해결하고 있어요",
+        "Books: 카드를 낸 뒤에 내용이 바뀌어서 합치지 않았어요. 바뀐 내용으로 다시 확인할게요.",
+        "원본에 합치지 못했어요: no room",
         "버렸어요. 원본은 그대로예요",
-        "버렸어요. 원본은 그대로이고, 적어 둔 동작은 하지 않았어요.",
-        "그만두신 고침이 섞여 있어요",
-        "검토에서 안 된 것: x",
+        "버렸어요. 원본은 그대로이고, 나머지 작업도 하지 않았어요.",
+        "중단한 작업의 변경 내용도 포함돼 있어요",
+        "검토를 통과하지 못했어요: x",
         "올릴 명령 적기",
-        "마지막 확인에서 이번만 허락",
+        "마지막 확인에서 이번만 허용",
         "지금은 하지 않음",
         "마지막 확인을 기다려요",
-        "아래 카드에서 누르시면 들어가요.",
-        "마지막 확인에서 빼 두었어요.",
-        "고친 것을 저장했어요. 마지막 카드에서 누르시면 원본에 넣어요.",
+        "아래 카드에서 허용하면 합쳐요.",
+        "마지막 확인에서 제외했어요.",
+        "변경 내용을 저장했어요. 마지막 확인에서 허용하면 원본에 합쳐요.",
         "일을 지워서 내렸어요",
         "추천대로 정했어요",
-        "plop 이 이 명령 속을 다 읽지 못해서, 실행해도 되는지 물어요.",
-        "허락하신 올리기는 한 번 시켰어요: Books",
+        "plop이 명령 내용을 모두 확인하지 못해서, 실행해도 되는지 물어요.",
+        "허용한 올리기는 이미 실행했어요: Books",
         "마지막에 한 번만 확인",
-        pc!("하는 동안 묻지 않고 끝까지 해요. 원본에 넣기, 원본 삭제, 인증 정보, 결제·외부 전송, 운영 서버와 보안 설정 변경은 다 한 뒤 한 번에 여쭤봐요. PC 접근은 직접 켜 주세요."),
+        "Books 변경 내용을 원본에 합치고 예약을 만들까요?",
+        "Books 변경 내용을 원본에 합치고 코드를 실행할까요?",
+        "프로젝트 2개의 변경 내용을 원본에 합치고 파일 2개를 지울까요?",
+        "파일 2개 지우기 등 5가지 작업을 진행할까요?",
+        "Books 변경 내용 합치기 등 3가지 작업을 진행할까요?",
+        "변경 내용 올리기 등 3가지 작업을 진행할까요?",
+        "예약 만들기",
+        "예약 만들기 2개",
+        "예약을 만들까요?",
+        "예약 2개를 만들까요?",
+        "'Read' 예약을 만들어요. 9:00, 이 스레드에서 이어서 해요.",
+        "예약을 만들었어요",
+        "예약을 만들지 못했어요: x",
+        "github.com 에 로그인하기",
+        "GitHub. 로그인한 뒤 이 대화에 이어서 해 달라고 말해 주세요.",
+        "로그인한 뒤 이 대화에 이어서 해 달라고 말해 주세요.",
+        pc!("묻지 않고 끝까지 진행해요. 원본 삭제, 인증 정보 접근, 결제, 다른 사람에게 보내는 메일과 메시지, 중요한 외부 전송, 운영 서버와 보안 설정 변경은 마지막에 한 번에 확인해요. PC 접근은 직접 켜 주세요."),
     ];
     assert_eq!(without_english(said), Vec::<String>::new());
-    let soon = ["지우기", "보내기", "올리기", "실행하기", "넣기", "진행하기", "보기"].map(|k| format!("3초 뒤에 {}", does(k).unwrap()));
+    let soon =
+        ["지우기", "보내기", "올리기", "실행하기", "합치기", "넣기", "진행하기", "보기", "예약 만들기"].map(|k| format!("3초 뒤에 {}", does(k).unwrap()));
     assert_eq!(without_english(soon), Vec::<String>::new());
 }
 
@@ -442,4 +462,20 @@ fn an_empty_record_leaves_nothing_behind() {
     assert_eq!(Rec::load(&s, 7).seq, 3);
     Rec::default().save(&s, 7);
     assert!(s.get("lastask:7").is_null() && !has(&s, 7));
+}
+
+#[cfg(unix)]
+#[test]
+fn apple_review_one_yes_is_for_only_one_command_once() {
+    let (s, room) = (crate::store::memory_store(), shop());
+    let id = s.add_job(crate::store::NewJob { title: "이번 판 올리기".into(), ..Default::default() });
+    let j = s.job(id).unwrap();
+    let x = room.at(1, "bash newapp.sh testflight .");
+    let item = Item { fp: Act::new("Bash", &x.input, &x.cwd).mark(), ..x.clone() };
+    let passes = |input: &Value| take(&s, &j, "Bash", input, &x.cwd);
+    assert!(!passes(&x.input));
+    defer::grant(&s, id, &[item]);
+    assert!(!passes(&room.at(2, "fastlane deliver").input));
+    assert!(passes(&x.input));
+    assert!(!passes(&x.input));
 }

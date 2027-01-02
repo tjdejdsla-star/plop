@@ -25,8 +25,13 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    if(url==='/i18n')return{lang:body?.lang||(o.locale||'ko').slice(0,2)};
    if(url==='/engines'||url==='/engines/scan')return{connect:{at:1,tools:P.tools}};
    if(url==='/engines/connect'){Object.assign(P.tools.find(t=>t.id===body.id),{state:'ready',action:null});return{ok:true}}
-   if(url==='/internal/direct/access')return o.far?null:P.mac;
-   if(url==='/internal/direct'){if(!P.stuck)P.mac[body.pane]=true;return{ok:true}}
+   if(url==='/internal/direct/access')return o.far||P.noStatus?null:P.mac;
+   if(url==='/internal/direct'){
+    if(P.rejectPane===body.pane)return null;
+    if(P.reply)return P.reply(body.pane,P.mac);
+    if(!P.stuck)P.mac[body.pane]=true;
+    return{ok:true}
+   }
    if(url==='/internal/direct/chrome'){
     if(o.far||o.noweb)return null;
     if(body&&P.refuse){P.refuse=false;return null}
@@ -55,7 +60,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await page.exposeFunction('__app',async m=>{
     P.app.push(m);
     if(m.act==='env')return{mode:P.mode||o.app,lang:o.locale||'ko-KR',version:'9.9',news:['하나','둘']};
-    if(m.act==='api'){const said=answer(m.path,m.body?JSON.parse(m.body):undefined);return{status:said?200:403,text:JSON.stringify(said||{})}}
+    if(m.act==='api'){const said=await answer(m.path,m.body?JSON.parse(m.body):undefined);return{status:said?200:403,text:JSON.stringify(said||{})}}
     if(m.act==='install'){
      for(const s of ['files','start'])await page.evaluate(x=>window.plopStep(x),s);
      return P.why?{ok:false,why:P.why,log:'기록 한 줄'}:{ok:true};
@@ -139,7 +144,7 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
   async 'setup that fails can be tried again'(){
    const t=await open({app:'first',plop:{why:'space'}});
    await t.tap('시작하기');
-   await t.see('모자라요');
+   await t.see('저장 공간이 부족해요');
    await t.tap('자세히');
    await t.see('기록 한 줄');
    t.P.why='';
@@ -180,8 +185,61 @@ const tool=(id,state)=>({id,name:id,state,action:state==='ready'?null:{do:state,
    await t.see('시스템 설정에서 plop 을 켜 주세요');
    await t.page.click('[aria-label=뒤로]');
    await t.see('AI를 연결해 주세요');
-   assert.deepEqual(t.P.app.filter(m=>m.act==='guide'),[{act:'guide',pane:'accessibility'}]);
+   assert.deepEqual(t.P.app.filter(m=>m.act==='guide'),[{act:'guide',pane:'accessibility',label:'손쉬운 사용',name:'plop'}]);
    await t.times('front',1);
+   return t;
+  },
+  async 'Mac permissions use all three folder results even before the summary arrives'(){
+   const t=await open({app:'resume',mac:{accessibility:true,screen:true},plop:{reply(pane,m){
+    m.folders=['desktop','documents','downloads'].map(id=>({id,ok:true}));m.asking=false;return{ok:true,prompt:true}
+   }}});
+   await t.tap('계속');await t.tap('켜기');await t.see('권한을 모두 켰어요');
+   assert.deepEqual(t.saved('/internal/direct').map(b=>b.pane),['files']);
+   assert.equal(await t.page.locator('[data-perm] .sp').count(),0);
+   return t;
+  },
+  async 'Mac permissions stop for an unresolved folder and retry in Files and Folders'(){
+   const t=await open({app:'resume',mac:{accessibility:true,screen:true,who:{name:'plop-core'}},plop:{reply(pane,m){
+    m.folders=['desktop','documents','downloads'].map(id=>({id,ok:id==='documents'?null:true}));
+    m.asking=false;m.filesAsked=true;return{ok:true,prompt:true}
+   }}});
+   await t.tap('계속');await t.tap('켜기');await t.see('권한을 확인하지 못했어요');
+   await t.see('개인정보 보호 및 보안 → 파일 및 폴더');
+   assert.equal(await t.page.locator('[data-perm] .sp').count(),0);
+   t.P.reply=null;await t.tap('다시 시도');await t.see('권한을 모두 켰어요');
+   assert.deepEqual(t.P.app.filter(m=>m.act==='guide'&&m.pane),[{act:'guide',pane:'files',label:'파일 및 폴더',name:'plop-core'}]);
+   return t;
+  },
+  async 'Mac permissions stop on a failed screen request and notice a later grant'(){
+   const t=await open({app:'resume',mac:{accessibility:true,files:true,who:{name:'plop-core'}},plop:{rejectPane:'screen'}});
+   await t.tap('계속');await t.tap('켜기');await t.see('권한을 확인하지 못했어요');
+   assert.equal(await t.page.locator('[data-perm] .sp').count(),0);
+   assert.deepEqual(t.P.app.find(m=>m.act==='guide'&&m.pane),{act:'guide',pane:'screen',label:'화면 및 시스템 오디오 녹음',name:'plop-core'});
+   await t.see('개인정보 보호 및 보안 → 화면 및 시스템 오디오 녹음');
+   t.P.mac.screen=true;await t.page.evaluate(()=>dispatchEvent(new Event('focus')));
+   await t.see('권한을 모두 켰어요');await t.tap('계속');await t.see('얼마나 알아서 할까요?');
+   assert.equal(t.saved('/internal/direct').length,1);
+   return t;
+  },
+  async 'Mac permissions poll even while the screen request has not returned'(){
+   let finish;
+   const t=await open({app:'resume',mac:{accessibility:true,files:true},plop:{reply(pane,m){
+    m.screen=true;return new Promise(r=>{finish=r})
+   }}});
+   await t.tap('계속');await t.tap('켜기');await t.see('시스템 설정에서 plop 을 켜 주세요');
+   await t.page.evaluate(()=>window.plopStep('denied','files'));
+   await t.see('권한을 모두 켰어요');finish({ok:true});
+   assert.equal(t.saved('/internal/direct').length,1);
+   return t;
+  },
+  async 'Mac permissions recover after a failed check and time out without a reply'(){
+   const t=await open({app:'resume',mac:{accessibility:true,files:true,legacyScreen:true},plop:{noStatus:true,stuck:true}});
+   await t.tap('계속');await t.see('권한을 확인하지 못했어요');t.P.noStatus=false;
+   await t.tap('다시 확인');await t.tap('켜기');await t.see('시스템 설정에서 plop 을 켜 주세요');
+   await t.page.evaluate(()=>{const start=Date.now();Date.now=()=>start+32000;dispatchEvent(new Event('focus'))});
+   await t.see('개인정보 보호 및 보안 → 화면 기록');
+   assert.equal(await t.page.locator('[data-perm] .sp').count(),0);
+   await t.tap('계속');await t.see('얼마나 알아서 할까요?');
    return t;
   },
   async 'macOS 27.3 has no quick way to allow control of apps, so it is not asked here'(){

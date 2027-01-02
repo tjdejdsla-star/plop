@@ -219,7 +219,7 @@ fn read_user() -> Result<Map<String, Value>, String> {
     };
     match serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())? {
         Value::Object(m) => Ok(m),
-        _ => Err("맨 바깥이 { } 가 아니에요".into()),
+        _ => Err("전체가 { } 로 감싸여 있지 않아요".into()),
     }
 }
 
@@ -285,7 +285,7 @@ fn change(edit: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
     edit(&mut user);
     build(&user)?;
     let text = serde_json::to_string_pretty(&user).map_err(|e| e.to_string())?;
-    write_file(&path(), text.as_bytes()).map_err(|e| format!("설정을 적지 못했어요: {e}"))?;
+    write_file(&path(), text.as_bytes()).map_err(|e| format!("설정을 저장하지 못했어요: {e}"))?;
     *KEPT.write() = None;
     Ok(())
 }
@@ -293,7 +293,7 @@ fn change(edit: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
 /// 깨진 파일은 옆에 남겨 두고, 마지막으로 읽힌 설정에서 잇는다. 그대로 덮으면 적어 둔 것을 모두 잃는다.
 fn set_aside() -> Result<Map<String, Value>, String> {
     get();
-    std::fs::copy(path(), path().with_extension("broken.json")).map_err(|e| format!("설정을 적지 못했어요: {e}"))?;
+    std::fs::copy(path(), path().with_extension("broken.json")).map_err(|e| format!("설정을 저장하지 못했어요: {e}"))?;
     Ok(KEPT.read().as_ref().map(|k| k.user.clone()).unwrap_or_default())
 }
 

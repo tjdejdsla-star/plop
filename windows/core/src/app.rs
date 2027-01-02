@@ -108,16 +108,16 @@ impl App {
     pub fn of<T: Default + Any + Send + Sync>(&self) -> Arc<T> {
         let id = TypeId::of::<T>();
         if let Some(x) = self.bag.read().get(&id) {
-            return x.clone().downcast().expect("같은 자리에 다른 것이 있어요");
+            return x.clone().downcast().expect("같은 위치에 다른 항목이 있어요");
         }
-        self.bag.write().entry(id).or_insert_with(|| Arc::new(T::default())).clone().downcast().expect("같은 자리에 다른 것이 있어요")
+        self.bag.write().entry(id).or_insert_with(|| Arc::new(T::default())).clone().downcast().expect("같은 위치에 다른 항목이 있어요")
     }
 
     /// 이름 붙은 스레드. 스택을 작게 잡아 메모리를 아낀다.
     pub fn thread(name: &str, f: impl FnOnce() + Send + 'static) {
         let made = std::thread::Builder::new().name(format!("plop {name}")).stack_size(1 << 20).spawn(f);
         if let Err(e) = made {
-            crate::note!("스레드를 띄우지 못했어요({name}): {e}");
+            crate::note!("스레드를 시작하지 못했어요({name}): {e}");
         }
     }
 

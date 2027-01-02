@@ -198,7 +198,7 @@ fn a_script_behind_another_is_opened_too() {
     let bad: Vec<_> = BEHIND.iter().filter(|c| !b.sends(c)).collect();
     assert!(bad.is_empty(), "놓침: {bad:#?}");
     let bad: Vec<_> = PLAIN.iter().filter(|c| b.sends(c)).collect();
-    assert!(bad.is_empty(), "괜히 물음: {bad:#?}");
+    assert!(bad.is_empty(), "괜히 질문: {bad:#?}");
 }
 
 const BEHIND: &[&str] = &[

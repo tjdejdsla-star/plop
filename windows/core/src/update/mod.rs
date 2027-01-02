@@ -35,7 +35,7 @@ const TRIED: &str = "selfupdate:auto_tried";
 const ROW: &str = "update:plop";
 const MAC: bool = cfg!(target_os = "macos");
 
-/// 지금 하는 일("받는 중"). 없으면 쉬는 중.
+/// 지금 하는 일("다운로드 중"). 없으면 쉬는 중.
 #[derive(Default)]
 struct Busy(Mutex<Option<&'static str>>);
 
@@ -101,7 +101,7 @@ fn last_version() -> Option<String> {
     back.filter(|v| rank(v) < rank(VERSION))
 }
 
-const NOT_HERE: &str = "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요";
+const NOT_HERE: &str = "소스에서 직접 실행한 plop 이라 업데이트가 꺼져 있어요";
 
 // ---------------------------------------------------------------- 보기
 fn api() -> String {
@@ -124,7 +124,7 @@ fn check(app: &A, asked: bool) {
         Ok(Some(f)) => f.record(),
         Ok(None) => json!({"at": now()}),
         Err(why) => {
-            note!("새 판을 확인하지 못했어요: {why}");
+            note!("새 버전을 확인하지 못했어요: {why}");
             let mut old = if last.is_object() { last } else { json!({}) };
             (old["at"], old["error"]) = (json!(now()), json!(why));
             old
@@ -150,8 +150,8 @@ fn failed(s: &Store, version: &str) -> Option<String> {
     let why = match code {
         "busy" => "plop 이 다 꺼지지 않아 바꾸지 못했어요",
         "setup" | "copy" => "설치 파일이 끝까지 돌지 못했어요",
-        "space" => "저장 공간이 모자라요",
-        _ => "새 판이 켜지지 않았어요",
+        "space" => "저장 공간이 부족해요",
+        _ => "새 버전이 실행되지 않았어요",
     };
     (was == version).then(|| why.into())
 }
@@ -171,17 +171,17 @@ pub fn status(app: &A) -> Value {
     if let Some(v) = last["latest"].as_str() {
         out["latest"] = json!(v);
     }
-    out["say"] = json!("지금이 새 판이에요");
+    out["say"] = json!("최신 버전이에요");
     if let Some(f) = waiting(s) {
-        (out["can"], out["say"], out["notes"]) = (json!(true), json!("plop 새 판이 있어요"), json!(f.notes));
+        (out["can"], out["say"], out["notes"]) = (json!(true), json!("plop 새 버전이 있어요"), json!(f.notes));
         if let Some(why) = failed(s, &f.version) {
-            (out["fail"], out["say"]) = (json!(why), json!("새 판으로 바꾸지 못했어요"));
+            (out["fail"], out["say"]) = (json!(why), json!("업데이트하지 못했어요"));
         }
         if let Some(plan) = plan(s, prefs, &f) {
             out["auto"] = json!(plan);
         }
     } else if truthy(&last["error"]) {
-        out["say"] = json!("새 판을 확인하지 못했어요");
+        out["say"] = json!("새 버전을 확인하지 못했어요");
     }
     out
 }
@@ -210,7 +210,11 @@ fn plan(s: &Store, prefs: Prefs, f: &Found) -> Option<String> {
         return None;
     }
     let left = ready_at(f, prefs) - now();
-    Some(if left <= 0.0 { "오늘 밤 새벽에 저절로 올려요".into() } else { format!("{}일 뒤 밤에 저절로 올려요", (left / DAY) as i64 + 1) })
+    Some(if left <= 0.0 {
+        "오늘 새벽에 자동으로 업데이트해요".into()
+    } else {
+        format!("{}일 뒤 밤에 자동으로 업데이트해요", (left / DAY) as i64 + 1)
+    })
 }
 
 fn working(s: &Store) -> bool {
@@ -233,7 +237,7 @@ fn round(app: &A) {
         let Some(f) = waiting(&app.store).filter(|f| time_to(&app.store, f, fmt("%H", now()).parse().unwrap_or(12))) else { return };
         app.store.set(TRIED, f.version.as_str());
         if let Err(b) = apply(&app, false) {
-            note!("새 판을 저절로 올리지 못했어요: {}", b.msg);
+            note!("자동으로 업데이트하지 못했어요: {}", b.msg);
         }
     });
 }
@@ -244,8 +248,8 @@ fn apply(app: &A, open: bool) -> Result<Value, Bad> {
     let (Some(exe), Some(f)) = (installed(), waiting(&app.store)) else {
         return bad(409, st(&status(app)["say"]));
     };
-    if !begin(app, "받는 중") {
-        return bad(409, "이미 받는 중이에요");
+    if !begin(app, "다운로드 중") {
+        return bad(409, "이미 다운로드 중이에요");
     }
     app.store.del(FAIL);
     let _ = std::fs::remove_file(swap::failed());
@@ -254,7 +258,7 @@ fn apply(app: &A, open: bool) -> Result<Value, Bad> {
     App::thread("새 판", move || {
         // 잘 바뀌면 이 plop 은 그 사이 꺼진다. 여기로 돌아왔으면 바꾸지 못한 것이다
         if let Err(why) = bring(&a, &f, &exe, open) {
-            note!("새 판으로 바꾸지 못했어요: {why}");
+            note!("업데이트하지 못했어요: {why}");
             a.store.set(FAIL, json!({"at": now(), "ver": f.version, "why": head(&why, 200)}));
         }
         turn(&a, None);
@@ -274,7 +278,7 @@ fn bring(app: &A, f: &Found, exe: &Path, open: bool) -> Result<(), String> {
         std::thread::sleep(Duration::from_secs(3));
     }
     turn(app, Some("바꾸는 중"));
-    crate::backup::make(app, "새 판으로 바꾸기 전").map_err(|b| b.msg)?;
+    crate::backup::make(app, "업데이트 전").map_err(|b| b.msg)?;
     let started = match copy {
         Some(copy) => swap::Order { exe: exe.into(), want: f.version.clone(), open, setup: Some(setup) }.start(&copy),
         None => mac::replace(&setup, &f.version),
@@ -295,17 +299,17 @@ fn go_back(exe: PathBuf, to: &str) -> std::io::Result<Child> {
 fn undo(app: &A, rq: &Rq) -> Res {
     rq.body()?;
     let (Some(exe), Some(to)) = (installed(), last_version()) else {
-        return bad(409, "되돌릴 앞 판이 없어요");
+        return bad(409, "되돌릴 이전 버전이 없어요");
     };
     if !begin(app, "바꾸는 중") {
-        return bad(409, "이미 받는 중이에요");
+        return bad(409, "이미 다운로드 중이에요");
     }
     app.store.set(TRIED, VERSION); // 되돌린 판이 밤에 저절로 다시 올라오지 않게
     let started = go_back(exe, &to);
     let a = app.clone();
     App::thread("되돌리기", move || {
         if let Err(e) = started.and_then(|mut c| c.wait()) {
-            note!("앞 판으로 되돌리지 못했어요: {e}");
+            note!("이전 버전으로 되돌리지 못했어요: {e}");
         }
         turn(&a, None);
     });

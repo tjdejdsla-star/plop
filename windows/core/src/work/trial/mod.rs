@@ -1,7 +1,7 @@
 //! 직접 돌려 보는 검토(server/verify.py): 끝난 일을 새 대화의 AI 가 시험·빌드·화면으로 직접 돌려 보고 판정한다.
 //! 안 되는 것이 있으면 하던 대화로 돌려보내 고치게 하고 다시 돌려 본다. 같은 것이 또 안 되면 그만한다. 판정은 결과 글과 요약 끝에 남고, 끝내 안 된 것은 원본에 합치지 않는다.
 //! 돌려 보는 AI 는 상자(engines::cage) 안에서만 돌아 코드와 결과를 고치지 못한다. 가둘 수 없는 컴퓨터에서는 하지 않는다.
-//! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 3(많아야 몇 번 고치게 하나), "timeout": 900(초)}
+//! 설정 "verify": {"off": false, "who": "code"(바뀐 코드와 기준이 있는 일)|"all"(쉬운 코드도), "rounds": 1(많아야 몇 번 고치게 하나, 3까지), "timeout": 900(초)}
 mod sit;
 mod verdict;
 
@@ -19,15 +19,18 @@ pub use verdict::{read, Check, Found, Verdict, LEFT};
 
 const GUIDE: &str = include_str!("guide.md");
 /// 화면 찍기를 쓸 수 있을 때 더 알릴 것
-const LOOK: &str = "- 웹 화면은 `node {here}/tools/appshot.mjs 보기 \"주소나 html 파일\" --png {box}/shot.png --steps \"click #버튼; wait 300\"` 이 가장 빠르다(누른 뒤의 화면을 남기고, 콘솔·네트워크 오류와 창 너비 320~1440 에서 겹치거나 잘리는 곳을 한 번에 알려 준다. 너비마다 따로 열지 않고, 사진은 폰과 넓은 화면 한 장씩이면 된다. 쓰는 법은 `-h`). 고치기 전후를 견주는 사진은 만든 AI 가 이미 찍어 두었으니 다시 찍지 않는다.\n";
-/// 통과 기준은 많아야 넷, 한 줄에 이만큼
+const LOOK: &str = "- 웹 화면은 `node {here}/tools/appshot.mjs 보기 \"주소나 html 파일\" --png {box}/shot.png --steps \"click #버튼; wait 300\"` 이 가장 빠르다(누른 뒤의 화면을 남기고, 콘솔·네트워크 오류와 창 너비 320~1440 에서 겹치거나 잘리는 곳을 한 번에 알려 준다. 너비마다 따로 열지 않고, 사진은 폰과 넓은 화면 한 장씩이면 된다. 쓰는 법은 `-h`). 고치기 전후를 비교하는 사진은 만든 AI 가 이미 찍어 두었으니 다시 찍지 않는다.\n";
+/// 계획에서 받은 기준은 많아야 넷. 분담한 결과를 합쳐 볼 조건은 별도로 둔다.
 const MOST: usize = 4;
 const LINE: usize = 180;
 /// 소식 없이 기다려 줄 시간(초). 시험과 빌드가 길 수 있다
 const PATIENCE: f64 = 900.0;
+/// 안 된 것을 고치게 하는 횟수. 여러 번 돌려보내도 거의 통과하지 못하고 그만큼 사용자가 기다린다. 남은 것은 사용자가 보고 '마저 고치기'로 잇는다
+const ROUNDS: i64 = 1;
 /// 이 등급까지는 가벼운 모델이라 쉬운 일도 센 모델이 마지막에 확인한다
 const LIGHT: i64 = 3;
-const FIX: &str = "가 네 결과를 직접 돌려 보고(시험·빌드·화면) 아래를 찾았다. 하나씩 직접 확인해서 맞는 것은 고치고, 틀린 지적은 고치지 않고 까닭을 적는다. 고친 뒤 같은 것을 다시 돌려 통과를 확인한다. 짚은 곳만 고치지 말고 같은 종류의 잘못이 다른 곳에도 있는지 끝까지 찾아 함께 고친다. 끝맺는 형식은 처음과 똑같이 모두 다시 쓴다. 사용자는 이 답만 본다: 요약과 핵심에는 처음 맡긴 일 전체의 결과를 적고, 이번에 무엇을 고쳤는지는 근거에만 적는다.\n\n[직접 돌려 본 검토에서 나온 것]\n";
+const AFTER: &str = "\n\n[고친 뒤 다시 확인] 아래는 고치기 전의 결과를 돌려 본 판정이다. 처음부터 모두 다시 돌리지 않는다. 안 됨과 확인 못 함이던 기준, 그리고 이번에 고친 곳과 맞닿은 기준만 직접 돌려 본다. 고친 곳과 상관없는 통과는 앞의 근거를 그대로 옮겨 적는다.";
+const FIX: &str = "가 네 결과를 직접 돌려 보고(시험·빌드·화면) 아래를 찾았다. 하나씩 직접 확인해서 맞는 것은 고치고, 틀린 지적은 고치지 않고 까닭을 적는다. 검토를 이유로 설치·업로드를 다시 실행하거나 전달 경로를 바꾸지 않는다. 기기 연결이나 앱 등록 등 외부 조건이 그대로면 앞선 확인을 사용한다. 고친 뒤 같은 것을 다시 돌려 통과를 확인한다. 짚은 곳만 고치지 말고 같은 종류의 잘못이 다른 곳에도 있는지 끝까지 찾아 함께 고친다. 끝맺는 형식은 처음과 똑같이 모두 다시 쓴다. 사용자는 이 답만 본다: 요약과 핵심에는 처음 맡긴 일 전체의 결과를 적고, 이번에 무엇을 고쳤는지는 근거에만 적는다.\n\n[직접 돌려 본 검토에서 나온 것]\n";
 
 // ---------------------------------------------------------------- 통과 기준
 fn key(job: i64) -> String {
@@ -44,6 +47,16 @@ pub fn plan(s: &Store, job: i64, it: &Value) {
     }
     if !out.is_empty() {
         s.set(&key(job), json!({"checks": out}));
+    }
+}
+
+/// 마지막 미션과 그 결과를 검토하는 쪽이 같은 조건을 물려받아야 한다.
+pub fn combined(s: &Store, j: &Row, check: &str) {
+    let mut checks = wanted(s, j);
+    let together = format!("합친 결과에서 확인한다. {check}");
+    if !checks.contains(&together) {
+        checks.push(together);
+        s.set(&key(j.i("id")), json!({"checks": checks}));
     }
 }
 
@@ -182,21 +195,28 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
     let Some(judge) = judge(app, j, light) else { return };
     let who = name(&judge);
     s.update_job_quiet(jid, json!({"step": 3}));
-    s.note_quiet(jid, &format!("{} 결과를 직접 돌려 보며 검토해요(시험·빌드·화면).", ga(&who)));
-    let most = set()["rounds"].as_i64().unwrap_or(3).clamp(0, 3);
-    let (mut fixed, mut before) = (0, String::new());
+    s.note_quiet(jid, &format!("{} 결과를 실행해 보며 검토해요(테스트·빌드·화면).", ga(&who)));
+    let most = set()["rounds"].as_i64().unwrap_or(ROUNDS).clamp(0, 3);
+    let (mut attempts, mut before): (Vec<String>, String) = Default::default();
     let seen = loop {
         early::now(s, jid, &took.out.text, early::CHECK);
-        let Some(v) = look(call, &judge, &took.out.text, light) else { break None };
-        if v.ok != Some(false) || fixed >= most || again(&before, &v.notes) {
+        let Some(mut v) = look(call, &judge, &took.out.text, light, &before) else { break None };
+        v.for_repair(&took.out.text);
+        if v.ok != Some(false)
+            || v.waiting
+            || v.notes.trim().is_empty()
+            || attempts.len() as i64 >= most
+            || attempts.iter().any(|before| again(before, &v.notes))
+        {
             break Some(v);
         }
-        fixed += 1;
-        before.clone_from(&v.notes);
+        attempts.push(v.notes.clone());
+        before = v.rows(&who, false);
+        let fixed = attempts.len();
         s.mark_job(jid, "fix", None);
         early::now(s, jid, &took.out.text, early::FIX);
         let nth = if fixed > 1 { format!(" ({fixed}번째)") } else { String::new() };
-        s.note_quiet(jid, &format!("직접 돌려 본 검토({who})에서 고칠 것을 찾아 고치는 중이에요{nth}."));
+        s.note_quiet(jid, &format!("실행 검토({who})에서 고칠 점을 찾아 수정하고 있어요{nth}."));
         if !mended(call, took, &format!("다른 AI({who}){FIX}{}", head(&v.notes, 3000))) {
             break Some(v);
         }
@@ -209,12 +229,13 @@ pub fn pass(call: &Call<'_>, took: &mut Took) {
     if desk(app).halted(jid).is_some() {
         return;
     }
-    let Some(v) = seen else { return s.note_quiet(jid, "직접 돌려 보는 검토가 끝까지 가지 못해 건너뛰었어요.") };
-    s.note_quiet(jid, &format!("직접 돌려 본 검토({who}): {}", v.line()));
+    let Some(v) = seen else { return s.note_quiet(jid, "실행 검토를 끝내지 못해 건너뛰었어요.") };
+    s.note_quiet(jid, &format!("실행 검토({who}): {}", v.line()));
+    let fixed = attempts.len();
     match v.ok {
         Some(true) => {
             s.mark_job(jid, "pass", None);
-            took.stamp = if fixed > 0 { " · 직접 돌려 본 검토를 반영했어요" } else { " · 직접 돌려 본 검토 통과" };
+            took.stamp = if fixed > 0 { " · 실행 검토 결과를 반영했어요" } else { " · 실행 검토 통과" };
         }
         Some(false) => mark(s, jid, &v),
         None => {}
@@ -241,8 +262,8 @@ fn mended(call: &Call<'_>, took: &mut Took, words: &str) -> bool {
     true
 }
 
-/// 한 번 돌려 본다. 끝까지 못 갔으면 None.
-fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verdict> {
+/// 한 번 돌려 본다. before 는 고치기 전의 판정(처음이면 빈 글). 끝까지 못 갔으면 None.
+fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool, before: &str) -> Option<Verdict> {
     let (app, j) = (call.app, call.j);
     let (at, pick) = (place(j.i("id")), &judge.pick);
     std::fs::create_dir_all(&at).ok()?;
@@ -254,6 +275,9 @@ fn look(call: &Call<'_>, judge: &Choice, text: &str, light: bool) -> Option<Verd
     );
     if light {
         ask += "\n\n[마지막 확인] 이 일은 가벼운 모델이 했다. 원문에서 바란 것이 실제로 그렇게 됐는지, 고치면서 다른 곳이 망가지거나 빠진 것이 없는지 직접 돌려 보고 판정한다. 됐다고 적은 말은 근거로 치지 않는다.";
+    }
+    if !before.is_empty() {
+        ask += &format!("{AFTER}{}", head(before, 4000));
     }
     let (out, _) = sit(app, j, Ask { by: judge, model: &pick.model, effort: &pick.effort, at: &at, text: ask, times: 1.0 });
     let _ = std::fs::remove_dir_all(&at);

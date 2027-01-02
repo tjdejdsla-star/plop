@@ -110,7 +110,7 @@ pub fn keep_server(name: &str, server: &Value, mut note: Value) -> Result<(), St
     keep_keys(name, take_keys(&mut conf))?;
     (note["server"], note["name"]) = (conf, json!(name));
     let text = serde_json::to_vec_pretty(&note).map_err(|e| e.to_string())?;
-    write_file(&servers_dir().join(format!("{name}.json")), &text).map_err(|e| format!("받은 것을 적지 못했어요: {e}"))
+    write_file(&servers_dir().join(format!("{name}.json")), &text).map_err(|e| format!("추가한 항목을 저장하지 못했어요: {e}"))
 }
 
 /// 받은 서버를 켤 때의 설정: 떼어 둔 열쇠를 다시 끼운다.

@@ -26,7 +26,56 @@ pub fn full(app: &A) -> Map<String, Value> {
     for p in pieces::PIECES {
         pieces::safely(p.name, "상태 만들기", || (p.state)(app, &mut out));
     }
+    link_waiting_jobs(&mut out);
     out
+}
+
+/// 한 대화에서 앞 일을 기다리는 경우에만 홈에서 한 줄로 묶는다.
+/// 기록과 작업 순서는 바꾸지 않는다. 두 목록의 상태가 다르거나 병렬 실행 중이면 따로 둔다.
+fn link_waiting_jobs(out: &mut Map<String, Value>) {
+    let Some(threads) = out.get("inbox").and_then(|v| v["running"].as_array()) else { return };
+    let Some(jobs) = out.get("jobs").and_then(Value::as_array) else { return };
+    if !jobs.iter().any(|j| j["wait_why"] == crate::work::waits::SAME_THREAD) {
+        return;
+    }
+    let slots: HashMap<_, _> = jobs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, j)| {
+            let id = j["id"].as_i64()?;
+            let free = ["failed", "waiting", "held"].iter().all(|&key| j[key] != true);
+            (id > 0 && free).then_some((id, i))
+        })
+        .collect();
+    let mut chains = Vec::new();
+    for t in threads {
+        let Some(steps) = t["steps"].as_array() else { continue };
+        let mut runs = steps.iter().filter(|s| s["s"] == "r");
+        let Some(id) = runs.next().and_then(|s| s["job"].as_i64()) else { continue };
+        let Some(&first) = slots.get(&id) else { continue };
+        if runs.next().is_some() || jobs[first]["status"] != "running" {
+            continue;
+        }
+        let rest: HashSet<_> = steps
+            .iter()
+            .filter(|s| s["s"] == "w")
+            .filter_map(|s| slots.get(&s["job"].as_i64()?).copied())
+            .filter(|&i| jobs[i]["status"] == "queued" && jobs[i]["wait_why"] == crate::work::waits::SAME_THREAD)
+            .collect();
+        if !rest.is_empty() {
+            chains.push((first, id, st(&t["title"]).trim().to_owned(), rest));
+        }
+    }
+    let Some(jobs) = out.get_mut("jobs").and_then(Value::as_array_mut) else { return };
+    for (first, id, title, rest) in chains {
+        jobs[first]["next_count"] = json!(rest.len());
+        if !title.is_empty() {
+            jobs[first]["thread_title"] = json!(title);
+        }
+        for i in rest {
+            jobs[i]["after_job"] = json!(id);
+        }
+    }
 }
 
 fn core(s: &Store) -> Map<String, Value> {
@@ -37,7 +86,8 @@ fn core(s: &Store) -> Map<String, Value> {
     let waiting: HashSet<i64> = pending.iter().filter(|a| a.b("blocking")).map(|a| a.i("job_id")).collect();
     let topics = topics(s, active.iter().map(|j| j.i("id")).chain(recent.iter().filter_map(|r| r.oi("job_id"))));
     let jobs: Vec<Value> = active.into_iter().map(|r| job_card(s, crate::store::decode_job(r), &waiting)).collect();
-    let asks: Vec<Value> = pending.iter().filter(|a| a.of("expires").is_none_or(|e| now() < e)).map(|a| s.ask_card(a)).collect();
+    let asks: Vec<Value> =
+        pending.iter().filter(|a| a.of("expires").is_none_or(|e| now() < e) && !crate::lastask::waiting_for_pick(s, a)).map(|a| s.ask_card(a)).collect();
     let v = json!({
         "jobs": jobs, "asks": asks, "done": done_cards(s, &recent, &topics),
         "usage": {"week": null, "five": null, "gemini": 0, "days": s.done_days(7)},
@@ -149,4 +199,53 @@ pub fn done_card(r: &Row, latest: bool, topics: &HashMap<i64, String>) -> Value 
         }
     }
     d
+}
+
+#[cfg(test)]
+mod chain_tests {
+    use super::*;
+
+    fn sample() -> Value {
+        let why = crate::work::waits::SAME_THREAD;
+        json!({"jobs":[
+            {"id":7,"status":"running","title":"먼저"},
+            {"id":8,"status":"queued","wait_why":why},
+            {"id":9,"status":"queued","wait_why":"다른 대기"},
+            {"id":10,"status":"queued","wait_why":why}
+        ],"inbox":{"running":[
+            {"title":"버튼 소리와 진동","steps":[{"job":7,"s":"r"},{"job":8,"s":"w"},{"job":9,"s":"w"}]},
+            {"title":"버튼 소리와 진동","steps":[{"job":10,"s":"w"}]}
+        ]}})
+    }
+
+    #[test]
+    fn links_by_thread_and_queue_order_not_title() {
+        let mut out = sample();
+        link_waiting_jobs(out.as_object_mut().unwrap());
+        let rows = &out["jobs"];
+        assert_eq!(rows.as_array().unwrap().len(), 4);
+        assert_eq!(rows[0]["title"], "먼저");
+        assert_eq!(rows[0]["thread_title"], "버튼 소리와 진동");
+        assert_eq!(rows[0]["next_count"], 1);
+        assert_eq!(rows[1]["after_job"], 7);
+        assert!(rows[2]["after_job"].is_null() && rows[3]["after_job"].is_null());
+    }
+
+    #[test]
+    fn parallel_waiting_finished_and_stale_remain_independent() {
+        for case in 0..6 {
+            let mut out = sample();
+            match case {
+                0 => out["inbox"]["running"][0]["steps"][2]["s"] = json!("r"),
+                1 => out["jobs"][0]["status"] = json!("done"),
+                2 => out["jobs"][1]["waiting"] = json!(true),
+                3 => out["jobs"][0]["held"] = json!(true),
+                4 => out["jobs"][1]["status"] = json!("running"),
+                _ => out["inbox"] = Value::Null,
+            }
+            let before = out.clone();
+            link_waiting_jobs(out.as_object_mut().unwrap());
+            assert_eq!(out, before);
+        }
+    }
 }

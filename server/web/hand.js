@@ -5,9 +5,10 @@ const byHand=(()=>{
  const MOVE=['transform','translate','scale'];   // 자리를 밀지 않는 것만, 그것도 폭 320 까지의 작은 것만 되튄다
  let by='finger';
  addEventListener('pointerdown',e=>{by=e.pointerType==='mouse'?'mouse':'finger'},true);
- if(!touch)addEventListener('keydown',e=>{if(['Enter',' ','Escape','Tab'].includes(e.key)||e.key.startsWith('Arrow'))by='key'},true);
+ // 터치 화면에서도 키보드로 보내면 말풍선은 키 입력 속도를 따른다.
+ addEventListener('keydown',e=>{if(['Enter',' ','Escape','Tab'].includes(e.key)||e.key.startsWith('Arrow'))by='key'},true);
  const run=e=>{
-  if(by==='finger'||e.target.closest(WET))return;
+  if(by==='finger'||(touch&&by==='key')||e.target.closest(WET))return;
   const a=e.target.getAnimations({subtree:!!e.pseudoElement}).find(a=>a.transitionProperty===e.propertyName&&(a.effect.pseudoElement||'')===e.pseudoElement);if(!a)return;
   const {duration,delay,easing}=a.effect.getTiming(),most=by==='key'?100:250,over=/\b1\.\d/.test(easing);
   if(over)a.effect.updateTiming(by==='mouse'&&MOVE.includes(e.propertyName)&&!(e.target.offsetWidth>320)?{duration:280,delay:0,easing:TAP}:{duration:Math.min(duration,most),delay:0,easing:FLAT});
@@ -24,5 +25,5 @@ const byHand=(()=>{
   const now=was.root.elementFromPoint(e.clientX,e.clientY)?.closest('button');
   if(now&&!now.disabled&&same(now)===was.is)now.click()
  },true);
- return {listen}
+ return {listen,input:()=>by}
 })();

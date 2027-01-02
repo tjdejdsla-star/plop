@@ -138,9 +138,9 @@ impl Run<'_> {
             Some(true) => {
                 s.mark_job(jid, "pass", None);
                 if fixed {
-                    " · 직접 돌려 본 검토를 반영했어요"
+                    " · 실행 검토 결과를 반영했어요"
                 } else {
-                    " · 직접 돌려 본 검토 통과"
+                    " · 실행 검토 통과"
                 }
             }
             Some(false) => {

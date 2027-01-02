@@ -21,7 +21,7 @@ const GEMINI: [(&str, &str, &str, &str); 5] = [
     ("argon", "Argon", "정확하게 찾아보기", "조사에, 모르면 모른다고 해요"),
     ("carbon", "Carbon", "글 잘 쓰게", "글쓰기·정리에"),
     ("helium", "Helium", "빠르고 똑똑하게", "가벼운 코드·파일 일에"),
-    ("hydrogen", "Hydrogen", "빠르고 가볍게", "짧은 물음·가벼운 일에"),
+    ("hydrogen", "Hydrogen", "빠르고 가볍게", "짧은 질문·가벼운 작업에"),
 ];
 
 /// "오늘 오후 3시 29분", "내일 오전 9시", "12월 8일(화) 오후 3시 29분"
@@ -139,7 +139,7 @@ fn ladder(choices: &[Value]) -> Vec<Value> {
 fn off_why(e: &E) -> &'static str {
     match (e.auth(), e.place()) {
         (Auth::Local, _) => pc!("이 PC 의 모델 프로그램이 꺼져 있어요"),
-        (_, None) => pc!("이 PC 에 깔려 있지 않아서 고를 수 없어요"),
+        (_, None) => pc!("이 PC 에 설치되어 있지 않아서 고를 수 없어요"),
         _ => "지금은 연결되지 않아 고를 수 없어요",
     }
 }
@@ -147,7 +147,7 @@ fn off_why(e: &E) -> &'static str {
 /// 엔진 줄 하나에 고를 모델과, 쉬거나 못 쓰는 까닭을 붙인다. 모델 목록은 프로그램에 물어보느라 몇 초 걸릴 수 있다.
 pub fn decorate(app: &A, e: &E, row: &mut Value) {
     if let Some(until) = resting(app, e.name()) {
-        row["rest"] = json!(format!("사용량을 다 써서 쉬어요 · {}에 풀려요", when_ko(until)));
+        row["rest"] = json!(format!("사용량을 모두 써서 대기 중이에요 · {}에 풀려요", when_ko(until)));
         row["rest_until"] = json!(until as i64);
     }
     if row["ok"] != true {

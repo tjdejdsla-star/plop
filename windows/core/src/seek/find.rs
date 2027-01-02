@@ -81,7 +81,7 @@ fn plan<'a>(a: &'a Asks<'a>, kind: &Value) -> Vec<Job<'a>> {
     }
     if let Some(hand) = a.hand {
         let claude = claude.as_ref().and_then(|e| e.place());
-        jobs.push(job("더해 둔 찾기", move || hand.find(a.kind, queries, claude, end)));
+        jobs.push(job("추가한 검색", move || hand.find(a.kind, queries, claude, end)));
     }
     if let Some(e) = claude {
         for part in orders(kind, queries).chunks(CLAUDE) {

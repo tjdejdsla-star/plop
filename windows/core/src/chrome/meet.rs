@@ -80,7 +80,7 @@ pub fn introduce() {
     .to_string();
     if std::fs::read_to_string(card()).ok().as_ref() != Some(&text) {
         if let Err(e) = crate::util::write_file(&card(), text.as_bytes()) {
-            eprintln!("Chrome 에 plop 의 자리를 적지 못했어요: {e}");
+            eprintln!("Chrome 에 plop 위치를 저장하지 못했어요: {e}");
         }
     }
 }
@@ -129,7 +129,7 @@ fn say(to: &mut impl Write, what: &Value) -> std::io::Result<()> {
 // ---------------------------------------------------------------- plop
 /// 심부름꾼이 왔다. 사용자가 연결을 누른 동안이면 확장의 열쇠를 받아 둔다. plop 의 열쇠는 심부름꾼이 스스로 읽는다.
 pub fn meet(app: &A, rq: &Rq) -> Res {
-    let Some(host) = messenger(app, rq) else { return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.") };
+    let Some(host) = messenger(app, rq) else { return bad(403, "plop 의 Chrome 확장 프로그램만 사용할 수 있는 주소예요.") };
     let link = app.of::<Link>();
     *link.knocked.lock() = now();
     let Some(key) = raw32(st(&rq.json()?["key"])) else { return bad(400, "모르는 부탁이에요.") };
@@ -137,7 +137,7 @@ pub fn meet(app: &A, rq: &Rq) -> Res {
         return bad(409, "plop 에서 연결을 눌러 주세요.");
     }
     if !os::parent(host).is_some_and(os::real_chrome) {
-        return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.");
+        return bad(403, "plop 의 Chrome 확장 프로그램만 사용할 수 있는 주소예요.");
     }
     let mut gate = link.gate.lock();
     if gate.home.is_none() || !gate.waiting() {

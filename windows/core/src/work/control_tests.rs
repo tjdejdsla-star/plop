@@ -107,7 +107,7 @@ fn what_people_see_has_english() {
         "기다리는 일만 앞으로 옮길 수 있어요.",
         "바꿀 말(text)이 비어 있어요.",
         "시작 전이라 지시에 바로 넣었어요.",
-        "하던 것을 멈추고, 멈춘 자리에서 바뀐 말대로 이어 해요.",
+        "하던 작업을 멈추고, 바뀐 내용으로 이어서 진행해요.",
         "끝난 일이라 바뀐 말로 이어서 다시 해요.",
         "지금 막 끝나고 있어요. 끝난 뒤 이어 하기로 바꿔 주세요.",
         "멈춘 일은 다시 하기로 시작해 주세요.",
@@ -142,7 +142,7 @@ fn a_job_waits_until_i_say_start_and_goes_to_a_memo_if_i_say_later() {
     assert!(without_english([before::WAIT]).is_empty());
 
     let (code, said) = d.ask("POST", &format!("/ask/{second}"), json!({"allow": false}));
-    assert_eq!((code, &said["say"]), (200, &json!("메모에 담았어요. 엽서도 만들어 줘")), "{said}");
+    assert_eq!((code, &said["say"]), (200, &json!("메모에 저장했어요. 엽서도 만들어 줘")), "{said}");
     assert_eq!(d.ask("POST", &format!("/ask/{first}"), json!({"allow": true, "fix": "24쪽으로"})).0, 200);
     d.until(a, "done");
     let calls = d.fakes.calls();

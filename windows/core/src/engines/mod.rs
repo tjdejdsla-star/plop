@@ -109,6 +109,15 @@ pub enum Tools {
     All,
 }
 
+/// 새 대화에만 쓰는 기록 방식. 작업 경로나 권한은 바꾸지 않는다.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ThreadHistory {
+    #[default]
+    Default,
+    TemporaryReview,
+    Named(String),
+}
+
 /// 실행 하나의 주문서.
 #[derive(Clone, Debug)]
 pub struct Req {
@@ -121,6 +130,7 @@ pub struct Req {
     /// 생각하는 노력(low, medium, high, xhigh, max). 비면 그대로
     pub effort: String,
     pub cwd: PathBuf,
+    pub history: ThreadHistory,
     /// 이어 할 대화 번호
     pub resume: Option<String>,
     /// 이으려던 대화가 없으면 새로 시작하지 않고 알린다
@@ -167,6 +177,7 @@ impl Req {
             model: String::new(),
             effort: String::new(),
             cwd: crate::conf::work_dir(),
+            history: ThreadHistory::Default,
             resume: None,
             strict: false,
             fork: false,

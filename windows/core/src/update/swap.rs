@@ -62,7 +62,7 @@ pub fn main(args: &[String]) -> i32 {
     let _ = write_file(&failed(), format!("{} {why}", o.want).as_bytes());
     if o.setup.is_some() && answering().as_deref() != Some(VERSION) {
         if let Err(why) = put(&me, &o.exe).and_then(|()| wake(&o, VERSION)) {
-            note!("앞 판도 켜지지 않았어요: {why}");
+            note!("이전 버전도 실행되지 않았어요: {why}");
         }
     }
     1

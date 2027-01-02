@@ -60,18 +60,22 @@ function mountStudio(){
    if(X.project&&!X.thread&&x.id)return answerTo(x.id);visit(x.project||'',x.id);q('#entry').focus()},
   log(){renderConversation(false,true);if(X.aux){thRender(false,true);if(DN.id!=null)doneFill(DN.id)}},
   reload(){ibLoad(true);cardsLoad(true);refresh(true);if(X.aux)doneAgain()},
-  own(job,line){look({id:X.thread||line,job});return true},
+  own(job,line,url){
+   // 닫힌 검토 창은 아직 자료를 받지 않았다. 빈 목록을 '없는 문서'로 판단하지 않는다.
+   if(url&&X.job===+job&&X.panel&&indexOfOutput(url)<0)return false;
+   look({id:X.thread||line,job,url});return true
+  },
   job:it=>X.aux?turnCard.narrow.job(it):look({id:X.thread||X.beside,job:it.job}),   // 자세한 화면에서는 그 일의 창이 열린다(그만두기가 거기 있다)
   changes(id){chooseJob(id,false,X.thread||X.beside,false);showPanel('changes')},
   pr(id){chooseJob(id,false,X.thread||X.beside,false);careLoad(id,true);X.file='';showPanel('changes')},
   menu(el,rows){
    const r=el.getBoundingClientRect();
-   popAt(r.right-210,r.bottom+4,m=>{
+   popAt(Math.max(r.right-210,turnCard.edge(el)),r.bottom+4,m=>{
     m.dataset.gi='1';
-    for(const [label,go] of rows){
+    for(const [label,go,on] of rows){
      const b=doc.createElement(go?'button':'div');b.textContent=label;m.append(b);
      if(!go){b.className='cap';continue}
-     b.type='button';b.setAttribute('role','menuitem');b.onclick=()=>{popClose();go()}
+     b.type='button';b.setAttribute('role',on?'menuitemcheckbox':'menuitem');if(on){b.setAttribute('aria-checked','true');b.insertAdjacentHTML('beforeend',ic('check'))}b.onclick=()=>{popClose();go()}
     }
    })
   }
@@ -79,6 +83,8 @@ function mountStudio(){
  new MutationObserver(syncTheme).observe(root,{attributes:true,attributeFilter:['class','data-pc']});
  new ResizeObserver(()=>{if(X.on){layout();fitInput()}}).observe(node);
  new ResizeObserver(()=>fitDevices()).observe(q('#output'));
+ const followNote=new ResizeObserver(()=>{if(X.on)noteSpot()});
+ for(const el of qa('#composer,#layer,#toast'))followNote.observe(el);
  glass()
 }
 function eligible(){return live&&S.on&&mq.matches&&!wdApp()&&host&&SR}
@@ -111,6 +117,8 @@ function begin(){
 function beginKept(){
  const kept=X.index?null:read('index',null);
  if(!kept||!usable(kept.data)||Date.now()-kept.at>7*864e5)return;
+ // 방금 연 스레드가 어제 목록에 없으면 최신 목록으로 한 번만 연다.
+ if(X.back?.id&&!kept.data.items.some(t=>+t.id===+X.back.id))return;
  X.index=kept.data;X.waiting=true;begin()
 }
 async function refresh(force=false){
@@ -159,7 +167,8 @@ function activate(){
   }
   return
  }
- if(!X.on)beginKept();
+ // 좁은 화면을 거쳐 돌아오면 이미 받은 목록과 작성칸부터 복원한다.
+ if(!X.on){if(usable(X.index))begin();else beginKept()}
  root.toggleAttribute('data-studio-wait',!X.on&&!X.index);   // 처음 여는 기기에서 좁은 화면용 그림이 잠깐 비치지 않게
  refresh();
  liveFeedTimer=setInterval(()=>{
@@ -183,9 +192,18 @@ if(window.plopWide)window.plopWide.openJob=id=>{
 window.addEventListener('plop-connection',()=>{if(X.on&&composerOffline()){X.offline=true;sidebar()}});   // 끊긴 것은 다음 물음을 기다리지 않고 바로 안다
 window.addEventListener('plop-reconnected',()=>schedule(1));
 window.addEventListener('plop-work-changed',()=>schedule());
+window.addEventListener('plop-paused-jobs',()=>{if(X.on&&isHome())renderHome()});
 window.addEventListener('plop-project-renamed',e=>{projectRenamed(e.detail);schedule(1)});
 window.addEventListener('focus',()=>schedule(200));
 doc.addEventListener('visibilitychange',()=>{if(!doc.hidden){schedule(1);wakeGlass();sea.sync()}});
-mq.addEventListener('change',()=>queueMicrotask(activate));
+mq.addEventListener('change',e=>{
+ // 좁은 창에서 처음 열었거나 다른 대화를 골랐을 때도 지금 보는 스레드로 이어 간다.
+ // 넓은 틀의 자동 선택이나 설정 뒤에 가려진 대화는 가져오지 않는다.
+ if(e.matches&&eligible()&&!X.on&&!S.settingsOpen&&(S.stack.length||S.narBase)){
+  const id=drawerSelectedThread();
+  if(id)X.back={id};
+ }
+ queueMicrotask(activate)
+});
 activate()
 })();

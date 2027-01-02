@@ -3,7 +3,7 @@ use super::*;
 use Kind::*;
 
 /// Mac 한 대: 사용자 me, 작업 폴더 ~/Work, 작업실 ~/Work/_AI작업실.
-fn mac() -> Ground {
+pub(super) fn mac() -> Ground {
     let env = [("HOME".to_string(), "/Users/me".to_string())].into_iter().collect();
     fill(Style::Mac, env, ["/Users/me", "/Users/me/Work", "/Users/me/Work/_AI작업실"], &["/Users/me/Library/Application Support/plop"], "/Users/me/server")
 }

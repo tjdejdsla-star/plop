@@ -63,7 +63,7 @@ fn report(app: &A, rq: &Rq) -> Res {
 
 fn settings(app: &A, _: &Rq) -> Res {
     let off = ask::off(app);
-    let say = if off { "사용량을 읽지 않아요. 한도 예측과 AI 나누기는 어림으로 해요." } else { "사용량을 읽어요." };
+    let say = if off { "사용량을 읽지 않아요. 한도 예측과 AI 배정은 추정값으로 해요." } else { "사용량을 읽어요." };
     Ok(json!({"read": !off, "say": say}).into())
 }
 

@@ -31,7 +31,7 @@ fn made_ko(b: &Booked, at: f64) -> String {
     let next = b.next.map(|t| say::time(t, at)).unwrap_or_default();
     let base = if b.rule.repeats() {
         let when = b.say(at) + if b.rule.kind == super::when::rule::Kind::Every { "" } else { "에" };
-        format!("예약했어요({}번). {when} {} {act}. 첫 차례는 {}.", b.id, object(&what), is(&next))
+        format!("예약했어요({}번). {when} {} {act}. 첫 실행은 {}.", b.id, object(&what), is(&next))
     } else {
         format!("예약했어요({}번). {next}에 {} {act}.", b.id, object(&what))
     };

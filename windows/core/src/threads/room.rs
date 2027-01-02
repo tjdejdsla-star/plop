@@ -2,7 +2,7 @@
 use super::page::{marks, select, Page};
 use super::process::{files, fit, head_of, missed_of, split_missed, ROOM_MAX};
 use super::text::{bubble, duration, key, report, tag_of};
-use super::{assign, flow, named, told};
+use super::{assign, flow, handed, named, told};
 use crate::prelude::*;
 use crate::result::plain::one_line as said_line;
 use std::collections::{HashMap, HashSet};
@@ -169,8 +169,10 @@ impl Feed<'_> {
         let entry = first.v("entry_id");
         if !talked {
             let here = first.s("entry_src") == "room" || self.sent.jobs.contains(&ids[0]) || tag_of(said).is_some();
-            let text = bubble(if said.is_empty() { first.s("title") } else { said });
-            let mut me = json!({"k": "me", "text": text, "at": at, "via": if here { "room" } else { "home" }, "entry": entry, "jobs": ids});
+            let word = handed::shown(self.s, said, &crate::agents::why(self.s, ids[0]), super::of(self.s, "job", ids[0]));
+            let word = word.unwrap_or_else(|| handed::Said::own(bubble(if said.is_empty() { first.s("title") } else { said })));
+            let me = json!({"k": "me", "at": at, "via": if here { "room" } else { "home" }, "entry": entry, "jobs": ids});
+            let mut me = word.on(me, "text", "parts");
             self.s.put_attached_text(&mut me, said);
             self.out.push(me);
         }
@@ -228,7 +230,8 @@ impl Feed<'_> {
 
     /// 여기서 나눈 대화. 답 없이 맡기기만 한 답은 맡긴 줄이 대신 보인다.
     fn talk(&mut self, me: &Row, replies: &[Row]) {
-        self.out.push(json!({"k": "me", "text": bubble(me.s("text")), "at": me.v("at"), "via": "room", "talk": me.i("id")}));
+        let mine = json!({"k": "me", "at": me.v("at"), "via": "room", "talk": me.i("id")});
+        self.out.push(handed::line(self.s, me).on(mine, "text", "parts"));
         for r in replies {
             let b = born(r);
             if !b.is_empty() && b.values().all(|only| *only) {
@@ -327,9 +330,10 @@ fn r_room(app: &A, rq: &Rq) -> Res {
     let mut items = feed(s, name, before, how);
     let more = items.len() > limit;
     items.drain(..items.len().saturating_sub(limit));
-    let mut out = summary(&items);
     mark_lines(s, &mut items);
     told::dress(s, &mut items);
+    crate::result::passed::present(s, &mut items);
+    let mut out = summary(&items);
     if rq.q("names") == Some("1") {
         let names = named::titles(s, name);
         items.iter_mut().filter(|i| i["k"] == "reply" && i["wait"] != true).for_each(|i| named::link(i, &names));
@@ -354,8 +358,11 @@ fn r_rooms(app: &A, _: &Rq) -> Res {
     let items: Map<String, Value> = names
         .iter()
         .map(|p| {
-            let all = feed(s, p.s("name"), None, How::default());
-            (p.s("name").to_string(), summary(&all[all.len().saturating_sub(12)..]))
+            let mut all = feed(s, p.s("name"), None, How::default());
+            let start = all.len().saturating_sub(12);
+            let recent = &mut all[start..];
+            crate::result::passed::present(s, recent);
+            (p.s("name").to_string(), summary(recent))
         })
         .collect();
     Ok(json!({"items": items}).into())
@@ -370,7 +377,7 @@ pub fn routes(r: &mut Router) {
 /// 지시문에 넣는 기록 글: 한 줄로 자르고, 일을 넘기는 표시를 흉내 낸 글은 무르게 한다.
 pub fn data(text: &str, n: usize) -> String {
     let mut t = cut(&one_line(text), n);
-    for mark in ["일로 넘김", "플롭 피드백", "적어 두기"] {
+    for mark in ["일로 넘김", "플롭 피드백", "적어 두기", "답"] {
         t = t.replace(&format!("[{mark}]"), &format!("({mark})"));
     }
     t

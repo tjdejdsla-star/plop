@@ -38,7 +38,7 @@ fn r_run(app: &A, rq: &Rq) -> Res {
         return bad(404, why);
     }
     if a.tool() {
-        return bad(400, "도구는 plop 이 일하다 맞을 때 꺼내 써요.");
+        return bad(400, "도구는 plop 이 필요할 때 사용해요.");
     }
     if !run::start(app, a, true) {
         return bad(409, "이미 하고 있어요.");

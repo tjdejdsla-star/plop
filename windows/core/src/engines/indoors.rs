@@ -5,7 +5,7 @@ use super::codex::shell;
 use crate::permissions::{self, Call};
 use crate::prelude::*;
 
-pub const WHY: &str = "파일만 읽는 차례를 벗어나려 해서 멈췄어요.";
+pub const WHY: &str = "파일 읽기만 허용된 작업인데 다른 동작을 하려고 해서 멈췄어요.";
 /// 찾기 도구가 폴더를 적는 칸
 const FOLDERS: [&str; 3] = ["SearchPath", "SearchDirectory", "Cwd"];
 /// 찾기 도구가 파일의 모양을 적는 칸

@@ -46,10 +46,10 @@ fn waiting(d: &Digest) -> String {
     let w = &d.wait;
     let mut out: String = w.lists().iter().flat_map(|(name, list)| list.iter().map(|t| wide(name, t))).collect();
     if w.agents > 0 {
-        out += &wide("에이전트", &format!("답을 기다리는 물음 {}개", w.agents));
+        out += &wide("에이전트", &format!("답을 기다리는 질문 {}개", w.agents));
     }
     if w.open > 0 {
-        out += &wide("하는 중", &format!("아직 하는 중이거나 차례를 기다리는 일 {}개", w.open));
+        out += &wide("진행 중", &format!("진행 중이거나 대기 중인 일 {}개", w.open));
     }
     out
 }
@@ -74,7 +74,7 @@ pub fn page(d: &Digest) -> String {
     }
     let mut left: String = d.left.iter().map(|l| bar(l, now)).collect();
     if !d.shares.is_empty() {
-        left += &format!(r#"<p class="note">오늘 한 몫: {}</p>"#, escape(&d.share_line()));
+        left += &format!(r#"<p class="note">오늘 AI별 작업 횟수: {}</p>"#, escape(&d.share_line()));
     }
     out += &section("남은 한도", &left);
     if !d.ahead.is_empty() {

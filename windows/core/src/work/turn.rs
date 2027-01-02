@@ -1,11 +1,12 @@
 //! AI 를 한 번 부른다: 단계를 켜고, 글을 짜고, 도는 동안 오는 것을 저장소에 적고, 끝을 돌려준다(server/worker.py 의 _run_one 가운데).
+use super::aloud::Aloud;
 use super::choose::Choice;
 use super::desk::{desk, Live};
 use super::finish::Circle;
 use super::prompt::{self, Setup};
 use super::{early, folders, handoff, quick, shots, steps, trial};
 use crate::app::A;
-use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, Tools};
+use crate::engines::{limit_notice, Event, Fail, Outcome, Req, Role, ThreadHistory, Tools};
 use crate::hands::{self, Hand};
 use crate::permissions::{caged, chrome};
 use crate::store::{Row, ToolStart};
@@ -162,6 +163,24 @@ fn resumes(j: &Row, c: &Choice, before: Option<&Before>) -> bool {
     j.b("followup") && j.b("session_id") && j.s("engine") == c.pick.engine && before.is_none() && same_model && !handoff::dead(j.i("id"), j.s("session_id"))
 }
 
+/// 새로 맡긴 일에만 적용한다. 검토인지 여부는 경로나 사용자가 적은 글에서 추측하지 않는다.
+pub(super) fn history(app: &A, j: &Row, review: bool) -> ThreadHistory {
+    let Some(after) = app.store.get("codex_history_after").as_i64() else { return ThreadHistory::Default };
+    if j.i("id") <= after || j.oi("parent").is_some_and(|p| p > 0 && p <= after) {
+        return ThreadHistory::Default;
+    }
+    if review {
+        return ThreadHistory::TemporaryReview;
+    }
+    // 지시문과 경로를 대신 쓰지 않고 플롭에서 보이는 제목만 사용한다.
+    let title = one_line(j.s("title"));
+    if title.is_empty() {
+        ThreadHistory::Default
+    } else {
+        ThreadHistory::Named(format!("플롭 · {}", clip(&title, 60)))
+    }
+}
+
 fn time_limit(j: &Row) -> Duration {
     let t = &conf::get()["timeouts"];
     let sec = if j.s("kind") == "quick" { num(&t["quick"]).max(num(&t["talk"])) } else { num(&t["work"]) };
@@ -204,6 +223,7 @@ impl Call<'_> {
             cwd: self.cwd.clone(),
             // 이 일이 AI 를 부른 적이 없는데 이을 대화가 있으면 밖에서 가져온 것이다. 그 대화에는 아무것도 더하지 않는다
             fork: session.is_some() && app.store.n("SELECT COUNT(*) FROM runs WHERE job_id=?", [jid]) == 0,
+            history: history(app, j, review),
             strict: self.full && session.is_some(),
             resume: session,
             tools: if review && self.only.is_none() { Tools::Read } else { Tools::All },
@@ -218,8 +238,19 @@ impl Call<'_> {
             ..Req::new(Role::Work, prompt)
         };
         let started = now();
-        let mut ear =
-            Ear { app, j, c, live: &live, gate: app.of(), acted: false, gemini: 0, said: String::new(), circle: self.full.then(Circle::default), hit: None };
+        let mut ear = Ear {
+            app,
+            j,
+            c,
+            live: &live,
+            gate: app.of(),
+            acted: false,
+            gemini: 0,
+            said: String::new(),
+            aloud: Aloud::default(),
+            circle: self.full.then(Circle::default),
+            hit: None,
+        };
         output::begin(app, jid, &c.pick.label);
         let inside = self.only.as_ref().map(|_| caged::enter(app, jid));
         let mut out = c.engine.run(app, &req, &mut |ev| ear.hear(ev), &live.stop);
@@ -308,6 +339,7 @@ struct Ear<'a> {
     gemini: i64,
     /// 가벼운 부탁의 답이 늘어나는 글
     said: String,
+    aloud: Aloud,
 }
 
 impl Ear<'_> {
@@ -323,16 +355,22 @@ impl Ear<'_> {
         match ev {
             Event::Session(id) => s.update_job_quiet(jid, json!({"session_id": id})),
             Event::Text(t) => {
-                steps::heard(self.app, jid, &t);
+                self.aloud.said(self.app, jid, &t);
                 self.said = t;
                 quick::saying(self.app, self.j, &self.said);
             }
             Event::Delta(t) => {
                 self.said += &t;
+                if t.contains('\n') && !["quick", "review"].contains(&self.j.s("kind")) {
+                    self.aloud.streaming(self.app, jid, &self.said);
+                }
                 quick::saying(self.app, self.j, &self.said);
             }
             Event::Gap => self.said.clear(),
             Event::Tool { id, name, input } => {
+                if !["quick", "review"].contains(&self.j.s("kind")) {
+                    self.aloud.went_on(self.app, jid);
+                }
                 self.gemini += name.to_lowercase().contains("gemini") as i64;
                 self.gate.called(jid, &id, &name, &input);
                 s.tool_start(ToolStart { job: Some(jid), engine: &self.c.pick.engine, model: &self.c.pick.model, tool: &name, call_id: &id }, &input);

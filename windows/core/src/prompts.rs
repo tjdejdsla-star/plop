@@ -96,11 +96,14 @@ mod tests {
 
     #[test]
     fn places_are_filled() {
+        let data = crate::temp::data("prompts");
         let t = super::read("talk.md");
         assert!(t.len() > 1000 && !t.contains("{owner") && !t.contains("{work_dir}"));
         assert_eq!(super::read("없는 것.md"), "");
-        let guide = std::fs::read_to_string(super::guide().join(super::GUIDE)).unwrap();
-        assert!(guide.starts_with("# plop 쓰는 법") && t.contains(super::GUIDE));
+        let file = super::guide().join(super::GUIDE);
+        assert!(file.starts_with(data) && t.contains(file.to_string_lossy().as_ref()));
+        let guide = std::fs::read_to_string(file).unwrap();
+        assert!(guide.starts_with("# plop 쓰는 법"));
         assert!(t.contains("사진과 지도로 가는 길은 plop 이 찾아"), "주소를 찾을 수 없으면 찾는다고 하지 않는다");
     }
 }

@@ -7,7 +7,7 @@ use crate::prelude::*;
 use serde::Deserialize;
 use std::path::Path;
 
-const NONE: &str = "옛 plop 에 이어 둔 폰이 없어요.";
+const NONE: &str = "이전 plop 에 연결된 폰이 없어요.";
 
 fn read(dir: &Path, name: &str) -> Value {
     std::fs::read_to_string(dir.join("link").join(name)).map(|s| parse(&s)).unwrap_or(Value::Null)
@@ -42,7 +42,7 @@ pub fn adopt(old: &Path, data: &Path, dry: bool) -> Result<Vec<String>, String> 
     }
     let mine = read(data, "devices.json")["devices"].as_array().map_or(0, Vec::len);
     if mine > 0 && st(&read(data, "home.json")["id"]) != noise::room(&room) {
-        return Err("이 plop 에 따로 이어 둔 폰이 있어요. 그 폰을 끊은 뒤에 다시 해 주세요.".into());
+        return Err("이 plop 에 따로 연결된 폰이 있어요. 그 폰을 끊은 뒤에 다시 해 주세요.".into());
     }
     let names = theirs.iter().map(|(d, _)| d.name.clone()).collect();
     if dry {
@@ -51,7 +51,7 @@ pub fn adopt(old: &Path, data: &Path, dry: bool) -> Result<Vec<String>, String> 
     let mut both = [0; 64];
     both[..32].copy_from_slice(&key);
     both[32..].copy_from_slice(&room);
-    let home = Home::adopt(data, &both, &home::Kept).map_err(|e| format!("폰 연결 열쇠를 적지 못했어요: {e}"))?;
+    let home = Home::adopt(data, &both, &home::Kept).map_err(|e| format!("폰 연결 키를 저장하지 못했어요: {e}"))?;
     let mut all = Devices::load(data.join("link").join("devices.json"), &home.secret);
     let known: Vec<String> = all.list.iter().map(|d| d.id.clone()).collect();
     for (d, push) in theirs.into_iter().filter(|(d, _)| !known.contains(&d.id)) {
@@ -104,7 +104,7 @@ mod tests {
         assert!(adopt(&none, &data, false).is_err() && adopt(&old(json!([])), &data, false).is_err(), "이어 둔 폰이 없다");
         let mine = Home::open(&data, &home::Kept);
         write_file(&data.join("link").join("devices.json"), json!({"devices": [phone("mine")]}).to_string().as_bytes()).unwrap();
-        assert!(adopt(&old(json!([phone("a")])), &data, false).unwrap_err().contains("따로 이어 둔 폰"));
+        assert!(adopt(&old(json!([phone("a")])), &data, false).unwrap_err().contains("따로 연결된 폰"));
         assert_eq!(Home::open(&data, &home::Kept).room, mine.room);
     }
 }

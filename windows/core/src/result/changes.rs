@@ -98,7 +98,7 @@ fn keep(app: &A, j: &Row, v: &Value) {
     let to = place(j);
     let made = to.parent().map(fs::create_dir_all).transpose().and_then(|_| fs::write(&to, v.to_string()));
     if let Err(e) = made {
-        crate::note!("바뀐 것을 적지 못했어요: {e}");
+        crate::note!("변경 내용을 저장하지 못했어요: {e}");
     }
     app.store.set(&format!("{SUM}{}", j.i("id")), sum(v));
 }

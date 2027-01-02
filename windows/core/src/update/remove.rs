@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-const NOT_HERE: &str = "원본에서 바로 도는 plop 이라 여기서 지울 수 없어요";
+const NOT_HERE: &str = "소스에서 직접 실행한 plop 이라 여기서 삭제할 수 없어요";
 
 /// 두 번 눌러도 한 번만 지운다.
 #[derive(Default)]
@@ -21,7 +21,7 @@ pub fn remove(app: &A, rq: &Rq) -> Res {
         return bad(409, NOT_HERE);
     };
     if busy(app).is_some() {
-        return bad(409, "새 판으로 바꾸는 중이에요. 끝나면 다시 눌러 주세요");
+        return bad(409, "업데이트하는 중이에요. 끝나면 다시 눌러 주세요");
     }
     if !app.of::<Leaving>().0.swap(true, Ordering::Relaxed) {
         let a = app.clone();

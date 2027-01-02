@@ -66,7 +66,7 @@ impl Case {
         match () {
             _ if self.near => Some("날짜가 가까워요".into()),
             _ if self.group >= 3 => Some(format!("같은 얘기가 {}번째예요", self.group)),
-            _ if now() - self.moved <= recent => Some("닿는 스레드가 요즘 움직였어요".into()),
+            _ if now() - self.moved <= recent => Some("관련 스레드에 최근 활동이 있어요".into()),
             _ => None,
         }
     }
@@ -103,10 +103,10 @@ pub fn calm(s: &Store) -> Option<&'static str> {
     let c = desk::conf();
     let out = s.get(OUT);
     match () {
-        _ if s.n("SELECT COUNT(*) FROM memos WHERE state='out'", []) > 0 => Some("이미 하나를 꺼내 여쭤보는 중이에요"),
+        _ if s.n("SELECT COUNT(*) FROM memos WHERE state='out'", []) > 0 => Some("이미 확인을 요청한 메모가 있어요"),
         _ if st(&out["day"]) == today() && int(&out["n"]) >= c.out_per_day => Some("오늘은 이미 하나를 꺼냈어요"),
         _ if notice::quiet_at(now()) => Some("조용한 시간이에요"),
-        _ if threads::inbox::brief(s).count as i64 > c.max_turns => Some("내 차례가 많이 쌓여 있어요"),
+        _ if threads::inbox::brief(s).count as i64 > c.max_turns => Some("'내 차례'에 확인할 항목이 많아요"),
         _ => None,
     }
 }
@@ -147,7 +147,7 @@ pub(super) fn surface(app: &A, m: &Row, when: &str) -> i64 {
     let thread = threads::open(s, think["project"].as_str(), &title);
     think["out_why"] = json!(head(&or(st(&think["why"]), when), 200));
     table::set(s, id, json!({"state": "out", "out_at": now(), "out_thread": thread, "think": think.to_string(), "fresh": 0, "updated": now()}));
-    table::log(s, id, "꺼내서 여쭤봤어요.");
+    table::log(s, id, "확인을 요청했어요.");
     let out = s.get(OUT);
     let n = if st(&out["day"]) == today() { int(&out["n"]) } else { 0 };
     s.set(OUT, json!({"day": today(), "n": n + 1}));

@@ -8,6 +8,7 @@
 //!   checks  내가 확인할 것                        changes 일이 git 폴더에서 바꾼 파일
 //!   browse  일하는 폴더 둘러보기                  used    결과마다 쓴 시간과 양
 //!   pics    그림의 짧은 이름과 비율
+//!   passed  스레드끼리 묻고 답한 말              lead    안내 줄의 윗말과 스레드 이름표
 //!   shelf   그 폴더에 넣고 치우고 묶어 받기        serve   결과를 보여 주는 주소
 //!   hwp     한글 문서 미리 보기
 //!   rewrite 가벼운 AI 로 보고를 고쳐 쓰고 다음 걸음 채우기
@@ -17,14 +18,18 @@ pub mod changes;
 pub mod checks;
 pub mod done;
 pub mod dress;
+mod duplicates;
 pub mod files;
 pub mod gate;
+pub(crate) mod history;
 pub mod hwp;
 pub(crate) mod interaction;
+pub(crate) mod lead;
 pub mod light;
 pub mod lines;
 pub mod next;
 pub mod page;
+pub(crate) mod passed;
 pub mod pics;
 pub mod plain;
 mod rewrite;
@@ -36,7 +41,7 @@ pub mod story;
 pub mod thumbs;
 pub mod used;
 pub mod viewable;
-mod whole;
+pub mod whole;
 pub mod words;
 
 pub use browse::resolve as folder_at;
@@ -83,7 +88,7 @@ pub fn digest(job: &Row, text: &str) -> Digest {
     // 이어 하면서 파일 줄을 빠뜨려도 앞서 만든 결과 파일을 잃지 않는다
     let kept = || job.os("path").filter(|p| (job.b("parent") || job.b("session_id")) && files::find(p).is_some()).map(String::from);
     let path = found.or_else(kept);
-    let report = report_of(&r, text, level);
+    let report = report_of(job, &r, text, level);
     let kind = path.as_deref().and_then(files::seen).map(|f| f.kind);
     let next = next::Done { id: job.i("id"), title: job.s("title"), summary: &r.head, file: kind, report: &report, text, ..Default::default() }.buttons();
     Digest {
@@ -98,8 +103,9 @@ pub fn digest(job: &Row, text: &str) -> Digest {
 }
 
 /// jobs.report 에 적을 보고. 볼 것도 갈 곳도 없는 확인 부탁은 카드가 되지 못하니 '더 알아둘 것'에 적는다.
-fn report_of(r: &gate::Report, text: &str, level: Level) -> Value {
+fn report_of(job: &Row, r: &gate::Report, text: &str, level: Level) -> Value {
     let mut v = r.value(level);
+    next::filter_retry(job, &mut v);
     let told = checks::read(text).1;
     if !told.is_empty() {
         v["more"] = r.more.iter().cloned().chain(told).collect();

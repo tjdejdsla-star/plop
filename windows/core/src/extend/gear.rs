@@ -14,7 +14,7 @@ const PLOP: &str = "plop";
 /// Codex 는 1분쯤 지나면 도구를 끊는다. plop 의 도구는 사용자의 답을 기다릴 때가 있다
 const PATIENCE: u64 = 300;
 /// 필요한 권한의 화면 말
-pub const NEEDS: [(&str, &str); 3] = [("read", "읽기만"), ("write", "만들고 고치기"), ("run", "명령 돌리기")];
+pub const NEEDS: [(&str, &str); 3] = [("read", "읽기만"), ("write", "만들고 고치기"), ("run", "명령 실행하기")];
 
 /// AI 프로그램이 제 방식으로 붙인다.
 #[derive(Clone, Debug, Default)]
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(names(&gather(&job(claude.as_ref(), "표를 만들어 줘", false), at).0), ["shell"]);
         let (gear, note) = gather(&job(claude.as_ref(), "지도를 그려 줘", true), at);
         assert_eq!(names(&gear), ["maps"]);
-        assert_eq!(note, "\n\n[못 붙인 것] shell 는 '명령 돌리기' 권한이 필요해 이 일(Read only)에는 붙이지 않았어요");
+        assert_eq!(note, "\n\n[못 붙인 것] shell 는 '명령 실행하기' 권한이 필요해 이 일(Read only)에는 붙이지 않았어요");
     }
 
     #[test]

@@ -53,7 +53,7 @@ fn ask(s: &Store, id: i64, ai: impl Fn(&str, Value) -> Option<Value>) {
 
 /// 끝맺은 문장만 받는다. 길이나 명령이 섞인 글은 버린다.
 fn tidy(t: &str) -> String {
-    let said = clean(t);
+    let said = crate::voice::polish(&clean(t), true);
     if said.is_empty() || CODE.is_match(t) || !WHOLE.is_match(&said) || said.contains('…') {
         return String::new();
     }
@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn only_whole_plain_sentences_are_kept() {
-        assert_eq!(tidy("**자료**를 모아 견줘 봤어요."), "자료를 모아 견줘 봤어요.");
+        assert_eq!(tidy("**자료**를 모아 견줘 봤어요."), "자료를 모아 비교해 봤어요.");
         for no in ["app.py 를 고쳤어요.", "자료를 모으고", "`ls` 를 돌렸어요.", "자료를 모아…"] {
             assert_eq!(tidy(no), "", "{no}");
         }
@@ -111,12 +111,12 @@ mod tests {
         );
         ask(&s, 7, |prompt, _| {
             assert!(prompt.contains("요청: 가게 이름 지어 줘") && prompt.contains("[단계 2] 줄이기") && !prompt.contains("{body}"), "{prompt}");
-            Some(json!({"plan": "모아서 줄이기로 했어요.", "steps": ["동네 이름을 견줘 봤어요.", "`rg` 로"]}))
+            Some(json!({"plan": "모아서 줄이기로 했어요.", "steps": ["동네 이름을 비교해 봤어요.", "`rg` 로"]}))
         });
         let phases = |j: &Row| process(&s, j, &Value::Null, 0.0, 90.0)["phases"].clone();
         let mut j = s.job(7).unwrap();
         let v = phases(&j);
-        assert_eq!((&v[0]["desc"], &v[1]["desc"], &v[2]["desc"]), (&json!("모아서 줄이기로 했어요."), &json!("동네 이름을 견줘 봤어요."), &Value::Null));
+        assert_eq!((&v[0]["desc"], &v[1]["desc"], &v[2]["desc"]), (&json!("모아서 줄이기로 했어요."), &json!("동네 이름을 비교해 봤어요."), &Value::Null));
         ask(&s, 7, |_, _| panic!("한 번만 묻는다"));
         j.set("finished", 150.0);
         assert_ne!(phases(&j)[0]["desc"], v[0]["desc"], "그 뒤에 더 한 일에는 맞지 않는 글이다");

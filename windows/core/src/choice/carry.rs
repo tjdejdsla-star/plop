@@ -1,7 +1,10 @@
 //! 답이 온 카드를 그 일에 잇는다. 도는 중이면 AI 가 도구로 받아 가고, 받지 않고 끝났으면 끝난 뒤에 잇는다.
+use super::required::by_words;
 use super::*;
 use crate::store::Finish;
 
+/// 적어 둘 말의 수. 오래된 것부터 버린다
+const KEPT: usize = 12;
 const ACTIVE: &[&str] = &["running", "planning", "queued"];
 
 pub fn is_active(s: &Store, job: i64) -> bool {
@@ -35,7 +38,28 @@ pub fn followup_text(m: &Value) -> String {
     } else {
         "이 답대로 마무리해 줘.".to_string()
     };
-    format!("{head} {tail}")
+    // 답과 함께 한 말("시간은 나중에 정할게요")과 그 전에 한 말("시작은 3시가 좋겠네요")도 일이 알아야 한다
+    let said = st(&m["said"]);
+    let said = if said.is_empty() { String::new() } else { format!(" 답하며 한 말: \"{said}\"") };
+    let before: Vec<String> = m["talked"].as_array().into_iter().flatten().map(|w| format!("- \"{}\"", st(w))).collect();
+    let before = match before.len() {
+        0 => String::new(),
+        _ => format!(
+            "\n답을 기다리는 동안 사용자가 한 말이에요. 여기서 이미 정한 것은 다시 묻지 말고 따르고, 서로 다르면 나중 말을 따라요.\n{}",
+            before.join("\n")
+        ),
+    };
+    format!("{head} {tail}{said}{before}")
+}
+
+/// 질문의 답은 아니지만 일이 알아야 할 수 있는 말을 적어 둔다. 답이 오면 함께 전한다.
+pub fn keep(s: &Store, id: i64, words: &str) {
+    let _one = s.lock();
+    let Some(a) = s.ask(id).filter(|a| a.s("status") == "pending" && visible(words)) else { return };
+    let mut talked = a.json("more")["talked"].as_array().cloned().unwrap_or_default();
+    talked.push(json!(plain(&json!(words), 300)));
+    let from = talked.len().saturating_sub(KEPT);
+    set_more(s, id, json!({"talked": talked[from..]}));
 }
 
 /// 답이 온 카드를 일에 잇는다. 이었으면 true.
@@ -60,11 +84,27 @@ pub fn carry_on(app: &A, id: i64) -> bool {
     true
 }
 
-/// 이 스레드에서 답을 기다리는 가장 새 물음. 물음이 여럿이어도 한 말은 이것 하나에만 답한다.
+/// 이 스레드에서 답을 기다리는 물음(오래된 것부터). 큰 일의 물음은 나눠 맡은 작은 일에 달리므로 그것까지 본다.
+pub fn open_in(s: &Store, thread: i64, except: &[i64]) -> Vec<Row> {
+    let own = "SELECT ref FROM thread_items WHERE kind='job' AND thread=?1";
+    let jobs = s.q(&format!("SELECT id, parent FROM jobs WHERE id IN ({own}) OR parent IN ({own})"), [thread]);
+    let skip = |j: &Row| except.contains(&j.i("id")) || j.oi("parent").is_some_and(|p| except.contains(&p));
+    let jobs: Vec<i64> = jobs.iter().filter(|j| !skip(j)).map(|j| j.i("id")).collect();
+    pending_for(s, &jobs)
+}
+
+/// 이 스레드에 쓴 말이 답할 물음 하나. 일을 멈춰 둔 필수 질문이 먼저고(화면의 내 차례와 같다), 없으면 가장 새 물음이다.
 fn waiting(s: &Store, thread: i64, except: &[i64]) -> Option<Row> {
-    let jobs = s.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", [thread]);
-    let jobs: Vec<i64> = jobs.iter().map(|r| r.i("ref")).filter(|j| !except.contains(j)).collect();
-    pending_for(s, &jobs).pop()
+    let mut all = open_in(s, thread, except);
+    match all.iter().position(|a| required(&a.json("more"))) {
+        Some(i) => Some(all.swap_remove(i)),
+        None => all.pop(),
+    }
+}
+
+/// 이 일이나 그 작은 일이 물었나.
+fn asked_by(s: &Store, a: &Row, job: i64) -> bool {
+    a.i("job_id") == job || s.job(a.i("job_id")).is_some_and(|j| j.oi("parent") == Some(job))
 }
 
 /// 고르는 카드가 떠 있는 스레드에 쓴 말로 일(parts)이 생겼으면, 그 말이 보기 밖의 답이다.
@@ -73,23 +113,35 @@ fn waiting(s: &Store, thread: i64, except: &[i64]) -> Option<Row> {
 pub fn said_in_thread(s: &Store, here: &Value, parts: &[Value]) {
     let Some(thread) = here["thread"].as_i64().filter(|_| !truthy(&here["capped"])) else { return };
     let new: Vec<i64> = parts.iter().filter(|p| p["followup"] != true).map(|p| int(&p["id"])).collect();
-    let Some(words) = parts.iter().map(|p| st(&p["raw"])).find(|w| !w.is_empty()) else { return };
     if let Some(a) = waiting(s, thread, &new) {
-        answer(s, a.i("id"), &Reply::Words(words), "thread");
+        // 필수 질문의 답은 직접 고르거나 대화 AI 가 답으로 읽었을 때만 받는다.
+        // 진행 중에 다른 부탁을 덧붙였다고 해서 답한 것은 아니다.
+        let m = a.json("more");
+        if required(&m) {
+            return;
+        }
+        let words = parts.iter().filter(|p| m["hold"] != true || asked_by(s, &a, int(&p["id"]))).map(|p| st(&p["raw"]).trim()).find(|w| !w.is_empty());
+        if let Some(words) = words {
+            answer(s, a.i("id"), &Reply::Words(words), "thread");
+        }
     }
 }
 
 /// 이 스레드에 쓴 말로 그 일을 이어 할 때, 그 말이 답하는 물음. 일이 곧바로 시작될 수 있어 이어 하기 전에 물어본다.
 pub fn lead(s: &Store, here: &Value, job: i64) -> String {
     let asked = here["thread"].as_i64().filter(|_| !truthy(&here["capped"])).and_then(|t| waiting(s, t, &[]));
-    asked.filter(|a| a.i("job_id") == job).map(|a| format!("(앞서 물었던 '{}'에 대한 답이에요) ", st(&a.json("more")["say"]))).unwrap_or_default()
+    asked
+        .filter(|a| asked_by(s, a, job) && !required(&a.json("more")))
+        .map(|a| format!("(앞서 물었던 '{}'에 대한 답이에요) ", st(&a.json("more")["say"])))
+        .unwrap_or_default()
 }
 
 /// 대화 AI 에게 보일 그 물음. "2번"이 무엇을 고른 말인지 안다. 없으면 빈 글.
+/// 글로 답하는 필수 질문은 가리는 법과 함께 말마다 따로 건넨다(required::reading).
 pub fn question(s: &Store, thread: i64) -> String {
-    let Some(a) = waiting(s, thread, &[]) else { return String::new() };
+    let Some(a) = waiting(s, thread, &[]).filter(|a| !by_words(&a.json("more"))) else { return String::new() };
     format!(
-        "\n\n[이 스레드에서 사용자의 답을 기다리는 물음]\n{}\n{}\n사용자의 말이 이 물음의 답이면 고른 것을 풀어 써서 일로 넘긴다.",
+        "\n\n[이 스레드에서 사용자의 답을 기다리는 질문]\n{}\n{}\n사용자의 말이 이 질문의 답이면 고른 것을 풀어 써서 일로 넘긴다.",
         st(&a.json("more")["say"]),
         rows(&a).join("\n")
     )

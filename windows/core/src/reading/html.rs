@@ -19,6 +19,7 @@ rx! {
     TITLE = r"(?is)<title\b[^>]*>(.*?)</title>";
     MAIN = r"(?i)<(article|main)\b[^>]*>";
     OPEN = r"(?i)<(script|style|noscript|svg|nav|footer|header|aside|template)\b[^>]*>";
+    MAIL_SKIP = r"(?i)<(script|style|head|template)\b[^>]*>";
     BREAK = r"(?i)<(?:br|p|div|li|h[1-6]|tr)\b[^>]*>";
     TAG = r"(?s)<!--.*?-->|<[^>]*>";
     SIGN = r"&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}));";
@@ -57,7 +58,7 @@ impl Html<'_> {
             let to = find_close(self.text, &c[1], from)?;
             Some(&self.text[from..to])
         });
-        let kept = BREAK.replace_all(&without_blocks(main.unwrap_or(self.text)), "\n").into_owned();
+        let kept = BREAK.replace_all(&without_blocks(main.unwrap_or(self.text), &OPEN, &SKIP), "\n").into_owned();
         let kept = signs(&TAG.replace_all(&kept, " "));
         let lines: Vec<String> = kept.lines().map(one_line).filter(|l| l.chars().count() >= 2).collect();
         head(&lines.join("\n"), most)
@@ -92,12 +93,12 @@ fn find_close(s: &str, name: &str, from: usize) -> Option<usize> {
 }
 
 /// `<nav>…</nav>` 같은 덩이를 뺀다. 닫히지 않은 것은 여는 꼬리표만 빼고, 그 이름은 다시 찾지 않는다(찾을 때마다 끝까지 훑어 느려진다).
-fn without_blocks(s: &str) -> String {
+fn without_blocks(s: &str, open: &Regex, skip: &[&str]) -> String {
     let (mut out, mut at) = (String::with_capacity(s.len()), 0);
     let mut open_ended: Vec<&str> = vec![];
-    while let Some(c) = OPEN.captures_at(s, at) {
+    while let Some(c) = open.captures_at(s, at) {
         let (all, name) = (c.get(0).map_or(at..at, |m| m.range()), c[1].to_ascii_lowercase());
-        let name = SKIP.iter().find(|k| **k == name).copied().unwrap_or("");
+        let name = skip.iter().find(|k| **k == name).copied().unwrap_or("");
         out.push_str(&s[at..all.start]);
         out.push(' ');
         let close = if open_ended.contains(&name) { None } else { find_close(s, name, all.end) };
@@ -112,6 +113,13 @@ fn without_blocks(s: &str) -> String {
     }
     out.push_str(&s[at..]);
     out
+}
+
+/// 보낼 메일은 웹 미리보기와 달리 한 글자, 머리말과 서명도 끝까지 남긴다.
+pub(crate) fn mail_text(html: &str) -> String {
+    let visible = without_blocks(html, &MAIL_SKIP, &["script", "style", "head", "template"]);
+    let lines = BREAK.replace_all(&visible, "\n");
+    lines.lines().map(words).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 /// 짧은 조각에서 꼬리표를 떼고 한 줄로.

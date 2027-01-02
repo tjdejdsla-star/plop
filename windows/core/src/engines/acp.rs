@@ -95,7 +95,7 @@ pub fn run(mut way: Way, app: &A, req: &Req, on: &mut dyn FnMut(Event), stop: &S
 
 /// 켜서 인사만 해 본다. 되면 그쪽이 말한 이름, 안 되면 까닭. AI 에게 일을 시키지 않아 쓴 양이 없다.
 pub fn greet(mut cmd: Command, limit: Duration) -> Result<String, String> {
-    let mut rpc = Rpc::open(&mut cmd, &Stop::default()).map_err(|e| format!("띄우지 못했어요({e})"))?;
+    let mut rpc = Rpc::open(&mut cmd, &Stop::default()).map_err(|e| format!("실행하지 못했어요({e})"))?;
     let said = rpc.call("initialize", hello(), limit);
     rpc.close();
     let info = said?["agentInfo"].take();

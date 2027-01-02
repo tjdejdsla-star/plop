@@ -25,7 +25,7 @@ function screenBox(){
   if(s.on&&s.password){
     const spaced=s.password.replace(/(\d{4})(\d{4})/,'$1 $2');
     rows.push(s3r('화면 보기 암호',`<span class="s3q swpw">${esc(spaced)}</span><button type="button" class="s3b" data-s3="swnew"${WATCH.busy?' disabled':''}>바꾸기</button>`,'폰에서 화면을 처음 열 때 적어요'));
-    rows.push(s3r('집 밖에서도 화면 보기',screenSwitch('swfar',s.relay,'집 밖에서도 화면 보기')));
+    rows.push(s3r('외부에서도 화면 보기',screenSwitch('swfar',s.relay,'외부에서도 화면 보기')));
     // 한 대뿐이면 맨 위의 스위치와 같은 말이다
     const devices=HP4.lk&&HP4.lk.devices.length>1?HP4.lk.devices:[];
     devices.forEach(d=>{ const name=d.name||'이름 없는 기기';

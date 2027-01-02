@@ -58,8 +58,8 @@ pub struct Ask {
     pub port: u16,
 }
 
-const STILL_ON: &str = "옛 plop 이 아직 켜져 있어요. 끄고 다시 해 주세요. 두 plop 이 같은 열쇠로 켜져 있으면 폰이 나중에 붙은 쪽으로만 이어져요.";
-const FOLLOWS: &str = "폰에서는 할 일이 없어요. 다시 짝짓지 않아도 이 plop 으로 이어져요.";
+const STILL_ON: &str = "이전 plop 이 아직 실행 중이에요. 종료하고 다시 해 주세요. 두 plop 이 같은 키로 실행되면 폰이 나중에 연결된 쪽에만 연결돼요.";
+const FOLLOWS: &str = "폰에서는 할 일이 없어요. 다시 연결하지 않아도 이 plop 에 연결돼요.";
 
 // ---------------------------------------------------------------- 기록
 /// 기록, 파일, 설정을 가져온다. 폰은 자리를 이어받을 때만 함께 옮긴다.
@@ -79,7 +79,7 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
         return bad(409, why.clone());
     }
     let fresh = old.room().at("new.db");
-    let new = Store::open(&fresh, Arc::default()).map_err(|e| no(format!("새 자료 폴더에 적지 못했어요: {e}")))?;
+    let new = Store::open(&fresh, Arc::default()).map_err(|e| no(format!("새 자료 폴더에 저장하지 못했어요: {e}")))?;
     tables::ready(&new);
     let seen = tables::fill(&old, &new, ask.instead).map_err(no)?;
     kept::places(&old, &new).map_err(no)?;
@@ -99,7 +99,7 @@ pub fn records(s: &Store, ask: &Ask) -> Result<Report, Bad> {
     if moves {
         link::adopt::adopt(&old.dir, &conf::data(), true).map_err(|e| Bad::new(409, e))?;
     }
-    add(&mut r.brought, Line::named("이어 둔 폰", phones, FOLLOWS));
+    add(&mut r.brought, Line::named("연결된 폰", phones, FOLLOWS));
     r.left(&old, &seen, &set, &book, moves);
     r.again(&old, &set);
     r.hurt(&seen, &set, &book);
@@ -137,9 +137,9 @@ pub fn phones(ask: &Ask) -> Result<Report, Bad> {
         restart: !ask.dry && ask.port > 0,
         ..Report::default()
     };
-    add(&mut r.brought, Line::named("이어 둔 폰", names, FOLLOWS));
+    add(&mut r.brought, Line::named("연결된 폰", names, FOLLOWS));
     if ask.dry && r.awake {
-        r.next.push("옛 plop 을 끈 뒤에 넘겨받아 주세요.".into());
+        r.next.push("이전 plop 을 종료한 뒤에 가져와 주세요.".into());
     }
     if !ask.dry {
         let start = if r.restart {
@@ -152,7 +152,7 @@ pub fn phones(ask: &Ask) -> Result<Report, Bad> {
     if truthy(&conf::get()["link"]["off"]) {
         r.next.push("폰 연결을 꺼 두었어요. 폰을 쓰려면 config.json 의 link 에서 off 를 지워 주세요.".into());
     }
-    r.next.push("옛 plop 이 다시 켜지지 않게 해 주세요. 로그인할 때 저절로 켜지게 해 두었다면 그것도 꺼 주세요. 두 plop 이 같은 열쇠를 쓰면 서로 밀어내서, 폰이 나중에 붙은 쪽으로만 이어져요.".into());
+    r.next.push("이전 plop 이 다시 실행되지 않게 해 주세요. 로그인할 때 자동으로 실행되게 설정했다면 그것도 꺼 주세요. 두 plop 이 같은 키를 쓰면 연결이 충돌해서, 폰이 나중에 연결된 쪽에만 연결돼요.".into());
     Ok(r)
 }
 
@@ -199,14 +199,14 @@ pub const PIECE: Piece = Piece {
 };
 
 // ---------------------------------------------------------------- 명령 창
-const HOW: &str = "plop-core import <옛 자료 폴더> [--dry-run] [--work <작업 폴더>] [--over] [--instead]\n\
-    plop-core import <옛 자료 폴더> --phones [--dry-run]\n\n\
-    옛 plop 의 자료 폴더(plop.db 가 든 곳)를 읽기만 하고, 지금 자료 폴더(PLOP_DATA)를 채워요.\n\
+const HOW: &str = "plop-core import <이전 자료 폴더> [--dry-run] [--work <작업 폴더>] [--over] [--instead]\n\
+    plop-core import <이전 자료 폴더> --phones [--dry-run]\n\n\
+    이전 plop 의 자료 폴더(plop.db 가 든 곳)를 읽기만 하고, 지금 자료 폴더(PLOP_DATA)를 채워요.\n\
     --dry-run  무엇을 가져올지 보기만 해요\n\
-    --work     결과를 둔 작업 폴더. 옛 설정에 적혀 있지 않을 때만 필요해요\n\
+    --work     결과를 둔 작업 폴더. 이전 설정에 적혀 있지 않을 때만 필요해요\n\
     --over     지금 자료 폴더에 기록이 있어도 바꿔요. 있던 기록은 backups 에 따로 남겨요\n\
-    --instead  꺼 둔 옛 plop 의 자리를 이어받아요. 예약과 지켜보기, 내 기능이 켜진 채로 오고 이어 둔 폰도 함께 와요\n\
-    --phones   이어 둔 폰과 연결 열쇠만 넘겨받아요. 옛 plop 을 끈 뒤에 하세요";
+    --instead  꺼 둔 이전 plop 을 대신해요. 예약과 지켜보기, 내 기능이 켜진 채로 옮겨지고 연결된 폰도 함께 옮겨져요\n\
+    --phones   연결된 폰과 연결 키만 가져와요. 이전 plop 을 끈 뒤에 하세요";
 
 fn read(args: &[String]) -> Option<(Ask, bool)> {
     let (mut ask, mut phones, mut rest) = (Ask::default(), false, args.iter());

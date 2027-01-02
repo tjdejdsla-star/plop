@@ -116,7 +116,7 @@ function threadReading() {
   // 아래에 아직 보지 않은 결과가 있으면 그 처음으로, 없으면 맨 아래로
   function latest() {
     const el=thNews?.first(thLog);
-    if (el) { thNews.met(); settle(thEnd(el)); return; }
+    if (el) { thNews.met(el.dataset.card); thLine?.draw(); settle(thEnd(el)); return; }
     remember(+S.th?.id,null);
     S.thUp=false;
     show(thV);
@@ -159,5 +159,5 @@ function threadReading() {
     if (scroller && S.thUp) capture(scroller,thread());
     flush();
   });
-  return {mount,restore,reopen,settle,latest,forget:()=>remember(+S.th?.id,null)};
+  return {mount,restore,reopen,settle,latest,half:()=>marks.get(thread())?.half,forget:()=>remember(+S.th?.id,null)};
 }

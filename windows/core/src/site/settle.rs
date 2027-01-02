@@ -1,7 +1,7 @@
 //! 일이 끝났을 때(server/worksite.py 의 finish·after_job): 고친 것을 원본에 합치고, 겹쳤으면 이어서 풀게 한다.
 use super::merge::{keep, put, Put, Why};
 use super::rec::{self, owner, Site, State};
-use super::{card, tidy, Sites};
+use super::{card, stale, tidy, Sites};
 use crate::app::A;
 use crate::result::{files, lines};
 use crate::store::Row;
@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 /// 겹쳐서 다시 시키는 횟수
 const AGAIN_MAX: i64 = 2;
 const MERGED: &str = "원본에 합침(되돌리기 가능)";
-const HELD: &str = "원본에 합치지 않고 자리에 둠";
-pub const TWICE: &str = "겹침을 두 번 풀어도 또 겹쳤어요";
+const HELD: &str = "원본에 합치지 않고 보관함";
+pub const TWICE: &str = "충돌을 두 번 해결해도 다시 충돌했어요";
 /// Super 로 맡긴 일의 고침: 이름과 까닭. 마지막 카드(lastask)에서 누를 때 원본에 넣는다
 pub const LAST: (&str, &str) = ("last", "마지막 확인을 기다려요");
 /// 마지막 카드에서 뺐거나, 카드를 내리고 남은 고침
@@ -33,7 +33,7 @@ pub struct Done {
 
 pub enum End {
     Done(Done),
-    /// 다른 작업과 겹쳤다. 이 말로 이어서 시킨다
+    /// 다른 작업과 겹쳤거나 다른 작업이 한 것을 지우게 된다. 이 말로 이어서 시킨다
     Again(String),
 }
 
@@ -43,6 +43,7 @@ pub struct Sum {
     pub merged: Vec<(String, usize)>,
     pub held: Vec<(String, String)>,
     pub clash: Vec<(String, Vec<String>)>,
+    pub stale: Vec<(String, Vec<String>)>,
     pub empty: Vec<String>,
 }
 
@@ -100,40 +101,65 @@ pub fn settle(app: &A, j: &Row, text: &str) -> End {
         return End::Done(Done::default());
     }
     let (sum, moved) = gather(app, job, j.s("title"), text, Which::Open);
-    let tries = tries(job);
-    let n = int(&app.store.get(&tries));
-    if let Some((name, files)) = sum.clash.first().filter(|_| n < AGAIN_MAX) {
-        app.store.set(&tries, n + 1);
-        let shown = files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
-        app.store.note_quiet(job, &format!("다른 작업이 {name} 의 같은 곳을 먼저 바꿔서, 최신을 받아 겹침을 풀고 다시 하게 했어요 ({shown})."));
-        return End::Again(again(job, name, files, None));
+    if let Some(words) = retry(app, job, &sum) {
+        return End::Again(words);
     }
-    app.store.del(&tries);
+    app.store.del(&tries(job));
+    app.store.del(&revived(job));
     let mut sum = sum;
-    sum.held.extend(give_up(app, job, &sum.clash));
+    sum.held.extend(give_up(app, job, &sum.clash, ("clash", TWICE)));
+    sum.held.extend(give_up(app, job, &sum.stale, (stale::CODE, stale::WHY)));
     if !race::waits(&app.store, job) {
         tell(app, job, &sum);
     }
     End::Done(Done { tail: tail(&sum), moved })
 }
 
-/// 두 번 풀어도 겹친 자리는 그대로 두고 사람에게 묻는다.
-fn give_up(app: &A, job: i64, clash: &[(String, Vec<String>)]) -> Vec<(String, String)> {
-    if clash.is_empty() {
+/// 같은 AI 가 이어서 풀 수 있는 것이면 시킬 말. 겹친 것은 두 번, 옛 내용으로 돌아간 것은 한 번 시킨다.
+fn retry(app: &A, job: i64, sum: &Sum) -> Option<String> {
+    let s = &app.store;
+    let more = |key: &str, most: i64| {
+        let n = int(&s.get(key));
+        n < most && {
+            s.set(key, n + 1);
+            true
+        }
+    };
+    let shown = |files: &[String]| files.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+    if let Some((name, files)) = sum.clash.first().filter(|_| more(&tries(job), AGAIN_MAX)) {
+        s.note_quiet(job, &format!("다른 작업이 {name}의 같은 곳을 먼저 바꿔서, 최신 내용을 가져와 충돌을 해결하고 이어서 하게 했어요({}).", shown(files)));
+        return Some(again(job, name, files, None));
+    }
+    let (name, files) = sum.stale.first().filter(|_| more(&revived(job), 1))?;
+    s.note_quiet(
+        job,
+        &format!("{name}에서 다른 작업이 바꾼 파일 {}개가 예전 내용으로 돌아가 있어서, 되살린 뒤에 합치게 했어요({}).", files.len(), shown(files)),
+    );
+    Some(stale::again(job, name, files))
+}
+
+/// 이어서 시켜도 풀리지 않은 자리는 그대로 두고 사람에게 묻는다.
+fn give_up(app: &A, job: i64, stuck: &[(String, Vec<String>)], (code, why): (&str, &str)) -> Vec<(String, String)> {
+    if stuck.is_empty() {
         return vec![];
     }
     app.of::<Sites>().on_job(job, || {
         let mut rec = rec::load(job);
         for s in &mut rec.sites {
-            if let Some((_, files)) = clash.iter().find(|c| c.0 == s.name) {
-                s.hold("clash", TWICE, files.clone());
+            if let Some((_, files)) = stuck.iter().find(|c| c.0 == s.name) {
+                s.hold(code, why, files.clone());
             }
         }
         rec::save(app, &rec);
     });
-    let files = clash.iter().flat_map(|c| c.1.clone()).collect::<Vec<_>>();
-    card::ask(app, job, TWICE, &files);
-    clash.iter().map(|c| (c.0.clone(), TWICE.to_string())).collect()
+    let files = stuck.iter().flat_map(|c| c.1.clone()).collect::<Vec<_>>();
+    card::ask(app, job, why, &files);
+    stuck.iter().map(|c| (c.0.clone(), why.to_string())).collect()
+}
+
+/// 옛 내용으로 돌아간 것을 되살리라고 시킨 횟수를 적는 자리.
+fn revived(job: i64) -> String {
+    format!("site_revive:{job}")
 }
 
 /// 겹쳐서 다시 시킨 횟수를 적는 자리.
@@ -159,11 +185,11 @@ pub fn again(job: i64, name: &str, files: &[String], from: Option<&str>) -> Stri
 /// 사람이 고르기 전에는 넣지 않을 까닭.
 fn wait(app: &A, job: i64) -> Option<Why> {
     if race::waits(&app.store, job) {
-        Some(("race", "여러 AI 로 견주는 안이라 고른 것만 넣어요".into()))
+        Some(("race", "여러 AI의 결과를 비교하는 중이라 고른 것만 합쳐요".into()))
     } else if app.store.job(job).is_some_and(|j| lastask::on(&app.store, &j)) {
         Some((LAST.0, LAST.1.into())) // 검토에서 안 된 것은 그 카드가 함께 말한다
     } else {
-        trial::failed(&app.store, job).then_some(("review", "직접 돌려 본 검토에서 안 된 것이 남았어요".into()))
+        trial::failed(&app.store, job).then_some(("review", "실행 검토를 통과하지 못한 항목이 있어요".into()))
     }
 }
 
@@ -198,6 +224,10 @@ pub fn gather(app: &A, job: i64, title: &str, text: &str, which: Which<'_>) -> (
                 Some(why) => keep(s, job, &title, why),
                 None => put(s, job, &title, by_hand),
             });
+            let got = match got {
+                Put::Stale(files) if by_hand => Put::Held(stale::CODE, stale::WHY.into(), files),
+                got => got,
+            };
             if let (Put::Held(_, why, files), None) = (&got, &wait) {
                 held = Some((why.clone(), files.clone()));
             }
@@ -247,6 +277,10 @@ fn note_put(s: &mut Site, got: Put, sum: &mut Sum) {
             s.stopped("clash", FIRST, files.clone());
             sum.clash.push((name, files));
         }
+        Put::Stale(files) => {
+            s.stopped(stale::CODE, stale::WHY, files.clone());
+            sum.stale.push((name, files));
+        }
         Put::Held(code, why, files) => {
             s.hold(code, &why, files);
             sum.held.push((name, why));
@@ -258,16 +292,16 @@ fn note_put(s: &mut Site, got: Put, sum: &mut Sum) {
 fn tell(app: &A, job: i64, sum: &Sum) {
     let s = &app.store;
     for (name, n) in &sum.merged {
-        s.note_quiet(job, &format!("자리에서 고친 것을 {name} 원본에 합쳤어요(파일 {n}개). 문제가 생기면 '되돌리기'로 한 번에 돌릴 수 있어요."));
+        s.note_quiet(job, &format!("변경 내용을 {name} 원본에 합쳤어요(파일 {n}개). 문제가 생기면 '되돌리기'로 한 번에 되돌릴 수 있어요."));
     }
     if sum.held.iter().any(|h| h.1 == LAST.1) {
-        s.note_quiet(job, "고친 것을 저장했어요. 마지막 카드에서 누르시면 원본에 넣어요.");
+        s.note_quiet(job, "변경 내용을 저장했어요. 마지막 확인에서 허용하면 원본에 합쳐요.");
     }
     for (name, why) in sum.held.iter().filter(|h| h.1 != LAST.1) {
-        s.note_quiet(job, &format!("{name}: {why}. 고친 것은 자리에 그대로 있어요('그래도 합치기' 또는 '버리기')."));
+        s.note_quiet(job, &format!("{name}: {why}. 변경 내용은 그대로 보관하고 있어요('그래도 합치기' 또는 '버리기')."));
     }
     for name in &sum.empty {
-        s.note_quiet(job, &format!("{name} 자리에서 바뀐 것이 없어 자리를 치웠어요."));
+        s.note_quiet(job, &format!("{name}에는 변경 내용이 없었어요."));
     }
 }
 

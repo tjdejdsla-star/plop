@@ -75,13 +75,21 @@ fn cut_off(e: &Value) -> Option<String> {
 }
 
 impl Reader {
+    /// 지금 도는 차례. 아직 시작하지 않았으면 None.
+    pub fn turn(&self) -> Option<&str> {
+        Some(self.turn.as_str()).filter(|t| !t.is_empty())
+    }
+
     pub fn new(req: &Req) -> Reader {
         Reader { stream: req.stream, ..Default::default() }
     }
 
-    pub fn opened(&mut self, id: &str, model: &str, on: &mut dyn FnMut(Event)) {
-        self.session = id.into();
-        on(Event::Session(id.into()));
+    pub fn opened(&mut self, id: Option<&str>, model: &str, on: &mut dyn FnMut(Event)) {
+        // 임시 검토의 번호는 다음 차례에 이어 쓸 수 없다.
+        if let Some(id) = id {
+            self.session = id.into();
+            on(Event::Session(id.into()));
+        }
         self.now_uses(model, on);
     }
 
@@ -234,7 +242,7 @@ impl Reader {
             data = shape::find(&out.text);
             if data.is_none() {
                 out.fail = Some(Fail::Other);
-                out.why = format!("정한 모양으로 답하지 않았어요: {}", head(&out.text, 200));
+                out.why = format!("정해진 형식으로 답하지 않았어요: {}", head(&out.text, 200));
             }
         }
         out.data = data;

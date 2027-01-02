@@ -19,7 +19,7 @@ const X={
   hidden:read('hidden',false), side:read('width',baseWidth()), split:read('split',.5), aside:read('aside',ASIDE), beside:0, besideLog:null, deep:false, ends:false, inspect:read('inspect',true),
   subtle:read('subtle',false), folded:new Set(read('folded',[])), wide:new Set(), filter:'', find:'', tool:'', of:'', job:0,
   tab:read('inspector','preview'), file:'', panel:null, patch:null, trailFiles:[], folder:'', fileData:null,
-  device:read('device','phone'), compare:false, pin:false, locate:false,
+  device:read('device','phone'), compare:false, pin:false, locate:false, output:0, words:false,
   activePanel:'main', term:null, terms:null, owner:0, asked:0, popup:null, focused:null, fetchSeq:0, contentSeq:0, panelSeq:0,
   drafts:new Map(), typed:new Map(), positions:new Map(), pending:new Set()
 };
@@ -76,7 +76,7 @@ function agent(a,brief=false){
  const k=aiK(a),name=AIN[k]||a||'자동';
  return `<span class="aiName${brief?' brief':''}" title="${esc(a||name)}"><i style="--ai:${AIC[k]||'var(--faint)'}"></i>${brief?'':esc(name)}</span>`
 }
-const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','beside-body','tool-list','messages']);
+const LIVE=new Set(['rail','filter','crumb','statusbar','tree','tabs','home-flow','side-tabs','side-body','activity','library','decision','inspect-now','beside-body','tool-list','messages']);
 const partKey=n=>n.nodeType===1?n.nodeName+'|'+(n.dataset.focus||[n.dataset.do,n.dataset.id,n.dataset.p,n.dataset.k].join('|')):n.nodeType;
 function morph(live,next){
  const pool=new Map();
@@ -121,16 +121,28 @@ function setHtml(el,s){
 let undoing=null;
 /* 알림은 쓰는 칸 바로 위에 뜬다. 위 가운데에 두면 탭과 파일 이름을 덮는다. 쓰는 칸이 없는 화면에서는 아래 가운데,
    설정이나 창이 쓰는 칸을 덮고 있으면 그 안의 단추를 가리지 않게 맨 아래 */
-function noteSpot(n){
+function noteSpot(n=q('#toast')){
+ const dock=q('#dock'),gap=12;
+ if(n.hidden){dock.style.marginTop='';return}
  const page=q('#shell').getBoundingClientRect(),middle=top=>({left:page.left,width:page.width,top});
  const bar=qa('#composer,.askbar').find(el=>el.offsetWidth&&el.offsetHeight),at=bar?.getBoundingClientRect();
- const seen=at&&bar.contains(ui.elementFromPoint(at.left+at.width/2,at.top+at.height/2));
- const over=X.popup||doc.querySelector('[data-studio-settings]'),box=seen?at:middle(page.bottom-(over?0:40));
- n.style.left=box.left-page.left+box.width/2+'px';n.style.bottom=page.bottom-box.top+12+'px'
+ // 옮기기 전의 알림이 새 작성칸 위에 겹쳐도 가려진 칸으로 보지 않는다.
+ const seen=at&&bar.contains(ui.elementsFromPoint(at.left+at.width/2,at.top+at.height/2).find(el=>!n.contains(el)));
+ const over=X.popup||doc.querySelector('[data-studio-settings]');
+ // 대화에서는 작업 목록과 작성칸을 붙여 두고, 그 위에 한도 알림만큼 대화 끝을 비운다.
+ const chat=seen&&bar.id==='composer'&&!q('#shell').classList.contains('is-home');
+ const box=chat?dock.getBoundingClientRect():seen?at:middle(page.bottom-(over?0:40));
+ const room=chat&&n.dataset.note==='open'?n.offsetHeight+gap+'px':'';
+ if(dock.style.marginTop!==room){
+  dock.style.marginTop=room;
+  if(X.ended&&!X.loading)q('#log').scrollTop=q('#log').scrollHeight
+ }
+ n.style.left=box.left-page.left+box.width/2+'px';n.style.bottom=page.bottom-box.top+gap+'px'
 }
 function message(s,undo=null,label='되돌리기',ms=undo?7000:3200){
  if(!ui)return;
  const n=q('#toast');undoing=undo;n.innerHTML=`<span>${esc(s)}</span>`+(undo?textBtn('undo',label):'');n.hidden=false;
+ wireNotice(n,undo?label:null,messageEnd);
  noteSpot(n);clearTimeout(toastTimer);toastTimer=setTimeout(messageEnd,ms)
 }
 function messageEnd(){clearTimeout(toastTimer);if(ui)q('#toast').hidden=true;undoing=null}

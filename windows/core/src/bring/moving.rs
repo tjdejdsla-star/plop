@@ -61,7 +61,7 @@ fn from_text(s: &Store, text: &str, from: &str) -> (Vec<Value>, usize) {
 }
 
 fn timer(t: timers::Timer) -> Value {
-    let mut it = item("schedule", &format!("`{}` 돌려 줘", t.run), &t.from);
+    let mut it = item("schedule", &format!("`{}` 실행해 줘", t.run), &t.from);
     it["when"] = json!(t.when);
     it
 }
@@ -171,7 +171,7 @@ fn ask(app: &A, id: &str, rec: &Value) {
             kind: "import",
             about: about(id),
             title: "가져오기".into(),
-            sub: hidden + "옮긴 예약은 멈춘 채로 넣어요(원래 것과 겹치지 않게).",
+            sub: hidden + "가져온 예약은 중지된 상태로 추가해요(기존 예약과 중복되지 않게).",
             acts: json!([
                 pick("all", "모두 넣기", json!("all")),
                 {"id": "pick", "label": "골라 넣기", "open": about(id)},

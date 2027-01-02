@@ -22,7 +22,7 @@ const RESTS: &str = "draw_rest";
 
 const SLOW: &str = "그림이 너무 오래 걸려 멈췄어요. 잠시 뒤 다시 부탁해 주세요.";
 const CROWDED: &str = "그림 그리는 곳이 지금 붐벼서 그리지 못했어요. 잠시 뒤 다시 부탁해 주세요.";
-const REFUSED: &str = "그림 AI 가 이 모습은 그리지 않아요. 모습을 바꿔 말하면 다시 그릴게요.";
+const REFUSED: &str = "그림 AI가 이 내용은 그리지 않아요. 내용을 바꿔서 요청하면 다시 그릴게요.";
 const FAILED: &str = "그림을 그리지 못했어요. 잠시 뒤 다시 부탁해 주세요.";
 const NOBODY: &str = "지금은 그림을 그릴 수 없어요. 설정 > AI 연결에서 Gemini 를 확인해 주세요.";
 const LOST: &str = "앞에 그린 그림을 찾지 못했어요. 어떤 그림인지 말하면 새로 그릴게요.";

@@ -92,7 +92,7 @@ pub fn line(text: &str) -> Option<(String, String)> {
     let last = LINE.captures_iter(text).map(|m| m[1].trim().to_string()).filter(|l| !l.is_empty() && !NONE.is_match(l)).last()?;
     let (what, how) = last.split_once('|').unwrap_or((&last, ""));
     let what = head(what.trim_matches([' ', '`', '"', '\'']), 80);
-    Some((if what.is_empty() { "고친 것".into() } else { what }, head(how.trim(), 400)))
+    Some((if what.is_empty() { "변경 내용".into() } else { what }, head(how.trim(), 400)))
 }
 
 /// 검토 줄은 검토의 기준과 살핀 것을 옮긴 말이라, 거기 나온 "Mac"이나 "아직"은 올릴 것을 말한 것이 아니다.
@@ -138,9 +138,16 @@ pub fn unshipped(text: &str) -> bool {
     !SAME.is_match(text) && (LEFT.is_match(&rest) || denied(&rest))
 }
 
+const UNSPECIFIED: &str = "변경 내용을 실제 사용하는 곳에";
+
+/// 무엇을 올릴지 결과에 적혀 있지 않아 대신 넣은 말인가. 뒤의 것은 전에 저장한 기록에 남아 있다.
+pub(super) fn unnamed(what: &str) -> bool {
+    [UNSPECIFIED, "고친 것을 실제로 쓰는 곳에"].contains(&what)
+}
+
 /// 올려 달라고 했는데 결과가 무엇인지 적지 않고 올리지 않았다고만 했으면, 물을 말.
 pub fn left(wish: Option<Wish>, text: &str) -> Option<(String, String)> {
-    (wish.is_some() && unshipped(text)).then(|| ("고친 것을 실제로 쓰는 곳에".to_string(), String::new()))
+    (wish.is_some() && unshipped(text)).then(|| (UNSPECIFIED.to_string(), String::new()))
 }
 
 /// 올려 달라고 하지는 않았지만 고친 것이 있고, 결과가 아직 올리기 전이라고 한다. 묻지는 않고 단추로만 둔다. (무엇, 어디로)
@@ -156,7 +163,7 @@ pub fn waiting(asked: &str, text: &str) -> Option<(String, String)> {
         return None;
     }
     let to = [asked, conclusion(text)].into_iter().find_map(label).unwrap_or_default();
-    Some(("고친 것을 실제로 쓰는 곳에".into(), to.into()))
+    Some((UNSPECIFIED.into(), to.into()))
 }
 
 /// 올리기를 허락받은 차례가 못 올렸다고 하나(일부만 올린 것도).
@@ -168,6 +175,9 @@ pub fn failed(text: &str) -> bool {
 
 /// 무엇을 올리는지 적은 말에서 갈 곳을 찾아 단추 이름으로 쓴다.
 pub fn label(what: &str) -> Option<&'static str> {
+    if let Some(d) = super::review::Destination::named(what).filter(|_| !MAC.is_match(what) || !PHONE.is_match(what)) {
+        return Some(d.label());
+    }
     match (PHONE.is_match(what), MAC.is_match(what)) {
         (true, true) => return Some("아이폰·Mac 에 설치하기"),
         (true, false) => return Some("아이폰에 설치하기"),

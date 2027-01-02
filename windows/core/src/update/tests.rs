@@ -57,7 +57,7 @@ fn a_server_that_refuses_gives_its_number() {
     let at = server(|_| (404, b"{}".to_vec()));
     assert_eq!(fetch::releases(&at, REPO), Err("404".into()));
     let to = folder("update").join("setup.exe");
-    assert_eq!(fetch::download(&found("9.0.0", format!("{at}/a"), b"x"), &to), Err("새 판을 받지 못했어요(404)".into()));
+    assert_eq!(fetch::download(&found("9.0.0", format!("{at}/a"), b"x"), &to), Err("업데이트를 다운로드하지 못했어요(404)".into()));
     assert!(!to.exists());
 }
 
@@ -75,8 +75,8 @@ fn it_goes_up_by_itself_only_at_night_after_two_days_and_once() {
     assert!(!time_to(&s, &f, 1) && !time_to(&s, &f, 5), "새벽 2시부터 5시 앞까지만");
     let fresh = Found { published: chrono::Utc::now().to_rfc3339(), ..f.clone() };
     assert!(!time_to(&s, &fresh, 3));
-    assert_eq!(plan(&s, Prefs::of(&s), &fresh).as_deref(), Some("2일 뒤 밤에 저절로 올려요"));
-    assert_eq!(plan(&s, Prefs::of(&s), &f).as_deref(), Some("오늘 밤 새벽에 저절로 올려요"));
+    assert_eq!(plan(&s, Prefs::of(&s), &fresh).as_deref(), Some("2일 뒤 밤에 자동으로 업데이트해요"));
+    assert_eq!(plan(&s, Prefs::of(&s), &f).as_deref(), Some("오늘 새벽에 자동으로 업데이트해요"));
     s.set(TRIED, "9.0.0");
     assert!(!time_to(&s, &f, 3), "한 판에 한 번만");
     assert_eq!(plan(&s, Prefs::of(&s), &f), None);
@@ -114,8 +114,8 @@ fn only_a_higher_version_is_waiting_and_the_reason_is_shown() {
     assert_eq!(waiting(&s), None);
     s.set(LAST, found("9.0.0", "http://x/a".into(), b"x").record());
     assert!(waiting(&s).is_some());
-    s.set(FAIL, json!({"ver": "9.0.0", "why": "저장 공간이 모자라요"}));
-    assert_eq!(failed(&s, "9.0.0").as_deref(), Some("저장 공간이 모자라요"));
+    s.set(FAIL, json!({"ver": "9.0.0", "why": "저장 공간이 부족해요"}));
+    assert_eq!(failed(&s, "9.0.0").as_deref(), Some("저장 공간이 부족해요"));
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_plop_run_from_its_source_says_so_and_asks_nobody() {
     let app = crate::engines::test_app();
     let v = status(app);
     assert_eq!((&v["can"], &v["remove"]), (&json!(false), &json!(false)));
-    assert_eq!(v["say"], "원본에서 바로 도는 plop 이라 새 판 받기는 꺼져 있어요");
+    assert_eq!(v["say"], "소스에서 직접 실행한 plop 이라 업데이트가 꺼져 있어요");
     check(app, true);
     assert_eq!(app.store.get(LAST), Value::Null);
     assert_eq!(apply(app, true).unwrap_err().code, 409);

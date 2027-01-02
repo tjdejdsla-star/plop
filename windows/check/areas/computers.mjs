@@ -35,6 +35,7 @@ export async function run(t) {
 
 /// 다른 컴퓨터에서 찾아갈 단추. 여기가 PC 여도 Mac 의 이름까지 적는다
 const WHERE = /다른 컴퓨터에서 이 Mac\(PC\) 쓰기/;
+const WAITING = row('설정창을 닫아도 연결을 기다려요');
 const peers = async plop => (await plop.get('/peers')).peers;
 const page = async t => { await open(t, 'mac'); await t.press(s3('hpdev')); await t.sees('#wdS .s3h:text-is("기기")'); };
 /// 집 컴퓨터가 내준 주소.
@@ -48,27 +49,32 @@ async function lend(t, home) {
   await t.check('다른 컴퓨터에서 이 PC 쓰기: 누르면 하루짜리 주소가 복사되고, 다시 복사해도 같은 주소. 그만두면 못 씀', async () => {
     await page(t);
     await t.press(s3('lkfar'));
-    await said(t, /주소를 복사했어요\. 24시간 안에/);
+    await said(t, /주소를 복사했어요\. \d+월 \d+일 \d+:\d{2}까지 한 번/);
     const first = await copied(t);
-    if (!first.startsWith('plop://pair#')) throw Error(`연결 주소가 아니에요: ${first.slice(0, 40)}`);
-    await t.sees(row('다른 컴퓨터를 기다리고 있어요'));
+    if (!first.startsWith('plop://pair#')) throw Error('연결 주소가 아니에요');
+    const left = (await t.get('/internal/link')).pairing?.expires_in;
+    if (!(left > 86340 && left <= 86400)) throw Error('새 주소의 기한이 하루가 아니에요');
+    await t.sees(WAITING);
+    // 첫 복사 때 남은 글을 읽지 않도록 다음 복사 완료를 기다린다.
+    await t.gone('#toast.on');
     await t.press(s3('lkfar'));
-    await t.same(() => copied(t), first, '다시 복사했는데 다른 주소예요');
+    await t.sees('#toast.on:has-text("주소를 복사했어요")');
+    await t.until(async () => await copied(t) === first, '다시 복사했는데 다른 주소예요');
     await t.press(s3('lkpx'));
-    await t.gone(row('다른 컴퓨터를 기다리고 있어요'));
+    await t.gone(WAITING);
     const late = await home.post('/peers', { qr: first }).then(() => '', e => String(e));
     if (!late) throw Error('그만둔 주소로 들어왔어요');
   });
   await t.check('그 주소를 다른 컴퓨터의 plop 에 붙여 넣으면 그 이름이 여기 연결된 기기에 보임. 기기 화면을 나갔다 와도 주소는 그대로', async () => {
     await t.press(s3('lkfar'));
-    await t.sees(row('다른 컴퓨터를 기다리고 있어요'));
+    await t.sees(WAITING);
     await t.press(s3('hpback'));
     await t.press(s3('hpdev'));
-    await t.sees(row('다른 컴퓨터를 기다리고 있어요'));
+    await t.sees(WAITING);
     await t.until(async () => (await t.get('/internal/link')).relay_online, '중계에 붙지 않아요', 15);
     await home.post('/peers', { qr: await copied(t) });
     await t.sees(row(HOME), 15);
-    await t.gone(row('다른 컴퓨터를 기다리고 있어요'));
+    await t.gone(WAITING);
     await t.press(s3('lkask'));
     await t.press(s3('lkgo'));
     await t.gone(row(HOME));
@@ -85,7 +91,8 @@ async function wrong(t) {
       if (!await t.count('#wdS form textarea')) await t.press(s3('mcadd'));
       await t.page.locator('#wdS form textarea').fill(text);
       await t.press('#wdS form button[type=submit]');
-      await said(t, why);
+      await t.sees('#wdS [role=alert]');
+      await t.sees(why);
     }
     await t.press(s3('mcx'));
     await t.sees(s3('mcadd'));
@@ -134,7 +141,7 @@ async function outage(t, home) {
   await t.check('집 컴퓨터가 꺼지면 닿지 않는다고 말하고, 켜지면 저절로 그 화면으로 돌아옴', async () => {
     await home.rest();
     await t.page.reload();
-    await t.sees(/켜지면 저절로 이어져요/, 40);
+    await t.sees(/켜지면 자동으로 연결돼요/, 40);
     await home.wake();
     await t.sees(new RegExp(AT_HOME), 60);
   }, { seconds: 150, fine: /안 된 요청: 502|닿지 않은 요청/ });

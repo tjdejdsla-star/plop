@@ -1,4 +1,4 @@
-// 프로젝트 대화방(room-1217): 펼친 프로젝트 맨 위 '대화' 줄 → 대화방 장, 보내기는 /capture 에 room 을 붙이고, 줄 조각은 그 줄을 연다.
+// 프로젝트 대화방: 진행 카드와 완료 결과를 구분하고, 둘 다 해당 스레드를 연다.
 // PW=<playwright-core 경로> CHROME=<크롬 경로> node tests/room_browser_test.cjs
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PW||'playwright-core');
@@ -8,15 +8,17 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
  try{for(const width of [1280,390]){
   const page=await browser.newPage({viewport:{width,height:820},serviceWorkers:'block'});
   page.setDefaultTimeout(4700);
-  const errors=[],sent=[];
+  const errors=[],sent=[],roomRequests=[];
   page.on('pageerror',err=>errors.push(String(err)));
-  const line={id:31,title:'글자 크기 키우기',phase:'done',project:'사진',updated:1754000000};
+  const line={id:31,title:'글자 크기 키우기',phase:'run',project:'사진',updated:1754000000};
+  const done={id:32,title:'안내문 만들기',phase:'done',project:'사진',updated:1754000720};
+  const threads=[line,done];
+  // cards=1 응답은 단계 대신 결과의 본문과 첨부를 보낸다. 한 요청에서 한 일만 끝난 경우.
   const room={name:'사진',more:false,items:[
-    {k:'me',text:'글자 크기 키워 줘',at:1754000000,via:'room',jobs:[5]},
-    {k:'sent',at:1754000001,entry:9,lines:[{id:31,title:'글자 크기 키우기',new:true,project:'사진'}]},
-    {k:'start',job:5,line:31,title:'글자 크기 키우기'},
-    {k:'step',job:5,line:31,title:'글자 크기 키우기',text:'화면 읽기',i:1,n:2,at:1754000001.5},
-    {k:'done',job:5,line:31,title:'글자 크기 키우기',text:'두 곳을 키웠어요',ok:true,path:'',meta:{files:{n:1,kind:'한글 문서'},missed:true,time:'12분'}}]};
+    {k:'me',text:'글자 크기를 키우고 안내문도 만들어 줘',at:1754000000,via:'room',entry:9,jobs:[4,5]},
+    {k:'sent',at:1754000000.001,entry:9,lines:threads.map(({id,title,phase,project})=>({id,title,phase,project,new:true}))},
+    {k:'done',job:5,line:done.id,title:done.title,at:done.updated,text:'안내문을 만들었어요.',ok:true,
+      card:{head:'안내문을 만들었어요.',files:[{name:'안내문.hwpx',url:'/jobs/5/file'}],missed:'사진은 아직 넣지 못했어요.'}}]};
   await page.addInitScript(()=>{window.PLOP_API='';window.EventSource=class extends EventTarget{
    constructor(){super();window.stream=this;queueMicrotask(()=>{this.onopen?.({});this.dispatchEvent(new Event('open'))})}
    close(){}
@@ -32,10 +34,14 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
       if(k==='/permissions')json={level:'basic',levels:['basic','auto','super','manual'].map(id=>({id,label:id}))};
       if(k==='/workfolders')json={state:'pick',alias:'사진',items:[{name:'원본 자료',path:'/home/example/Projects/원본 자료',stamp:'1-2',short:'~/Projects/원본 자료'}],home:{short:'~/plop'}};
     }
-    if(k==='/projects/cards')json={projects:[{name:'사진',state:'on',threads:[line]}]};
-    if(k==='/project/사진/room')json=room;
+    if(k==='/projects/cards')json={projects:[{name:'사진',state:'on',threads}]};
+    if(k==='/project/사진/room'){
+      roomRequests.push(u.searchParams.get('cards'));
+      json=room;
+    }
     if(k==='/state')json={jobs:[],asks:[],worker:'idle',done:[],mine:[],today:[],talk:[],agents:[],msgs:[],inbox:{pending:[],count:0,new:0}};
-    if(k==='/threads')json={threads:[line]};
+    if(k==='/threads')json={threads};
+    for(const t of threads)if(k==='/threads/'+t.id)json={...t,items:[]};
     if(k==='/inbox')json={me:[],new:[],count:0};
     if(k==='/workbench')json={version:1,items:[]};
     if(k==='/capture'){sent.push(r.request().postDataJSON());json={ok:true,mode:'job',id:6}}
@@ -54,29 +60,39 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
   await go.click();   // 이름 자리를 누르면 대화방
   const rm=wd.locator('.rm');
   await rm.waitFor();
+  assert.equal(roomRequests.at(-1),'1','대화방은 결과 카드가 포함된 자료를 요청함');
   assert.equal(await rm.locator('.rm-me').count(),1);
-  const card=rm.locator('.rm-card[data-id="31"]');
-  assert.equal(await card.count(),1,'맡긴 줄은 카드 한 장(12-18 앱 그림)');
-  assert.match(await card.innerText(),/글자 크기 키우기[\s\S]*새 스레드 · 끝났어요/);
+  const card=rm.locator('.rm-card');
+  assert.equal(await card.count(),1,'끝난 일은 진행 카드로 중복 표시하지 않음');
+  assert.equal(await card.getAttribute('data-id'),String(line.id));
+  assert.equal(await card.getAttribute('data-s'),'run');
+  assert.equal(await card.locator('b').innerText(),line.title);
   assert.equal(await rm.locator('.rm-pill').count(),0,'파란 알약 없음(12-18)');
   assert.equal(await rm.locator('.rm-step').count(),0,'단계는 줄을 세우지 않음(12-18)');
-  assert.equal(await rm.locator('.rm-grp').count(),1,'맡김과 끝남은 한 묶음');
-  assert.equal(await rm.locator('.rm-grp .rm-pl').count(),1,'카드 아래 결과 말풍선 하나');
+  assert.equal(await rm.locator('.rm-grp').count(),1,'진행 중인 일은 한 묶음');
+  assert.equal(await rm.locator('.rm-say').count(),1,'끝난 일의 결과는 한 번만 표시');
+  const from=rm.locator('.rm-say .rm-from');
+  assert.equal(await from.getAttribute('data-id'),String(done.id));
+  assert.equal(await from.locator('span').innerText(),done.title);
+  const result=wd.locator('.wd-rm .rc-say:visible');
+  await result.waitFor();
+  assert.equal(await result.locator('.rc-told').innerText(),'안내문을 만들었어요');
+  assert.equal(await result.locator('.rc-file').innerText(),'안내문.hwpx');
+  assert.match(await result.innerText(),/사진은 아직 넣지 못했어요/);
   assert.equal(await rm.locator('.rm-tail').count(),0,'꼬리 없음');
-  assert.match(await card.innerText(),/끝났어요 · 12분/,'12-18 시안 A: 끝난 카드에 걸린 시간');
-  assert.equal((await rm.locator('.rm-grp .rm-pl .rm-meta').innerText()).trim(),'한글 문서 1 · 못 한 것 1','12-18 시안 A: 접힌 결과 아래 작은 메타');
   if(process.env.SHOT_DIR) await page.screenshot({path:process.env.SHOT_DIR+'/대화방-가짜자료-'+width+'.png'});
   if(width<700){   // 좁은 화면 머리줄: 오른쪽 유리 동그라미가 이 프로젝트의 스레드 목록을 연다
     await wd.locator('.rm-lsb').click();
-    assert.deepEqual(await wd.locator('.rm-ls:popover-open button').allInnerTexts(),['글자 크기 키우기']);
+    assert.deepEqual(await wd.locator('.rm-ls:popover-open button').allInnerTexts(),[done.title,line.title]);
     await wd.locator('.rm-lsb').click();   // 단추로도 닫힌다
   }
   const input=wd.locator('[data-in="room:사진"]').last();
   if(width===390){
-    await wd.locator('.rm-pg [data-act=attachment]').click();
-    await wd.locator('[data-media=deskFolder]').click();
+    await input.focus();
+    await wd.locator('.rm-pg .quick-folder').click();
     const folders=page.locator('dialog.folder-picker[open]');
     await folders.locator('[data-act=pick]').first().click();
+    await input.focus();
     await wd.locator('.rm-pg [data-act=lvpick]').click();
     await wd.locator('.ctx button').filter({hasText:/^auto$/i}).last().click();
   }
@@ -93,14 +109,15 @@ const html=fs.readFileSync(process.env.PLOP_HTML||__dirname+'/../web/index.html'
   }
   assert.equal(await rm.locator('.rm-me').count(),2,'보낸 말은 바로 보임');
   await card.click();
-  await wait(600);
-  assert.equal(await wd.locator('#mn .pane:not([data-gone]) [data-in="th:31"]').count(),1,'조각은 그 줄을 오른쪽에서 연다');
+  await wd.locator('#mn .pane:not([data-gone]) [data-in="th:31"]').waitFor();
   await page.evaluate(()=>window.plopWide.go('projects'));
   await wait(600);
   if(await wd.locator('.pjcv[data-v="사진"]').getAttribute('aria-expanded')!=='true')await wd.locator('.pjcv[data-v="사진"]').click();
   assert.equal(await wd.locator('.pjs[data-pjn="사진"] .pjf [data-act=pjask]').count(),0,'맡기기는 대화하기 하나로(12-18)');
   await wd.locator('.pjs[data-pjn="사진"] .pjf [data-act=pjroom]').click();
   await wd.locator('.rm').waitFor();
+  await from.click();
+  await wd.locator('#mn .pane:not([data-gone]) [data-in="th:32"]').waitFor();
   assert.deepEqual(errors,[]);
   console.log('OK',width);
   await page.close();

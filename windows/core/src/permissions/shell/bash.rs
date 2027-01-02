@@ -108,6 +108,14 @@ fn one(ws: &[String], out: &mut Scan, depth: u8) -> Read<()> {
         }
         out.leans.extend(vals.into_iter().flat_map(|(_, used)| used).map(|by| (String::new(), by)));
     }
+    // Bash 내장 command -v/-V 는 이름만 조회한다. 실행 인자, 치환, 다른 셸에는 적용하지 않는다.
+    if first == "command"
+        && matches!(rest, [flag, tool] if matches!(flag.as_str(), "-v" | "-V")
+        && !tool.is_empty() && !tool.starts_with('-') && tool.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'.'|b'_'|b'-')))
+    {
+        out.progs.push(Prog { head: first.clone(), name: first.clone(), args: rest.to_vec(), deep: depth > 0, handed: false });
+        return Ok(());
+    }
     heads.into_iter().try_for_each(|h| add(out, &[&[h][..], rest].concat(), depth))
 }
 

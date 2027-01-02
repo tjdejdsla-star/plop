@@ -1,7 +1,7 @@
 //! 대화 AI 가 답 끝에 적은 표시 줄대로 보낸다(server/worker.py _talk_split, talkreply.py).
 //! 답은 대화에 남기고, 맡길 것은 일로, 사람이 할 것은 확인할 것으로, 때가 정해진 것은 예약으로.
 use super::marks::{self, Cut};
-use super::{about, hand, plan, route_line, tasks, Turn, ATT_MARK};
+use super::{about, greet, hand, plan, route_line, tasks, Turn, ATT_MARK};
 use crate::prelude::*;
 use crate::{choice, own, rules, schedule, workfolders};
 
@@ -60,9 +60,7 @@ pub(super) fn run(app: &A, t: &Turn, ans: &str, cuts: Vec<Cut>, opened: bool, ex
     let (parts, plans) = hand_over(app, t, &pieces, said);
     choice::said_in_thread(&app.store, &t.here, &parts);
     close(app, t, ans, &parts, opened, extra);
-    for (entry, here) in plans {
-        plan::queue(app, entry, here);
-    }
+    plan::queue_all(app, plans);
 }
 
 /// "예약을 바꿨어요. 3번. …"의 번호.
@@ -81,27 +79,23 @@ pub(super) fn only_asked(t: &Turn, read: bool, ans: String, mut cuts: Vec<Cut>) 
     (if ans.is_empty() { "언제 할지 함께 적어 주면 예약할게요.".into() } else { ans }, cuts)
 }
 
-/// 맡길 줄들을 올린다: 이 자리의 끝난 일을 바꾸는 말은 그 일에 잇고, 나머지는 새 일로 → (조각들, 나눌 글과 그 자리).
-/// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다.
+/// 이을 일과 그 일에 할 말.
+type Next = (Row, Vec<String>);
+
+/// 맡길 줄들을 올린다: 이 자리의 끝난 일이나 기다리는 시안을 바꾸는 말은 그 일에 잇고, 나머지는 새 일로 → (조각들, 나눌 글과 그 자리).
+/// 대상이 다른 일([따로])은 이 스레드에 묶지 않고 나누는 AI 가 자리를 고르게 둔다. 한 말의 일부가 다른 스레드의 일로 가면 나머지는 여기 남는다.
 fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, Vec<(i64, Value)>) {
-    let (mut near, mut far): (Vec<String>, Vec<String>) = (vec![], vec![]);
-    let target = about::nearby(&app.store, &t.here);
-    let (fixing, other) = target.as_ref().map_or((false, false), |j| (own::marked(j), !own::marked(j)));
-    for p in pieces {
-        // plop 을 고쳐 달라는 말은 다른 것을 하던 일에 잇지 않는다
-        let own = p.starts_with(own::TAG);
-        let (apart, line) = about::apart(if fixing { p.strip_prefix(own::TAG).unwrap_or(p) } else { p });
-        let line = if line.is_empty() { said } else { line };
-        if apart || own && other { &mut far } else { &mut near }.push(line.to_string());
-    }
+    let (next, mut near, far) = places(&app.store, t, pieces, said);
     let (mut parts, mut plans) = (vec![], vec![]);
     let from = |here, handed| tasks::From { text: t.text.clone(), src: &t.src, want: t.want.as_deref(), here, handed };
-    if let Some(part) = target.filter(|_| !near.is_empty()).and_then(|j| about::follow(app, &j, &near.join("\n"), &from(&t.here, true))) {
-        parts.push(part);
-        near.clear();
+    for (j, lines) in next {
+        match about::follow(app, &j, &lines.join("\n"), &from(&t.here, true)) {
+            Some(part) => parts.push(part),
+            None => near.extend(lines),
+        }
     }
     // 이 스레드를 떠나는 일은 스레드에 맞춰 찾은 폴더를 따라가지 않는다. 사람이 고른 폴더만 가져간다
-    let away = json!({"perm": t.here["perm"], "effort": t.here["effort"], "capped": t.here["capped"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])});
+    let away = away(t);
     for (lines, here) in [(near, &t.here), (far, &away)] {
         if !lines.is_empty() {
             let handed = lines != [said];
@@ -111,6 +105,40 @@ fn hand_over(app: &A, t: &Turn, pieces: &[String], said: &str) -> (Vec<Value>, V
         }
     }
     (parts, plans)
+}
+
+/// 다른 자리로 가는 일에 딸려 보내는 것. asked_in 은 그 말을 한 스레드라, 앞 일을 기다리게 되면 거기에 알리고 나머지는 거기 남긴다.
+pub(super) fn away(t: &Turn) -> Value {
+    json!({"asked_in": t.here["thread"], "perm": t.here["perm"], "effort": t.here["effort"], "capped": t.here["capped"], "folder": workfolders::chosen(&t.here["folder"]).map(|_| &t.here["folder"])})
+}
+
+/// 줄마다 갈 곳 → (이을 일들, 이 스레드의 새 일, 다른 자리의 새 일).
+fn places(s: &Store, t: &Turn, pieces: &[String], said: &str) -> (Vec<Next>, Vec<String>, Vec<String>) {
+    let (mut next, mut near, mut far): (Vec<Next>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]);
+    let target = about::nearby(s, &t.here);
+    let fixing = target.as_ref().is_some_and(own::marked);
+    // plop 을 고쳐 달라는 말은 다른 것을 하던 일이나 스레드에 넣지 않는다
+    let leaves = !fixing && (target.is_some() || own::elsewhere(s, &t.here));
+    // 이 말로 막 연 스레드에는 대상이 다를 앞선 이야기가 없다
+    let first = t.here["new"] == "opened";
+    // 시안을 짚지 않은 줄은 낱말로 가린다. 한 가지만 한 말이면 사용자가 쓴 글도 본다
+    let typed = said.strip_suffix(st(&t.here["refs"]).trim_end()).filter(|_| pieces.len() == 1);
+    let speaks = |line: &str| std::iter::once(line).chain(typed).find_map(|l| about::meant(s, &t.here, l));
+    for p in pieces {
+        let own = p.starts_with(own::TAG);
+        let m = about::Marked::read(if fixing { p.strip_prefix(own::TAG).unwrap_or(p) } else { p });
+        let line = if m.line.is_empty() { said } else { m.line }.to_string();
+        let away = m.apart && !first || own && leaves;
+        let drafts = m.drafts(s, &t.here).or_else(|| (!away && !own).then(|| speaks(&line)).flatten());
+        match drafts.or_else(|| target.clone().filter(|_| !away)) {
+            Some(j) => match next.iter_mut().find(|(was, _)| was.i("id") == j.i("id")) {
+                Some((_, lines)) => lines.push(line),
+                None => next.push((j, vec![line])),
+            },
+            None => if away { &mut far } else { &mut near }.push(line),
+        }
+    }
+    (next, near, far)
 }
 
 /// 표시만 있는 줄은 받은 말 그대로 맡긴다. 같은 표시에 풀어 쓴 줄이 있으면 빈 줄은 버린다.
@@ -141,6 +169,9 @@ fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool, mut extr
         route_line::put(app, t.reply, text, true, false, Some(extra));
         for p in parts.iter().filter(|p| p["followup"] == true) {
             // 이어 시킨 말은 바로 그 일의 스레드에서 보인다
+            if by == "default" {
+                greet::write(app, int(&p["id"]));
+            }
             if let Some(th) = crate::threads::of(s, "job", int(&p["id"])) {
                 plan::attach_talk(s, int(&p["id"]), th);
             }
@@ -157,6 +188,16 @@ fn close(app: &A, t: &Turn, ans: String, parts: &[Value], opened: bool, mut extr
             }
         }
     }
+    schedule::replied(app, t.reply);
+    s.changed();
+}
+
+/// 답을 받아 멈춰 있던 일을 잇는 말. 그 일이 이어지는 동안 같은 대꾸를 또 하지 않는다.
+pub(super) fn goes_on(app: &A, t: &Turn, ans: &str, job: i64, mut extra: Map<String, Value>) {
+    let s = &app.store;
+    let top = s.job(job).and_then(|j| j.oi("parent")).filter(|p| *p > 0).unwrap_or(job);
+    extra.insert("answers".into(), json!({"job": top}));
+    route_line::put(app, t.reply, ans, true, false, Some(Value::Object(extra)));
     schedule::replied(app, t.reply);
     s.changed();
 }

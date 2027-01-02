@@ -28,7 +28,7 @@ pub fn short(id: &str) -> &'static str {
         "github" => "GitHub",
         "calendar" => "캘린더",
         "mail" => "메일",
-        _ => "바깥 알림",
+        _ => "외부 알림",
     }
 }
 
@@ -36,16 +36,16 @@ pub fn short(id: &str) -> &'static str {
 pub fn about(id: &str, run: bool, servers: &[String]) -> String {
     let then = if run { "바로 맡겨요" } else { "먼저 물어봐요" };
     match id {
-        "server" if servers.is_empty() => format!("지켜볼 서버를 더하면 1분 넘게 응답이 없을 때 스레드를 열고 {then}."),
+        "server" if servers.is_empty() => format!("지켜볼 서버를 추가하면 1분 넘게 응답이 없을 때 스레드를 열고 {then}."),
         "server" => format!("{} 서버가 1분 넘게 응답이 없으면 스레드를 열고 {then}.", servers.iter().take(4).cloned().collect::<Vec<_>>().join("·")),
         "github" => {
             // 남이 쓴 글은 '바로 맡기기'여도 묻기만 한다(issues.rs)
-            let then = if run { "바로 맡겨요. 남이 쓴 글은 먼저 물어봐요" } else { then };
+            let then = if run { "바로 맡겨요. 다른 사람이 쓴 글은 먼저 물어봐요" } else { then };
             format!(
-                "내 저장소의 원본이 깨진 채 아무도 손대지 않거나 남이 이슈·PR 을 맡기면 스레드를 열고 {then}. 다른 AI 나 사람이 고치고 있으면 끼어들지 않아요."
+                "내 저장소의 기본 브랜치에서 검사가 실패한 채 해결되지 않거나 다른 사람이 이슈·PR을 요청하면 스레드를 열고 {then}. 다른 AI나 사람이 고치고 있으면 시작하지 않아요."
             )
         }
-        "page" => "바라던 대로 바뀌면 폰으로 알려요. 신청하거나 사지는 않아요.".into(),
+        "page" => "원하는 대로 바뀌면 폰으로 알려요. 신청하거나 사지는 않아요.".into(),
         "calendar" => format!("곧 시작하는 일정이 있으면 미리 스레드를 열고 {then}."),
         "mail" => format!("답이나 할 일이 있는 메일이 오면 스레드를 열고 {then}. 메일을 보내지는 않아요."),
         _ => format!("단축어나 다른 앱이 plop 에 알리면 스레드를 열고 {then}."),

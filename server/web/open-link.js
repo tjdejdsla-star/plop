@@ -1,14 +1,33 @@
 // Incoming links wait for their own data. An empty job history is a valid
 // state. A later click or link owns navigation even if older data arrives.
 let hashRequest=0;
+// 알림 주소는 연 뒤 지워진다. 같은 탭을 새로고침할 때만 보던 스레드를 다시 연다.
+// 질문과 답은 저장하지 않고 최신 대화에서 다시 받는다.
+let deskThread=()=>null;
+// 좁은 화면은 대화를 열며 #th를 쓰고, 넓은 화면은 시작할 때 #flow를 쓴다.
+const threadRoute=hash=>!hash||hash==='#th'||hash==='#flow';
+const reloadThread=(()=>{
+  try{
+    const slot='plopReloadThread',saved=sessionStorage.getItem(slot);
+    sessionStorage.removeItem(slot);
+    addEventListener('pagehide',()=>{
+      const top=S.stack.at(-1)||(S.page==='projects'&&(!narOn()||S.narBase)&&selOf('projects'));
+      const id=deskThread()??(top?.t==='thread'?top.id:0);
+      if(id&&!S.settingsOpen&&threadRoute(location.hash))sessionStorage.setItem(slot,String(id));
+      else sessionStorage.removeItem(slot);
+    });
+    if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&/^[1-9]\d*$/.test(saved))return saved;
+  }catch(_){}
+})();
 function openHash(first){
   if(first&&hashRequest)return;
   const hash=first&&OH0?OH0:String(location.hash||''), m=hash.match(/^#open=([^&]+)/);
-  if(!m)return;
-  const consume=()=>{if(location.hash===hash)history.replaceState(null,'',location.pathname+location.search)};
+  const restore=first&&threadRoute(hash)&&reloadThread;
+  if(!m&&!restore)return;
+  const consume=()=>{if(m&&location.hash===hash)history.replaceState(null,'',location.pathname+location.search)};
   if(first&&S.navRevision){consume();return}
   let key;
-  try{key=decodeURIComponent(m[1])}catch(_){return}
+  try{key=restore?'thread:'+restore:decodeURIComponent(m[1])}catch(_){return}
   const serial=++hashRequest, revision=S.navRevision;
   let n=0, tries=0, busy=false;
   const since=Date.now();
@@ -20,7 +39,7 @@ function openHash(first){
     busy=false;
   };
   const tryIt=()=>{
-    if(serial!==hashRequest||(location.hash&&location.hash!==hash))return;
+    if(serial!==hashRequest||(location.hash&&location.hash!==hash&&!(restore&&threadRoute(location.hash))))return;
     if(revision!==S.navRevision){consume();return}
     const [kind,id]=key.split(':');
     const ready=S.on && (kind==='msg'?(D.msgs||[]).some(x=>x.id===id)||n>8:   // 목록에는 요즘 글뿐이다. 거기 없으면 그 글만 받는다

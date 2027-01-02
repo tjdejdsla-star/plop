@@ -10,10 +10,28 @@ const KEY: &str = "ask_again";
 const KEEP: f64 = 86400.0;
 const MAX: usize = 100;
 
-/// 어느 일의 무슨 동작인지. 명령은 띄어쓰기만 다른 것을 같은 것으로 본다.
+/// 기다리는 방법과 설명만 제외한다. 두 폴더가 명령에 고정된 설치만 시작 위치와 무관하다.
+pub(crate) fn shell_input(input: &Value, placed: bool) -> Value {
+    let mut out = input.clone();
+    if let Some(m) = out.as_object_mut() {
+        m.retain(|k, _| !matches!(k.as_str(), "description" | "timeout" | "run_in_background") && !(placed && k == "cwd"));
+    }
+    out
+}
+
+/// '다시 하기'로 허용한 설치도 원래 명령과 보안 설정이 같아야 한다.
 pub fn print(job: i64, tool: &str, input: &Value) -> String {
     let what = match one_line(st(&input["command"])) {
         c if c.is_empty() => input.to_string(),
+        c if super::installation_in(tool, input).is_some() => {
+            let mut exact = shell_input(input, super::local_mac_install(tool, input).is_some());
+            if exact == json!({"command": c}) {
+                c
+            } else {
+                exact.sort_all_objects();
+                format!("install\n{exact}")
+            }
+        }
         c => c,
     };
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&Sha256::digest(format!("{job}\n{tool}\n{what}"))[..15])
@@ -41,6 +59,16 @@ pub fn take(s: &Store, job: i64, tool: &str, input: &Value) -> bool {
 mod tests {
     use super::*;
     use crate::store::memory_store;
+
+    #[test]
+    fn retry_install_keeps_the_approved_security_options() {
+        let s = memory_store();
+        let cmd = "cd /Users/me/app && ditto Sample.app /Applications/Sample.app";
+        give(&s, 7, "Bash", &json!({"command": cmd, "run_in_background": true}));
+        assert!(!take(&s, 7, "Bash", &json!({"command": cmd, "dangerouslyDisableSandbox": true})));
+        assert!(take(&s, 7, "Bash", &json!({"command": cmd, "timeout": 90000})));
+        assert!(!take(&s, 7, "Bash", &json!({"command": cmd})));
+    }
 
     #[test]
     fn what_was_let_through_again_passes_once_and_only_in_that_job() {

@@ -69,7 +69,7 @@ pub fn change(app: &A, rq: &Rq) -> Res {
         "planning" | "queued" => ("queued", followup::put_words(app, &j, &text)),
         "running" if j.s("kind") == "project" => ("running", "지금 하는 것을 끝낸 뒤 이어서 할게요."),
         "running" if !seated => return bad(400, "지금 막 끝나고 있어요. 끝난 뒤 이어 하기로 바꿔 주세요."),
-        "running" => ("running", "하던 것을 멈추고, 멈춘 자리에서 바뀐 말대로 이어 해요."),
+        "running" => ("running", "하던 작업을 멈추고, 바뀐 내용으로 이어서 진행해요."),
         "done" => ("done", "끝난 일이라 바뀐 말로 이어서 다시 해요."),
         _ => return bad(400, "멈춘 일은 다시 하기로 시작해 주세요."),
     };

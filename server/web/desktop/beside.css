@@ -27,9 +27,11 @@
 #beside-dock{display:flex;align-items:flex-end;gap:8px;margin:0 12px 12px;padding:8px 8px 8px 16px;border:1px solid var(--edge);border-radius:20px;background:var(--field)}
 #beside-entry{min-height:32px;max-height:160px;padding:4px 0;line-height:24px;font-size:15px;field-sizing:content}
 #beside-dock .send{flex:none;width:32px;height:32px;min-height:32px;border-radius:50%;background:var(--ink);color:var(--paper)}
-/* 미리보기가 지금 무엇인지: 앞에 종류, 뒤에 이름 */
-#inspect-bar .what{flex:none;color:var(--faint);font-size:13px}
-#inspect-bar .what+.truncate,#inspect-bar .named{color:var(--text);font-size:13px;font-weight:500}
-#inspect-bar>.what,#inspect-bar .named{padding:0 8px}
+/* 미리보기가 지금 무엇인지: 앞에 이름, 뒤에 종류 */
+#inspect-bar .what{flex:none;color:var(--faint);font-size:13px;font-weight:400}
+#inspect-bar .turns{flex:none;display:flex;align-items:center;color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+#inspect-bar .select .truncate,#inspect-bar .named{color:var(--text);font-size:13px;font-weight:500}
+#inspect-bar .tag{min-width:56px;color:var(--mute)}
+#inspect-bar>.what,#inspect-bar .named,#inspect-footer>.truncate{padding:0 8px}
 #inspect-bar .nth{flex:none;width:28px;min-height:28px;padding:0;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 #inspect-bar .nth.chosen{color:var(--ink);font-weight:640}

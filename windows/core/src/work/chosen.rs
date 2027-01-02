@@ -30,9 +30,9 @@ impl Chosen {
         }
         if effort == FINISH && !(if model.is_empty() { Ai::of(&e).strong("").is_some() } else { finishes(&model) }) {
             return Err(if model.is_empty() {
-                "이 AI 에는 완주를 맡을 만큼 센 모델이 없어요."
+                "이 AI에는 완주를 맡을 수 있는 고성능 모델이 없어요."
             } else {
-                "완주는 센 모델만 맡아요. 모델을 바꾸거나 노력을 낮춰 주세요."
+                "완주는 고성능 모델만 맡을 수 있어요. 모델을 바꾸거나 노력을 낮춰 주세요."
             });
         }
         Ok(Chosen { engine: name.into(), model, effort })

@@ -155,7 +155,7 @@ fn r_set(_: &A, rq: &Rq) -> Res {
     let to = match &d["proxy"] {
         Value::Null => Value::Null,
         Value::String(s) if s.is_empty() => Value::Null,
-        v => address(st(v)).map(Value::from).ok_or_else(|| Bad::new(400, "proxy 는 http://주소:포트 꼴이에요."))?,
+        v => address(st(v)).map(Value::from).ok_or_else(|| Bad::new(400, "proxy 는 http://주소:포트 형식이에요."))?,
     };
     conf::save(json!({"proxy": to})).map_err(|e| Bad::new(500, e))?;
     Ok(shown().into())

@@ -26,7 +26,7 @@ const LOGIN: Duration = Duration::from_secs(900);
 /// 되던 로그인이 풀렸다고 알리는 줄(diag)
 const LOST: &str = "login:gh";
 const HOW: [(&str, &str, &str); 2] = [
-    ("install", pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 깔고 로그인하면 PR 을 여기서 바로 만들 수 있어요."), GET.show),
+    ("install", pc!("GitHub 프로그램(gh)이 이 PC 에 없어요. 설치하고 로그인하면 PR 을 여기서 바로 만들 수 있어요."), GET.show),
     ("login", "gh 로 GitHub 에 로그인하면 PR 을 여기서 바로 만들 수 있어요.", "gh auth login"),
 ];
 
@@ -44,7 +44,7 @@ const GET: Get = Get {
     args: &["install", "gh"],
     show: "brew install gh",
     none: "Homebrew 가 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.",
-    started: "뒤에서 gh 를 깔고 있어요.",
+    started: "gh 를 설치하고 있어요.",
 };
 #[cfg(not(target_os = "macos"))]
 const GET: Get = Get {
@@ -52,7 +52,7 @@ const GET: Get = Get {
     args: &["install", "--id", "GitHub.cli", "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"],
     show: "winget install GitHub.cli",
     none: "winget 이 없어서 깔 수 없어요. https://cli.github.com 에서 받아 주세요.",
-    started: "뒤에서 gh 를 깔고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요.",
+    started: "gh 를 설치하고 있어요. Windows 가 설치를 허용할지 물으면 허용해 주세요.",
 };
 static ONE_TIME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b").unwrap());
 
@@ -112,7 +112,7 @@ pub fn ask(app: &A, args: &[&str]) -> Result<Value, String> {
 pub fn why(o: &Output) -> String {
     let said = if o.err.trim().is_empty() { &o.out } else { &o.err };
     match head(&one_line(said), 300) {
-        s if s.is_empty() => "gh 가 까닭을 말하지 않았어요".into(),
+        s if s.is_empty() => "gh 가 이유를 알려 주지 않았어요".into(),
         s => s,
     }
 }
@@ -257,7 +257,7 @@ fn install(app: &A) -> Res {
 
 /// 브라우저는 열지 않고 주소와 코드만 준다. 폰에서 눌렀을 수도 있다. 사람이 코드를 넣으면 gh 가 뒤에서 마친다.
 fn login(app: &A) -> Res {
-    let Some(gh) = program(app) else { return bad(409, "gh 가 없어요. 먼저 깔아 주세요.") };
+    let Some(gh) = program(app) else { return bad(409, "gh 가 없어요. 먼저 설치해 주세요.") };
     let nothing = if cfg!(windows) { "cmd /c rem" } else { "true" };
     let mut c = command(gh);
     c.args(["auth", "login", "--web", "--hostname", "github.com", "--git-protocol", "https"]).env("GH_BROWSER", nothing).env("BROWSER", nothing);

@@ -101,13 +101,13 @@ impl Apple {
 }
 
 fn post(app: &A, t: &Value, what: &Value, urgent: bool) -> (i64, String) {
-    let Some(apple) = Apple::here() else { return (0, "열쇠 없음".into()) };
+    let Some(apple) = Apple::here() else { return (0, "키 없음".into()) };
     let (live, at) = (app.of::<Live>(), now());
     let mut kept = live.pass.lock();
     if kept.as_ref().is_none_or(|(made, _)| at - made > PASS) {
         *kept = apple.pass(at).map(|p| (at, p));
     }
-    let Some((_, pass)) = kept.clone() else { return (0, "열쇠를 읽지 못함".into()) };
+    let Some((_, pass)) = kept.clone() else { return (0, "키를 읽지 못함".into()) };
     drop(kept);
     apple.send(&pass, t, what, urgent)
 }
@@ -135,7 +135,7 @@ fn look(state: &Map<String, Value>, at: f64) -> Option<Value> {
     let waits = asked(state);
     let held = |j: &Value| waits.iter().find(|(_, job)| *job > 0 && *job == int(&j["id"]));
     let j = running.iter().find(|j| held(j).is_some()).or(running.first())?;
-    let plan: Vec<&Value> = j["plan"].as_array().into_iter().flatten().filter(|p| p.is_object()).collect();
+    let plan: Vec<_> = crate::store::progress_steps(j["plan"].as_array().map_or(&[], Vec::as_slice)).collect();
     let step = plan.iter().position(|p| p["s"] == "c");
     let engine = [&j["engine"], step.map_or(&Value::Null, |i| &plan[i]["engine"])].into_iter().map(st).find(|e| !e.is_empty());
     let count = state.get("inbox").map_or(0, |b| int(&b["count"]));
@@ -153,7 +153,7 @@ fn look(state: &Map<String, Value>, at: f64) -> Option<Value> {
         return Some(out);
     }
     let doing = Some(short(&j["now"], 60)).filter(|t| !t.is_empty());
-    out["stepTitle"] = json!(doing.or(step.map(|i| short(&plan[i]["t"], 60))).unwrap_or_default());
+    out["stepTitle"] = json!(doing.or(step.map(|i| crate::threads::text::step_name(st(&plan[i]["t"])))).unwrap_or_default());
     if let Some(i) = step.filter(|_| plan.len() >= 2) {
         (out["stepCurrent"], out["stepTotal"]) = (json!(i + 1), json!(plan.len()));
     }
@@ -298,6 +298,15 @@ mod tests {
 
     fn state(v: Value) -> Map<String, Value> {
         v.as_object().cloned().unwrap()
+    }
+
+    #[test]
+    fn live_progress_counts_only_the_current_round() {
+        let plan = json!([{"t":"처음","s":"d"}, {"t":"이전","s":"d","followup":1},
+                          {"t":"읽기","s":"c","followup":2}, {"t":"쓰기","s":"d","followup":2},
+                          {"t":"확인","s":"w","followup":2}]);
+        let got = look(&state(json!({"jobs":[{"status":"running","plan":plan}]})), 1.0).unwrap();
+        assert_eq!(json!([got["stepCurrent"], got["stepTotal"], got["stepTitle"]]), json!([1, 3, "읽기"]));
     }
 
     #[test]

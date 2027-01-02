@@ -44,12 +44,16 @@ pub(super) fn build(s: &Store, entry: &Row) -> (String, Vec<i64>) {
     (p, earlier.iter().map(|r| r.i("id")).collect())
 }
 
-/// 뒤 글이 고칠 수 있는 앞 일: 아직 하거나 기다리는 일과 최근 끝낸 일. 많으면 낱말이 겹치는 것부터.
+/// 뒤 글이 고칠 수 있는 앞 일: 아직 하거나 기다리는 일, 시안을 아직 고르지 않은 일, 최근 끝낸 일. 끝난 일이 많으면 낱말이 겹치는 것부터.
 fn earlier(s: &Store, entry: i64, about: &str) -> Vec<Row> {
     let rows = s.q(
-        "SELECT id,title,body,raw,status,topic FROM jobs WHERE IFNULL(entry_id,-1)<? AND IFNULL(kind,'') IN ('','project') AND parent IS NULL
-           AND (status IN ('planning','queued','running') OR (status='done' AND finished>?)) ORDER BY status='done', id DESC LIMIT 25",
-        (entry, now() - DONE_FOR),
+        "SELECT id,title,body,raw,status,topic, id IN (SELECT job_id FROM mine WHERE title=? AND status='open' AND job_id>0) AS picks
+           FROM jobs WHERE IFNULL(entry_id,-1)<? AND IFNULL(kind,'') IN ('','project') AND parent IS NULL
+           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.id=jobs.entry_id AND e.src='room')
+           AND NOT EXISTS (SELECT 1 FROM thread_items i JOIN threads t ON t.id=i.thread WHERE i.kind='job' AND i.ref=jobs.id AND t.state='hidden')
+           AND (status IN ('planning','queued','running') OR (status='done' AND (finished>? OR picks)))
+           ORDER BY status='done', picks DESC, id DESC LIMIT (SELECT 25 + COUNT(*) FROM jobs WHERE status IN ('planning','queued','running'))",
+        (crate::drafts::PICK_TITLE, entry, now() - DONE_FOR),
     );
     if rows.len() <= EARLIER {
         return rows;
@@ -57,12 +61,14 @@ fn earlier(s: &Store, entry: i64, about: &str) -> Vec<Row> {
     let words: HashSet<String> = about.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() >= 2).map(str::to_lowercase).collect();
     let score = |r: &Row| {
         let all = format!("{} {} {}", r.s("title"), r.s("topic"), r.s("body")).to_lowercase();
-        (std::cmp::Reverse(words.iter().filter(|w| all.contains(w.as_str())).count()), r.s("status") == "done")
+        std::cmp::Reverse(words.iter().filter(|w| all.contains(w.as_str())).count())
     };
-    let mut rows = rows;
-    rows.sort_by_key(score);
-    rows.truncate(EARLIER);
-    rows
+    let (mut live, mut over): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|r| r.s("status") != "done");
+    live.sort_by_key(score);
+    over.sort_by_key(|r| (score(r), !r.b("picks")));
+    over.truncate(EARLIER.saturating_sub(live.len()).max(EARLIER / 2));
+    live.extend(over);
+    live
 }
 
 fn line(r: &Row) -> String {
@@ -70,6 +76,7 @@ fn line(r: &Row) -> String {
         "planning" => "받음",
         "queued" => "기다림",
         "running" => "하는 중",
+        _ if r.b("picks") => "끝남, 시안 고르기 전",
         _ => "끝남",
     };
     let topic = r.os("topic").map(|t| format!(" · {t}")).unwrap_or_default();
@@ -166,5 +173,41 @@ mod tests {
         for slot in ["{cats}", "{projects}", "{lines}", "{moves}", "{recent}", "{talk}", "{text}"] {
             assert!(!p.contains(slot), "{slot}");
         }
+    }
+
+    #[test]
+    fn work_still_going_is_never_dropped_from_the_list() {
+        let s = memory_store();
+        let add = |title: &str, status: &str| {
+            let new = crate::store::NewJob { entry: Some(0), title: title.into(), raw: title.into(), status: status.into(), ..Default::default() };
+            let id = s.add_job(new);
+            s.update_job_quiet(id, json!({"finished": now()}));
+            id
+        };
+        let live: Vec<i64> = (0..48).map(|n| add(&format!("일 {n}"), "running")).collect();
+        for _ in 0..30 {
+            add("표지 만들기", "done");
+        }
+        let ids: Vec<i64> = earlier(&s, 1, "표지 만들기").iter().map(|r| r.i("id")).collect();
+        assert!(live.iter().all(|id| ids.contains(id)), "{ids:?}");
+        assert_eq!(ids.len(), live.len() + EARLIER / 2, "끝난 일은 몇 개만 보인다");
+    }
+
+    #[test]
+    fn private_and_hidden_jobs_are_not_offered_for_overlap() {
+        let s = memory_store();
+        let add = |src| {
+            let entry = Some(s.add_entry("표지", src, None));
+            s.add_job(crate::store::NewJob { entry, title: "표지".into(), status: "queued".into(), ..Default::default() })
+        };
+        add("room");
+        let thread = threads::open(&s, None, "숨긴 일");
+        threads::attach(&s, "job", add("hub"), thread);
+        s.x("UPDATE threads SET state='hidden' WHERE id=?", [thread]);
+        let visible = add("hub");
+        let e = s.add_entry("표지 글자", "hub", None);
+        let (prompt, ids) = build(&s, &s.entry(e).unwrap());
+        assert_eq!(ids, [visible]);
+        assert!(prompt.contains("\"overlaps\":"));
     }
 }

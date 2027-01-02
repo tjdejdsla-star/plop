@@ -136,7 +136,7 @@ fn way(rq: &Rq) -> Option<Way> {
 
 fn door(app: &A, rq: &Rq) -> Res {
     let Some(way) = way(rq).filter(|_| from_extension(rq)) else {
-        return bad(403, "plop 의 Chrome 확장만 쓰는 자리예요.");
+        return bad(403, "plop 의 Chrome 확장 프로그램만 사용할 수 있는 주소예요.");
     };
     // 맡긴 일은 확장인 척 새로 이을 수 없다. 이미 이은 열쇠를 아는 것은 확장뿐이다
     let job = guard::sent_by_job(app, rq);

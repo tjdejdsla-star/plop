@@ -21,7 +21,7 @@ pub fn taken(app: &A, job: i64) -> Value {
 pub fn draft(app: &A, rq: &Rq) -> Res {
     let job = rq.n(0);
     let places = places(app, job);
-    let Some(s) = places.first() else { return bad(404, "이 일에는 올릴 작업 자리가 없어요.") };
+    let Some(s) = places.first() else { return bad(404, "이 작업에는 올릴 작업 폴더가 없어요.") };
     let (title, body) = make::words(app, job);
     let rows: Vec<Value> = places
         .iter()

@@ -15,7 +15,7 @@ function drawerState(open, restoreFocus=false){
   opener.setAttribute('aria-expanded',String(narrow ? open : !S.drHide));
   const close=$('.drx');
   if(close && narrow){
-    close.setAttribute('aria-label','서랍 닫기'); close.title='서랍 닫기';
+    close.setAttribute('aria-label','사이드바 닫기'); close.title='사이드바 닫기';
     close.innerHTML=ic('clearMedia');
   }
   if(open===was) return;
@@ -281,7 +281,7 @@ function drawMedia(){
   scheduleComposerStatus();
   for(const add of $$('.comp .add-media')){
     const key=add.dataset.v,box=mediaDrafts.get(key),row=add.previousElementSibling;
-    const sig=box?[box.atBusy,!!box.sending,box.folder?.path,box.folder?.refs?.length,...box.at.map(f=>f.q)].join(':'):'';
+    const sig=box?[box.atBusy,!!box.sending,!!box.staged,box.folder?.path,box.folder?.refs?.length,...box.at.map(f=>f.q)].join(':'):'';
     add.classList.toggle('with-folder',!!box?.folder);
     add.title=box?.folder?'작업 폴더 · '+plopFolders.short(box.folder):'사진 또는 파일 첨부';
     add.setAttribute('aria-label',add.title);
@@ -296,7 +296,10 @@ function drawMedia(){
     if(row.dataset.sig===sig)continue;
     row.dataset.sig=sig;row.replaceChildren();
     add.disabled=!!box && (box.sending||box.at.length+box.atBusy>=ATT_MAX);
+    // 말풍선 아래에 기다림 표시가 있으니 작성칸에는 화면 읽기 알림만 남긴다.
+    row.classList.toggle('wd-live',!!box?.staged);
     if(!box) continue;
+    if(box.staged){row.textContent='보내는 중';continue}
     if(box.folder&&!quick){
       const tag=doc.createElement('button');tag.type='button';tag.className='draft-where';
       tag.innerHTML=ic('deskFolder')+'<span>'+esc(plopFolders.short(box.folder))+'</span>';
@@ -305,8 +308,12 @@ function drawMedia(){
       row.append(tag);
     }
     box.at.forEach((f,n)=>appendPicked(row,key,f,n,box));
-    if(box.atBusy||box.sending){const t=doc.createElement('small');if(box.sending)t.textContent='보내는 중';else attWait(t);row[attUps.size&&!box.sending?'prepend':'append'](t);}
+    if(box.atBusy||box.sending&&!key.startsWith('th:')){const t=doc.createElement('small');if(box.sending)t.textContent='보내는 중';else attWait(t);row[attUps.size&&!box.sending?'prepend':'append'](t);}
   }
+}
+function setMediaText(key,value){
+  if(value)DRAFT[key]=value;else delete DRAFT[key];
+  for(const el of $$('#mn [data-in="'+CSS.escape(key)+'"]'))el.value=value;
 }
 async function sendMedia(key,field,text,box) {
   if(composerOffline() || box.atBusy || box.sending || (!box.at.length && !text)) return;
@@ -334,33 +341,59 @@ async function sendMedia(key,field,text,box) {
     body[submission]=box;
     useComposerPermission(body,key);
   }
-  const previous=field.value;box.sending=true;drawMedia();
+  const origin=sendTok.sourceBox(field.closest('.comp')?.querySelector('.snd'));
+  const previous=field.value;
+  let pending,finishRoom,cleared=false;
+  // 폴더 선택을 마친 뒤에만 보낸 글과 첨부를 접고, 그 높이로 도착 위치를 잰다.
+  if(thread||room)box.startFlight=payload=>{
+    if(thread&&(SW.cur?.v!=='th'||+SW.th?.id!==body.thread))return;
+    cleared=(DRAFT[key]??field.value)===previous;
+    if(cleared)setMediaText(key,'');
+    box.staged=true;
+    drawMedia();
+    if(room){finishRoom=roomStage(body.room,text,origin);return}
+    pending={text:text||'첨부 파일',at:Date.now()/1000,origin,
+      request:{thread:body.thread,rid:payload.rid},st:'send',
+      known:new Set((SW.thD?.items||[]).filter(i=>i.who==='me').map(thRowKey))};
+    SW.pend.push(pending);pendingThreads.set(body.thread,SW.pend);
+    thStage(pending);
+  };
+  box.sending=true;drawMedia();
   let result;
   try{
     result=await post(path,body,files?90000:15000);
+    if(!memo&&!sendTok.accepted(result))throw Error('receipt');
+    if(memo&&result?.ok===false)throw Object.assign(Error(result.why||'보내지 못했어요'),{plop:true});
   }catch(e){
+    if(cleared)setMediaText(key,[previous,DRAFT[key]].filter(Boolean).join('\n'));
+    box.staged=false;
+    if(pending)thDiscard(pending);
+    finishRoom?.(null);
     if(permission && !PSEL[key]) PSEL[key]=permission;
     box.sending=false;
     if(memo&&!files) mediaDrafts.delete(key);
     drawMedia();
-    if(e?.canceled&&field.isConnected)field.focus({preventScroll:true});
+    // 실패한 여러 줄 글을 한 줄로 접지 않는다. 다른 곳으로 옮긴 초점은 건드리지 않는다.
+    const restore=(cleared||key.startsWith('pj:'))&&!SR.activeElement&&doc.activeElement===doc.body;
+    const target=finishRoom||!field.isConnected?$('#mn .pane:not([data-gone]) [data-in="'+CSS.escape(key)+'"]'):field;
+    if((e?.canceled||restore)&&target?.isConnected&&target.getClientRects().length&&!target.closest('[data-gone]'))
+      target.focus({preventScroll:true});
     if(!e?.canceled)wToast(e?.plop?e.message:files?'전송 실패 · 글과 첨부 유지':'전송 실패 · 초안 유지');
     return;
-  }
+  }finally{delete box.startFlight}
   mediaDrafts.delete(key);
-  const unchanged=(DRAFT[key]??previous)===previous;
-  if(unchanged){
-    delete DRAFT[key];for(const el of $$('#mn [data-in="'+CSS.escape(key)+'"]'))el.value='';
-  }
+  // 말풍선이 뜬 뒤 다시 쓴 글은 앞서 보낸 내용과 같아도 다음 초안이다.
+  const unchanged=!pending&&!finishRoom&&(DRAFT[key]??previous)===previous;
+  if(unchanged)setMediaText(key,'');
   drawMedia();
   if(memo){
     if(unchanged&&key==='memo'&&S.page==='memo'){ S.quick=null; S.memoSeg='kept'; renderMain(); }
-    if(key!=='memo'&&result&&result.ok===false){ wToast(result.why||'추가 실패'); memoLoad(true); return; }
     if(key!=='memo') digTalked(+key.slice(5),text);
-    memoLoad(true); digLoad(true); if(key==='memo') wToast('메모에 담았어요');
+    memoLoad(true); digLoad(true); if(key==='memo') wToast('메모에 저장했어요');
   }else {
-    if(thread && +(SW.thD||SW.th)?.id===body.thread){ thLoad(true); talkFromDone(body.thread); }
-    if(room){ roomSent(key.slice(5),text); }
+    if(pending) thDelivered(pending,result);
+    if(thread && +(SW.thD||SW.th)?.id===body.thread){ if(!pending)thLoad(true); talkFromDone(body.thread); }
+    if(room){ finishRoom(result); }
     else if(!thread){
       const project=key.slice(3);
       if(unchanged&&S.pjTo===project) S.pjTo='';
@@ -370,10 +403,15 @@ async function sendMedia(key,field,text,box) {
       }).catch(()=>{});
     }
     SW.cardsAt=0; cardsLoad(true);
-    if(!room) wToast(!thread&&result?.mode==='talk'?'plop에서 답변 확인':files?'첨부 '+files.length+'개 전송':'전송됨');
+    if(!room&&!pending) wToast(!thread&&result?.mode==='talk'?'plop에서 답변 확인':files?'첨부 '+files.length+'개 전송':'전송됨');
   }
-  $('#toast')?.setAttribute('data-receipt',key);
+  if(!pending)$('#toast')?.setAttribute('data-receipt',key);
   renderMain();
+  if(key.startsWith('note:')){
+    const pane=$('#mn .pane:not([data-gone]) .dg-one');
+    if(pane)sendTok.appended(pane.querySelector('.bd'),origin,'.dig-me',text,
+      ()=>pane.isConnected&&!pane.closest('[data-gone]')&&!!pane.querySelector('[data-in="'+CSS.escape(key)+'"]'));
+  }
 }
 // VisualViewport can shrink without a window resize on iOS and Android.
 function followViewport(){
@@ -421,9 +459,8 @@ function wireSurfaces(){
     home.onclick=e=>S.on?showMedia(home,'home'):old?.call(home,e);
   }
   SR.addEventListener('paste',e=>{
-    const key=e.target.dataset?.in,files=e.clipboardData?.files;
-    if(!files?.length||!key||!e.target.closest('.comp')?.querySelector('.add-media')||e.clipboardData.getData('text/plain'))return;
-    e.preventDefault();addToDraft(key,files);
+    const key=e.target.dataset?.in;
+    if(key&&e.target.closest('.comp')?.querySelector('.add-media'))attPaste(e,files=>addToDraft(key,files));
   });
 }
 

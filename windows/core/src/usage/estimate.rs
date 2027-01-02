@@ -124,7 +124,7 @@ fn words(sec: f64) -> String {
     let m = sec / 60.0;
     let near = |m: f64, step: f64| ((m / step).round() * step) as i64;
     match m {
-        _ if sec < 45.0 => "1분 안쪽".into(),
+        _ if sec < 45.0 => "1분 이내".into(),
         m if m < 10.0 => format!("{}분", near(m, 1.0).max(1)),
         m if m < 55.0 => format!("{}분", near(m, 5.0)),
         m => match (near(m, 10.0) / 60, near(m, 10.0) % 60) {
@@ -137,10 +137,10 @@ fn words(sec: f64) -> String {
 fn span(lo: f64, hi: f64) -> String {
     let (a, b) = (words(lo), words(hi));
     match () {
-        _ if a == b && a.ends_with("안쪽") => a,
+        _ if a == b && a.ends_with("이내") => a,
         _ if a == b => format!("약 {a}"),
-        _ if a.ends_with("안쪽") => format!("{b} 안쪽"),
-        _ if b.contains("시간") => format!("{b} 안쪽"),
+        _ if a.ends_with("이내") => format!("{b} 이내"),
+        _ if b.contains("시간") => format!("{b} 이내"),
         _ => format!("{}~{b}", a.trim_end_matches('분')),
     }
 }
@@ -198,7 +198,7 @@ mod tests {
     fn the_time_reads_like_words() {
         let says = [(10.0, 20.0), (20.0, 160.0), (170.0, 420.0), (290.0, 310.0), (840.0, 1740.0), (3000.0, 5400.0), (3600.0, 7200.0)];
         let said: Vec<String> = says.iter().map(|(a, b)| span(*a, *b)).collect();
-        assert_eq!(said, ["1분 안쪽", "3분 안쪽", "3~7분", "약 5분", "15~30분", "1시간 30분 안쪽", "2시간 안쪽"]);
+        assert_eq!(said, ["1분 이내", "3분 이내", "3~7분", "약 5분", "15~30분", "1시간 30분 이내", "2시간 이내"]);
         assert_eq!(without_english(said), [""; 0]);
     }
 }

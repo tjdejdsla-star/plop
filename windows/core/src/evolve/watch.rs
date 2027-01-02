@@ -59,7 +59,7 @@ fn answered(app: &A, t: &mut Trial) {
     if !r.s("text").trim().starts_with(TRY) {
         return t.end(State::Out, "하지 않기로 함");
     }
-    let words = format!("{}plop 을 이렇게 고쳐 줘. {}\n까닭: {}", own::TAG, t.text, t.why);
+    let words = format!("{}plop 을 이렇게 고쳐 줘. {}\n이유: {}", own::TAG, t.text, t.why);
     match talk::hand_in(app, &words, "hub", json!({})).first() {
         Some(id) => (t.job, t.state) = (*id, State::Making),
         None => t.end(State::Out, "맡기지 못해서"),
@@ -82,7 +82,7 @@ fn made(app: &A, t: &mut Trial) {
         Some(j) if now() - j.f("finished") <= HELD => {}
         _ => {
             t.end(State::Out, "원본에 들어가지 않아서");
-            tell(s, t, &format!("해 보기로 한 고침이 검토를 넘지 못해 넣지 않았어요. '{}'", t.say));
+            tell(s, t, &format!("시도한 개선이 검토를 통과하지 못해 적용하지 않았어요. '{}'", t.say));
         }
     }
 }
@@ -141,13 +141,13 @@ fn compare(app: &A, t: &mut Trial) {
         }
         Verdict::Worse(why) => drop(app, t, kind, why, &change),
         Verdict::Unsure if last => {
-            let why = if size == 0 { "견줄 일이 모자라서" } else { "차이가 없어서" };
+            let why = if size == 0 { "비교할 작업이 부족해서" } else { "차이가 없어서" };
             if t.lever == Lever::Note {
                 return drop(app, t, kind, why, &change);
             }
             // 나빠지지 않은 코드는 남긴다. 몇 주 뒤에 되돌리면 그 위에 쌓인 고침과 부딪친다
             t.end(State::Kept, &format!("{why} ({change})"));
-            tell(s, t, &format!("plop 을 고친 뒤 견줘 봤는데 {why} 그대로 뒀어요. '{}'", t.say));
+            tell(s, t, &format!("plop 을 고친 뒤 비교해 봤는데 {why} 그대로 뒀어요. '{}'", t.say));
         }
         Verdict::Unsure => {}
     }

@@ -28,7 +28,7 @@ impl Home {
         home.git(&["init", "-q", "-b", "main"]);
         home.git(&["config", "user.name", "kim"]);
         home.git(&["config", "user.email", "kim@example.com"]);
-        home.git(&["config", "core.autocrlf", "false"]); // 윈도우용 Git 은 꺼내며 줄 끝을 바꾼다. 여기서는 글을 그대로 견준다
+        home.git(&["config", "core.autocrlf", "false"]); // 윈도우용 Git 은 꺼내며 줄 끝을 바꾼다. 여기서는 글을 그대로 비교한다
         for (name, text) in files {
             home.write(name, text);
         }
@@ -142,7 +142,7 @@ fn going_back_in_a_thread_takes_out_what_its_jobs_put_in() {
     assert!(home.read("README.md").contains("한 줄 더"));
     let (code, v) = d.ask("POST", &format!("/threads/{t}/rewind"), json!({"ask": id}));
     assert_eq!((code, &v["ok"], &v["undone"].as_array().map(Vec::len)), (200, &json!(true), &Some(1)), "{v}");
-    assert!(st(&v["say"]).ends_with("원본에 넣은 것 1곳을 되돌렸어요."), "{v}");
+    assert!(st(&v["say"]).ends_with("원본에 합친 내용 1곳을 되돌렸어요."), "{v}");
     assert_eq!(home.read("README.md"), README);
 }
 
@@ -162,10 +162,10 @@ fn what_the_user_was_editing_is_never_lost() {
     listen(&d);
     d.start();
     let j = d.until(id, "done");
-    assert!(j.s("summary").ends_with("원본에 합치지 않고 자리에 둠"), "{}", j.s("summary"));
+    assert!(j.s("summary").ends_with("원본에 합치지 않고 보관함"), "{}", j.s("summary"));
     assert_eq!(home.read("README.md"), mine, "묻기 앞에는 손대지 않는다");
     let a = card(&d, id).expect("묻는 카드");
-    assert!(a.s("why").contains("저장 안 한"), "{}", a.s("why"));
+    assert!(a.s("why").contains("저장하지 않은"), "{}", a.s("why"));
 
     // 허용하면 고치던 것을 남겨 둔 채 그 위에 합친다
     assert_eq!(d.ask("POST", &format!("/ask/{}", a.i("id")), json!({"allow": true})).0, 200);
@@ -296,7 +296,7 @@ fn a_folder_that_cannot_have_a_place_is_used_as_it_is() {
         assert_eq!(d.until(*id, "done").s("summary"), "했어요");
     });
     assert!(plain.join("made.txt").exists() && empty.join("made.txt").exists());
-    assert!(d.notes(ids[1]).contains("커밋이 아직 없어"));
+    assert!(d.notes(ids[1]).contains("아직 커밋이 없어"));
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn a_moved_branch_is_asked_about_and_can_wait() {
     d.start();
     d.until(id, "done");
     let a = card(&d, id).unwrap();
-    assert!(a.s("why").contains("다른 가지(feature)"));
+    assert!(a.s("why").contains("다른 브랜치(feature)"));
     // 나중에를 눌러도 고친 것은 자리에 있고, 원래 가지로 돌아온 뒤 합칠 수 있다
     d.ask("POST", &format!("/ask/{}", a.i("id")), json!({"allow": false}));
     assert_eq!(home.read("README.md"), README);

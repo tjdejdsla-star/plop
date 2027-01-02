@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 
 const KEY: &str = "queue_waits";
+pub const SAME_THREAD: &str = "같은 스레드 앞 일이 끝나면 시작";
 
 /// 까닭을 통째로 바꾼다. 달라졌으면 true.
 pub fn put(s: &Store, new: HashMap<i64, String>) -> bool {

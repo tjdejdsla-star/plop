@@ -45,14 +45,14 @@ pub fn of(id: i64, title: &str, path: &str, rep: &Value, pairs: &[Pair]) -> Show
         s.explain = Some(format!("/done/{id}/shots"));
         s.thumb = Some(format!("/done/{id}/thumb"));
     }
-    line_up(&mut s, id, title, main.as_ref(), &picked(id, rep));
+    line_up(&mut s, id, title, main.as_ref(), &picked(id, rep), pairs);
     s
 }
 
 /// 일 하나가 보여 줄 것. 결과 화면과 스레드의 카드가 같다.
 pub fn list(s: &Store, j: &Row, rep: &Value) -> Vec<Value> {
     let id = j.i("id");
-    let pairs = shots::of(s, &[id]).remove(&id).unwrap_or_default();
+    let pairs = shots::current(s, &[id]).remove(&id).unwrap_or_default();
     let mut all = of(id, j.s("title"), j.s("path"), rep, &pairs).show;
     if !pairs.is_empty() {
         all.retain(|x| x["url"] != format!("/done/{id}/explain")); // 전후 화면이 설명 그림을 대신한다
@@ -60,10 +60,18 @@ pub fn list(s: &Store, j: &Row, rep: &Value) -> Vec<Value> {
     all
 }
 
+fn proof(p: &Value) -> Value {
+    json!({"kind": "pair", "name": p["name"], "before": p["before"], "after": p["after"], "ratios": p["ratios"]})
+}
+
 /// 올리기를 여쭐 때 볼 것: 앱을 고친 전후 화면과 움직임.
 pub fn screens(s: &Store, j: &Row) -> Vec<Value> {
     let film = |v: &Value| v["kind"] == "video" && shots::is_film(st(&v["name"]));
-    list(s, j, &j.json("report")).into_iter().filter(|v| v["kind"] == "pair" || film(v)).collect()
+    let id = j.i("id");
+    let pairs = shots::current(s, &[id]).remove(&id).unwrap_or_default();
+    let shown = of(id, j.s("title"), j.s("path"), &j.json("report"), &pairs);
+    // 설치 확인에서는 원본 대신 확인 사진을 계속 쓴다.
+    shown.show.into_iter().filter(film).chain(shown.shots.iter().map(proof)).take(MAX).collect()
 }
 
 /// 결과 옆에 "결과이름-설명.svg"(또는 png) 로 둔 설명 그림.
@@ -88,7 +96,7 @@ pub fn item(f: &Found, url: &str, caption: &str) -> Value {
     let name = files::name(&f.path);
     let mut v = match f.kind {
         "html" => viewable::tag(json!({"kind": "page", "url": url})),
-        "text" => json!({"kind": "doc", "url": format!("{url}/doc")}),
+        "text" => json!({"kind": "doc", "url": format!("{url}/doc"), "name": name}),
         kind => viewable::tag(json!({"kind": kind, "url": url, "name": name})),
     };
     super::interaction::mark(f, &mut v);
@@ -100,10 +108,21 @@ pub fn item(f: &Found, url: &str, caption: &str) -> Value {
     v
 }
 
-fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[(Found, Value)]) {
-    s.show = picked.iter().map(|p| p.1.clone()).collect();
+fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[(Found, Value)], pairs: &[Pair]) {
+    // 대표 주소와 추가 주소가 같은 파일을 가리킬 때만 한 번 보여 준다.
+    s.show = picked
+        .iter()
+        .map(|(found, item)| {
+            let mut item = item.clone();
+            if main.is_some_and(|f| f.path == found.path) {
+                item["main"] = json!(true);
+            }
+            item
+        })
+        .collect();
     let doc = format!("/done/{id}/doc");
-    match main.filter(|m| !picked.iter().any(|p| p.0.path == m.path)) {
+    let front = main.filter(|m| !picked.iter().any(|p| p.0.path == m.path));
+    match front {
         // 결과물이 글 자체인 일이고 달리 보일 것이 없을 때만 글을 결과 자리에
         Some(f) if f.kind == "text" => {
             if picked.is_empty() && s.shots.is_empty() && has(&WRITING, title) {
@@ -115,7 +134,26 @@ fn line_up(s: &mut Shown, id: i64, title: &str, main: Option<&Found>, picked: &[
         Some(f) => s.show.insert(0, item(f, &format!("/jobs/{id}/file"), "")),
         None => {}
     }
-    s.show.extend(s.shots.iter().map(|p| json!({"kind": "pair", "name": p["name"], "before": p["before"], "after": p["after"], "ratios": p["ratios"]})));
+    // 작은 확인용 사진은 원본과 같은 화면일 때만 생략한다. 원래 주소와 전후 묶음은 바꾸지 않는다.
+    // 대표 글은 따로 기록하며 사진 앞에 한 칸을 차지하지 않는다.
+    let sources = front.filter(|m| m.kind != "text").into_iter().chain(picked.iter().map(|p| &p.0));
+    let photos: Vec<_> = sources.take(MAX).enumerate().filter(|(_, f)| f.kind == "image").collect();
+    for (pair, shot) in pairs.iter().zip(&s.shots) {
+        if pair.before.is_none() {
+            let twin = photos.iter().find(|(n, f)| {
+                let Some(item) = s.show.get(*n).filter(|it| it["kind"] == "image") else { return false };
+                let (Some(a), Some(b)) = (item["ratio"].as_f64(), shot["ratios"]["after"].as_f64()) else { return false };
+                (a - b).abs() <= 0.001 + a * 0.002 && super::duplicates::same(&f.path, &pair.after.path)
+            });
+            if let Some(&(n, _)) = twin {
+                let mut aliases = s.show[n]["same_proof"].take().as_array().cloned().unwrap_or_default();
+                aliases.push(shot["after"].clone());
+                s.show[n]["same_proof"] = Value::Array(aliases);
+                continue;
+            }
+        }
+        s.show.push(proof(shot));
+    }
     if let Some(d) = &s.diagram {
         s.show.push(json!({"kind": "image", "url": d, "caption": "한눈에 보기"}));
     }
@@ -213,7 +251,10 @@ mod tests {
         let s = of(6, "문서", "작업실/a.pdf", &rep, &[]);
         assert_eq!(
             s.show,
-            vec![json!({"kind": "pdf", "url": "/done/6/show/1", "name": "a.pdf", "caption": "표지"}), json!({"kind": "doc", "url": "/done/6/show/2/doc"})]
+            vec![
+                json!({"kind": "pdf", "url": "/done/6/show/1", "name": "a.pdf", "caption": "표지", "main": true}),
+                json!({"kind": "doc", "url": "/done/6/show/2/doc", "name":"b.md"})
+            ]
         );
         let mut d = json!({});
         s.put(&mut d);

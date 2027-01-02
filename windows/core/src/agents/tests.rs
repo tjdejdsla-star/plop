@@ -2,6 +2,7 @@ use super::*;
 use crate::http;
 use crate::permissions::{kinds::Kind, levels};
 use crate::store::{memory_store, NewAsk, NewJob};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// 문을 연 plop. 부른 쪽이 누구인지(사람의 프로그램인가 맡긴 일인가)까지 진짜처럼 가린다.
@@ -232,11 +233,34 @@ fn a_narrow_job_cannot_widen_itself_with_a_schedule() {
 fn a_job_can_tell_the_person_only_so_often() {
     let p = Open::new("agents-news");
     let job = p.job("긴 일", "app");
+    let named = Arc::new(parking_lot::Mutex::new(vec![]));
+    let ear = named.clone();
+    p.s().notify_fns.write().push(Arc::new(move |_, title, _, _| ear.lock().push(title.to_string())));
     for _ in 0..10 {
         p.tool(job, "plop_notify", json!({"text": "절반 했어요"})).unwrap();
     }
     assert_eq!(code(p.tool(job, "plop_notify", json!({"text": "또 알려요"}))), 403);
+    assert_eq!(*named.lock(), ["긴 일"; 10], "알림의 이름은 일의 이름이다");
     assert_eq!(code(p.tool(job, "plop_ask_thread", json!({"thread": 999, "question": "지금 어디까지 했나요?"}))), 404);
+}
+
+#[test]
+fn why_work_was_handed_over_is_for_the_screen_and_not_for_the_next_ai() {
+    let p = Open::new("agents-why");
+    let top = p.job("숙소 찾기", "app");
+    let thread = crate::threads::open(p.s(), None, "가을 여행");
+    crate::threads::attach(p.s(), "job", top, thread);
+    let out = p.tool(top, "plop_delegate", json!({"text": "취소 규정을 찾아 줘", "why": "취소가 되는 곳만 남기려고"})).unwrap();
+    let kid = p.s().job(int(&out["jobs"][0])).unwrap();
+    assert!(!kid.s("raw").contains("남기려고") && !kid.s("body").contains("남기려고"), "{}", kid.s("raw"));
+    let want = "'숙소 찾기'에서 맡겼어요\n맡긴 일: 취소 규정을 찾아 줘\n이유: 취소가 되는 곳만 남기려고 해요.";
+    assert_eq!(crate::threads::handed::of_job(p.s(), &kid).text, want);
+    let page = p.get(&format!("/threads/{thread}")).unwrap();
+    let mine: Vec<&str> = page["items"].as_array().unwrap().iter().filter(|i| i["who"] == "me").map(|i| st(&i["text"])).collect();
+    assert_eq!(mine.iter().filter(|t| t.contains("취소 규정")).collect::<Vec<_>>(), [&want], "스레드에는 한 번만 보인다");
+    let said = p.s().one("SELECT * FROM talk WHERE role='me' ORDER BY id DESC LIMIT 1", []).unwrap();
+    assert_eq!(p.s().talk_public(&said)["text"], want, "첫 화면의 대화도 같은 글이다");
+    assert_eq!(p.s().ask_job(Some(kid.i("id"))).unwrap()["asked"], "취소 규정을 찾아 줘", "카드의 맡긴 말");
 }
 
 #[test]
@@ -369,7 +393,11 @@ fn what_was_handed_down_at_the_end_comes_back_together() {
     let (top, near, far) = (p.job("큰 보고서", "app"), p.job("자료 찾기", "app"), p.job("남의 일", "app"));
     let thread = crate::threads::open(p.s(), None, "보고서");
     [top, near].iter().for_each(|j| crate::threads::attach(p.s(), "job", *j, thread));
-    ends(&p, top, &format!("맡기기: 표를 만들어 줘\n묻기: #{near} | 자료가 몇 개였나요?\n묻기: #{far} | 비밀이 무엇인가요?"));
+    ends(
+        &p,
+        top,
+        &format!("맡기기: 표를 만들어 줘 | 한눈에 견주려고\n묻기: #{near} | 자료가 몇 개였나요? | 빠진 것이 있는지 보려고\n묻기: #{far} | 비밀이 무엇인가요?"),
+    );
     let kids = || p.s().get(&format!("left:{top}"))["kids"].as_array().cloned().unwrap_or_default();
     let tick = || (super::PIECE.tick)(&p.app);
     tick();
@@ -379,6 +407,9 @@ fn what_was_handed_down_at_the_end_comes_back_together() {
     assert_eq!(kids().len(), 2);
     let asked = p.s().job(int(&kids()[1]["job"])).unwrap();
     assert!(asked.s("raw").contains("자료는 일곱 개예요.") && asked.s("raw").contains("아무것도 고치지 말고"), "{}", asked.s("raw"));
+    let shown = |n: usize| crate::threads::handed::of_job(p.s(), &p.s().job(int(&kids()[n]["job"])).unwrap()).text;
+    assert_eq!(shown(0), "'큰 보고서'에서 맡겼어요\n맡긴 일: 표를 만들어 줘\n이유: 한눈에 견주려고 해요.");
+    assert_eq!(shown(1), "'큰 보고서'에서 물었어요\n질문: 자료가 몇 개였나요?\n이유: 빠진 것이 있는지 보려고 해요.");
     p.s().update_job(int(&kids()[0]["job"]), json!({"status": "done", "result_text": "표를 만들었어요."}));
     tick();
     assert_eq!(p.s().job(top).unwrap().s("status"), "done", "하나라도 하는 중이면 기다린다");
@@ -387,5 +418,56 @@ fn what_was_handed_down_at_the_end_comes_back_together() {
     let j = p.s().job(top).unwrap();
     assert_eq!(j.s("status"), "queued");
     assert!(j.s("followup").contains("표를 만들었어요.") && j.s("followup").contains("자료가 몇 개였나요? (끝내지 못함)"), "{}", j.s("followup"));
+    assert_eq!(crate::threads::rounds::typed(p.s(), &j), "", "돌아온 결과는 사람이 한 말이 아니다");
+    assert_eq!(crate::store::plan_of(&j).last().unwrap()["t"], "맡긴 일의 결과를 받아 마무리하기");
     assert!(p.s().get(&format!("left:{top}")).is_null());
+}
+
+#[test]
+fn a_question_between_threads_keeps_its_words_and_shows_plain_ones() {
+    let p = Open::new("agents-passed");
+    let s = p.s();
+    let (asker, told) = (p.job("숙소 찾기", "app"), p.job("일정 초안", "app"));
+    let place = |job: i64| {
+        crate::threads::of(s, "job", job).unwrap_or_else(|| {
+            s.x("INSERT INTO threads(title,state,created,updated) SELECT title,'open',1,1 FROM jobs WHERE id=?", [job]);
+            let t = s.n("SELECT MAX(id) FROM threads", []);
+            s.x("INSERT INTO thread_items(thread,kind,ref,at) VALUES(?,'job',?,1)", [t, job]);
+            t
+        })
+    };
+    let (from, to) = (place(asker), place(told));
+    let question = format!("일 #{told} 의 day3_end 를 찾고 있어요. 셋째 날은 어디에서 끝나나요? tmp/trip-1b 에서 보고 짧게 답해 주세요.");
+    let answer = format!("항구예요.\n\n- 일 #{told} 의 tmp/trip-1b 를 보세요\n- day3_end 는 옛 값이에요");
+    let got = std::thread::scope(|scope| {
+        let call = scope.spawn(|| p.tool(asker, "plop_ask_thread", json!({"thread": to, "question": question})));
+        let reply = s.wait_for(10.0, || s.one("SELECT id FROM talk WHERE role='hub'", []).map(|r| r.i("id")));
+        s.set_talk(reply.unwrap(), &answer, true, false, None);
+        call.join().unwrap().unwrap()
+    });
+    assert_eq!(got["answer"], json!(answer), "물은 AI 는 원래 글을 받는다");
+    let kept = s.one("SELECT text FROM talk WHERE role='me'", []).unwrap();
+    assert_eq!(kept.s("text"), format!("[plop 일 #{asker} 이 묻는 말] {question}"));
+    let home = s.talk_list(10);
+    assert_eq!(home[0]["role"], "hub");
+    assert_eq!(home[1]["reply_from"]["title"], "일정 초안");
+    assert_eq!(s.talk_list(1)[0]["reply_from"]["text"], "항구예요.");
+    for suffix in ["", "?steps=3&cards=3"] {
+        let seen = p.get(&format!("/threads/{to}{suffix}")).unwrap();
+        let talk: Vec<_> = seen["items"].as_array().unwrap().iter().filter(|i| i["kind"] == "talk" && i["id"].is_number()).collect();
+        assert_eq!(talk.len(), 2, "{talk:?}");
+        assert_eq!((&talk[0]["who"], &talk[0]["from"]["thread"]), (&json!("plop"), &json!(from)));
+        assert_eq!(talk[0]["text"], "「숙소 찾기」에서 물었어요\n셋째 날은 어디에서 끝나나요?");
+        assert_eq!(talk[1]["text"], "「일정 초안」에서 답했어요\n항구예요.");
+        assert_eq!(talk[1]["reply_from"]["thread"], to);
+        assert_eq!(seen["last"], "「일정 초안」에서 답했어요 항구예요.");
+        let all = json!([talk, home, p.get("/threads").unwrap()]).to_string();
+        assert!(!all.contains("day3_end") && !all.contains("trip-1b") && !all.contains("묻는 말"), "{all}");
+    }
+    let found = p.get("/find?where=talk&q=day3_end").unwrap();
+    assert_eq!(found["items"][0]["role"], "hub");
+    assert_eq!(found["items"][1]["role"], "hub");
+    assert!(!found["items"].to_string().contains("day3_end"));
+    let context = crate::threads::card::context(s, to, &[]);
+    assert!(context.contains("day3_end"), "{context}");
 }

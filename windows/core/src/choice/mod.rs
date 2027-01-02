@@ -1,7 +1,8 @@
 //! 고르는 카드. 일하던 AI 가 갈림길에서 물음 한 줄과 보기 2~4개를 내면 확인 카드(asks, 종류 "고르기") 한 장이 된다.
-//! 일은 멈추지 않는다: 추천안대로 해 두고, 되돌릴 수 없는 것(hold)만 남긴 채 이어 간다. 답이 오면 그 일에 잇는다.
+//! 선택 사항은 추천대로 진행하고 필수 질문은 답을 받은 뒤 이어 간다.
 mod carry;
 pub mod pics;
+mod required;
 mod routes;
 
 use crate::lastask;
@@ -11,7 +12,8 @@ use crate::threads::text::rx;
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub use carry::{carry_on, lead, question, said_in_thread};
+pub use carry::{carry_on, is_active, keep, lead, open_in, question, said_in_thread};
+pub use required::{asked, direct, exact, reading, required, settle, visible, waiting_for_reply};
 pub use routes::answer_card;
 
 pub const PIECE: Piece = Piece { name: "choice", routes: routes::add, finished: carry::finished, every: 60, tick: carry::tick, ..Piece::NONE };
@@ -25,6 +27,8 @@ const DROPPED: &str = "답이 없어 내렸어요";
 /// 이만큼 답이 없으면 내려간다(추천대로 둔 채).
 const TTL: f64 = 3.0 * 86400.0;
 const MAX_OPTIONS: usize = 4;
+/// 대화 AI 가 말을 읽고 받은 답(by)
+pub const TALK: &str = "talk";
 
 // 부탁한 일을 미루거나 그만두는 보기
 rx!(PUT_OFF, r"^(?:나중에|다음에|미루|보류|그만|취소|중단|안\s*(?:할|하))");
@@ -81,7 +85,7 @@ type Clean = (String, Vec<Value>, usize, String);
 fn clean(d: &Question<'_>) -> Result<Clean, String> {
     let mut q = plain(d.q, 80);
     if q.is_empty() {
-        return Err("q(물음 한 줄)가 비었어요.".into());
+        return Err("q(질문 한 줄)가 비었어요.".into());
     }
     let mut options: Vec<Value> = vec![];
     for o in d.options.as_array().into_iter().flatten() {
@@ -110,6 +114,21 @@ fn clean(d: &Question<'_>) -> Result<Clean, String> {
         q = format!("{}?", q.trim_end_matches('.'));
     }
     Ok((q, options, rec, plain(d.why, 120)))
+}
+
+/// 암호나 인증 번호 등은 도구 허락으로 대신할 수 없다. 사용자에게 직접 끝냈는지 묻고 답을 일에 잇는다.
+pub fn personal(s: &Store, j: &Row, what: &str) -> String {
+    let d = json!({
+        "q": format!("{} · 직접 마치셨나요?", head(what, 100)),
+        "options": [{"label": "직접 했어요", "does": "현재 화면을 확인하고 이어 가요."},
+                    {"label": "건너뛰기", "does": "이 단계는 실행하지 않아요."}],
+        "why": "비밀번호와 인증 번호는 앱이나 사이트에서 직접 입력해 주세요.", "hold": true
+    });
+    if j.s("status") == "running" && j.s("kind") != "review" && create(s, j.i("id"), &Question::of(&d, "personal")).is_ok() {
+        "사용자에게 직접 마쳤는지 물었다. 대신 실행하거나 비밀을 요청하지 않는다. 답이 오면 화면을 확인한 뒤 이어 간다.".into()
+    } else {
+        "직접 해야 하는 작업이다. 대신 실행하지 않는다.".into()
+    }
 }
 
 /// 카드 한 장을 낸다. 같은 일에 같은 물음이 떠 있으면 그 번호를 준다.
@@ -146,7 +165,7 @@ pub fn create(s: &Store, job: i64, d: &Question<'_>) -> Result<i64, String> {
         from: s.job(job).map_or("plop".into(), |j| j.s("title").to_string()),
         job: Some(job),
         blocking: false,
-        timeout: Some(TTL),
+        timeout: (faced || !d.hold).then_some(TTL),
         why: (!why.is_empty()).then_some(why),
         more,
         ..NewAsk::default()
@@ -222,6 +241,11 @@ pub enum Reply<'a> {
 
 /// 답을 적는다. 이미 닫힌 카드면 false.
 pub fn answer(s: &Store, id: i64, reply: &Reply<'_>, by: &str) -> bool {
+    answer_with(s, id, reply, by, "")
+}
+
+/// said: 대화로 답했을 때 그 말 전체. 답과 함께 한 말을 일이 알게 한다.
+fn answer_with(s: &Store, id: i64, reply: &Reply<'_>, by: &str, said: &str) -> bool {
     let label;
     let job;
     {
@@ -237,11 +261,24 @@ pub fn answer(s: &Store, id: i64, reply: &Reply<'_>, by: &str) -> bool {
             }
             Reply::Words(w) => {
                 label = plain(&json!(w), 500);
+                if !visible(&label) {
+                    return false;
+                }
                 m["words"] = json!(label);
             }
         }
+        if visible(said) {
+            m["said"] = json!(plain(&json!(said), 1000));
+        }
         if by == "thread" {
-            m["carried"] = json!(now()); // 줄에 쓴 말은 그 말로 새 일이 이어 가므로 옛 일에 또 잇지 않는다
+            m["carried"] = json!(now()); // 줄에서 이어 시킨 말에는 이미 물음과 답이 들어 있다
+        } else if let Some(j) = job.filter(|_| required(&m)).and_then(|j| s.job(j)).filter(|j| matches!(j.s("status"), "running" | "queued")) {
+            // 일꾼이 다시 자리를 잡기 전에 물음과 답을 함께 저장한다.
+            let words = carry::followup_text(&m);
+            let prior = j.s("followup");
+            let follow = if prior.is_empty() { words } else { format!("{prior}\n\n{words}") };
+            s.update_job_quiet(j.i("id"), json!({"followup": follow}));
+            m["carried"] = json!(now());
         }
         let note: String = label.chars().take(200).collect();
         s.x("UPDATE asks SET status='answered', note=?, decided=?, more=? WHERE id=?", (note, now(), m.to_string(), id));
@@ -362,11 +399,19 @@ pub fn pending_for(s: &Store, jobs: &[i64]) -> Vec<Row> {
 /// 스레드에 남는 "물음 · 고른 것" 줄. 사람이 고른 것만 내 말(pick)로 보이고, 답이 없어 내려간 것은 추천대로 뒀다고 적는다.
 /// 스레드에 글로 답한 것은 그 글이 이미 보이고, 멈춘 일의 카드는 아무것도 고르지 않은 것이라 뺀다.
 pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
-    let closed = |j| s.q("SELECT * FROM asks WHERE kind=? AND job_id=? AND status IN ('answered','expired')", (KIND, j));
+    let closed = |j| {
+        s.q(
+            "SELECT a.*, COALESCE(NULLIF(j.parent,0),a.job_id) AS top_job FROM asks a LEFT JOIN jobs j ON j.id=a.job_id
+         WHERE a.kind=? AND a.job_id=? AND a.status IN ('answered','expired')",
+            (KIND, j),
+        )
+    };
     let line = |a: Row| {
         let m = a.json("more");
         let label = m["picked"].as_u64().map(|i| st(&m["options"][i as usize]["label"]).to_string());
-        let chose = json!(label);
+        // 대화로 한 답은 내 말이 이미 위에 있어, 무엇으로 정했는지만 한 줄로 남긴다
+        let told = (m["by"] == TALK).then(|| plain(&m["words"], 40)).filter(|w| !w.is_empty());
+        let chose = json!(label.clone().or(told));
         let (got, pick) = match label {
             Some(l) => (l.clone(), format!("{l} 선택")),
             None if a.s("status") == "answered" => (plain(&m["words"], 40), plain(&m["words"], 40)),
@@ -374,7 +419,13 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
         };
         let q = plain(&m["say"], 28);
         let at = a.of("decided").unwrap_or_else(|| a.f("created"));
-        json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "chose": chose, "at": at, "ref": format!("ask:{}", a.i("id"))})
+        let mut item =
+            json!({"kind": "answer", "t": format!("{q} · {got}"), "q": q, "pick": pick, "chose": chose, "at": at, "ref": format!("ask:{}", a.i("id"))});
+        // 필수 답을 받고 이어 간 차례는 답을 기다리며 나눈 대화와 답 뒤에 놓는다.
+        if required(&m) && a.s("status") == "answered" {
+            item["amends"] = json!(a.i("top_job"));
+        }
+        item
     };
     let shown = |a: &Row| is_choice(a) && a.json("more")["auto"] != true && a.json("more")["by"] != "thread" && a.s("note") != STOPPED;
     jobs.iter().flat_map(closed).filter(shown).map(line).collect()
@@ -382,11 +433,14 @@ pub fn lines(s: &Store, jobs: &[i64]) -> Vec<Value> {
 
 /// 추천이 없는 카드인가: 답이 없을 때 추천대로 두었다고 하지 않는다.
 fn no_advice(m: &Value) -> bool {
-    !m["race"].is_null() || !m["then"].is_null()
+    m["via"] == "personal" || !m["race"].is_null() || !m["then"].is_null()
 }
 
 /// 답 없이 내리는 카드에 남기는 말.
 fn unpicked(m: &Value) -> &'static str {
+    if m["hold"] == true {
+        return DROPPED;
+    }
     match (m["race"].is_null(), m["then"].is_null()) {
         (false, _) => UNPICKED,
         (_, false) => DROPPED,

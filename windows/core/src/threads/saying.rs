@@ -48,7 +48,27 @@ fn pics(items: Vec<Value>) -> Value {
 
 /// 볼 것 한 칸 → 그림 한 칸.
 fn pic(s: &Value, name: &str, say: &str) -> Value {
-    let name = [name, st(&s["caption"]), st(&s["title"])].into_iter().find(|n| !n.is_empty()).unwrap_or("");
+    let caption = st(&s["caption"]).trim();
+    let generic = |t: &str| {
+        matches!(
+            t,
+            "" | "확인 카드"
+                | "확인 화면"
+                | "사진"
+                | "그림"
+                | "화면"
+                | "첫 화면"
+                | "첫화면"
+                | "미리보기"
+                | "미리 보기"
+                | "시험 화면"
+                | "테스트 화면"
+                | "시안"
+                | "결과물"
+        )
+    };
+    // 내용이 담긴 설명을 ‘사진’, ‘확인 카드’ 같은 짧은 대체 문구가 덮지 않게 한다.
+    let name = if generic(name) && !generic(caption) { caption } else { [name, caption, st(&s["title"])].into_iter().find(|n| !n.is_empty()).unwrap_or("") };
     let ratio = if s["ratio"].is_null() && s["kind"] == "page" { json!(crate::choice::pics::PAGE) } else { s["ratio"].clone() };
     let word = if ["전", "후"].contains(&name) { name } else { "" };
     let mut out = json!({"kind": s["kind"], "url": s["url"], "thumb": s["thumb"], "ratio": ratio, "name": name, "say": say, "word": word});
@@ -202,6 +222,24 @@ pub(super) fn past_comparisons(card: &mut Map<String, Value>) {
 
 /// 결과 카드에 결론(head)과 그 아래 놓을 글과 그림(blocks)을 넣는다. card 에는 head, points, missed, show 가 있다.
 pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value) {
+    // 이전 판의 카드에는 축소본만 저장돼 있을 수 있다. 지금도 확인한 같은 주소만 원본으로 대체한다.
+    if show.iter().any(|v| v["same_proof"].is_array()) {
+        if let Some(items) = card.get_mut("show").and_then(Value::as_array_mut) {
+            let mut urls: Vec<_> = items.iter().filter(|v| v["kind"] == "image").map(|v| v["url"].clone()).collect();
+            items.retain_mut(|item| {
+                if item["kind"] != "pair" || truthy(&item["before"]) {
+                    return true;
+                }
+                let Some(source) = show.iter().find(|v| v["same_proof"].as_array().is_some_and(|a| a.contains(&item["after"]))) else { return true };
+                if urls.contains(&source["url"]) {
+                    return false;
+                }
+                urls.push(source["url"].clone());
+                *item = source.clone();
+                true
+            });
+        }
+    }
     let text = body(j.s("result_text"));
     let used = RefCell::new(vec![]);
     let at = place(rep, show);
@@ -272,7 +310,7 @@ pub fn tell(j: &Row, card: &mut Map<String, Value>, show: &[Value], rep: &Value)
 fn drop_file(card: &mut Map<String, Value>, path: &str, own: &Value) {
     let name = nfc(super::show::base_name(path));
     if let Some(files) = card.get_mut("files").and_then(Value::as_array_mut) {
-        files.retain(|f| f["name"] != *name && f["url"] != own["url"]);
+        files.retain(|f| if truthy(&f["url"]) { f["url"] != own["url"] } else { f["name"] != *name });
     }
 }
 
@@ -463,6 +501,70 @@ mod tests {
         let card = told("", json!({"head": "고쳤어요", "show": [pic("전 설정"), pic("후 설정"), set("설정"), set("홈")]}));
         let got: Vec<&str> = card["blocks"].as_array().unwrap().iter().map(|b| if b["t"] == "h" { st(&b["text"]) } else { st(&b["look"]) }).collect();
         assert_eq!(got, ["설정", "pair", "홈", "pair"]);
+    }
+
+    #[test]
+    fn showing_one_file_keeps_other_urls_with_the_same_name() {
+        let other = json!({"name":"안내.png","url":"/done/5/show/1"});
+        let own = json!({"name":"안내.png","url":"/jobs/5/file"});
+        let mut card = Map::from_iter([("files".into(), json!([own, other]))]);
+        drop_file(&mut card, "안내.png", &own);
+        assert_eq!(card["files"], json!([other]));
+    }
+
+    #[test]
+    fn a_reduced_proof_is_not_a_second_picture_and_generic_alt_does_not_replace_the_caption() {
+        let room = files::tests::room();
+        let app = room.app();
+        let path = "작업실/drafts/첫화면.png";
+        let original = image::RgbImage::from_fn(320, 640, |x, y| {
+            image::Rgb(if (80..240).contains(&x) && (152..504).contains(&y) { [96, 96, 96] } else { [248, 248, 248] })
+        });
+        original.save(room.join(path)).unwrap();
+        let rep = json!({"show_files":[{"path":path,"caption":"소리와 진동 비교 화면"}]});
+        let id = app.store.ins(
+            "INSERT INTO jobs(title,status,path,result_text,report) VALUES('버튼 소리와 진동','done','',?,?)",
+            (format!("[보고]\n비교 화면을 만들었어요.\n\n![확인 카드 | 아이폰 시험 화면]({path})\n\n세 가지를 눌러 보세요."), rep.to_string()),
+        );
+        let j = app.store.job(id).unwrap();
+        let thumb = "작업실/drafts/확인용.jpg";
+        let small = image::imageops::resize(&original, 160, 320, image::imageops::FilterType::Triangle);
+        small.save(room.join(thumb)).unwrap();
+        let proof = crate::result::shots::Pair { name: "확인 카드".into(), before: None, after: files::seen(thumb).unwrap() };
+        let show = crate::result::show::of(id, "", "", &rep, std::slice::from_ref(&proof));
+        assert_eq!(show.show.len(), 1, "{:?}", show.show);
+        // 글이 대표 파일이면 기록으로 빠져서 원본 사진이 맨 앞이다.
+        let doc = "작업실/drafts/기록.txt";
+        std::fs::write(room.join(doc), "결과를 남겨요.").unwrap();
+        let with_log = crate::result::show::of(id, "", doc, &rep, std::slice::from_ref(&proof));
+        assert!(with_log.log.is_some());
+        assert_eq!(with_log.show, show.show);
+        let old = json!({"kind":"pair","name":"확인 카드","after":show.shots[0]["after"]});
+        for saved in [json!([old]), json!([show.show[0], old]), json!(show.show)] {
+            let mut card = Map::from_iter([("show".to_string(), saved)]);
+            tell(&j, &mut card, &show.show, &rep);
+            let photos =
+                card["blocks"].as_array().unwrap().iter().filter(|x| x["t"] == "pics").flat_map(|x| x["items"].as_array().unwrap()).collect::<Vec<_>>();
+            assert_eq!(photos.len(), 1, "{card:?}");
+            assert_eq!(photos[0]["url"], format!("/done/{id}/show/0"));
+            assert_eq!(photos[0]["name"], "소리와 진동 비교 화면");
+            assert_eq!(photos[0]["say"], "아이폰 시험 화면");
+            assert_eq!(pic(&show.show[0], "전", "")["word"], "전");
+            assert_eq!(pic(&show.show[0], "소리만 듣기", "")["name"], "소리만 듣기");
+        }
+        let mut both = proof;
+        both.before = files::seen(path);
+        assert_eq!(crate::result::show::of(id, "", "", &rep, &[both]).show.len(), 2);
+        let other = "작업실/drafts/표시가바뀜.jpg";
+        let mut changed = small;
+        for x in 112..119 {
+            for y in 125..132 {
+                changed.put_pixel(x, y, image::Rgb([255, 190, 0]));
+            }
+        }
+        changed.save(room.join(other)).unwrap();
+        let next = crate::result::shots::Pair { name: "확인 카드".into(), before: None, after: files::seen(other).unwrap() };
+        assert_eq!(crate::result::show::of(id, "", "", &rep, &[next]).show.len(), 2);
     }
 
     #[test]

@@ -38,7 +38,7 @@ fn waiting_words_are_put_in_order_once() {
     let said = arrange(&s, waiting(&s));
     assert_eq!(states(&s), ["wait", "wait", "merged", "skipped"]);
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines[0], "한도가 풀려서 기다리던 말 4개를 2묶음으로 정리했어요. 이 순서로 차례로 할게요.");
+    assert_eq!(lines[0], "한도가 풀려서 대기 중이던 메시지 4개를 2묶음으로 정리했어요. 이 순서대로 할게요.");
     assert_eq!(lines[1..3], ["1. 「링크 요약해 줘」", "2. 「앱 화면 만들어 줘」"]);
     assert!(lines[4].starts_with("때가 지난 말 1개는 건너뛰었어요: 「10분 뒤 알려 줘」."), "{said}");
     assert!(waiting(&s).iter().all(|r| r.b("batch")));

@@ -65,7 +65,7 @@ pub fn begin(app: &A, d: &Value) -> Result<Value, Trouble> {
     let label = book::label(&d["label"])?;
     let client = client(&d["desktop"])?;
     let door = TcpListener::bind(("127.0.0.1", 0)).and_then(|l| l.set_nonblocking(true).map(|()| l));
-    let door = door.map_err(|_| Trouble::new(pc!("로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요.")))?;
+    let door = door.map_err(|_| Trouble::new(pc!("이 PC 에서 로그인 응답을 받을 준비를 하지 못했어요. 방화벽이나 백신을 확인해 주세요.")))?;
     let port = door.local_addr().map(|a| a.port()).unwrap_or_default();
     cancel(app);
     let flow = Arc::new(Flow {
@@ -267,7 +267,7 @@ fn finish(app: &A, f: &Arc<Flow>, code: &str) -> Result<(&'static str, String), 
         _ if part && only_mail => ("partial", "Drive는 허용하지 않아 메일만 연결했어요.".into()),
         _ if part => ("partial", "메일은 허용하지 않아 Drive만 연결했어요.".into()),
         Some(true) => ("done", "Google 계정을 다시 연결했어요.".into()),
-        Some(false) => ("again", "이미 연결된 계정이라 새로 고쳤어요. 다른 계정을 더하려면 Google 화면에서 '다른 계정 사용'을 고르세요.".into()),
+        Some(false) => ("again", "이미 연결된 계정이라 새로 고쳤어요. 다른 계정을 추가하려면 Google 화면에서 '다른 계정 사용'을 고르세요.".into()),
         None => ("done", "Google 계정을 연결했어요.".into()),
     })
 }

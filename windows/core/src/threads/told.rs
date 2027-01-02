@@ -27,7 +27,7 @@ pub fn card(app: &A, job: i64) -> Option<Value> {
         return None;
     }
     let (rep, summary) = (report(&j), j.s("summary"));
-    let list = crate::result::show::list(s, &j, &rep);
+    let mut list = crate::result::show::list(s, &j, &rep);
     let shown = show::for_card(&list);
     let mut out = Map::from_iter([
         ("job".to_string(), json!(job)),
@@ -39,6 +39,7 @@ pub fn card(app: &A, job: i64) -> Option<Value> {
     ]);
     once(&mut out, j.s("title"));
     out.entry("head").or_insert_with(|| json!("끝났어요."));
+    drafts::attach(s, &j, &mut out, &mut list);
     saying::tell(&j, &mut out, &list, &rep);
     out.retain(|_, v| truthy(v));
     Some(Value::Object(out))
@@ -71,13 +72,19 @@ fn spoke(s: &Store, thread: i64, from: f64, to: f64) -> bool {
 fn before(s: &Store, h: &History, j: &Row, r: &Round, end: f64) -> Option<Value> {
     let id = j.i("id");
     let done = h.done.get(&id).into_iter().flatten().find(|d| d.f("at") == end);
-    let snap = done.map(|d| s.get(&format!("{SNAP}{}", d.i("id")))).unwrap_or_default();
+    let mut snap = done.map(|d| s.get(&format!("{SNAP}{}", d.i("id")))).unwrap_or_default();
+    if let Some(row) = done {
+        super::stale::prepare(s, row, &mut snap);
+    }
     let head = Some(st(&snap["head"])).filter(|h| !h.is_empty()).unwrap_or_else(|| r.sum.split(" · ").next().unwrap_or(""));
     let head = cut(&one_line(head), 200);
     if head.is_empty() {
         return None;
     }
     let mut card = json!({"job": id, "round": r.i, "head": head, "points": points(&snap, &head), "show": show::for_card(snap["show"].as_array().map_or(&[], Vec::as_slice))});
+    card["drafts"] = snap["drafts"].clone();
+    card["files"] = snap["files"].clone();
+    drafts::pin(&mut card);
     card.as_object_mut()?.retain(|_, v| truthy(v));
     let mut it = row("done", end, j);
     (it["text"], it["ok"], it["path"], it["round"], it["card"]) = (json!(head), json!(true), json!(""), json!(r.i), card);
@@ -89,9 +96,9 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
     let keys: Vec<String> = jobs.iter().map(|j| format!("drafts:{}", j.i("id"))).collect();
     let recs = kv_many(s, &keys);
     let one = |j: &&Row| {
-        let (name, at, n) = drafts::chosen(recs.get(&format!("drafts:{}", j.i("id")))?)?;
+        let drafts::Chosen { name, at, what } = drafts::chosen(recs.get(&format!("drafts:{}", j.i("id")))?)?;
         let mut it = row("ask", at, j);
-        (it["id"], it["kind"], it["what"]) = (json!(0), json!(drafts::PICK_TITLE), json!(drafts::ask_text(n)));
+        (it["id"], it["kind"], it["what"]) = (json!(0), json!(drafts::PICK_TITLE), json!(what));
         (it["state"], it["note"], it["pick"]) = (json!("answered"), json!(""), json!(name));
         it["chose"] = json!(true);
         Some(it)
@@ -104,7 +111,7 @@ pub fn choose(it: &mut Value, ask: &Row) {
     if it["state"] == "answered" {
         it["pick"] = json!(choice::picked(ask));
         if let Some(q) = ask.json("more")["say"].as_str().filter(|q| !q.is_empty()) {
-            it["what"] = json!(cut(&one_line(q), 300)); // 묻는 동안의 what 은 보기까지 이은 글이라, 답한 뒤에는 물음만
+            it["what"] = json!(cut(&one_line(q), 300)); // 묻는 동안의 what 은 보기까지 이은 글이라, 답한 뒤에는 질문만
         }
         it["chose"] = json!(ask.json("more")["picked"].is_u64()); // 글로 한 답은 내 말이다
     } else if choice::is_choice(ask) {

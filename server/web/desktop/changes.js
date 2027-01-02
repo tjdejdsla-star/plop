@@ -44,8 +44,8 @@ async function careDo(name,path,body={},said=''){
  refresh(true)
 }
 const prMark=v=>v.state==='merged'?ic('check'):v.state==='closed'?mark('wait'):v.checks==='fail'?mark('me'):v.checks==='running'?mark('run'):ic('check');
-const prWord=v=>v.back?.merged?'되돌렸어요':({merged:'합쳤어요',closed:'닫았어요'})[v.state]||({fail:'검사가 실패했어요',running:'검사가 돌고 있어요'})[v.checks]||(v.behind?'올리지 않은 고침이 있어요':v.mergeable===false?'겹친 곳이 있어요':v.review==='changes'?'고쳐 달라는 의견이 있어요':'합칠 수 있어요');
-const autoSay=a=>a?.merge&&a?.fix?'저절로 고치고 합쳐요':a?.merge?'통과하면 합쳐요':a?.fix?'실패하면 고쳐요':'';
+const prWord=v=>v.back?.merged?'되돌렸어요':({merged:'합쳤어요',closed:'닫았어요'})[v.state]||({fail:'검사가 실패했어요',running:'검사가 진행 중이에요'})[v.checks]||(v.behind?'올리지 않은 변경 내용이 있어요':v.mergeable===false?'충돌이 있어요':v.review==='changes'?'고쳐 달라는 의견이 있어요':'합칠 수 있어요');
+const autoSay=a=>a?.merge&&a?.fix?'자동으로 고치고 합쳐요':a?.merge?'통과하면 합쳐요':a?.fix?'실패하면 고쳐요':'';
 function prMenu(n){
  const v=care.prs.find(v=>v.number===n);if(!v)return;
  const auto=(k,label)=>`<div class="setting"><span>${label}</span><button type="button" class="flip" role="switch" data-do="pr-auto" data-k="${k}" aria-checked="${!!v.auto?.[k]}" aria-label="${label}"><i></i></button></div>`;
@@ -54,7 +54,7 @@ function prMenu(n){
 function prBlock(v){
  const open=v.state==='open',off=care.busy?' disabled':'',press=(a,label,cls)=>btn('pr-'+a,label,care.busy===a?mark('run')+esc(label):esc(label),cls,{focus:'pr-'+a},off);
  const main=v.back?.merged?'':v.state==='merged'?press('revert','되돌리기','soft'):!open?'':
-  v.behind?press('push','고친 것 올리기','primary'):v.checks==='fail'?press('rerun','다시 돌리기','soft')+press('fix','고쳐서 올리기','primary'):v.checks==='running'||v.mergeable===false?'':press('merge','합치기','primary');
+  v.behind?press('push','변경 내용 올리기','primary'):v.checks==='fail'?press('rerun','다시 실행하기','soft')+press('fix','고쳐서 올리기','primary'):v.checks==='running'||v.mergeable===false?'':press('merge','합치기','primary');
  return `<section class="pr"><div class="pr-top">${prMark(v)}<span class="grow"><b>${prWord(v)}</b><small>${esc(['PR #'+v.number,v.say,open&&autoSay(v.auto)].filter(Boolean).join(' · '))}</small></span>${main}${icon('pr-menu','더 보기','more',{n:v.number,focus:'pr-menu'})}</div>
   ${open&&v.checks==='fail'&&v.why?`<p class="pr-why">${esc(v.why)}</p>`:''}</section>`
 }
@@ -67,7 +67,7 @@ function talkBlock(){
 function fileChanges(files,mini=false){
  return files.map((f,i)=>{
   const on=!mini&&X.file===String(i),name=f.path.split('/').pop(),n=mini?0:notesOf(f).length;
-  return btn('change',f.path,`${ic(isChecked(i)?'checked':'doc')}<span class="grow"><b class="truncate">${esc(mini?name:f.path)}</b>${mini?'':f.say||care.told==='ask'?`<span class="say">${esc(f.say||'살펴보는 중')}</span>`:''}</span>
+  return btn('change',f.path,`${ic(isChecked(i)?'checked':'doc')}<span class="grow"><b class="truncate">${esc(mini?name:f.path)}</b>${mini?'':f.say||care.told==='ask'?`<span class="say">${esc(f.say||'확인하는 중')}</span>`:''}</span>
   ${n?`<small class="memos">메모 ${n}</small>`:''}<small>+${+f.add||0}　−${+f.del||0}</small>${mini?'':ic('chev')}`,'change '+(on?'chosen':''),{i,focus:'change'+i},mini?'':`aria-expanded="${on}"`)+(on?fileBody(f,i):'')
  }).join('')
 }
@@ -86,7 +86,7 @@ function fileBody(f,i){
  }).join('');
  const alt=f.kind==='image'?`<div class="compare-images">${['before','after'].map(side=>`<img alt="${side==='before'?'수정 전':'수정 후'}" src="${esc(API+'/jobs/'+X.job+'/diff/img?'+new URLSearchParams({path:f.path,side}))}">`).join('')}</div>`:'';
  return `<div class="file-open"><div class="file-acts">${patch&&!cut?btn('checked',isChecked(i)?'확인 취소':'확인',ic(isChecked(i)?'checked':'check')+(isChecked(i)?'확인함':'확인'),'text '+(isChecked(i)?'chosen':''),{i}):''}<span class="grow"></span>${textBtn('file-back','이 파일 되돌리기','',{i})}</div>
- ${cut?'<p class="error">큰 파일 · 일부만 표시</p>':''}${alt||(diff?`<div class="diff">${diff}</div>`:empty('줄마다 견줄 것이 없어요'))}</div>`
+ ${cut?'<p class="error">큰 파일 · 일부만 표시</p>':''}${alt||(diff?`<div class="diff">${diff}</div>`:empty('줄 단위로 비교할 내용이 없어요'))}</div>`
 }
 function showChanges(){
  if(X.diffError)return empty('바뀐 것을 불러오지 못했어요','',textBtn('reload-panel','다시 불러오기'));
@@ -128,20 +128,20 @@ async function changeDo(a,d){
  }
  if(a==='file-back'){
   const one=files[+d.i];
-  askFirst('이 파일을 되돌릴까요?',one.path+' 을 고치기 전으로 돌려요.','되돌리기',async()=>{
+  askFirst('이 파일을 되돌릴까요?',one.path+' 을 수정 전으로 되돌려요.','되돌리기',async()=>{
    try{await post('/site/'+id+'/revert-file',{path:one.path,confirm:true},60000);message('되돌렸어요');X.file='';await loadPanel(true);refresh(true)}
    catch(e){message(failure(e,'되돌리지 못했어요'))}
   });return
  }
  if(a==='pr-all'){care.all=true;redrawChanges()}
  if(a==='pr-fix')await careDo('fix','/fix');
- if(a==='pr-rerun')await careDo('rerun','/rerun',{confirm:true},'검사를 다시 돌리고 있어요');
- if(a==='pr-push')await careDo('push','',{confirm:true},'고친 것을 올렸어요');
+ if(a==='pr-rerun')await careDo('rerun','/rerun',{confirm:true},'검사를 다시 실행하고 있어요');
+ if(a==='pr-push')await careDo('push','',{confirm:true},'변경 내용을 올렸어요');
  if(a==='pr-take')await careDo('take','/take',{ids:d.id.split(',')});
  if(a==='pr-auto'){const v=care.prs[0];await careDo('auto','/auto',{[d.k]:!v?.auto?.[d.k]},v?.auto?.[d.k]?'껐어요':'켰어요')}
  if(a==='pr-menu')prMenu(+d.n);
  if(a==='pr-open')window.open(/^https:/.test(d.url)?d.url:'about:blank','_blank','noopener');
- if(a==='pr-merge')askFirst('GitHub에서 합칠까요?','PR 이 원본에 들어가요. 합친 뒤에도 되돌릴 수 있어요.','합치기',()=>careDo('merge','/merge',{confirm:true},'합쳤어요'));
+ if(a==='pr-merge')askFirst('GitHub에서 합칠까요?','PR을 원본에 합쳐요. 합친 뒤에도 되돌릴 수 있어요.','합치기',()=>careDo('merge','/merge',{confirm:true},'합쳤어요'));
  if(a==='pr-revert')askFirst('합친 것을 되돌릴까요?','되돌리는 PR 을 만들어 바로 합쳐요.','되돌리기',()=>careDo('revert','/revert',{confirm:true}))
 }
 /* 작성칸의 + : GitHub 에 로그인돼 있으면 파일과 이슈·PR 가운데 고른다 */

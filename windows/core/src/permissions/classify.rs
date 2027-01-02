@@ -35,6 +35,12 @@ pub fn shell_of(tool: &str, input: &Value) -> Option<Shell> {
 
 /// 명령 하나. 우리 조사 도구를 부르면 그 말을 빼고 남는 것과 웹 찾기 가운데 더 조심스러운 쪽으로 본다.
 fn run(d: &Desk, sh: Shell, line: &str) -> Found {
+    // 긴 본문까지 명령으로 검사하기 전에, 전체가 고정된 글 한 건인지 먼저 확인한다.
+    if sh == Shell::Bash && d.close.is_some() {
+        if let Some(found) = super::flow::note_target(line).and_then(|path| note(d, path)) {
+            return found;
+        }
+    }
     // cmd 는 작은따옴표를 따옴표로 보지 않아 인자의 끝을 믿을 수 없다
     let Some(rest) = (sh != Shell::Cmd).then_some(line).and_then(seek::without) else { return command::classify(d, sh, line) };
     let found = command::classify(d, sh, &rest);
@@ -69,7 +75,7 @@ fn guarded(d: &Desk, raw: &str, at: Option<&Spot>) -> Option<Kind> {
     if KEYBOX.is_match(raw) || KEYBOX.is_match(shown) {
         return Some(Kind::Keybox);
     }
-    if if d.close.is_some() { look::hides(g, raw, at.map(std::slice::from_ref)) } else { secret(raw) || secret(shown) } {
+    if if d.close.is_some() { look::protected_at(d, raw, at) } else { secret(raw) || secret(shown) } {
         return Some(Kind::Secret);
     }
     (g.blocked_in(raw) || g.blocked_in(shown)).then_some(Kind::Servers)
@@ -114,6 +120,16 @@ fn read_root(g: &Ground, at: &Spot) -> Option<String> {
         2 => Some(format!("{root}/{} 바로 아래 파일", parts[0])),
         _ => Some(format!("{root}/{}", parts[..2].join("/"))),
     }
+}
+
+/// 저장하는 글은 파일 도구와 같은 기준으로 실제 목적지를 검사한다.
+pub(super) fn note(d: &Desk, path: &str) -> Option<Found> {
+    if path.is_empty() {
+        return Some(Found::bare(Kind::ReadWork));
+    }
+    let found = writing(d, path);
+    // 인증 파일은 본문에 무엇을 적어도 그 파일을 건드리는 이유로 확인한다.
+    (matches!(found.kind, Kind::Secret | Kind::Keybox) || super::flow::document(path)).then_some(found)
 }
 
 fn writing(d: &Desk, raw: &str) -> Found {
@@ -253,7 +269,7 @@ fn linked(d: &Desk, tool: &str, input: &Value) -> Found {
         return f;
     }
     if let Some(f) = super::services::classify(tool, input) {
-        return f;
+        return if d.close.as_ref().is_some_and(|c| super::own::mine(c, tool, input)) { Found::bare(Kind::Tools) } else { f };
     }
     let low = tool.to_lowercase();
     if ["computer", "chrome", "browser", "playwright", "devtools", "desktop", "applescript"].iter().any(|k| low.contains(k)) {

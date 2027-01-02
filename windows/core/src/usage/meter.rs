@@ -100,7 +100,7 @@ fn lines(m: &Value) -> Vec<String> {
     out.push(format!("모델 {}", models.join(", ")));
     let (yes, no) = (int(&m["asks"]["plop"]), int(&m["asks"]["denied"]));
     if yes + no > 0 {
-        out.push(format!("물어본 허락 {}번 · 거절 {no}번", yes + no));
+        out.push(format!("권한 요청 {}번 · 거절 {no}번", yes + no));
     }
     let took = format!("AI 응답 {}", took(int(&m["api_ms"])));
     out.push(match int(&m["errors"]) {
@@ -172,7 +172,7 @@ mod tests {
                 "$0.51어치 · 요청 4번 · 토큰 2.1만",
                 "새로 읽음 2,400 · 다시 읽음 1.8만 · 씀 600",
                 "모델 Opus 3번 $0.50, Haiku 1번 $0.01",
-                "물어본 허락 1번 · 거절 0번",
+                "권한 요청 1번 · 거절 0번",
                 "오류 1번 · AI 응답 8.4초"
             ])
         );

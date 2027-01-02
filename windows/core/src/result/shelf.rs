@@ -145,7 +145,7 @@ fn record(bin: &Path, from: &Path, to: &Path, why: &str) {
     let line = format!("{}\t{}\t-> {}\t({why})\n", fmt("%Y-%m-%d %H:%M", now()), from.display(), to.display());
     let done = fs::OpenOptions::new().create(true).append(true).open(bin.join("이동기록.txt")).and_then(|mut f| f.write_all(line.as_bytes()));
     if let Err(e) = done {
-        crate::note!("이동기록을 적지 못했어요: {e}");
+        crate::note!("이동 기록을 저장하지 못했어요: {e}");
     }
 }
 
@@ -166,7 +166,7 @@ fn trash(app: &A, rq: &Rq) -> Res {
         // 드라이브가 다르면 옮길 수 없다
         os::trash(&from).map_err(|e| Bad::new(500, e))?;
         return Ok(
-            json!({"ok": true, "from": from.to_string_lossy(), "to": null, "say": pc!("PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요.")}).into()
+            json!({"ok": true, "from": from.to_string_lossy(), "to": null, "say": pc!("PC 의 휴지통으로 옮겼어요. 복원하려면 휴지통에서 꺼내 주세요.")}).into(),
         );
     }
     record(&bin, &from, &to, "plop 파일 휴지통");
@@ -187,14 +187,14 @@ fn restore(app: &A, rq: &Rq) -> Res {
     let Some(i) = known else { return bad(404, "정리대기 폴더에서 그 파일을 찾지 못했어요.") };
     let row = list.remove(i);
     if !d["to"].is_null() && d["to"] != row["from"] {
-        return bad(400, "치운 파일은 원래 있던 자리로만 되살려요.");
+        return bad(400, "정리한 파일은 원래 위치로만 복원할 수 있어요.");
     }
     let (from, to) = (Path::new(st(&row["to"])), Path::new(st(&row["from"])));
     if exists(to) {
-        return bad(409, "원래 자리에 같은 이름이 이미 있어요.");
+        return bad(409, "원래 위치에 같은 이름의 파일이 이미 있어요.");
     }
     to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| move_to(from, to)).map_err(failed)?;
-    record(&bin().map_err(failed)?, from, to, "plop 되살림");
+    record(&bin().map_err(failed)?, from, to, "plop 복원");
     app.store.set(TRASHED, json!(list));
     Ok(json!({"ok": true, "path": row["from"]}).into())
 }
@@ -410,10 +410,10 @@ mod tests {
             "비밀 파일 이름으로는 넣지 않아요.",
             "맨 위 폴더는 휴지통에 넣을 수 없어요.",
             "이미 old 안에 있어요.",
-            pc!("PC 의 휴지통으로 보냈어요. 되살리려면 휴지통에서 꺼내요."),
+            pc!("PC 의 휴지통으로 옮겼어요. 복원하려면 휴지통에서 꺼내 주세요."),
             "정리대기 폴더에서 그 파일을 찾지 못했어요.",
-            "치운 파일은 원래 있던 자리로만 되살려요.",
-            "원래 자리에 같은 이름이 이미 있어요.",
+            "정리한 파일은 원래 위치로만 복원할 수 있어요.",
+            "원래 위치에 같은 이름의 파일이 이미 있어요.",
             "500MB 가 넘어서 zip 으로 내려받을 수 없어요.",
             "wait 는 숫자예요.",
             "파일을 다루지 못했어요: x",

@@ -168,7 +168,7 @@ fn cards_of(cards: &Value) -> Result<Value, Bad> {
                 mine.shift_remove("good");
             }
             Value::Object(changes) => card_into(mine, changes)?,
-            _ => return bad(400, "카드는 {\"level\": 3, ...} 꼴이거나 null 이어야 해요."),
+            _ => return bad(400, "카드는 {\"level\": 3, ...} 형식이거나 null 이어야 해요."),
         }
     }
     Ok(engines)

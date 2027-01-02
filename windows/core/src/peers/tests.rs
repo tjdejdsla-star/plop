@@ -34,6 +34,26 @@ fn a_pasted_code_is_read_whole_or_refused() {
 }
 
 #[test]
+fn a_pasted_address_explains_what_to_check_after_a_failed_connection() {
+    let old = "plop://pair#v=1&until=100\n";
+    let stale = Miss::Refused("pair-expired".into());
+    for why in [Miss::Away, stale.clone()] {
+        let error = pair_error(why, old);
+        assert_eq!(error.code, 410);
+        assert!(error.msg.contains("만료") && error.msg.contains("새 주소"));
+    }
+    let refused = pair_error(stale, "plop://pair#v=1");
+    assert_eq!(refused.code, 403);
+    assert!(refused.msg.contains("취소"));
+    for qr in ["plop://pair#v=1", "plop://pair#v=1&until=bad", "plop://pair#v=1&until=9999999999"] {
+        let error = pair_error(Miss::Away, qr);
+        assert_eq!(error.code, 502);
+        assert!(error.msg.contains("기다리고"));
+    }
+    assert_eq!(pair_error(Miss::Refused("too-many-devices".into()), old).code, 403);
+}
+
+#[test]
 fn two_computers_of_one_name_are_told_apart_and_one_joined_twice_is_one() {
     let s = crate::store::memory_store();
     let at = |n: u8| Place { key: [n; 32], room: "r".into(), relay: String::new(), lan: vec![] };

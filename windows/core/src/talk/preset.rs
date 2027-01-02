@@ -18,7 +18,7 @@ fn all(s: &Store) -> Vec<Value> {
 /// 고른 묶음으로 비어 있는 것을 채운다 → 묶음의 이름. 함께 보낸 것이 앞선다.
 pub(super) fn fill(s: &Store, d: &mut Value) -> Result<Option<String>, Bad> {
     let Some(name) = d["preset"].as_str().filter(|n| !n.is_empty()).map(String::from) else { return Ok(None) };
-    let Some(p) = all(s).into_iter().find(|x| x["name"] == name.as_str()) else { return bad(404, "그런 맡기기 묶음이 없어요.") };
+    let Some(p) = all(s).into_iter().find(|x| x["name"] == name.as_str()) else { return bad(404, "저장된 맡기기 설정을 찾지 못했어요.") };
     let (engine, model) = (st(&p["engine"]), st(&p["model"]));
     // 다른 AI 를 함께 골랐으면 묶음의 모델은 그 AI 의 것이 아니다
     if ["", engine].contains(&st(&d["engine"])) {
@@ -72,7 +72,7 @@ fn delete(app: &A, rq: &Rq) -> Res {
     let _one = s.lock();
     let (gone, left): (Vec<Value>, Vec<Value>) = all(s).into_iter().partition(|x| x["name"] == rq.s(0));
     if gone.is_empty() {
-        return bad(404, "그런 묶음이 없어요.");
+        return bad(404, "저장된 맡기기 설정을 찾지 못했어요.");
     }
     s.set(KEY, json!(left));
     s.changed();
@@ -140,7 +140,8 @@ mod tests {
         assert_eq!(save(json!({"name": "가", "job": 99})), Err(404));
         assert_eq!(save(json!({"name": "가", "engine": "claude", "perm": "엉뚱", "effort": "엉뚱"})).unwrap()["item"].as_object().unwrap().len(), 3);
         assert_eq!(p.call("POST", "/presets/없음/delete", Value::Null), Err(404));
-        let said = ["그런 맡기기 묶음이 없어요.", "이름이 필요해요.", "그런 일이 없어요.", "쓸 AI 를 알 수 없어요.", "그런 묶음이 없어요."];
+        let said =
+            ["저장된 맡기기 설정을 찾지 못했어요.", "이름이 필요해요.", "그런 일이 없어요.", "쓸 AI 를 알 수 없어요.", "저장된 맡기기 설정을 찾지 못했어요."];
         assert_eq!(without_english(said), [""; 0]);
     }
 }

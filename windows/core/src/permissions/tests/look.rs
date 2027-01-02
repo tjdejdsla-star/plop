@@ -36,14 +36,14 @@ pub(super) fn home() -> Home {
 
 #[cfg_attr(windows, allow(dead_code))] // 셸을 보는 시험은 유닉스에만 있다
 impl Home {
-    fn kind(&self, tool: &str, input: &Value) -> Kind {
+    pub(super) fn kind(&self, tool: &str, input: &Value) -> Kind {
         let policy = Policy::new(&json!({}), Level::Super);
         let mode = |k: Kind| policy.mode(k);
         let shop = self.g.make(format!("{}/shop", self.g.work.show));
         let close = Some(Close { store: &self.store, job: Some(self.job), deep: 0, args: &[] });
         classify(&Desk { g: &self.g, cwd: &shop, mode: &mode, close }, tool, input).kind
     }
-    fn run(&self, cmd: &str) -> Kind {
+    pub(super) fn run(&self, cmd: &str) -> Kind {
         self.kind("Bash", &json!({"command": cmd}))
     }
     fn at_stake(&self, cmd: &str) -> (Vec<String>, bool) {
@@ -56,7 +56,7 @@ impl Home {
         let bad: Vec<_> = rows.iter().map(|(c, want)| (c, *want, self.run(c))).filter(|(_, want, got)| want != got).collect();
         assert!(bad.is_empty(), "{bad:#?}");
     }
-    fn passes(&self, rows: &[&str]) {
+    pub(super) fn passes(&self, rows: &[&str]) {
         let policy = Policy::new(&json!({}), Level::Super);
         let bad: Vec<_> = rows.iter().map(|c| (c, self.run(c))).filter(|(_, k)| policy.mode(*k) != Mode::Allow).collect();
         assert!(bad.is_empty(), "{bad:#?}");

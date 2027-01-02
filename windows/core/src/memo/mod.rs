@@ -83,7 +83,7 @@ fn add(app: &A, rq: &Rq) -> Res {
     let text = head(&format!("{} {}", st(&d["url"]).trim(), st(&d["text"]).trim()), 4000);
     let new = saved(&d["files"])?;
     if text.trim().chars().count() < 2 && new.is_empty() {
-        return bad(400, "담을 글이나 주소를 보내 주세요.");
+        return bad(400, "저장할 글이나 주소를 보내 주세요.");
     }
     let s = &app.store;
     let got = save::capture(s, save::New { text: &text, files: new, ..Default::default() }).map_err(|why| Bad::new(400, why))?;

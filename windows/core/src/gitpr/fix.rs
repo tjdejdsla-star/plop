@@ -39,12 +39,12 @@ pub fn need(job: i64, seen: &Value, closed: &Closed) -> Option<Value> {
     let act =
         |id: &str, label: &str, path: &str, body: Value| json!({"id": id, "label": label, "call": {"path": format!("/site/{job}/pr{path}"), "body": body}});
     let acts = if seen["behind"] == true {
-        vec![act("push", "고친 것 올리기", "", json!({"confirm": true}))]
+        vec![act("push", "변경 내용 올리기", "", json!({"confirm": true}))]
     } else {
-        vec![act("fix", "고치게 하기", "/fix", json!({})), act("rerun", "검사 다시 돌리기", "/rerun", json!({}))]
+        vec![act("fix", "고치게 하기", "/fix", json!({})), act("rerun", "검사 다시 실행하기", "/rerun", json!({}))]
     };
     let note = if seen["behind"] == true {
-        "고친 것은 아직 GitHub에 안 올렸어요."
+        "변경 내용은 아직 GitHub에 올리지 않았어요."
     } else {
         "무엇이 실패했는지 AI 가 기록을 읽고 고쳐요. 올리기 전에 다시 물어요."
     };

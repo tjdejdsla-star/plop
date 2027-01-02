@@ -5,6 +5,7 @@ use crate::store::NewJob;
 fn store_with_job() -> (Store, i64) {
     let s = memory_store();
     let j = s.add_job(NewJob { raw: "설정 정리".into(), title: "설정 정리".into(), ..NewJob::default() });
+    crate::permissions::round::open(&s, j, Some(crate::permissions::levels::Level::Basic));
     (s, j)
 }
 
@@ -14,6 +15,135 @@ fn asked(s: &Store, job: i64, more: Value) -> i64 {
         d[k] = v.clone();
     }
     create(s, job, &Question::of(&d, "mcp")).unwrap()
+}
+
+#[test]
+fn required_question_survives_parking_and_resumes_with_the_answer() {
+    let (s, job) = store_with_job();
+    s.update_job(job, json!({"status":"running"}));
+    let id = asked(&s, job, json!({"hold":true}));
+    s.cancel_asks_of(job);
+    s.update_job(job, json!({"status":"queued"}));
+    assert!(waiting_for_reply(&s, job));
+    assert!(!answer(&s, id, &Reply::Words("\u{200b}"), "thread"));
+    assert!(waiting_for_reply(&s, job));
+    assert!(answer(&s, id, &Reply::Pick(0), "card"));
+    assert!(!waiting_for_reply(&s, job));
+    assert!(s.job(job).unwrap().s("followup").contains("계정"));
+}
+
+/// 답을 기다리는 일이 있는 스레드 → (일, 스레드, 질문).
+fn waiting(s: &Store, project: Option<&str>) -> (i64, i64, i64) {
+    let j = s.add_job(NewJob { title: "초대장".into(), raw: "초대장을 써 줘".into(), status: "queued".into(), ..Default::default() });
+    crate::permissions::round::open(s, j, Some(crate::permissions::levels::Level::Basic));
+    let t = crate::threads::open(s, project, "초대장");
+    crate::threads::attach(s, "job", j, t);
+    (j, t, asked(s, j, json!({"hold": true, "q": "모임 장소는 어디인가요?", "options": ["도서관", "교실"]})))
+}
+
+// 여기에는 말을 읽을 AI 가 없다. 낱말이 어떻게 생겼든 뜻을 읽기 전에는 답이 되지 않는다.
+const UNREAD: [&str; 9] = [
+    "장소는 설문 조사 중입니다",
+    "장소는 결과가 나오는 대로 알려 드릴게요",
+    "장소는 다음 주에 정할 예정입니다",
+    "교실은 어떨지 애들한테 물어볼게요",
+    "2번은 좀 좁지 않을까요?",
+    "도서관이 되면 도서관으로요",
+    "장소는 학교 강당이에요",
+    "2번 교실로 할게요. 모임 시간은 나중에 정하죠",
+    "아직 몰라요",
+];
+
+#[test]
+fn no_wording_answers_a_required_question_before_it_is_read() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    let (j, t, id) = waiting(s, None);
+    said_in_thread(s, &json!({"thread": t}), &[json!({"id": j, "raw": "문장을 줄여 줘", "followup": true})]);
+    for text in UNREAD {
+        let talk = p.call("POST", "/capture", json!({"thread": t, "text": text})).unwrap();
+        assert!(talk["picked"].is_null() && talk["talk"].is_object(), "{text} {talk}");
+        let card = p.call("POST", &format!("/ask/{id}"), json!({"text": text})).unwrap();
+        assert_eq!((&card["reading"], &card["thread"]), (&json!(true), &json!(t)), "{text} {card}");
+        assert!(waiting_for_reply(s, j), "{text}");
+    }
+    assert_eq!(state(s, id, false)["status"], "pending");
+}
+
+#[test]
+fn a_bare_option_resumes_at_once_from_the_thread_and_the_card() {
+    for (project, tag) in [(None, ""), (Some("독서 모임 소식지"), "\n(프로젝트: 독서 모임 소식지)")] {
+        let p = crate::testing::Plop::new();
+        let s = p.store();
+        let (j, t, id) = waiting(s, project);
+        s.set("queue_waits", json!({(j.to_string()): "답을 기다리고 있어요"}));
+        let send = |words: &str| p.call("POST", "/capture", json!({"thread": t, "text": format!("{words}{tag}")}));
+        let page = || p.call("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).unwrap();
+        assert_eq!(send("\u{200b}"), Err(400));
+        assert_eq!(page()["need"]["ref"], format!("ask:{id}"));
+        assert_eq!(send("2번 교실").unwrap()["picked"], 1);
+        assert!(!waiting_for_reply(s, j));
+        let resumed = page();
+        assert_ne!(resumed["need"]["ref"], format!("ask:{id}"));
+        assert!(!resumed["items"].to_string().contains("답을 기다리고 있어요"), "{resumed}");
+        s.update_job(j, json!({"status":"done", "summary":"초대장을 썼어요."}));
+        s.x("INSERT INTO done(job_id,title,at,summary) VALUES(?,'초대장',?,'초대장을 썼어요.')", (j, now()));
+        let d = page();
+        let items = d["items"].as_array().unwrap();
+        assert_eq!(items.iter().find(|it| it["kind"] == "answer").unwrap()["pick"], "교실");
+        assert_eq!(items.last().unwrap()["kind"], "result", "{items:?}");
+    }
+    let p = crate::testing::Plop::new();
+    let (j, _, id) = waiting(p.store(), None);
+    assert_eq!(p.call("POST", &format!("/ask/{id}"), json!({"text": "교실"})).unwrap()["picked"], 1);
+    assert!(!waiting_for_reply(p.store(), j));
+    assert_eq!(state(p.store(), id, false)["label"], "교실");
+}
+
+#[test]
+fn super_never_waits_and_leaves_what_cannot_be_undone_for_the_end() {
+    let s = memory_store();
+    let j = s.add_job(NewJob { raw: "설정 정리".into(), title: "설정 정리".into(), status: "running".into(), ..NewJob::default() });
+    crate::permissions::round::open(&s, j, Some(crate::permissions::levels::Level::Super));
+    let ordinary = asked(&s, j, json!({}));
+    assert_eq!(state(&s, ordinary, false)["status"], "answered");
+    let required = asked(&s, j, json!({"hold": true}));
+    assert_eq!(state(&s, required, false)["status"], "held");
+    assert_eq!(s.get(&format!("lastask:{j}"))["holds"].as_array().map(Vec::len), Some(1));
+    assert_eq!(s.n("SELECT COUNT(*) FROM asks WHERE status='pending'", []), 0);
+}
+
+#[test]
+fn a_required_answer_survives_reopening_and_only_a_real_answer_resumes() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    let j = s.add_job(NewJob { title: "설정 정리".into(), raw: "설정 정리".into(), status: "done".into(), ..NewJob::default() });
+    crate::permissions::round::open(s, j, Some(crate::permissions::levels::Level::Basic));
+    let t = crate::threads::open(s, None, "설정 정리");
+    crate::threads::attach(s, "job", j, t);
+    let id = asked(s, j, json!({"hold": true, "why": "설정 화면을 확인해 주세요."}));
+    let page = || p.call("GET", &format!("/threads/{t}?steps=3&cards=3"), Value::Null).unwrap();
+    let send = |body| p.call("POST", &format!("/ask/{id}"), body);
+    assert!(s.ask(id).unwrap().of("expires").is_none());
+    let need = page()["need"].clone();
+    assert!(need.to_string().contains("어디로 옮길까요?"), "{need}");
+    assert!(need.to_string().contains("답을 주시면"), "{need}");
+    assert_eq!(send(json!({"text": "  \n", "allow": true})), Err(400));
+    assert_eq!(send(json!({"text": ""})), Err(400));
+    for text in ["\u{200b}", " \u{2060}\u{200d}\u{feff}", "\u{3164}"] {
+        assert_eq!(send(json!({"text": text})), Err(400), "{text:?}");
+        assert!(!answer(s, id, &Reply::Words(text), "thread"));
+    }
+    assert_eq!(p.call("POST", "/capture", json!({"text":"\u{200b}", "thread":t})), Err(400));
+    p.call("POST", "/capture", json!({"text":"장소는 아직 몰라요", "thread":t})).unwrap();
+    assert_eq!(s.job(j).unwrap().s("status"), "done");
+    assert!(!answer(s, id, &Reply::Words(" ** "), "thread"));
+    said_in_thread(s, &json!({"thread": t}), &[json!({"id": j + 1, "raw": "다른 일도 해 줘"})]);
+    assert_eq!(state(s, id, false)["status"], "pending");
+    assert_eq!(page()["need"]["id"], need["id"]);
+    assert_eq!(send(json!({"pick": 0})).unwrap()["continued"], true);
+    assert_eq!(state(s, id, false)["pick"], 0);
+    assert_ne!(page()["need"], need);
 }
 
 #[test]
@@ -158,6 +288,55 @@ fn words_in_the_thread_answer_the_newest_card() {
     said_in_thread(&s, &here, &part);
     assert_eq!(state(&s, id, false)["words"], "초록으로 해 줘");
     assert_eq!(s.ask(old).unwrap().s("status"), "pending");
+}
+
+/// 초대장 일이 나눠 맡긴 작은 일 → (작은 일, 그 질문들).
+fn part_asks(s: &Store, big: i64, more: &[Value]) -> (i64, Vec<i64>) {
+    let j = s.add_job(NewJob { title: "장소 정하기".into(), status: "queued".into(), parent: Some(big), ..Default::default() });
+    (j, more.iter().map(|m| asked(s, j, m.clone())).collect())
+}
+
+#[test]
+fn words_in_the_thread_reach_the_question_a_part_of_the_work_asked() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    let (big, t, own) = waiting(s, None);
+    answer(s, own, &Reply::Pick(0), "card");
+    let (part, ids) = part_asks(
+        s,
+        big,
+        &[
+            json!({"hold": true, "q": "몇 층인가요", "options": ["1층", "2층"]}),
+            json!({"hold": true, "q": "언제인가요", "options": ["3시", "4시"]}),
+            json!({"q": "색은요", "options": ["초록", "파랑"]}),
+        ],
+    );
+    let need = || p.call("GET", &format!("/threads/{t}"), Value::Null).unwrap()["need"]["ref"].clone();
+    // 화면에 보이는 질문과 대화가 답하는 질문이 같다. 일을 멈춰 둔 것이 먼저, 그 안에서는 오래된 것이 먼저다
+    for (i, (word, label)) in [("2번", "2층"), ("4시", "4시")].into_iter().enumerate() {
+        assert_eq!(need(), format!("ask:{}", ids[i]));
+        assert!(waiting_for_reply(s, part));
+        let out = p.call("POST", "/capture", json!({"thread": t, "text": word})).unwrap();
+        assert_eq!(out["picked"], 1, "{out}");
+        assert_eq!(state(s, ids[i], false)["label"], label);
+    }
+    assert!(!waiting_for_reply(s, part));
+    let told = s.job(part).unwrap().s("followup").to_string();
+    assert!(told.contains("2층") && told.contains("4시"), "{told}");
+    assert_eq!(need(), format!("ask:{}", ids[2]));
+    assert!(question(s, t).contains("색은요?"));
+    assert_eq!(lead(s, &json!({"thread": t}), big), "(앞서 물었던 '색은요?'에 대한 답이에요) ");
+}
+
+#[test]
+fn taking_every_recommendation_covers_the_parts_of_the_work() {
+    let p = crate::testing::Plop::new();
+    let s = p.store();
+    let (big, t, _) = waiting(s, None);
+    let (part, _) = part_asks(s, big, &[json!({"hold": true})]);
+    let v = p.call("POST", &format!("/threads/{t}/auto"), json!({})).unwrap();
+    assert_eq!((v["answered"].as_array().unwrap().len(), &v["left"]), (2, &json!(0)), "{v}");
+    assert!(!waiting_for_reply(s, big) && !waiting_for_reply(s, part));
 }
 
 #[test]

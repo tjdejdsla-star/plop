@@ -30,7 +30,7 @@ for(const width of [390,1280]){
      const j=D.jobs.find(x=>x.id===id),b=id===0?main:j?._ball, rect=view.getBoundingClientRect();
      if(!b)return null;
      const x=rect.left+b.x*rect.width/W,y=rect.top+b.y*rect.height/H;
-     return {x,y,hit:document.elementFromPoint(x,y)?.id,meta:j?._lab?.querySelector('.m')?.textContent,r:b.r}
+     return {x,y,anchor:b.by,hit:document.elementFromPoint(x,y)?.id,meta:j?._lab?.querySelector('.m')?.textContent,r:b.r}
    };window.__plop={`)});
    if(/^\/(sounds\/|fonts\/|[\w-]+\.(css|js)$)/.test(k)&&fs.existsSync(root+'/web'+k))return r.fulfill({path:root+'/web'+k});
    return r.fulfill({json:k==='/state'?state:k==='/threads'?{threads:[]}:k==='/projects/cards'?{projects:[]}:{}});
@@ -39,11 +39,51 @@ for(const width of [390,1280]){
  const snap=id=>page.evaluate(id=>window.__testDrop(id),id);
  const meta=()=>page.locator('#labels .lab .m').allTextContents();
  const sound=()=>page.evaluate(()=>__plop.snd().log.map(x=>x[1]));
- const click=async id=>{
+ const click=async (id,delay=650)=>{
    await page.waitForFunction(id=>window.__testDrop(id)?.r>3,id);
    const b=await snap(id);
    await page.mouse.click(b.x,b.y);
-   await page.waitForTimeout(650);
+   await page.waitForTimeout(delay);
+ };
+ // 접었다가 방울이 돌아오는 도중 다시 연다. 글자가 보이는 모든 장면을 검사한다.
+ const fold=async(longList=false)=>{
+   await page.evaluate(()=>{
+     window.framesSeen={count:0,overlap:0,top:[],ball:[]};
+     const m=framesSeen;
+     function frame(){
+       const rows=[...document.querySelectorAll('#labels .lab:not([hidden]), #hint.wq-more:not(.off)')]
+         .filter(el=>Number(getComputedStyle(el).opacity)>.03)
+         .map(el=>el.getBoundingClientRect()).filter(r=>r.height).sort((a,b)=>a.top-b.top);
+       if(rows.length){
+         m.count++; m.top.push(rows[0].top); m.ball.push(__testDrop(0).anchor);
+         rows.slice(1).forEach((r,i)=>{m.overlap=Math.max(m.overlap,rows[i].bottom-r.top)});
+       }
+       m.tick=requestAnimationFrame(frame);
+     }
+     frame();
+   });
+   for(const [delay,opened] of [[650,true],[90,false],[650,true],[650,false]]){
+     await click('grp:전시',delay);
+     if(opened){
+       assert.equal(await page.locator('#labels .lab.child:visible').count(),4);
+       if(longList){
+         const more=page.locator('#labels .grpmore:visible');
+         assert.match(await more.innerText(),/남은 9개/);
+         const r=await more.boundingBox();
+         await page.mouse.click(r.x+35,r.y+10);
+         await page.waitForTimeout(650);
+         await page.waitForSelector('#hint.wq-more:not(.off)');
+         assert.ok(await page.locator('#labels .lab.child:visible').count()>4);
+       }
+     }
+   }
+   const m=await page.evaluate(()=>{cancelAnimationFrame(framesSeen.tick);return framesSeen});
+   const range=a=>Math.max(...a)-Math.min(...a);
+   assert.ok(m.count>10 && m.overlap<.5,'겹친 글자 높이 '+m.overlap);
+   assert.ok(range(m.top)<1,'목록 시작점 이동 '+range(m.top));
+   // 평소의 호흡과 포인터를 따라가는 움직임은 유지한다. 배치 기준점은 움직이지 않아야 한다.
+   assert.equal(range(m.ball),0,'물방울 기준점 이동 '+range(m.ball));
+   assert.equal(await page.locator('#labels .lab.child').count(),0);
  };
  try{
    await page.waitForFunction(()=>window.__testDrop?.(1)?.r>4);
@@ -66,6 +106,7 @@ for(const width of [390,1280]){
    assert.match((await snap(3)).meta,/Sonnet 5.5/);
    await click(3); await clean();
    await click('grp:전시'); await clean();
+   await fold();
    const before=await sound();
    await click(0);
    assert.ok((await sound()).slice(before.length).includes('press'));
@@ -75,6 +116,13 @@ for(const width of [390,1280]){
      events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)}));
    },state);
    await page.waitForFunction(()=>__plop.snd().log.some(([,name])=>name==='due'));
+   if(width===390){
+     const moreJobs=Array.from({length:13},(_,i)=>job(20+i,'전시','GPT-6-astra','작품별 소개 글과 전시 안내문 다듬기 '+(i+1)));
+     moreJobs.push(job(40,'여행','Neon','교통편'),job(41,'여행','Neon','숙소'),jobs[0]);
+     await page.evaluate(st=>events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(st)})),{...state,jobs:moreJobs});
+     await page.waitForTimeout(1600);
+     await fold(true);
+   }
    assert.deepEqual(errors,[]);
    console.log('PASS',width,await sound(),await page.evaluate(()=>played.length));
  }catch(e){console.error({width,errors,meta:await meta(),sound:await sound(),first:await snap(1),group:await snap('grp:전시')});throw e}

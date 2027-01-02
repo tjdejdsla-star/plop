@@ -22,6 +22,9 @@ rx! {
     );
     ERROR_NAME = r"\s*\((?:[A-Z][A-Za-z]*(?:Error|Exception|Timeout|Exit|Interrupt|Warning)|timeout|timed out)\)";
     LOOSE = r"([가-힣]) (에서는|에서도|에서|에는|에도|에게|에|은|는|을|를|으로는|으로)(?=[\s.,·!?)]|$)";
+    ASKED = r"(?<![가-힣])물음(?!표)";
+    // '견주는 산책을'처럼 개 주인을 이르는 말과 헷갈리는 꼴은 뒤에 오는 말까지 보고 바꾼다
+    WEIGH = r"견(?:주(기|어|고|려|었|며|던)|(줘|준|줄|줬)|주(는)(?= (?:것|중|일|데|동안|표|자료|화면)))";
     END = r"(?m)([가-힣]+)(?=[*_]*(?:[.!?]+[*_]*(?:\s|$)|\s*$|\s+·\s|\s*\)))";
     LABEL = r"^(\s*[^·\n]{1,14}요)(\s+·\s.*)$";
     MUST = r"(?m)야 (함|됨|해|돼)(?=[*_]*[.!?)]|[*_]*\s*$)";
@@ -38,7 +41,7 @@ pub fn polish(text: &str, polite: bool) -> String {
     if text.is_empty() || conf["voice"]["off"] == true {
         return text.to_string();
     }
-    let t = guarded(text, &[&FENCE, &KEEP], '\0', |t| tidy(&brand(t)));
+    let t = guarded(text, &[&FENCE, &KEEP], '\0', |t| common(&tidy(&brand(t))));
     if !polite || conf["voice"]["polite"] == false || !t.chars().any(|c| ('가'..='힣').contains(&c)) {
         return t;
     }
@@ -81,6 +84,22 @@ fn brand(t: &str) -> String {
 fn tidy(t: &str) -> String {
     let t = swap(&ERROR_NAME, t, |_| String::new());
     swap(&LOOSE, &t, |c| format!("{}{}", &c[1], &c[2]))
+}
+
+/// 잘 쓰지 않는 말을 흔히 쓰는 말로: 물음은 질문, 견주기는 비교하기.
+fn common(t: &str) -> String {
+    let t = swap(&ASKED, t, |_| "질문".into());
+    swap(&WEIGH, &t, |c| {
+        let end = c.iter().skip(1).flatten().next().map_or("", |m| m.as_str());
+        let end = match end {
+            "어" | "줘" => "해",
+            "었" | "줬" => "했",
+            "준" => "한",
+            "줄" => "할",
+            _ => return format!("비교하{end}"),
+        };
+        format!("비교{end}")
+    })
 }
 
 fn ends(t: &str) -> String {
@@ -331,6 +350,22 @@ mod tests {
             ("해야 함.", "해야 해요."),
         ] {
             assert_eq!(say(a), b);
+        }
+    }
+
+    #[test]
+    fn rare_words_become_common_ones() {
+        for (a, b) in [
+            ("시안 견주기", "시안 비교하기"),
+            ("두 안을 견줘 봤어요.", "두 안을 비교해 봤어요."),
+            ("견준 값과 견줄 값을 견주었어요.", "비교한 값과 비교할 값을 비교했어요."),
+            ("값을 견주는 중이에요.", "값을 비교하는 중이에요."),
+            ("남은 물음에 답했어요.", "남은 질문에 답했어요."),
+            ("물음표를 뺐어요.", "물음표를 뺐어요."),
+            ("견주는 목줄을 챙겨요.", "견주는 목줄을 챙겨요."),
+            ("`견주기` 를 적었어요.", "`견주기` 를 적었어요."),
+        ] {
+            assert_eq!(polish(a, false), b);
         }
     }
 

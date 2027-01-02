@@ -144,16 +144,16 @@ const TURN_OFF: &str = if cfg!(target_os = "macos") {
 
 fn readme(why: &str) -> String {
     format!(
-        "plop 통째 백업\r\n\r\n만든 때: {}\r\n까닭: {why}\r\nplop 판: {VERSION}\r\n\r\n\
-         안에 든 것\r\n\
-         - {DATA}: 대화, 일, 스레드, 프로젝트, 예약, 메모 모두\r\n\
-         - memory(기억), addons(내 기능), drops(보낸 파일), daily(하루 정리): 쓴 것만\r\n\
-         - config.json 등: 설정. 키나 비밀번호 같은 값은 빼고 '{LEFT_OUT}' 으로 적었어요\r\n\r\n\
-         들어 있지 않은 것: 맡겨 둔 AI 키({}에 그대로 있어요), 폰 연결 열쇠, AI 작업 찌꺼기.\r\n\r\n\
-         되살리는 법\r\n\
-         1. {TURN_OFF} plop 을 꺼요.\r\n\
-         2. {} 안의 같은 이름 파일과 폴더를 이 압축 안의 것으로 바꿔요. 설정(config.json)은 뺀 값이 있으니 그대로 두는 게 좋아요.\r\n\
-         3. plop 을 다시 켜요.\r\n",
+        "plop 전체 백업\r\n\r\n만든 때: {}\r\n이유: {why}\r\nplop 버전: {VERSION}\r\n\r\n\
+         포함된 항목\r\n\
+         - {DATA}: 대화, 작업, 스레드, 프로젝트, 예약, 메모 전체\r\n\
+         - memory(기억), addons(내 기능), drops(보낸 파일), daily(하루 정리): 사용한 것만\r\n\
+         - config.json 등: 설정. 키나 비밀번호 같은 값은 빼고 '{LEFT_OUT}' 으로 표시했어요\r\n\r\n\
+         포함되지 않은 항목: 등록한 AI 키({}에 그대로 있어요), 폰 연결 키, AI 작업 임시 파일.\r\n\r\n\
+         복원하는 방법\r\n\
+         1. {TURN_OFF} plop 을 종료해요.\r\n\
+         2. {} 안의 같은 이름 파일과 폴더를 이 압축 파일 안의 것으로 바꿔요. 설정(config.json)은 빠진 값이 있으니 그대로 두는 게 좋아요.\r\n\
+         3. plop 을 다시 실행해요.\r\n",
         fmt("%Y-%m-%d %H:%M", now()),
         pc!("Windows 자격 증명 관리자"),
         conf::data().display()
@@ -224,12 +224,12 @@ fn remember(app: &A, name: &str, why: &str) {
     whys[name] = json!({"why": why});
     for old in listing(app)["items"].as_array().into_iter().flatten().skip(KEEP).map(|x| st(&x["name"])) {
         if let Err(e) = os::trash(&shelf().join(old)) {
-            crate::note!("오래된 백업을 치우지 못했어요: {e}");
+            crate::note!("오래된 백업을 정리하지 못했어요: {e}");
         }
         whys.as_object_mut().unwrap().shift_remove(old);
     }
     if let Err(e) = write_file(&book, whys.to_string().as_bytes()) {
-        crate::note!("백업 목록을 적지 못했어요: {e}");
+        crate::note!("백업 목록을 저장하지 못했어요: {e}");
     }
 }
 
@@ -239,7 +239,7 @@ fn daily(app: &A) {
     if conf::get()["backup"]["daily"] == json!(false) || now() - last < 23.5 * 3600.0 || app.store.n("SELECT EXISTS(SELECT 1 FROM jobs)", []) == 0 {
         return;
     }
-    if let Err(e) = make(app, "매일 저절로") {
+    if let Err(e) = make(app, "매일 자동 백업") {
         crate::note!("{}", e.msg);
     }
 }

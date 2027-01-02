@@ -233,16 +233,16 @@ const portName=r=>(r.label||r.title||r.proc)+' · '+r.port,portOf=port=>X.ports.
 async function portList(){
  X.ports=asList((await jget('/ports')).ports);
  const from=r=>r.term?'터미널':r.job?'작업 #'+r.job:'';
- popup('ports','열린 포트',X.ports.map(r=>option('port',portName(r),'',{port:r.port},(r.label||r.title||r.proc)===r.proc?'':r.proc,`<small>${from(r)}</small>`)).join('')||'<p>지금 도는 서버가 없어요.</p>')
+ popup('ports','열린 포트',X.ports.map(r=>option('port',portName(r),'',{port:r.port},(r.label||r.title||r.proc)===r.proc?'':r.proc,`<small>${from(r)}</small>`)).join('')||'<p>실행 중인 서버가 없어요.</p>')
 }
 function portMenu(port){
  const r=portOf(port);if(!r)return;
- popup('port',portName(r),`<p><span>이 컴퓨터에서 돌고 있는 프로그램</span> <b data-i18n-keep>${esc(r.proc)}</b></p>`,
+ popup('port',portName(r),`<p><span>이 컴퓨터에서 실행 중인 프로그램</span> <b data-i18n-keep>${esc(r.proc)}</b></p>`,
   textBtn(r.mine?'stop-port':'end-port','끄기','soft',{port:r.port})+`<a class="text primary" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">브라우저로 열기</a>`)
 }
 function portEnd(port){
  const r=portOf(port);if(!r)return;
- popup('end-port','이 프로그램을 끌까요?',`<p><b data-i18n-keep>${esc(r.proc+' · '+portName(r))}</b></p><p>plop 이 띄운 것이 아니에요. 저장하지 않은 것이 있으면 사라질 수 있어요.</p>`,
+ popup('end-port','이 프로그램을 끌까요?',`<p><b data-i18n-keep>${esc(r.proc+' · '+portName(r))}</b></p><p>plop 이 실행한 프로그램이 아니에요. 저장하지 않은 내용이 있으면 사라질 수 있어요.</p>`,
   textBtn('dismiss','취소','soft')+textBtn('stop-port','끄기','primary',{port:r.port}))
 }
 async function portStop(port){

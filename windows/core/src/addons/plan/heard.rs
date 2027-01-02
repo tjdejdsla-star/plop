@@ -57,7 +57,7 @@ pub fn heard(app: &A, text: &str, thread: Option<i64>, by_ai: bool) -> Option<(S
         return None;
     }
     let p = start(app, &TAG.replace(t, ""), "talk", thread).ok()?;
-    Some(("어떤 기능으로 붙일지 짜 볼게요. 다 짜면 제안을 보여 줄게요.".into(), p.id))
+    Some(("어떤 기능으로 만들지 정리해 볼게요. 정리가 끝나면 제안을 보여 줄게요.".into(), p.id))
 }
 
 #[cfg(test)]

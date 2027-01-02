@@ -125,7 +125,7 @@ fn a_change_to_plop_itself_asks_first_and_becomes_a_fix() {
     assert_eq!(give(&p, json!([code]))["got"][0]["state"], "ask");
     let card = read(s).trials[0].card;
     let text = said(s);
-    assert!(text.contains("맡길 말: 'AI 가 빈 답을 주면 한 번 더 부른다.'"), "{text}");
+    assert!(text.contains("요청할 내용: 'AI 가 빈 답을 주면 한 번 더 부른다.'"), "{text}");
     watch::look(&p.app, false);
     assert_eq!(first(&p)["state"], "ask", "답이 올 때까지 기다린다");
     s.x("INSERT INTO msgs(agent,dir,kind,text,reply_to,at) VALUES('plop','out','',?,?,?)", (TRY, card, now()));
@@ -135,7 +135,7 @@ fn a_change_to_plop_itself_asks_first_and_becomes_a_fix() {
     assert!(own::marked(&s.job(t.job).unwrap()), "고치기 일로 맡긴다");
     s.update_job_quiet(t.job, json!({"status": "failed"}));
     watch::look(&p.app, true);
-    assert_eq!((json!(read(s).trials[0].state), said(s).contains("검토를 넘지 못해")), (json!("out"), true));
+    assert_eq!((json!(read(s).trials[0].state), said(s).contains("검토를 통과하지 못해")), (json!("out"), true));
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn trials_from_the_mac_edition_go_on() {
         "born": 1.0, "started": now() - DAY, "looked": 0, "jobs": {a.to_string(): 1, b.to_string(): 0}, "now": {"n": [1, 1], "v": [0.0, 0.6]}}]});
     brought(s, &old);
     assert!(note(s, &s.job(a).unwrap()).contains(LOOK_FIRST) && note(s, &s.job(b).unwrap()).is_empty(), "정해진 쪽을 지킨다");
-    assert_eq!(first(&p)["line"], "코드 일에서 같은 오류 줄이기 · 원래 0.60(1개), 바꾼 쪽 0.00(1개)");
+    assert_eq!(first(&p)["line"], "코드 일에서 같은 오류 줄이기 · 변경 전 0.60(1개), 변경 후 0.00(1개)");
     brought(s, &Value::Null);
     assert_eq!(read(s).trials.len(), 1, "적어 둔 것이 없으면 그대로 둔다");
 }
@@ -191,7 +191,7 @@ fn trials_from_the_mac_edition_go_on() {
 #[test]
 fn everything_it_shows_has_english() {
     let p = plop(true);
-    let mut texts = vec!["스스로 나아지기".to_string()];
+    let mut texts = vec!["자동 개선".to_string()];
     let states = [State::Idea, State::Queued, State::Trial, State::In, State::Kept, State::Out, State::Ask, State::Making, State::Stuck];
     let ends = [
         "답이 없어서",
@@ -199,6 +199,7 @@ fn everything_it_shows_has_english() {
         "맡기지 못해서",
         "원본에 들어가지 않아서",
         "직접 뺌",
+        "기본 작업 안내에 반영하고 별도 테스트를 마쳤어요.",
         "차이가 없어서 (일마다 쓴 양 1.0에서 1.0)",
         "남긴 뒤 다시 하는 일이 늘어서",
     ];
@@ -216,17 +217,47 @@ fn everything_it_shows_has_english() {
     for t in v["items"].as_array().unwrap() {
         texts.extend(["label", "line", "end", "about", "button"].map(|k| st(&t[k]).to_string()));
     }
-    let whys = ["차이가 없어서", "견줄 일이 모자라서", "오히려 나빠져서", "다시 하는 일이 늘어서"];
+    let whys = ["차이가 없어서", "비교할 작업이 부족해서", "오히려 나빠져서", "다시 하는 일이 늘어서"];
     texts.extend(whys.map(|why| format!("코드 일에 해 보던 방법을 {why} 뺐어요. 'x'")));
-    texts.extend(whys[..2].iter().map(|why| format!("plop 을 고친 뒤 견줘 봤는데 {why} 그대로 뒀어요. 'x'")));
+    texts.extend(whys[..2].iter().map(|why| format!("plop 을 고친 뒤 비교해 봤는데 {why} 그대로 뒀어요. 'x'")));
     texts
         .extend(whys[2..].iter().flat_map(|why| ["되돌렸어요", "되돌리려 했는데 다 되돌리지 못했어요"].map(|end| format!("plop 을 고친 뒤 {why} {end}. 'x'"))));
     for what in ["일마다 이 오류가 난 횟수", "못 한 것이 남은 일", "다시 한 일", "일마다 실패한 명령", "일마다 쓴 양"] {
         texts.push(format!("글쓰기 일이 나아졌어요({what} 20%에서 3%). 'x' 앞으로도 이렇게 해요."));
     }
     texts.push("코드 일에 쓰던 방법을 다시 하는 일이 늘어서 뺐어요. 'x'".into());
-    texts.push("해 보기로 한 고침이 검토를 넘지 못해 넣지 않았어요. 'x'".into());
-    texts.push("plop 을 고쳐 볼 거리가 있어요: x.\n맡길 말: 'x'\n사본에서 고쳐 검토를 통과해야 넣고, 나빠지면 되돌려요. 해 볼까요?".into());
-    texts.extend(["해 볼게요. 결과는 견줘 본 뒤 알려 드려요.", "뺐어요. 다음 일부터 붙지 않아요.", "지금은 바꿀 수 없어요."].map(String::from));
+    texts.push("시도한 개선이 검토를 통과하지 못해 적용하지 않았어요. 'x'".into());
+    texts.push("plop 에 개선할 점이 있어요: x.\n요청할 내용: 'x'\n사본에서 고쳐 검토를 통과해야 적용하고, 문제가 생기면 되돌려요. 진행할까요?".into());
+    texts.extend(["적용해 볼게요. 결과는 비교한 뒤 알려 드려요.", "뺐어요. 다음 일부터 붙지 않아요.", "지금은 바꿀 수 없어요."].map(String::from));
     assert_eq!(without_english(texts), Vec::<String>::new());
+}
+
+#[test]
+fn adopted_notes_keep_history_without_running_twice() {
+    let p = plop(true);
+    let s = &p.app.store;
+    let mut trials: Vec<_> = ADOPTED
+        .iter()
+        .enumerate()
+        .map(|(i, (text, _))| Trial {
+            id: i as i64 + 1,
+            need: "code".into(),
+            lever: Lever::Note,
+            text: text.to_string(),
+            state: if i == 0 { State::Trial } else { State::Queued },
+            ..Default::default()
+        })
+        .collect();
+    trials[0].jobs.insert(17, 1);
+    trials.push(Trial { id: 5, state: State::Idea, ..trials[0].clone() });
+    trials.push(Trial { id: 6, text: "다른 제안".into(), ..trials[1].clone() });
+    s.set(KEY, json!(Book { seq: 6, trials }));
+    change(s, |book| next(s, book));
+    let b = read(s);
+    assert!(b.trials[..4].iter().all(|t| t.state == State::Kept));
+    assert_eq!(b.trials[0].jobs[&17], 1);
+    assert_eq!(b.trials[4].state, State::Idea);
+    assert_eq!(b.trials[5].state, State::Trial);
+    change(s, |_| ());
+    assert_eq!(json!(read(s)), json!(b));
 }

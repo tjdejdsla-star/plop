@@ -103,7 +103,7 @@ fn settle(s: &Store, thread: i64, n: Notice) -> Option<Notice> {
         ("failed", "me") => Some(my_turn(n)),
         ("failed", _) => Some(n),
         (_, "run") => None,                                             // 스레드가 이어지는 가운데 걸음은 화면에만 보인다
-        (_, "me") if ["ask", "ship", "choose"].contains(&kind) => None, // 물음이 이미 따로 갔다
+        (_, "me") if ["ask", "ship", "choose"].contains(&kind) => None, // 질문이 이미 따로 갔다
         (_, "me") => Some(my_turn(n)),
         _ => Some(finished(n, &p)),
     }

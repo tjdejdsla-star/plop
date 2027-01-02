@@ -212,11 +212,38 @@ fn every_word_of_the_cards_has_english() {
         "GitHub에서 PR을 합쳤어요",
         "PR을 닫았어요",
         "PR의 검사가 실패했어요",
-        "PR의 검사가 돌고 있어요",
+        "PR 검사가 진행 중이에요",
         "GitHub에 PR을 올렸어요",
-        "고친 것 올리기",
+        "변경 내용 올리기",
         "#12. 그 뒤에 더 고친 것은 아직 안 올렸어요.",
     ];
     let left = without_english(own.into_iter().chain(pr));
     assert!(left.is_empty(), "{left:#?}");
+}
+
+#[test]
+fn checking_a_followup_does_not_put_the_same_answer_on_an_earlier_request() {
+    let d = open(json!({}));
+    d.fakes.add("claude", |_, _, _| done("요약: 시안 작업을 일시 중지했어요.\n핵심: 원본은 그대로 두었어요."));
+    let (id, t) = asked(&d, "일단 대기");
+    d.start();
+    d.until(id, "done");
+    idle(&d);
+    let store = &d.app.store;
+    let previous = items(&d, t);
+    let head = previous[1]["head"].clone();
+    assert!(head.as_str().unwrap().contains("일시 중지"));
+    let orig = store.job(id).unwrap();
+    threads::again(store, &orig, "별도 앱에서 직접 눌러 볼 수 있게 해 줘", true);
+    store.update_job_quiet(id, json!({"status":"running","step":3,"finished":null,"started":now()}));
+    for phase in [super::early::CHECK, super::early::FIX] {
+        super::early::now(store, id, "요약: 소리와 진동 세 가지를 비교할 수 있어요.\n핵심: 안에서 재생해요.", phase);
+        let view = items(&d, t);
+        let cards: Vec<_> = view.iter().filter(|i| i["kind"] == "result").collect();
+        assert_eq!(cards.len(), 2, "두 차례의 기록을 유지한다");
+        assert_eq!(cards[0]["head"], head);
+        assert!(cards[0]["checking"].is_null() && cards[0]["latest"] == false);
+        assert!(cards[1]["head"].as_str().unwrap().contains("소리와 진동") && cards[1]["latest"] == true && cards[1]["checking"].is_string());
+        assert_eq!(view.iter().filter(|i| i["checking"].is_string()).count(), 1);
+    }
 }

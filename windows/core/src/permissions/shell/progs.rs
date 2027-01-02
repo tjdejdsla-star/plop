@@ -204,9 +204,12 @@ fn sed_reads(args: &[String]) -> bool {
         }
         scripts.push(files.remove(0));
     }
+    // 찾는 글에 있는 ;; 은 명령 구분자가 아니다. 한 줄짜리 출력식만 통째로 인정한다.
+    static PRINT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"^\s*{LINES}\s*p\s*$")).unwrap());
+    let just_print = |s: &str| !s.contains(['\r', '\n']) && PRINT.is_match(s);
     // 1,9{=;p;} 처럼 묶은 것은 속의 명령을 하나씩 본다
     let bare = |c: &str| SED_OPEN.replace(c, "").trim_end_matches(|c: char| c == '}' || c.is_whitespace()).to_string();
-    scripts.iter().all(|s| !s.trim().is_empty() && s.split(';').map(bare).filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(&c)))
+    scripts.iter().all(|s| just_print(s) || !s.trim().is_empty() && s.split(';').map(bare).filter(|c| !c.trim().is_empty()).all(|c| SED.is_match(&c)))
 }
 
 fn git_reads(args: &[String]) -> bool {
@@ -256,6 +259,9 @@ pub fn reads(p: &Prog) -> bool {
         && !has(DELETE, name)
         && !(has(SYSTEM, name) && args.iter().any(|a| a != "/?" && a != "--help"))
     {
+        return true;
+    }
+    if crate::permissions::command::apple_help(p) {
         return true;
     }
     if let Some(only) = crate::permissions::mac::reads(p) {
@@ -367,4 +373,16 @@ fn calm_object(args: &[String]) -> bool {
     ]
     .iter()
     .any(|t| ty.starts_with(t))
+}
+
+#[cfg(test)]
+#[test]
+fn print_ranges_containing_semicolons_do_not_hide_sed_actions() {
+    let args = |s: &str| vec!["-n".to_string(), s.to_string(), "script.sh".to_string()];
+    assert!(sed_reads(&args("/^ *install)/,/^ *;;/p")));
+    for s in ["/a;;b/,/end/w output", "/a;;b/p;w output", "/a;;b/p;e date", "/a;;b/p\ne date", "/a;;b/p;r private", "/a;;b/p;1e echo hi"] {
+        assert!(!sed_reads(&args(s)), "{s}");
+    }
+    assert!(!sed_reads(&["-i".into(), "/a;;b/p".into(), "source".into()]));
+    assert!(!sed_reads(&["-e".into(), "/a;;b/p".into(), "-e".into(), "w out".into()]));
 }

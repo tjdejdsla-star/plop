@@ -50,9 +50,9 @@ impl Store {
         }
         let next = plan.iter().map(|p| int(&p["followup"])).max().unwrap_or(0) + 1;
         let who = st(&j.json("pick")["label"]).to_string();
-        let mut titles: Vec<String> = steps.iter().map(|s| head(s.trim(), 32)).filter(|s| !s.is_empty()).take(3).collect();
+        let mut titles: Vec<String> = steps.iter().map(|s| step_title(&crate::voice::polish(s, false))).filter(|s| !s.is_empty()).take(3).collect();
         if titles.is_empty() {
-            titles.push(match label.map(|l| head(l.trim(), 32)).filter(|l| !l.is_empty()) {
+            titles.push(match label.map(step_title).filter(|l| !l.is_empty()) {
                 Some(l) => l,
                 None => followup_label(text),
             });
@@ -101,9 +101,21 @@ pub fn plan_of(j: &Row) -> Vec<Value> {
     j.json("plan").as_array().cloned().unwrap_or_default()
 }
 
+/// 진행 표시에만 이번 차례를 쓴다. 기록의 단계 번호는 전체 목록 기준이다.
+pub fn progress_steps(plan: &[Value]) -> impl Iterator<Item = &Value> {
+    let round = |p: &Value| int(&p["followup"]);
+    let live = plan.iter().filter(|p| round(p) > 0 && p["s"] != "d").map(round).max();
+    plan.iter().filter(move |p| !st(&p["t"]).trim().is_empty() && live.is_none_or(|r| round(p) == r))
+}
+
 /// 이 일에 사용자가 이어 시킨 차례 번호(없으면 0).
 pub fn user_turn(j: &Row) -> i64 {
     plan_of(j).iter().map(|p| int(&p["followup"])).max().unwrap_or(0)
+}
+
+/// 단계 이름. 보통 15자 안팎으로 받는다. 길게 적혀 와도 화면이 줄을 바꿔 다 보이므로 글자 수로 자르지 않고, 아주 길 때만 낱말 끝에서 맺는다.
+pub fn step_title(t: &str) -> String {
+    clip(t.trim(), 60)
 }
 
 /// 이어서 시키는 말에서 단계 목록에 보일 짧은 한 줄을 뽑는다.
@@ -122,7 +134,7 @@ pub fn followup_label(text: &str) -> String {
     if s.is_empty() {
         "이어서 작업하기".into()
     } else {
-        cut(&s, 32)
+        step_title(&s)
     }
 }
 
@@ -150,5 +162,9 @@ mod tests {
         assert_eq!(followup_label("(프로젝트: 여행) 숙소도 찾아 줘"), "숙소도 찾아 줘");
         assert_eq!(followup_label("[바뀐 요청]\n더 짧게"), "더 짧게");
         assert_eq!(followup_label(""), "이어서 작업하기");
+        let whole = "오른쪽 창의 단계 이름이 가운데서 잘리지 않고 끝까지 보이게 고쳐 줘";
+        assert_eq!(followup_label(whole), whole);
+        let long = step_title(&format!("{whole} {whole}"));
+        assert!(long.chars().count() <= 60 && long.ends_with('…') && whole.contains(long.trim_end_matches('…').split(' ').next_back().unwrap()), "{long}");
     }
 }

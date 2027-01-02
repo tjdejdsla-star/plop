@@ -28,13 +28,22 @@ impl Ticket {
         now() <= self.until
     }
 
+    pub(super) fn awaits_computer(&self) -> bool {
+        self.far && self.alive()
+    }
+
     pub fn fits(&self, word: &str) -> bool {
         self.alive() && noise::same(self.word.as_bytes(), word.as_bytes())
     }
 
     /// 화면에 그릴 것.
     pub fn show(&self, home: &Home, relay: &str, hints: &[String]) -> Value {
-        json!({"qr": address(home, &self.word, relay, hints), "expires_in": self.left() as i64, "for": if self.far { "computer" } else { "phone" }})
+        let mut qr = address(home, &self.word, relay, hints);
+        if self.far {
+            // 처음 만든 시각을 기준으로 한다. 이 값은 붙여 넣은 쪽의 안내에만 쓴다.
+            qr.push_str(&format!("&until={}", self.until.ceil() as i64));
+        }
+        json!({"qr": qr, "expires_in": self.left() as i64, "for": if self.far { "computer" } else { "phone" }})
     }
 }
 
@@ -59,6 +68,20 @@ pub fn address(home: &Home, word: &str, relay: &str, hints: &[String]) -> String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_computer_ticket_lasts_one_day_and_reading_it_again_does_not_extend_it() {
+        let t = Ticket::new(true);
+        let phone = Ticket::new(false);
+        let later = now() + 4.0 * 3600.0;
+        crate::util::clock::stand_at(later);
+        assert!(t.awaits_computer() && t.fits(&t.word));
+        assert!(!phone.fits(&phone.word));
+        assert!((t.left() - 20.0 * 3600.0).abs() < 2.0);
+        crate::util::clock::stand_at(later + 20.0 * 3600.0 + 1.0);
+        assert!(!t.awaits_computer() && !t.fits(&t.word));
+        crate::util::clock::back();
+    }
 
     #[test]
     fn a_ticket_fits_only_its_own_word_until_it_expires() {

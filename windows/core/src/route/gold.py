@@ -1,4 +1,4 @@
-"""route 의 견줄 표(gold.json)를 만든다: 지어낸 부탁을 파이썬 판에 직접 물어 [부탁, 답] 을 적는다.
+"""route 의 비교할 표(gold.json)를 만든다: 지어낸 부탁을 파이썬 판에 직접 물어 [부탁, 답] 을 적는다.
 쓰는 법: python3 gold.py <server 폴더> <개수> <씨앗> > gold.json"""
 import functools, json, operator, os, random, sys, tempfile
 

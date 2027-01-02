@@ -35,7 +35,7 @@ impl Journal {
         let kept = self.file.parent().map_or(Ok(()), std::fs::create_dir_all);
         let wrote = kept.and_then(|_| std::fs::OpenOptions::new().create(true).append(true).open(&self.file)).and_then(|mut f| writeln!(f, "{line}"));
         if let Err(e) = wrote {
-            note!("폰 연결 기록을 적지 못했어요: {e}");
+            note!("폰 연결 기록을 저장하지 못했어요: {e}");
         }
         recent.push(line);
         let extra = recent.len().saturating_sub(RECENT);

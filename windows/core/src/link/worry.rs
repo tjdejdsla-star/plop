@@ -11,7 +11,7 @@ pub fn look(app: &A) {
     let Some(link) = of(app) else { return };
     let paired = link.paired();
     let relay = link.health.lock().down_for(LONG).filter(|_| paired && relay::may_dial()).map(plain);
-    let relay = relay.map(|why| format!("밖에서 폰으로 닿는 연결(중계)이 끊겨 있어요({why}). 같은 Wi-Fi 에서는 그대로 써요."));
+    let relay = relay.map(|why| format!("외부에서 폰으로 접속하는 연결(중계)이 끊겨 있어요({why}). 같은 Wi-Fi 에서는 그대로 쓸 수 있어요."));
     let push = link.unsent.lock().filter(|_| paired);
     let push = push.map(|why| format!("아이폰 푸시를 보내지 못했어요({why}). 앱을 한 번 열면 기기 번호가 새로 와요."));
     for (id, name, say) in [("link:relay", "폰 연결", relay), ("link:push", "아이폰 푸시", push)] {
@@ -25,8 +25,8 @@ pub fn look(app: &A) {
 fn plain(error: &str) -> &'static str {
     match error.split([':', '-']).nth(1) {
         Some("refused") => "중계가 받지 않아요",
-        Some("unreachable") => "중계에 닿지 않아요",
-        _ => "다른 곳에서 같은 열쇠를 써요",
+        Some("unreachable") => "중계 서버에 연결되지 않아요",
+        _ => "다른 곳에서 같은 키를 사용 중이에요",
     }
 }
 
@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn reasons_are_told_in_plain_words() {
         assert_eq!(plain("relay-refused-403: Forbidden"), "중계가 받지 않아요");
-        assert_eq!(plain("relay-unreachable: IO error"), "중계에 닿지 않아요");
-        assert_eq!(plain("replaced"), "다른 곳에서 같은 열쇠를 써요");
+        assert_eq!(plain("relay-unreachable: IO error"), "중계 서버에 연결되지 않아요");
+        assert_eq!(plain("replaced"), "다른 곳에서 같은 키를 사용 중이에요");
     }
 }

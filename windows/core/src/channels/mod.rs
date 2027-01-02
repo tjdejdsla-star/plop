@@ -239,7 +239,7 @@ fn hand_in(app: &A, src: &str, text: &str, wrote: f64, say: impl Fn(&str) + Send
     let text = head(text, LINE);
     if wrote > 0.0 && wrote < app.born - SLACK_CLOCK {
         talk::held::offline(app, &text, src, wrote);
-        return say(&i18n::note("plop 이 꺼져 있던 동안 보낸 말이라 받아 뒀어요. 차례로 할게요."));
+        return say(&i18n::note("plop 이 꺼져 있던 동안 보낸 메시지라 받아 뒀어요. 순서대로 할게요."));
     }
     answer(app, Line { text, src: src.into(), mode: "auto".into(), ..Line::default() }, say);
 }

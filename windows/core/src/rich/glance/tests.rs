@@ -31,8 +31,9 @@ fn numbers_share_one_ruler_or_stay_a_table() {
 #[test]
 fn comparing_needs_the_two_names() {
     let body = "네 단계 | 있는 것 | 빈 곳\n승인 | 확인 카드 | 비밀 파일 보호\n검증 | 새 AI | 시험 보호";
-    assert_eq!(drawn("견주기", body)["cols"], json!(["있는 것", "빈 곳"]));
-    assert!(make("네 단계\n승인 | 가 | 나\n검증 | 다 | 라", "견주기").unwrap().get("glance").is_none());
+    assert_eq!(drawn("비교하기", body)["cols"], json!(["있는 것", "빈 곳"]));
+    assert_eq!(drawn("견주기", body), drawn("비교하기", body)); // 전에 적어 둔 답도 그대로 열린다
+    assert!(make("네 단계\n승인 | 가 | 나\n검증 | 다 | 라", "비교하기").unwrap().get("glance").is_none());
     let g = drawn("되는 것", "어디까지 되나\nO | 검색\nX | 문자 읽기\nX | 몰래 보내기");
     assert_eq!((g["yes"].clone(), g["no"].as_array().unwrap().len()), (json!(["검색"]), 2));
 }
@@ -42,7 +43,7 @@ fn a_flow_splits_and_can_be_shown_twice() {
     let g = drawn("갈래", "정리하는 길\n[지금 | 32초]\n요청 | 한 줄로\n정리\n[바꾼 뒤]\n요청\n- 바로 통과 | 20% | 0.5초\n- * 가볍게 | 40% | 2초");
     assert_eq!((g["parts"][0]["value"].as_str(), g["parts"][0]["steps"].as_array().unwrap().len()), (Some("32초"), 2));
     assert_eq!(g["parts"][1]["steps"][0]["to"][1], json!({"name": "가볍게", "sub": "40%", "value": "2초", "key": true}));
-    let g = drawn("판단", "어디에 둘지\n들어온 부탁 | 견주어 봄\n- 같은 곳이면 | 합침\n- 급하면 | 앞으로");
+    let g = drawn("판단", "어디에 둘지\n들어온 부탁 | 비교해 봄\n- 같은 곳이면 | 합침\n- 급하면 | 앞으로");
     assert_eq!((g["from"]["name"].as_str(), g["rows"][1]["then"].as_str()), (Some("들어온 부탁"), Some("앞으로")));
     let g = drawn("되풀이", "고치기\n일하기\n확인 | 새 AI\n고치기\n다시 | 세 번까지");
     assert_eq!((g["steps"].as_array().unwrap().len(), g["back"].as_str()), (3, Some("세 번까지")));

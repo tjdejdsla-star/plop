@@ -45,7 +45,7 @@ function composerDestination(key){
   }
   if(key.startsWith('note:')){
     const m=digOf('m'+key.slice(5));
-    return [m?.title||'메모에 덧붙이기',m&&(()=>dgGo(m.key))];
+    return [m?.title||'메모에 추가하기',m&&(()=>dgGo(m.key))];
   }
   if(key.startsWith('th:')){
     const id=+key.slice(3),t=wbItem(id),[p,thread]=findT(id);

@@ -55,7 +55,7 @@ pub fn book(app: &A, slip: &Slip) -> Option<String> {
 /// 맡은 일이 도구로 부탁한 예약(agents/tools.rs) → {"item", "say"}. src 는 그 일을 맡긴 말이 온 곳, capped 는 그 일에 붙은 상한.
 pub fn later(app: &A, text: &str, when: &str, src: &str, capped: bool) -> Result<Value, Bad> {
     if by_itself(src) {
-        return bad(403, "예약이나 바깥 알림으로 시작한 일은 새 예약을 만들지 못해요. 결과 글에 적어 두면 사용자가 정해요.");
+        return bad(403, "예약이나 외부 알림으로 시작한 작업은 새 예약을 만들 수 없어요. 결과에 적어 두면 사용자가 정해요.");
     }
     routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", capped, ..Default::default() })
 }
@@ -81,6 +81,11 @@ pub fn bring(s: &Store, text: &str, at: &str) -> bool {
 /// 사람이 카드에서 만들기로 고른 예약(agents/left.rs) → {"item", "say"}. 그 스레드에 이어 붙는다.
 pub fn by_card(app: &A, text: &str, when: &str, thread: Option<i64>, capped: bool) -> Result<Value, Bad> {
     routes::write(&app.store, &json!({"text": text, "when": when}), row::From { src: "hub", thread, capped, ..Default::default() })
+}
+
+/// 그 스레드에 같은 일을 하는 예약이 이미 있나.
+pub fn has(s: &Store, text: &str, thread: Option<i64>) -> bool {
+    row::live(s).iter().any(|b| b.text == text && b.more.thread() == thread)
 }
 
 /// 때로 읽히는 말인가.

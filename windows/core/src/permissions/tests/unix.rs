@@ -280,3 +280,191 @@ fn pwd_is_where_the_command_runs_unless_the_command_moves_it() {
         ],
     );
 }
+
+#[test]
+fn app_install_and_deploy_always_require_confirmation() {
+    let g = unix();
+    let tool = "bash /Users/me/Library/Caches/plop/tools/newapp/newapp.sh";
+    for cmd in [
+        "xcodebuild -exportArchive -archivePath a.xcarchive -exportOptionsPlist e.plist -exportPath out",
+        "xcodebuild -uploadToAppStore -archivePath a.xcarchive",
+        "xcrun altool --upload-app -f app.ipa",
+        "xcrun devicectl device install app --device 1234 My.app",
+        "cp -R dist/MyApp.app ~/Applications/MyApp.app",
+        &format!("{tool} testflight ."),
+        &format!("{tool} install ."),
+    ] {
+        for level in [Level::Basic, Level::Auto, Level::Super] {
+            let (mode, f) = found(&g, level, "Bash", &json!({"command": cmd}));
+            assert_eq!(f.kind, Kind::Send, "{level:?} {cmd}");
+            if level == Level::Super {
+                assert_eq!(mode, Mode::Ask, "Super must ask: {cmd}");
+            }
+        }
+    }
+    // rsync 로 /Applications/*.app 설치·교체: 모두 승인 필요
+    let (mode, f) = found(&g, Level::Super, "Bash", &json!({"command": "rsync -a build/plop.app/ /Applications/plop.app/"}));
+    assert_eq!((f.kind, mode), (Kind::Send, Mode::Ask));
+    let (mode, _) = found(&g, Level::Super, "Bash", &json!({"command": "rsync -a --delete build/plop.app/ /Applications/plop.app/"}));
+    assert_eq!(mode, Mode::Ask);
+    // 일반 빌드와 단순 조회는 배포로 보지 않는다
+    for cmd in ["xcodebuild -project Hub.xcodeproj build", "ls /Applications/plop.app", &format!("{tool} build .")] {
+        assert_ne!(found(&g, Level::Super, "Bash", &json!({"command": cmd})).1.kind, Kind::Send, "{cmd}");
+    }
+    // 미리 확인 안내 문구가 카드에 담긴다
+    for cmd in [
+        "xcrun altool --upload-app -f app.ipa",
+        "xcrun devicectl device install app --device 1234 My.app",
+        "cp -R dist/MyApp.app /Applications/MyApp.app",
+        "cp -R dist/MyApp.app /Users/me/Applications/MyApp.app",
+        "cp -R dist/MyApp.app /Applications/",
+        "rsync -a --delete build/plop.app/ /Applications/plop.app/",
+        &format!("{tool} testflight ."),
+        &format!("{tool} install ."),
+    ] {
+        let p = super::super::plain::make(
+            &super::super::plain::Scene { app: None, g: &g, kind: Kind::Send, cwd: &g.work.show, say: "", doing: "" },
+            "Bash",
+            &json!({"command": cmd}),
+        )
+        .expect("plain");
+        assert!(p.line.contains("결과물을 먼저 확인"), "{cmd}: {}", p.line);
+    }
+}
+
+#[test]
+fn preexisting_app_deploy_scripts_require_confirmation_even_in_super() {
+    let dir = crate::temp::folder("app_deploy_script");
+    let tf = dir.join("release.sh");
+    let mac = dir.join("mac_install.command");
+    let build = dir.join("build_only.sh");
+    std::fs::write(&tf, "#!/bin/bash\nxcodebuild -exportArchive -archivePath a.xcarchive -exportOptionsPlist e.plist -exportPath out\n").unwrap();
+    std::fs::write(&mac, "#!/bin/bash\nDEST=\"/Applications/plop.app\"\nrsync -a --delete build/plop.app/ \"$DEST/\"\n").unwrap();
+    std::fs::write(&build, "#!/bin/bash\nexport DEVELOPER_DIR=/Applications/Xcode-27.1.app/Contents/Developer\nxcodebuild -project Hub.xcodeproj build\n")
+        .unwrap();
+
+    let s = crate::store::memory_store();
+    let mut g = unix();
+    g.disk = true;
+    let cwd = g.make(dir.to_string_lossy().replace('\\', "/"));
+    let policy = Policy::new(&json!({}), Level::Super);
+    let close = super::super::look::Close { store: &s, job: None, deep: 0, args: &[] };
+    let check = |cmd: &str| {
+        super::super::classify::classify(
+            &super::super::command::Desk { g: &g, cwd: &cwd, mode: &|k| policy.mode(k), close: Some(close) },
+            "Bash",
+            &json!({"command": cmd}),
+        )
+        .kind
+    };
+    // 파일 수정 시각이 job 시작 전(started=0)이므로 기존 스크립트 경로(look_near)를 탄다
+    assert_eq!(check(&format!("bash {}", tf.display())), Kind::Send);
+    assert_eq!(check(&format!("bash {}", mac.display())), Kind::Send);
+    assert_ne!(check(&format!("bash {}", build.display())), Kind::Send);
+
+    // 실제 배포 동작을 기준으로 최종 승인 카드에 결과물 확인 안내가 표시된다
+    let p = crate::testing::Plop::new();
+    let c = std::sync::Arc::new(json!({"perm_level": "super"}));
+    let cwd_str = dir.to_string_lossy().replace('\\', "/");
+    for cmd in [
+        format!("bash {}", tf.display()),
+        format!("bash {}", mac.display()),
+        "cp -R dist/MyApp.app /Applications/MyApp.app".to_string(),
+        "cp -R dist/MyApp.app /Users/me/Applications/MyApp.app".to_string(),
+        "rsync -a --delete build/plop.app/ /Applications/plop.app/".to_string(),
+    ] {
+        let input = json!({"command": cmd});
+        let call = super::super::Call { tool: "Bash", input: &input, job: None, id: "" };
+        let dec = super::super::judge::decide_on(&p.app, &call, Some(&cwd_str), c.clone(), g.clone());
+        let ask_id = match dec.verdict {
+            super::super::Verdict::Ask(id) => id,
+            v => panic!("must ask before deploy/install ({cmd}): {v:?}"),
+        };
+        let ask = p.app.store.ask(ask_id).expect("ask row");
+        let card = crate::turn::card::of(&p.app.store, &ask);
+        assert_eq!(crate::util::st(&card["text"]), "앱을 설치할까요?", "{cmd}: {card}");
+        assert!(crate::util::st(&card["line"]).contains("결과물을 먼저 확인"), "{cmd}: {card}");
+        assert!(crate::util::st(&card["note"]).contains("결과물을 먼저 확인"), "{cmd}: {card}");
+        assert_eq!(crate::util::st(&card["acts"][0]["label"]), "설치", "{cmd}: {card}");
+    }
+}
+
+#[test]
+fn browser_fixture_is_not_a_mac_deployment() {
+    let dir = crate::temp::folder("read_deploy_script");
+    let path = dir.join("welcome_browser_test.cjs");
+    let mut g = unix();
+    g.disk = true;
+    let cwd = g.make(dir.to_string_lossy().replace('\\', "/"));
+    let input = json!({"command": format!("export TMPDIR='/tmp/check'\nPW='/tool/playwright' node {}/welcome_browser_test.cjs", cwd.key)});
+    let level = Policy::new(&json!({}), Level::Super);
+    let store = crate::store::memory_store();
+    let close = super::super::look::Close { store: &store, job: None, deep: 0, args: &[] };
+    let check = |body: &str| {
+        std::fs::write(&path, body).unwrap();
+        super::super::classify::classify(&super::super::command::Desk { g: &g, cwd: &cwd, mode: &|k| level.mode(k), close: Some(close) }, "Bash", &input).kind
+    };
+    let page = r#"const b=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+                     headless:true});
+                  if(m.act==='install')log.push(m.act);"#;
+    assert_eq!(check(&format!("{page}\nexecSync('ditto Build/One.app /Applications/One.app');")), Kind::Send);
+    assert_ne!(check(page), Kind::Send);
+    let multiline = page.replace("launch({", "launch({\n    headless:true, ");
+    assert_ne!(check(&multiline), Kind::Send);
+    let target = format!("{page}\nconst d={{executablePath:'/Applications/One.app/Contents/MacOS/One'}}; execFileSync('cp', ['file',d.executablePath]);");
+    assert_eq!(check(&target), Kind::Send);
+    let inline = format!("{} execSync('cp -R build/Two.app /Applications/Two.app');", page.replace('\n', " "));
+    assert_eq!(check(&inline), Kind::Send);
+    let actual = format!("{page}\nexecSync('install patch /Applications/Chrome.app/Contents/MacOS/Chrome');");
+    assert_eq!(check(&actual), Kind::Send);
+}
+
+#[test]
+fn apple_probes_are_not_uploads_or_installations() {
+    let g = unix();
+    for cmd in [
+        "command -v fastlane",
+        "command -V altool",
+        "command -v asc; command -v fastlane; command -v xcodebuild",
+        "xcrun altool --help 2>&1 | grep -E 'list-apps|create-app' | head -20",
+        "xcrun devicectl help device install app | head -25",
+        "xcrun devicectl help manage; xcrun devicectl help manage pair; xcrun devicectl help device info details",
+        "altool --help",
+    ] {
+        let input = json!({"command":cmd});
+        for level in [Level::Basic, Level::Auto, Level::Super] {
+            let (mode, f) = found(&g, level, "Bash", &input);
+            assert_ne!(f.kind, Kind::Send, "{level:?} {cmd}");
+            assert_ne!(mode, Mode::Ask, "{level:?} {cmd} {:?}", f.kind);
+            let p = super::super::plain::make(
+                &super::super::plain::Scene { app: None, g: &g, kind: f.kind, cwd: &g.work.show, say: "", doing: "" },
+                "Bash",
+                &input,
+            );
+            assert!(!p.is_some_and(|p| p.out), "{cmd}");
+        }
+    }
+}
+
+#[test]
+fn a_probe_cannot_exempt_a_real_action() {
+    let g = unix();
+    for cmd in [
+        "command fastlane beta",
+        "command -v fastlane && fastlane beta",
+        "command -v fastlane; bash /tmp/newapp.sh testflight .",
+        "xcrun altool --help; xcrun altool --upload-app -f app.ipa",
+        "xcrun altool --help --upload-app -f app.ipa",
+        "xcrun devicectl help device install app; xcrun devicectl device install app --device 1234 My.app",
+        "xcrun devicectl device install app --device help My.app",
+        "xcrun devicectl help device install app --device 1234 My.app",
+        "command -v fastlane; xcodebuild -exportArchive -archivePath a.xcarchive",
+    ] {
+        let (mode, f) = found(&g, Level::Super, "Bash", &json!({"command":cmd}));
+        assert_eq!((f.kind, mode), (Kind::Send, Mode::Ask), "{cmd}");
+    }
+    let scene = super::super::plain::Scene { app: None, g: &g, kind: Kind::Send, cwd: &g.work.show, say: "", doing: "" };
+    let card = |cmd: &str| super::super::plain::make(&scene, "Bash", &json!({"command":cmd})).unwrap();
+    assert!(card("bash /tmp/newapp.sh testflight .").text.contains("App Store Connect"));
+    assert!(card("bash /tmp/newapp.sh install .").text.contains("설치"));
+}

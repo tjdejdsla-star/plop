@@ -1,0 +1,53 @@
+/* 카드와 맡긴 글의 조각(parts.js). 넓은 화면과 휴대폰 폭은 색 이름이 달라 여기서 한 번만 맞춘다 */
+.pt{--pt-text:var(--text,var(--ink2));--pt-mute:var(--mute,var(--ink3));--pt-well:var(--inset,var(--well));display:grid;gap:12px;max-width:640px;margin-top:8px;color:var(--pt-text);overflow-wrap:anywhere;word-break:keep-all}
+.pt :is(dl,dd){margin:0}
+.pt .pt-why{color:var(--ink);font-weight:500}
+.pt .pt-note{color:var(--pt-mute)}
+.pt .pt-grave{color:var(--ink);font-weight:640}
+
+/* 받는 사람, 곳, 파일: 왼쪽에 무엇인지, 오른쪽에 이름표. 주소는 자르지 않고 줄을 바꾼다 */
+.pt dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 12px}
+.pt dt{color:var(--pt-mute);font-size:13px;line-height:24px}
+.pt dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:24px;color:var(--ink)}
+.pt small{color:var(--pt-mute);font-size:13px;line-height:20px}
+.pt-tag{display:inline-flex;align-items:flex-start;gap:4px;min-width:0;padding:2px 8px;border-radius:8px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:13px;font-weight:500;line-height:20px;text-align:start}
+.pt .pt-tag svg{flex:none;width:16px;height:16px;margin-top:2px;fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linecap:round;stroke-linejoin:round}.pt-tag path{vector-effect:non-scaling-stroke}
+.pt-tag span{min-width:0}
+
+/* 메일은 제목과 주소를 각 행에 놓고 본문만 넓은 칸으로 분리한다. */
+.pt .pt-mail{min-width:0;align-items:start}
+.pt-mail .pt-subject b{min-width:0;font-weight:640;line-height:24px}
+.pt-mail .pt-body-label{grid-column:1/-1;line-height:20px;margin-top:4px}
+.pt .pt-mail .pt-box{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+/* 대화 아래 고정 단추 위에 전송 주의까지 보이도록 설명과 본문 표제만 좁힌다. */
+.line-body .tc.flat>.pt:has(>.pt-mail){gap:4px;margin-top:4px}
+.line-body .tc.flat>.pt:has(>.pt-mail)>:is(.pt-why,.pt-note),
+.line-body .pt-mail .pt-body-label{font-size:13px;line-height:18px;margin-top:0}
+
+/* 보내는 글 */
+.pt-box{display:grid;justify-items:start;gap:4px;min-width:0;padding:12px;border-radius:14px;background:var(--pt-well)}
+.pt-box b{color:var(--ink);font-weight:640}
+.pt-box .pt-text{width:100%;max-height:min(440px,50vh);overflow:auto;overscroll-behavior:contain;white-space:pre-line}
+.pt-mail .pt-box .pt-text{white-space:pre-wrap}
+.pt-box .pt-text small{margin-inline-start:4px}
+.pt-box .pt-att{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pt-raw{display:grid;gap:4px}
+.pt-raw code{font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
+
+/* 스레드가 맡긴 글은 말풍선 안에 있다. 말풍선은 자리마다 밝기가 달라 그 글자색을 따른다 */
+.pt-handed{--pt-mute:color-mix(in srgb,currentColor 68%,transparent);gap:8px;margin:0;color:inherit}
+.pt-handed .pt-from{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px;line-height:20px}
+.pt-handed .pt-from>span:not(.pt-tag){color:var(--pt-mute)}
+.pt-handed :is(.pt-why,.pt-tag){color:inherit}
+.pt-handed .pt-tag{background:color-mix(in srgb,currentColor 9%,transparent)}
+.pt-handed .rt-th{min-width:0;padding:0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;cursor:pointer}
+.pt-handed .rt-th:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+@media(hover:hover){.pt-handed .rt-th:hover .pt-tag{background:color-mix(in srgb,currentColor 15%,transparent)}}
+.pt-handed .pt-text{white-space:pre-wrap}
+
+@media(max-width:640px),(pointer:coarse){
+ .pt-box{border-radius:18px}
+ .pt-tag,.pt-handed .rt-th{border-radius:12px}
+ .pt-handed .rt-th{position:relative}
+ .pt-handed .rt-th::after{content:'';position:absolute;inset:-10px -4px}
+}

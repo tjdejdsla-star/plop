@@ -98,6 +98,7 @@ mod tests {
 
     #[test]
     fn a_spot_marked_on_a_result_goes_on_with_that_work() {
+        let _dir = crate::temp::data("spots-followup");
         let p = crate::testing::Plop::new();
         let s = p.store();
         let thread = crate::threads::open(s, None, "포스터");

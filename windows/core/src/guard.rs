@@ -63,7 +63,7 @@ pub fn enter(app: &A, rq: &mut Rq) -> Result<(), Bad> {
         return link::closed(rq).map_or(Ok(()), |(code, why)| bad(code, why));
     }
     if rq.path.starts_with("/internal/") && !peer.ip().is_loopback() {
-        return bad(403, pc!("안쪽 통로는 PC 안에서만 쓸 수 있어요."));
+        return bad(403, pc!("내부 연결은 PC 안에서만 쓸 수 있어요."));
     }
     not_from_job(app, rq, peer)
 }
@@ -82,9 +82,22 @@ pub(crate) fn from_elsewhere(rq: &Rq, host: &str) -> bool {
         return false;
     }
     // 링크를 눌러 plop 을 여는 것과, 가둔 틀 안의 결과 글이 제 그림을 부르는 것은 남에게서 온 것처럼 적힌다
-    let opens = rq.path == "/" && rq.header("sec-fetch-dest") == Some("document");
+    // 처음 켠 PC 는 "/" 가 "/welcome/" 로 넘기므로 처음 안내도 함께 연다. 넘어간 뒤에도 남에게서 온 것으로 적힌다
+    let opens = matches!(rq.path.as_str(), "/" | "/welcome") && rq.header("sec-fetch-dest") == Some("document");
     let picture = rq.path.starts_with("/done/") && rq.path.contains("/img/");
     !(opens || picture)
+}
+
+/// 다른 곳에서 브라우저 화면째 넘어온 열기면 보낼 첫 화면. 부탁받은 것은 하지 않고 거절 글 대신 plop 을 보인다.
+/// 첫 화면은 링크로도 열리는 곳이라 새로 열리는 것이 없다. 틀 안, 그림, 스크립트, 쓰기는 그대로 거절한다.
+pub fn astray(rq: &Rq, guiding: impl FnOnce() -> bool) -> Option<&'static str> {
+    let page = rq.method == "GET" && rq.header("sec-fetch-dest") == Some("document") && rq.header("origin").is_none();
+    if !page || !matches!(rq.from, Peer::Local(_)) || matches!(rq.header("sec-fetch-site"), None | Some("same-origin" | "none")) {
+        return None;
+    }
+    // 처음 안내를 마친 뒤에는 안내 화면도 되돌린다: 바깥 링크로 지우기 화면(#remove)이 뜨지 않게.
+    // Origin 이 없으면 from_elsewhere 는 host 를 보지 않는다
+    (rq.path == "/welcome" && !guiding() || from_elsewhere(rq, "")).then_some("/")
 }
 
 // ---------------------------------------------------------------- 맡긴 일
@@ -302,6 +315,29 @@ mod tests {
         assert!(!far("/capture", &[("origin", "http://127.0.0.1:8787"), ("sec-fetch-site", "same-origin")]));
         assert!(!far("/", &[("sec-fetch-site", "none"), ("sec-fetch-dest", "document")]));
         assert!(!far("/", &[("sec-fetch-site", "cross-site"), ("sec-fetch-dest", "document")]), "링크를 눌러 여는 것");
+        assert!(!far("/welcome/", &[("sec-fetch-site", "cross-site"), ("sec-fetch-dest", "document")]), "처음 안내");
+        assert!(far("/welcome/", &[("sec-fetch-site", "cross-site"), ("sec-fetch-dest", "iframe")]));
         assert!(!far("/done/3/doc/img/0", &[("sec-fetch-site", "cross-site"), ("sec-fetch-dest", "image")]), "가둔 틀 안의 결과 글이 부르는 그림");
+    }
+
+    #[test]
+    fn a_page_opened_from_elsewhere_lands_on_the_first_screen() {
+        for site in ["cross-site", "same-site"] {
+            let page = [("sec-fetch-site", site), ("sec-fetch-dest", "document")];
+            for path in ["/welcome/welcome.js", "/internal/direct", "/state"] {
+                assert_eq!(astray(&asks("GET", path, &page), || true), Some("/"), "{path}: 거절 글을 화면으로 내지 않는다");
+            }
+            // 처음 켠 PC 에서 "/" 는 "/welcome/" 로 넘긴다. 둘 다 되돌리지 않아야 돌고 돌지 않는다
+            for path in ["/", "/welcome/"] {
+                assert_eq!(astray(&asks("GET", path, &page), || true), None, "{path}: 그대로 연다");
+            }
+            assert_eq!(astray(&asks("GET", "/welcome/", &page), || false), Some("/"), "안내를 마쳤으면 첫 화면으로");
+            assert_eq!(astray(&asks("GET", "/", &page), || false), None);
+            assert_eq!(astray(&asks("POST", "/engines/connect", &page), || true), None, "다른 사이트의 쓰기는 거절한다");
+            assert_eq!(astray(&asks("GET", "/state", &[("sec-fetch-site", site), ("sec-fetch-dest", "iframe")]), || true), None);
+            assert_eq!(astray(&asks("GET", "/state", &[("sec-fetch-site", site), ("sec-fetch-dest", "empty")]), || true), None);
+        }
+        let own = [("sec-fetch-site", "same-origin"), ("sec-fetch-dest", "document")];
+        assert_eq!(astray(&asks("GET", "/state", &own), || false), None, "plop 안에서 가는 것은 그 화면 그대로");
     }
 }

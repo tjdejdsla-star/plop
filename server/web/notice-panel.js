@@ -27,7 +27,7 @@ function ntHookRows(n){
     const h=n.ai_hook?.[key];
     if(typeof h?.on!=='boolean') continue;
     const name=esc(h.name||key), busy=ntConnecting.has(key);
-    const hint=key==='agy'?'현재 위치와 폴더 목록 조회만 저절로 허용해요':key==='codex'&&h.on?'Codex 의 /hooks 에서 한 번 확인해 주세요':'';
+    const hint=key==='agy'?'현재 위치와 폴더 목록 조회만 자동으로 허용해요':key==='codex'&&h.on?'Codex 의 /hooks 에서 한 번 확인해 주세요':'';
     const control=`<button type="button" class="s3sw" role="switch" data-s3="nthook" data-v="${key}" aria-disabled="${busy||!live}" aria-checked="${h.on}" aria-label="${name} 권한 요청"></button>`;
     rows.push(s3r(name,control,busy?'설정 확인 중…':hint));
   }

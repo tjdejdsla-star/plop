@@ -7,7 +7,7 @@ use crate::{memory, suggest, talk, threads, work};
 pub(crate) const ACCEPTED: &str = "알겠어요. 바로 해 볼게요.";
 const GONE: &str = "그런 메모는 없어요.";
 const NOBODY: &str = "일을 맡을 AI 가 아직 없어요. 설정의 AI 연결에서 이어 주세요.";
-const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 적을 수 없어요.";
+const NO_SECRET: &str = "비밀번호나 개인정보처럼 보이는 내용은 저장할 수 없어요.";
 
 /// 그 번호의 메모. 없으면 404.
 pub fn need(s: &Store, id: i64) -> Result<Row, Bad> {
@@ -210,7 +210,7 @@ fn send(app: &A, m: &Row, aim: Aim, give: fn(&A, &str, &str, Value) -> Vec<i64>)
     }
     let thread = out.or_else(|| jobs.iter().find_map(|j| threads::of(s, "job", *j)));
     let name = thread.and_then(|t| card::thread_title(s, t));
-    table::log(s, id, &name.map_or("일로 넘겼어요.".into(), |n| format!("'{n}' 스레드로 넘겼어요.")));
+    table::log(s, id, &name.map_or("일로 맡겼어요.".into(), |n| format!("'{n}' 스레드에 맡겼어요.")));
     let mut done = done(app, id, &aim.told())?;
     done["jobs"] = json!(jobs);
     done["thread"] = json!(thread);
@@ -259,11 +259,11 @@ pub fn put_off(s: &Store, m: &Row, cols: &mut Value) {
 /// 나중에: 다시 담아 두고, 사정이 바뀔 때까지 묻지 않는다.
 pub fn later(app: &A, id: i64) -> Result<Value, Bad> {
     let s = &app.store;
-    let Some(m) = table::row(s, id).filter(|m| State::of(m) == State::Out) else { return bad(409, "꺼내 여쭤보는 중인 메모가 아니에요.") };
+    let Some(m) = table::row(s, id).filter(|m| State::of(m) == State::Out) else { return bad(409, "확인을 요청한 메모가 아니에요.") };
     let mut cols = json!({"state": "kept", "later_n": m.i("later_n") + 1, "out_thread": null, "updated": now()});
     put_off(s, &m, &mut cols);
     table::set(s, id, cols);
-    table::log(s, id, "나중에 보기로 하셨어요. 사정이 바뀌면 다시 여쭤볼게요.");
+    table::log(s, id, "나중에 보기로 했어요. 상황이 바뀌면 다시 물어볼게요.");
     ask::hide_thread(s, m.oi("out_thread"));
     ask::tune(s, 5);
     done(app, id, "")
@@ -281,7 +281,7 @@ pub fn fold(app: &A, id: i64, on: bool) -> Result<Value, Bad> {
         }
     } else if !on && state == State::Folded {
         table::set(s, id, json!({"state": table::unfolded(&m).name(), "archived": 0, "updated": now(), "front_at": now()}));
-        table::log(s, id, "다시 담으셨어요.");
+        table::log(s, id, "다시 저장했어요.");
     }
     done(app, id, "")
 }
@@ -309,7 +309,7 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     let said = head(&one_line(text), 600);
     let empty = said.chars().count() < 2;
     if empty && new.is_empty() {
-        return bad(400, "덧붙일 글을 보내 주세요.");
+        return bad(400, "추가할 내용을 보내 주세요.");
     }
     if memory::secret(&said) {
         return bad(400, NO_SECRET);
@@ -333,7 +333,7 @@ pub fn note(app: &A, id: i64, text: &str, new: &[Value]) -> Result<Value, Bad> {
     }
     table::set(s, id, cols);
     if back {
-        table::log(s, id, "덧붙이셔서 다시 저장했어요.");
+        table::log(s, id, "내용을 추가해서 다시 저장했어요.");
     }
     files::attach(s, id, new);
     if !empty {

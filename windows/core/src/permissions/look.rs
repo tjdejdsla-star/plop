@@ -1,5 +1,8 @@
 //! Super 에서 한 번 더 보는 눈. 글에 낱말이 보이기만 하는지, 정말 지우고 열어 보고 바꾸는지 가린다.
 //! 가려낼 수 없으면 늘 "그렇다" 쪽이다(묻는다).
+mod names;
+pub use names::{names_secret, protected_at, script_secret};
+
 use super::classify::{path_of, shell_of, WRITES};
 use super::code;
 use super::command::Desk;
@@ -250,7 +253,10 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     let shown = || spots.into_iter().flatten().map(|s| s.show.as_str());
     let one = |w: &str| {
         let w = &*FINE.replace_all(w, " ");
-        let dir = w.rsplit_once('/').map_or("", |x| x.0);
+        let (dir, name) = w.rsplit_once('/').unwrap_or(("", w));
+        if super::words::ORDINARY.is_match(name) && !secret(dir) && !vault(w) {
+            return false;
+        }
         secret(w) && !(SOURCE.is_match(w) && !VAULT.is_match(dir))
     };
     if !one(word) && !shown().any(one) {
@@ -263,22 +269,6 @@ pub fn hides(g: &Ground, word: &str, spots: Option<&[Spot]>) -> bool {
     !(soft(word) && shown().all(soft)) || if bare { spots.is_some_and(|v| g.disk && v.iter().any(|s| !gone(&s.show))) } else { there }
 }
 
-/// 읽어 내지 못한 글에 비밀 파일의 이름이 적혀 있는가. 빈칸으로 떼고, 따옴표와 괄호에서도 떼어 본다.
-pub fn names_secret(d: &Desk, text: &str) -> bool {
-    let quote = |c: Option<char>| c.is_some_and(|c| "\"'`".contains(c));
-    let hit = |w: &str| !w.is_empty() && hides(d.g, w, d.g.spot(Some(d.cwd), w).as_slice().into());
-    let there = |w: &str| d.g.spot(Some(d.cwd), w).is_some_and(|s| !gone(&s.show));
-    let cuts = text.char_indices().filter(|(_, c)| c.is_whitespace() || "\"'`()<>;|&,=".contains(*c)).map(|(i, c)| (i, i + c.len_utf8()));
-    let mut from = 0;
-    let mut pieces = cuts.chain([(text.len(), text.len())]).map(|(end, next)| (std::mem::replace(&mut from, next), end));
-    // 코드의 m.key 는 파일이 아니다. 자리가 적혔거나 통째로 따옴표에 든 것, 정말 있는 것만 이름으로 센다
-    let named = |a: usize, b: usize| {
-        let w = &text[a..b];
-        w.starts_with('.') || w.contains(['/', '\\', '~', '$']) || quote(text[..a].chars().last()) && quote(text[b..].chars().next()) || there(w)
-    };
-    text.split_whitespace().any(hit) || pieces.any(|(a, b)| hit(&text[a..b]) && named(a, b))
-}
-
 /// $( ) 에서 찍은 이름을 받아 여는 것이 있는가. 이름만 보거나 찍는 것은 열지 않고, 변수에 담은 이름은 그 변수를 받은 것이 연다.
 pub fn taken(res: &Scan) -> bool {
     static NAMED: LazyLock<Regex> = LazyLock::new(|| re(r"\$\{?(\w+)"));
@@ -289,7 +279,11 @@ pub fn taken(res: &Scan) -> bool {
 
 /// 이 줄이 비밀 파일을 여는가.
 pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
-    let words = |p: &Prog| super::command::words_of(p, res);
+    if res.docs.len() == 1 && res.progs.len() == 1 && res.writes.is_empty() {
+        if let Some(hit) = names::note_secret(d, text) {
+            return hit;
+        }
+    }
     let (feeds, loops, taken) = (FEEDS.is_match(text), LOOPS.is_match(text), taken(res));
     let kept = res.shifty || res.fed || res.input || res.writes.iter().any(|w| !super::place::sink(&w.path));
     let mut walk = Walk::new(d.g, res, d.cwd);
@@ -303,12 +297,13 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
     let check = |walk: &Walk, w: &str, deep: bool| {
         let w = FINE.replace_all(w, " ");
         let w = w.trim();
-        // 아직 없는 파일을 새로 적는 것도 그 폴더를 바꾸는 것이다
-        if !w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c)) {
-            return !w.is_empty() && w.len() < 1000 && hides(d.g, w, walk.spots(w, deep).as_deref());
+        // 따옴표를 벗긴 인자나 코드가 연 경로부터 통째로 본다. 링크가 가리키는 곳도 함께 본다.
+        if !w.is_empty() && w.len() <= 4000 && !w.contains('\n') && hides(d.g, w, walk.spots(w, deep).as_deref()) {
+            return true;
         }
         // 코드나 SQL 같은 덩어리는 그 속의 길들을 하나씩
-        SECRET_FILE.is_match(w)
+        w.contains(|c: char| c.is_whitespace() || "()[]{};".contains(c))
+            && SECRET_FILE.is_match(w)
             && w.split(|c: char| c.is_whitespace() || "()[]{};,='\"`|&<>".contains(c))
                 .any(|t| !t.is_empty() && SECRET_FILE.is_match(t) && hides(d.g, t, walk.spots(t, deep).as_deref()))
     };
@@ -347,8 +342,8 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
         // 화면에만 보인 이름은 for 가 있어도 넘겨받는 것이 없다
         let feeds = feeds || loops && (p.handed || p.deep || kept || !flow::flows(res, k).is_empty());
         let quiet = has(progs::QUIET, &p.name) || only && !feeds && !(p.handed && taken);
-        let notes = p.name == "git" && git_args(&p.args).first().is_some_and(|a| a == "commit" || a == "tag");
-        if quiet || notes || has(progs::FINDERS, &p.name) {
+        let paths = names::git_paths(p);
+        if quiet || paths.is_some() || has(progs::FINDERS, &p.name) {
             told.extend(&p.args);
         } else {
             acts = true;
@@ -365,9 +360,9 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
             told.extend(&p.args);
             continue;
         }
-        // 남기는 글(커밋)에 적은 길은 여는 것이 아니다
-        if words(p).iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || !notes && inside(&walk, w, p.deep) || check(&walk, w, p.deep))
-            || !notes && words(p).iter().any(|w| w.contains(['$', '{']) && shows(&walk, w, &before, p.deep))
+        let words = paths.unwrap_or_else(|| super::command::words_of(p, res));
+        if words.iter().any(|w| has(CLOUD, &p.name) && !w.starts_with('-') && secret(w) || inside(&walk, w, p.deep) || check(&walk, w, p.deep))
+            || words.iter().any(|w| w.contains(['$', '{']) && shows(&walk, w, &before, p.deep))
             || flow::scripted(p).iter().any(|w| check(&walk, w, p.deep))
         {
             return true;
@@ -381,7 +376,7 @@ pub fn opens_secret(d: &Desk, res: &Scan, text: &str) -> bool {
     if res.docs.iter().any(|(at, t)| passed(&walk, &fed(*at), t, &last, false)) {
         return true;
     }
-    let codes = res.docs.iter().filter(|(at, _)| fed(*at).iter().any(|p| has(progs::CODERS, &p.name))).map(|d| &d.1);
+    let codes = res.docs.iter().filter(|(at, _)| fed(*at).iter().any(|p| has(progs::CODERS, &p.name))).map(|(_, body)| body);
     codes.chain(&res.code).any(|t| vault(t) || flow::opened(t).any(|f| check(&walk, f, false)))
         || acts && res.words.iter().any(|w| !told.contains(&w) && inside(&walk, w, false))
         || res.writes.iter().any(|w| inside(&walk, &w.path, w.deep) || check(&walk, &w.path, w.deep))
@@ -430,18 +425,9 @@ pub fn keeps_diary(res: &Scan) -> bool {
 }
 
 /// plop 의 기록에 어떤 표와 칸이 있는지만 보는가. 이름뿐이라 적힌 글은 한 줄도 나오지 않는다.
-/// 정해진 꼴 그대로일 때만 그렇다고 본다: 함수, 괄호, 묶음 물음, 다른 표가 하나라도 있으면 아니다.
 fn names_only(p: &Prog) -> bool {
-    static NAMES: LazyLock<Regex> = LazyLock::new(|| {
-        re(concat!(
-            r"(?i)^\s*(?:\.(?:tables|schema|indexes)(?:[ \t]+\w+)?",
-            r"|select\s+(?:count\(\*\)|\*|(?:name|sql|type|tbl_name)(?:\s*,\s*(?:name|sql|type|tbl_name))*)\s+from\s+sqlite_(?:master|schema)",
-            r"(?:\s+where\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*'(?:\s+and\s+(?:name|type|tbl_name)\s*(?:=|like)\s*'[\w%]*')*)?(?:\s+order\s+by\s+(?:name|type|tbl_name))?",
-            r"|pragma\s+table_info\(\s*'?\w+'?\s*\))\s*;?\s*$"
-        ))
-    });
     let said = plain(&p.args);
-    diary(p) && said.len() > 1 && said[1..].iter().all(|q| NAMES.is_match(q))
+    diary(p) && said.len() > 1 && said[1..].iter().all(|q| super::records::schema_only(q))
 }
 
 /// 이 프로그램이 읽어 가기만 하는 인자들을 뺀 나머지: 베끼는 것은 마지막 자리만 바꾼다.

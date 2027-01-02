@@ -13,7 +13,7 @@ const HEADER: &str = "[기억해 둔 것] {owner}이(가) 전에 알려 준 기�
 const LEARN: &str = "[기억 남기기] 받은 말에서 {owner}이(가) 앞으로도 계속 쓰일 자기 사정·취향·기준을 새로 알려 줬거나 기억해 달라고 했을 때만(예: \"나는 ○○야\", \"○○는 늘 ○○ 기준이야\", \"앞으로 ○○는 ○○하게 해 줘\"), \
     답을 다 쓴 뒤 맨 끝에 따로 한 줄로 `[기억] 한 문장` 을 적는다. 위 [기억해 둔 것]의 어느 줄을 바꾸는 말이면 그 번호를 넣어 `[기억 3] 새 문장`, 잊어 달라는 말이면 `[기억 3] 지우기` 로 적는다. \
     기억하거나 잊어 달라는 말뿐이면 다른 말 없이 그 줄만 쓴다. \
-    한 번에 많아야 두 줄. 이번 한 번만 해당하는 말, 때가 정해진 할 일, 물음, 이미 기억해 둔 것, 네가 짐작한 것, 남의 이름·개인정보·비밀번호는 적지 않는다. 대부분의 말에는 적을 것이 없다.";
+    한 번에 많아야 두 줄. 이번 한 번만 해당하는 말, 때가 정해진 할 일, 질문, 이미 기억해 둔 것, 네가 짐작한 것, 남의 이름·개인정보·비밀번호는 적지 않는다. 대부분의 말에는 적을 것이 없다.";
 /// 알아챈 것은 적지 않기로 했을 때(me.learn 이 off).
 const LEARN_ASKED: &str = "[기억 남기기] {owner}이(가) 기억해 달라고 했거나 앞으로 늘 그렇게 해 달라고 한 것만 맨 끝에 따로 한 줄로 `[기억] 한 문장`, 잊어 달라고 한 것은 위 [기억해 둔 것]의 번호로 `[기억 3] 지우기` 로 적는다. \
     그런 말뿐이면 다른 말 없이 그 줄만 쓴다. 스스로 알게 된 것은 적지 않는다.";
@@ -127,7 +127,7 @@ pub fn learn(app: &A, marks: &[String], said: &str, project: Option<&str>) -> Ve
     // 먼저 묻기로 했으면 프로젝트 기억은 스스로 적지 않는다
     if let Some(name) = project.filter(|_| r.learn == "auto") {
         let new = theirs.iter().take(2).filter(|f| sheet::add(app, name, f));
-        notes.extend(new.map(|f| format!("'{name}' 기억에 적어 둘게요: {f}")));
+        notes.extend(new.map(|f| format!("'{name}' 기억에 저장할게요: {f}")));
     }
     let (gone, kept): (Vec<_>, Vec<_>) = mine.into_iter().partition(|(at, f)| at.is_some() && has(&GONE, f));
     let gone: Vec<i64> = gone.into_iter().take(20).filter_map(|(at, _)| at).collect();

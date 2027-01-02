@@ -66,7 +66,7 @@ fn whose(s: &Store, host: &str) -> Option<String> {
 /// 그 컴퓨터의 화면이 사는 주소("http://plop-….localhost:번호").
 pub fn home(app: &A, name: &str) -> Result<String, Bad> {
     let Some(v) = book::all(&app.store).get(name).cloned() else {
-        return bad(404, "그런 컴퓨터는 붙여 두지 않았어요.");
+        return bad(404, "연결된 컴퓨터가 아니에요.");
     };
     let port = stand(app).map_err(|e| Bad::new(500, format!("화면을 여는 주소를 만들지 못했어요: {e}")))?;
     Ok(format!("http://{}:{port}", host(&v)))
@@ -151,7 +151,7 @@ async fn take(Ax(app): Ax<A>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: R
     let (a, r) = (app.clone(), rq.clone());
     // 누가 보냈는지 찾는 것은 윈도우에 묻는 일이라 기다린다
     match tokio::task::spawn_blocking(move || enter(&a, &r, peer)).await {
-        Ok(Ok(Way::In(to))) => welcome(&app, &to),
+        Ok(Ok(Way::In(to))) => welcome(&app, &to, guard::from_elsewhere(&rq, "")),
         Ok(Ok(Way::To(name))) => match pass(&app, &name, &rq).await {
             Ok(answer) => give(answer),
             Err(why) => missed(&rq, &name, &why),
@@ -198,12 +198,21 @@ fn has_key(rq: &Rq, key: &str) -> bool {
 
 /// 결과 글은 가둔 틀(sandbox) 안에서 제 그림을 부르는데, 브라우저는 그것을 다른 사이트로 쳐서 SameSite 가 있으면 열쇠를 싣지 않는다.
 /// 다른 사이트가 부르는 것은 enter 가 머리말로 막는다.
-fn welcome(app: &A, to: &str) -> Response {
-    let mut r = Response::new(Body::empty());
-    *r.status_mut() = StatusCode::FOUND;
+///
+/// 이 컴퓨터의 plop 화면에서 건너온 것(far)은 곧바로 넘기면 넘어간 뒤에도 다른 사이트에서 온 것으로 적혀 첫 화면밖에 못 연다.
+/// 그래서 빈 화면을 한 번 딛고 이 주소 안에서 옮겨 간다.
+fn welcome(app: &A, to: &str, far: bool) -> Response {
+    let step = far && !matches!(to.split(['?', '#']).next(), Some("/"));
+    let page = format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0;url={}\">", plain_html(to));
+    let mut r = Response::new(if step { Body::from(page) } else { Body::empty() });
+    *r.status_mut() = if step { StatusCode::OK } else { StatusCode::FOUND };
     let cookie = format!("{COOKIE}={}; Path=/; HttpOnly; Secure; SameSite=None", app.of::<Door>().key());
     let h = r.headers_mut();
-    h.insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
+    if step {
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    } else {
+        h.insert(header::LOCATION, HeaderValue::from_str(to).unwrap_or(HeaderValue::from_static("/")));
+    }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     if let Ok(v) = HeaderValue::from_str(&cookie) {
@@ -257,7 +266,7 @@ fn missed(rq: &Rq, name: &str, why: &Miss) -> Response {
         });
     }
     let words =
-        [("{name}", name.to_string()), ("{why}", i18n::note(why)), ("{hint}", i18n::note("켜지면 저절로 이어져요")), ("{again}", i18n::note("다시 해 보기"))];
+        [("{name}", name.to_string()), ("{why}", i18n::note(why)), ("{hint}", i18n::note("켜지면 자동으로 연결돼요")), ("{again}", i18n::note("다시 해 보기"))];
     let page = words.iter().fold(include_str!("away.html").to_string(), |s, (k, v)| s.replace(k, &plain_html(v)));
     let mut r = Response::new(Body::from(page));
     *r.status_mut() = StatusCode::BAD_GATEWAY;
@@ -267,5 +276,27 @@ fn missed(rq: &Rq, name: &str, why: &Miss) -> Response {
 }
 
 fn plain_html(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 브라우저는 다른 곳에서 넘어온 열기를 끝까지 다른 사이트의 것으로 적는다.
+    #[test]
+    fn a_window_opened_from_this_plop_steps_inside_before_it_goes_past_the_first_screen() {
+        crate::temp::data("peers-screen");
+        let p = crate::testing::Plop::new();
+        let went = |to: &str, far: bool| {
+            let r = welcome(&p.app, to, far);
+            assert!(r.headers().contains_key(header::SET_COOKIE));
+            (r.status().as_u16(), r.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_string()))
+        };
+        assert_eq!(went("/macview/index.html", true), (200, None));
+        for (to, far) in [("/macview/index.html", false), ("/", true), ("/#open=thread:3", true)] {
+            assert_eq!(went(to, far), (302, Some(to.into())), "{to}");
+        }
+        assert_eq!(plain_html("/a\"><b>&"), "/a&quot;&gt;&lt;b&gt;&amp;");
+    }
 }

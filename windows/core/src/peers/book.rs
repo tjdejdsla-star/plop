@@ -40,7 +40,7 @@ pub fn add(s: &Store, mine: &str, name: &str, to: &Place, device: &Value) -> Res
     let key = noise::b64(&to.key);
     all.retain(|_, v| v["k"] != key.as_str());
     if all.len() >= MOST {
-        return bad(409, format!("컴퓨터는 {MOST}대까지 붙일 수 있어요."));
+        return bad(409, format!("컴퓨터는 {MOST}대까지 연결할 수 있어요."));
     }
     let name = match head(&one_line(&name.replace('/', " ")), 40) {
         n if n.is_empty() => pc!("PC").to_string(),

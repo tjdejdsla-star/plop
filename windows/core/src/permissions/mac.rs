@@ -348,6 +348,13 @@ pub fn system(key: &str, home: &str, strict: bool) -> bool {
     if SYS.is_match(&k) || strict && OURS.is_match(&k) || RUNS.is_match(&k) {
         return true;
     }
+    // 동기화한 문서의 괄호와 대괄호는 흔한 파일명이다. 확정된 보관함 아래만 예외로 둔다.
+    if key
+        .strip_prefix(home)
+        .is_some_and(|p| (p.starts_with("/library/cloudstorage/") || p.starts_with("/library/mobile documents/")) && !p.contains(['*', '?']))
+    {
+        return false;
+    }
     // ~/Library/Launch*/ 처럼 껍질이 펼칠 이름은 어디가 될지 모른다. 집 폴더 바로 아래와 그 Library, 집 밖이면 시스템 자리로 친다
     let Some(at) = key.find(['*', '?', '[', '(']) else { return false };
     let dir = key[..at].rsplit_once('/').map_or("", |(d, _)| d);

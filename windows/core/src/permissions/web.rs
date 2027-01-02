@@ -34,16 +34,48 @@ pub fn own_urls(text: &str) -> bool {
     local(&all) && !super::words::MAIL_CODE.is_match(text)
 }
 
+/// 화면에 적을 주소의 이름. 머리말이나 브라우저 이름처럼 선택에 딸린 값은 주소로 읽지 않는다. 모르면 빈 글.
+pub fn place(p: &Prog) -> String {
+    let host = |word: &String| {
+        let name = super::card::host(word);
+        // 변수가 섞인 주소는 어디인지 모른다
+        (!name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || "._-".contains(c))).then_some(name)
+    };
+    let (options, mut words) = opts::given(&p.name, &p.args);
+    words.extend(options.into_iter().filter(|o| o.name == "url").map(|o| o.value));
+    if matches!(p.name.as_str(), "curl" | "wget") {
+        // 주소를 여럿 적을 수 있다. 본문이나 머리말에 들어 있는 주소는 받는 곳이 아니다.
+        let mut names = vec![];
+        for name in words.iter().filter(|w| w.contains("://") || HOST.is_match(w)).filter_map(host) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        return if local(&names) { names[0].clone() } else { crate::util::cut(&names.join(", "), 120) };
+    }
+    if words.is_empty() {
+        words = progs::plain(&p.args).into_iter().map(String::from).collect();
+    }
+    let url = words.iter().find(|a| a.contains("://")).or_else(|| words.iter().find(|a| HOST.is_match(a)));
+    url.and_then(host).unwrap_or_default()
+}
+
+/// 적힌 선택만 보아도 보내는 명령인가. 앞 명령에서 이어 받는 글은 sends 가 함께 본다.
+pub fn posts(p: &Prog) -> bool {
+    declared(p) || form(p, false) || opts::given(&p.name, &p.args).0.iter().any(gives)
+}
+
 /// 인터넷에 읽기만이 아니라 보내는가.
 pub fn web_sends(res: &Scan) -> bool {
     res.progs.iter().enumerate().any(|(k, p)| has(progs::WEB, &p.name) && sends(res, k, p))
 }
 
-fn sends(res: &Scan, k: usize, p: &Prog) -> bool {
-    declared(p) || form(p, fed(res, k)) || opts::given(&p.name, &p.args).0.iter().any(gives)
+/// 줄의 k 번째 프로그램이 보내는가. 이어 받는 글까지 본다.
+pub fn sends(res: &Scan, k: usize, p: &Prog) -> bool {
+    posts(p) || form(p, fed(res, k))
 }
 
-fn fed(res: &Scan, k: usize) -> bool {
+pub fn fed(res: &Scan, k: usize) -> bool {
     res.pipes.contains_key(&k) || res.takes.iter().any(|t| t.at == k) || res.docs.iter().any(|d| d.0 == k)
 }
 

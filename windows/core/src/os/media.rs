@@ -80,6 +80,23 @@ pub fn plist(from: &Path) -> Option<String> {
     run("/usr/bin/plutil", &["-convert".as_ref(), "xml1".as_ref(), "-o".as_ref(), "-".as_ref(), from.as_ref()], 15)
 }
 
+/// Xcode가 쓰는 XML과 이진 설정에서 내보내는 곳만 확인한다. 파일 이름은 프로그램에 넘기지 않는다.
+pub(crate) fn export_destination(bytes: &[u8]) -> Option<String> {
+    let plist: serde_json::Value = serde_json::from_slice(bytes).ok().or_else(|| {
+        if !HERE {
+            return None;
+        }
+        let mut cmd = Command::new("/usr/bin/plutil");
+        let out = proc::output(cmd.args(["-convert", "json", "-o", "-", "-"]), Some(bytes), Duration::from_secs(2)).ok()?;
+        serde_json::from_str(out.ok().then_some(&out.out)?).ok()
+    })?;
+    match plist.as_object()?.get("destination") {
+        Some(value) => value.as_str().map(str::to_owned),
+        None if plist["method"].is_string() => Some("export".into()),
+        _ => None,
+    }
+}
+
 /// 속을 보고 안 종류: (MIME, 설명). 모르면 빈 글.
 pub fn kind(of: &Path) -> (String, String) {
     let ask = |how: &[&str]| {

@@ -338,7 +338,7 @@ pub fn shaped(req: &Req, mut out: Outcome) -> Outcome {
     if out.ok() && req.schema.is_some() {
         out.data = shape::find(&out.text);
         if out.data.is_none() {
-            out.why = format!("정한 모양으로 답하지 않았어요: {}", head(&out.text, 200));
+            out.why = format!("정해진 형식으로 답하지 않았어요: {}", head(&out.text, 200));
             out.fail = Some(Fail::Other);
         }
     }

@@ -30,6 +30,10 @@ pub fn routes(r: &mut Router) {
     r.get("/jobs/{n}/diff/img", changed_picture);
     r.get("/done", |app, rq| Ok(crate::state::older(app, rq.q("before").and_then(|n| n.parse().ok()).unwrap_or(0)).into()));
     r.get("/done/{n}/thumb", thumb);
+    r.get("/done/{n}/round/{n}/image/{n}", |app, rq| match super::history::get(&app.store, rq.n(0), rq.n(1), rq.n(2) as usize, rq.q("side")) {
+        Some(f) => files::send(&viewable::of(rq, f), rq.q_on("download")),
+        None => bad(404, "원본 사진이 없어요."),
+    });
     r.get("/jobs/{n}/thumb", thumb); // 앞 판의 앱이 쓰는 이름
     r.get("/done/{n}/explain", explain);
     r.get("/done/{n}/log", log);
@@ -89,7 +93,7 @@ fn small(key: &str, f: Option<&Found>) -> Res {
 fn thumb(app: &A, rq: &Rq) -> Res {
     let j = job(app, rq)?;
     let id = j.i("id");
-    let shot = shots::of(&app.store, &[id]).remove(&id).map(|p| p[0].after.clone());
+    let shot = shots::current(&app.store, &[id]).remove(&id).map(|p| p[0].after.clone());
     small(&id.to_string(), shot.or_else(|| files::seen(j.s("path"))).as_ref())
 }
 
@@ -104,7 +108,7 @@ fn explain(app: &A, rq: &Rq) -> Res {
 /// 작업 기록: 적힌 차례마다 때와 한 줄, 그 아래 AI 가 남긴 말, 결과로 적어 둔 작업 기록 파일.
 pub(super) fn record(j: &Row) -> Vec<Value> {
     let (notes, rep) = (j.json("notes"), j.json("report"));
-    let line = |n: &Value| json!({"t": "li", "text": format!("{} {}", hm(num(&n["at"])), i18n::t(st(&n["t"])))});
+    let line = |n: &Value| json!({"t": "li", "text": format!("{} {}", hm(num(&n["at"])), i18n::t(crate::threads::text::display_note(st(&n["t"]))))});
     let mut rows: Vec<Value> = notes.as_array().into_iter().flatten().filter(|n| truthy(&n["t"])).map(line).collect();
     if let Some(text) = [st(&rep["said"]), j.s("result_text")].into_iter().find(|t| !t.trim().is_empty()) {
         rows.push(json!({"t": "h", "level": 2, "text": i18n::t("AI가 남긴 말")}));
@@ -128,14 +132,8 @@ fn log(app: &A, rq: &Rq) -> Res {
 
 fn shot(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    let which = rq.s(1).split_at_checked(rq.s(1).len().saturating_sub(1)).and_then(|(n, side)| Some((n.parse::<usize>().ok()?, side)));
-    let pairs = shots::of(&app.store, &[id]).remove(&id).unwrap_or_default();
-    let found = which.and_then(|(n, side)| match side {
-        "a" => pairs.get(n).map(|p| p.after.clone()),
-        "b" => pairs.get(n)?.before.clone(),
-        _ => None,
-    });
-    match found {
+    let pairs = shots::current(&app.store, &[id]).remove(&id).unwrap_or_default();
+    match shots::find(&pairs, rq.s(1)) {
         Some(f) => picture(&f),
         None => bad(404, "그 화면 사진이 없어요."),
     }
@@ -143,7 +141,7 @@ fn shot(app: &A, rq: &Rq) -> Res {
 
 fn sheet(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
-    let Some(pairs) = shots::of(&app.store, &[id]).remove(&id) else { return bad(404, "전후 화면 사진이 없어요.") };
+    let Some(pairs) = shots::current(&app.store, &[id]).remove(&id) else { return bad(404, "전후 화면 사진이 없어요.") };
     match shots::sheet(&pairs) {
         Some(svg) => Ok(Reply::Bytes(Blob { ctype: "image/svg+xml".into(), body: svg.into(), headers: files::guarded(files::PICTURE_CSP) })),
         None => bad(404, "전후 화면 사진을 열지 못했어요."),

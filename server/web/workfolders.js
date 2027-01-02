@@ -145,7 +145,12 @@ const plopFolders=(()=>{
  }
  async function request(params,current,onPrompt,anchor){
   if(current)return current;
-  const r=await lookup(params);
+  // 보내기 단추가 잠겨도 폴더를 찾는 동안에는 여러 줄 초안을 펼쳐 둔다.
+  const hold=anchor?.matches?.('.comp.ln1:not(.tools-open)');
+  if(hold)anchor.classList.add('tools-open');
+  let r;
+  try{r=await lookup(params)}
+  finally{if(hold)anchor.classList.remove('tools-open')}
   if(r?.state==='found'&&r.items?.length===1)return r.items[0];
   if(r?.state==='pick'){
    if(onPrompt&&!onPrompt())return undefined;

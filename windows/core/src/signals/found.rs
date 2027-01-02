@@ -55,7 +55,7 @@ pub fn known(app: &A) -> Vec<Program> {
     if old(app) && !resting() && !std::mem::replace(&mut live.found.lock().busy, true) {
         let app = app.clone();
         App::thread("found", move || {
-            crate::pieces::safely("signals", "도는 서버 찾기", || keep(&app, scan(&app)));
+            crate::pieces::safely("signals", "실행 중인 서버 찾기", || keep(&app, scan(&app)));
             app.of::<Live>().found.lock().busy = false;
         });
     }

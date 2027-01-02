@@ -49,7 +49,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         if text.is_empty() || truthy(&d["files"]) || !memo::asks(why) {
             return memo::shared(app, &text, d);
         }
-        text = format!("{text}\n{}", head(why, 300)); // 까닭 대신 물음을 적었으면 답한다. 링크는 답하면서 메모로 남는다
+        text = format!("{text}\n{}", head(why, 300)); // 까닭 대신 질문을 적었으면 답한다. 링크는 답하면서 메모로 남는다
     }
     if text.is_empty() {
         text = ONLY_FILES.into();
@@ -87,7 +87,7 @@ fn receive(app: &A, d: &Map<String, Value>, src: &str, job: bool) -> Result<Valu
         ],
     );
     let mode = if ["ask", "task"].contains(&st(&d["mode"])) { st(&d["mode"]) } else { "auto" };
-    let line = Line { text, src: src.into(), mode: mode.into(), want: chosen.want(), att, marks, here: here.clone() };
+    let line = Line { text, src: src.into(), mode: mode.into(), want: chosen.want(), att, marks, handed: Value::Null, here: here.clone() };
     let mut out = super::take(app, line)?;
     let perm = perm.map(|(level, label)| json!({"level": level, "label": label}));
     let shaped = here["shape"].is_object().then(|| out["parts"].as_array().into_iter().flatten().map(|p| p["id"].clone()).collect::<Vec<_>>());
@@ -120,7 +120,7 @@ fn narrow(d: &mut Value) -> Result<(), Bad> {
         return bad(403, "폴더는 plop 화면에서 직접 선택해 주세요.");
     }
     if d["race"].is_array() {
-        return bad(403, "여러 AI 로 견주기는 plop 화면에서 골라 주세요.");
+        return bad(403, "여러 AI 비교는 plop 화면에서 골라 주세요.");
     }
     for k in ["perm", "about", "site", "mac"] {
         d[k] = Value::Null;
@@ -142,7 +142,7 @@ fn words(d: &Value) -> Result<String, Bad> {
         return bad(400, "보낼 글(text)이 비어 있어요.");
     }
     if text.chars().count() > MOST {
-        return bad(413, "글이 너무 길어요. 파일로 붙여 주세요.");
+        return bad(413, "글이 너무 길어요. 파일로 첨부해 주세요.");
     }
     Ok(text.into())
 }
@@ -180,6 +180,10 @@ fn here(s: &Store, d: &Value, text: &mut String, perm: Option<(&str, &str)>) -> 
     let given = num(&d["thread"]).filter(|t| s.one("SELECT id FROM threads WHERE id=?", [t]).is_some());
     if let Some(t) = given.or(inline) {
         here["thread"] = json!(t);
+    }
+    // 스레드에 쓴 말에는 화면이 그 스레드의 마지막 결과를 스스로 붙인다. 결과에 표시를 남겨 보낸 것은 사람이 짚은 것이다
+    if given.is_some() && about.is_some() && d["marks"].is_null() {
+        here["latest"] = json!(true);
     }
     let room = one_line(st(&d["room"]));
     if !room.is_empty() {

@@ -79,7 +79,7 @@ fn what_does_not_work_is_fixed_in_the_same_talk_and_looked_at_again() {
     assert!(fix.contains("글씨가 작아 읽기 어려워요") && !makes.iter().any(|m| m.prompt.contains("줄 사이를 띄우면")), "더 나아질 것은 고칠 때 함께 맡긴다");
     assert_eq!(looks.iter().map(|l| l.crits().len()).collect::<Vec<_>>(), [2, 2, 2, 2], "고친 뒤에는 안 됐던 것과 되던 것을 둘이 한 번에 본다");
     assert!(looks[2].prompt.contains("[고친 뒤 다시 볼 것]") && looks[2].prompt.contains("목록이 비어요"));
-    assert!(j.s("result_text").contains("고친 뒤 다시 돌려 봄"), "{}", j.s("result_text"));
+    assert!(j.s("result_text").contains("수정 후 다시 확인"), "{}", j.s("result_text"));
     assert_eq!(s.plan(id), ["", "look", "fix", "end"]);
 }
 
@@ -286,4 +286,28 @@ fn a_result_that_is_already_there_is_only_looked_at() {
     assert_eq!((j.s("status"), s.did(id), s.makes().len()), ("done", ["look", "finish"].map(String::from).to_vec(), 0));
     assert!(j.s("result_text").starts_with("만들었어요."), "모두 통과면 있던 답을 그대로 둔다: {}", j.s("result_text"));
     assert_eq!(store.one("SELECT status FROM mine WHERE job_id=?", [id]).unwrap().s("status"), "dropped", "앞서 봐 달라고 해 둔 것은 거둔다");
+}
+
+#[test]
+fn repeated_small_failures_are_checked_first_but_all_criteria_must_pass_on_the_last_version() {
+    let look = |t: &mut Turn<'_>| match read("focus").as_str() {
+        "1판" | "2판" => t.judge(Eye { bad: &[(2, "수량을 바꿔도 합계가 같아요")], ..Eye::default() }),
+        _ => t.judge(Eye::default()),
+    };
+    let s = Stage::new(Cast { make: maker("focus"), look: Box::new(look), ..Cast::default() });
+    let j = s.run("장바구니 화면 만들어 줘", &["합계가 바로 바뀐다", "글씨가 겹치지 않는다", "품절된 물건은 회색이다"]);
+    let id = j.i("id");
+    assert_eq!(j.s("status"), "done", "{}", s.d.notes(id));
+    let checks: Vec<_> = s.log(id).into_iter().filter(|e| e["t"] == "begin" && e["do"] == "look").collect();
+    assert_eq!(checks.len(), 4, "{checks:?}");
+    assert_eq!(checks[2]["phase"], "retry");
+    assert_eq!(checks[2]["arg"].as_array().unwrap().len(), 1);
+    assert_eq!(checks[2]["ai"], 1);
+    assert_eq!(checks[3]["phase"], "regression");
+    assert_eq!(checks[3]["arg"].as_array().unwrap().len(), 4);
+    assert_eq!(checks[3]["ai"], 2);
+    let asks = s.looks();
+    assert_eq!(asks[4].crits().len(), 1);
+    assert_eq!(asks[4].crits()[&2], "합계가 바로 바뀐다");
+    assert!(asks[5..].iter().all(|t| t.crits().len() == 4));
 }

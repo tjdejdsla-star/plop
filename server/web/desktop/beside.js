@@ -12,8 +12,8 @@ function nowLine(t){
  const k=groupOf(t);
  if(k==='me')return t.need?.text||t.sub||'';
  if(k==='run'){
-  const steps=asList(asList(D.jobs).find(j=>+j.id===+t.job)?.plan),did=steps.filter(s=>s.s==='d').length;
-  return [steps.length>1?tl('{1}/{2}단계',Math.min(did+1,steps.length),steps.length):'',t.sub].filter(Boolean).join(' · ')
+  const plan=plopActivePlan(null,plopLiveJob(t.job));
+  return [plan?.total>1&&plan.at>=0?tl('{1}/{2}단계',plan.curNum,plan.total):'',t.sub].filter(Boolean).join(' · ')
  }
  return t.sub||(k==='wait'?t.phase==='paused'?'멈춤':'':lastReport(t)?.text||'')
 }
@@ -33,6 +33,7 @@ function besideList(){
 function renderBeside(){
  const box=q('#beside'),t=item(X.beside),shut=icon('inspector','스레드 창 닫기','x');
  q('#inspect').classList.toggle('guiding',guiding());
+ if(!guiding())renderNow();   // 확인할 것은 대화 기록에서 온다. 결과보다 늦게 와도 여기서 채운다
  if(!guiding()||!seesPanel())return;
  if(X.beside&&!t)X.beside=0;
  box.classList.toggle('one',!!t);
@@ -40,7 +41,8 @@ function renderBeside(){
    (t.job&&['new','done'].includes(groupOf(t))?icon('look','결과 보기','webwin',{id:t.id,job:t.job}):'')+icon('beside-big','크게 보기','widen',{id:t.id})+shut:
   `<b>스레드</b><span class="grow"></span>${turnCard.allOnce(roomTurns())}${shut}`);
  const body=q('#beside-body');
- if(!t){setHtml(body,besideList());renderBesideDock();return}
+ if(!t||besideFresh)foldRoom.drop(body);
+ if(!t){sendTok.cancel(body);setHtml(body,besideList());renderBesideDock();return}
  const log=X.besideLog,cards=turnCard.cards(turnCard.list().filter(x=>x.id===t.id),{here:true}),ended=body.scrollHeight-body.scrollTop-body.clientHeight<56;
  if(setHtml(body,log?threadBody(t.id,asList(log.items),sayingFor('t'+t.id,asList(log.items),X.besideRead))+cards:X.besideError?empty('대화를 불러오지 못했어요','',textBtn('beside','다시 불러오기','',{id:t.id})):loadable())){
   dressAnswers(body);
@@ -50,7 +52,7 @@ function renderBeside(){
    body.scrollTop=at?at.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop-20:body.scrollHeight
   }else if(ended)body.scrollTop=body.scrollHeight
  }
- renderBesideDock()
+ renderBesideDock();sendTok.refresh(body)
 }
 function renderBesideDock(){
  const field=q('#beside-entry'),text=besideTexts.get(X.beside)||'';
@@ -86,11 +88,12 @@ async function sendBeside(){
  X.pending.add(key);besideTexts.delete(id);
  sayings.set(key,{text,to:'',ref:null,marks:null,at:Date.now()/1000,n:asList(X.besideLog?.items).filter(r=>r.who==='me'&&r.text===text).length,got:Infinity});
  renderBeside();q('#beside-body').scrollTop=1e6;
+ observeSend(q('#beside-body'),key,sayings.get(key),true);
  try{
   const r=await post('/capture',{text,thread:id,rid:rid()},60000);
-  if(!Array.isArray(r?.parts)&&!r?.talk?.id&&r?.ok!==true)throw Error('receipt');
-  const s=sayings.get(key);if(s)s.got=besideSeq;
+  if(!sendTok.accepted(r))throw Error('receipt');
+  recordSend(sayings.get(key),r,besideSeq);
   await refresh(true);await readBeside()
- }catch(e){sayings.delete(key);besideTexts.set(id,[text,besideTexts.get(id)].filter(Boolean).join('\n'));message(failure(e,'보내지 못했어요. 다시 눌러 주세요'))}
+ }catch(e){sendTok.cancel(q('#beside-body'),sayings.get(key));sayings.delete(key);besideTexts.set(id,[text,besideTexts.get(id)].filter(Boolean).join('\n'));message(failure(e,'보내지 못했어요. 다시 눌러 주세요'))}
  finally{X.pending.delete(key);renderBeside()}
 }

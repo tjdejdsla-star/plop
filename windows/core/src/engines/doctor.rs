@@ -53,7 +53,7 @@ fn lines(app: &A, name: &str, c: &Value) -> Vec<String> {
     }
     if let Some(key) = c["via"]["key"].as_str() {
         let base = c["via"]["base_url"].as_str().map(|b| format!(" · {b}")).unwrap_or_default();
-        out.push(format!("다른 키로 돌림: 키 이름 {key}{base}"));
+        out.push(format!("다른 키로 실행: 키 이름 {key}{base}"));
     }
     let link = link::of_engine(&link::state(app), name).map(|l| st(&l["say"]).to_string()).filter(|s| !s.is_empty());
     let can = if e.is_some_and(|e| e.available()) { "쓸 수 있음" } else { "쓸 수 없음" };
@@ -146,7 +146,7 @@ fn set_via(app: &A, rq: &Rq) -> Res {
     let (name, d) = (rq.s(0), rq.json()?);
     let c = known(name)?;
     if !["claude_code", "codex"].contains(&st(&c["type"])) {
-        return bad(400, "이 AI 는 다른 키로 돌리기를 아직 못 해요(Claude Code·Codex 만).");
+        return bad(400, "이 AI는 아직 다른 키로 실행할 수 없어요(Claude Code·Codex 만 돼요).");
     }
     let via = if d["on"] == false {
         Value::Null

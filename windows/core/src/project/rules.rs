@@ -71,7 +71,7 @@ pub fn save(app: &A, name: &str, patch: &Value) -> Result<(), Bad> {
 fn change(app: &A, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), Bad> {
     let pen = app.of::<Pen>();
     let _one = pen.0.lock();
-    let fail = |e: String| Bad::new(500, format!("프로젝트 규칙을 적지 못했어요: {e}"));
+    let fail = |e: String| Bad::new(500, format!("프로젝트 규칙을 저장하지 못했어요: {e}"));
     let mut all = read().map_err(fail)?; // 깨진 파일 위에 적어 나머지를 잃지 않는다
     f(&mut all);
     let text = serde_json::to_string_pretty(&all).map_err(|e| fail(e.to_string()))?;

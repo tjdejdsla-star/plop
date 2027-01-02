@@ -27,7 +27,9 @@ pub(super) fn apply(app: &A, a: &Amend) {
     let once = once(s, &new);
     match () {
         _ if a.correct && moved => redirect(app, &old, &new),
-        _ if about::leaves(app, &old, &s.get(&format!("folder:entry:{}", new.i("entry_id")))) => {} // 다른 폴더에서 하라고 골랐으면 따로 한다
+        _ if about::leaves(app, &old, &crate::workfolders::saved(s, &new)) || a.same && crate::kin::turns::apart(s, &old, &new) => {
+            crate::drafts::passed(s, a.old)
+        }
         _ if a.same && live => {
             once.change(s, &old);
             let how = if old.s("status") == "running" { "하는 중인" } else { "기다리는" };
@@ -122,6 +124,7 @@ fn redirect(app: &A, old: &Row, new: &Row) {
     let files = whole.s("text").split_once(ATT_MARK).map(|(_, f)| format!("{ATT_MARK}{f}")).unwrap_or_default();
     let before = old.os("raw").unwrap_or(old.s("title")).split(ATT_MARK).next().unwrap_or("").trim();
     s.update_job_quiet(new.i("id"), json!({"raw": format!("{}{BEFORE}{before}{files}", new.s("raw").trim())}));
+    crate::drafts::passed(s, old.i("id")); // 멈추면 앞 시안이 되살아나므로 그 앞에
     if work::cancel(app, old.i("id")) {
         s.update_job_quiet(old.i("id"), json!({"error": "바로잡은 말에 따라 뒤 일이 이어서 해요."}));
     }

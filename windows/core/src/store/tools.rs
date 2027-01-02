@@ -31,6 +31,11 @@ pub fn scrub(s: &str, limit: usize) -> String {
     }
 }
 
+/// 권한 카드에 펼쳐 보이는 입력에도 기록과 같은 가림 규칙을 적용한다.
+pub(crate) fn request_preview(input: &Value) -> Value {
+    scrub_value(input, 0)
+}
+
 fn scrub_value(v: &Value, depth: u8) -> Value {
     if depth > 3 {
         return json!("…");

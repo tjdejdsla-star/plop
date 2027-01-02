@@ -28,7 +28,9 @@
 .tc-links{display:flex;flex-wrap:wrap;gap:0 4px;margin:3px 0 -4px -8px}
 .tc .tc-links :is(button,a){min-height:30px;font-size:13px;font-weight:500}
 .tc-links svg{width:12px;height:12px;transition:rotate .18s}
-.tc-links [aria-expanded=true] svg{rotate:180deg}
+:is(.tc-links,.tc-item,.pt-box) [aria-expanded=true] svg{rotate:180deg}
+.tc :is(.pt-box>button,.tc-fold){min-height:30px;margin:0 0 -4px -8px;font-size:13px}
+.tc :is(.pt-box>button,.tc-fold) svg{width:12px;height:12px;transition:rotate .18s}
 .tc-more{max-height:168px;margin-top:8px;padding:8px 12px;overflow:auto;overscroll-behavior:contain;border-radius:8px;background:var(--tc-well);font-size:13px;line-height:1.6}
 .tc-more>*+*{margin-top:8px}
 .tc-more strong{display:block;color:var(--ink);font-weight:640}
@@ -36,18 +38,29 @@
 .tc-shots{display:flex;gap:8px;margin-top:8px}
 .tc .tc-shots button{flex:1 1 0;max-width:160px;height:84px;padding:0;overflow:hidden;border-radius:8px;background:var(--tc-well)}
 .tc-shots img{width:100%;height:100%;object-fit:cover}
+.tc .tc-shots.tc-review{margin-top:12px;gap:6px}
+.tc .tc-shots.tc-review button{position:relative;max-width:none;height:clamp(155px,32vh,264px);border-radius:16px;background:var(--tc-well)}
+.tc .tc-review img{display:block;object-fit:contain}
+.tc .tc-review .tc-zoom{position:absolute;top:9px;right:9px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;opacity:1;color:var(--tc-text);background:color-mix(in srgb,var(--tc-on) 78%,transparent);box-shadow:inset 0 0 0 1px var(--tc-edge),0 2px 6px #0001;backdrop-filter:blur(16px)}
+.tc .tc-review .tc-zoom svg{width:14px;height:14px}
 
-/* 마지막 확인: 할 일마다 한 덩이. 오른쪽 동그라미로 뺀다 */
-.tc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+/* 마지막 확인: 할 일마다 이름, 조각, 접어 둔 명령이 한 덩이. 상자로 다시 싸지 않고 덩이 사이를 띄운다. 오른쪽 동그라미로 뺀다 */
+.tc-list{display:grid;gap:24px;max-width:640px;margin-top:16px}
+.tc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
 .tc-more>.tc-item+.tc-item{margin-top:12px}
-.tc-item :is(b,span){display:block}
-.tc-item b{color:var(--ink);font-weight:640}
-.tc-item code{grid-column:1/-1;padding:8px;border-radius:8px;background:var(--tc-on);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
-.tc .tc-item button{width:22px;min-height:22px;padding:0;border-radius:50%;background:var(--ink);color:var(--tc-on)}
-.tc-item button svg{width:13px;height:13px;stroke-width:2px}
-.tc .tc-item[data-out] button{background:none;box-shadow:inset 0 0 0 1.5px var(--tc-faint);color:transparent}
-.tc-item[data-out] :is(div,code){opacity:.45}
-.tc-more:has(.tc-item){max-height:min(440px,50vh)}
+.tc-item>b{color:var(--ink);font-weight:640}
+.tc-item>:is(p,.pt){grid-column:1/-1;margin:0}
+.tc .tc-item>.tc-fold{grid-column:1/-1;justify-self:start}
+.tc-item>code{grid-column:1/-1;max-height:168px;padding:8px 12px;overflow:auto;overscroll-behavior:contain;border-radius:8px;background:var(--tc-well);font:12px/1.55 var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);white-space:pre-wrap;word-break:break-word}
+.tc-more>.tc-item>code{max-height:none;padding:0;background:none}
+.tc .tc-item>[role=switch]{width:22px;min-height:22px;padding:0;border-radius:50%;background:var(--ink);color:var(--tc-on)}
+.tc-item>[role=switch] svg{width:13px;height:13px;stroke-width:2px}
+.tc .tc-item[data-out]>[role=switch]{background:none;box-shadow:inset 0 0 0 1.5px var(--tc-faint);color:transparent}
+.tc-item[data-out]>:not([role=switch]){opacity:.45}
+/* 스레드에서는 모두 펼쳐지고 긴 글 칸만 넘겨 본다. 그 밖에서는 목록 하나만 넘겨 보고, 이어지는 아래쪽을 흐린다 */
+.tc:not(.flat) .tc-list{max-height:min(440px,50vh);margin-inline:-8px;padding:0 8px 20px;overflow:auto;overscroll-behavior:contain;-webkit-mask:linear-gradient(#000 calc(100% - 20px),#0000);mask:linear-gradient(#000 calc(100% - 20px),#0000)}
+.tc:not(.flat) .tc-more:has(.tc-item){max-height:min(440px,50vh)}
+.tc:not(.flat) .tc-item :is(.pt-text,code),.tc.flat .tc-more:has(.tc-item){max-height:none}
 .tc-self b,.tc-self span{display:block}
 .tc-self b{color:var(--ink);font-weight:640}
 .tc .tc-self{margin-top:8px}
@@ -104,11 +117,11 @@
  .tc p,.tc.tc-held{font-size:15px}
  .tc :is(button,a){border-radius:24px}
  .tc .tc-x{width:44px;min-height:44px;margin:-12px -14px -12px -8px}
- .tc .tc-links :is(button,a){position:relative}
- .tc .tc-links :is(button,a)::after{content:'';position:absolute;inset:-7px 0}
+ .tc :is(.tc-links :is(button,a),.pt-box>button,.tc-fold){position:relative}
+ .tc :is(.tc-links :is(button,a),.pt-box>button,.tc-fold)::after{content:'';position:absolute;inset:-7px 0}
  .tc .tc-small button{min-height:44px}
- .tc .tc-item button{position:relative}
- .tc-item button::after{content:'';position:absolute;inset:-11px}
+ .tc .tc-item>[role=switch]{position:relative}
+ .tc-item>[role=switch]::after{content:'';position:absolute;inset:-11px}
  .tc-write{height:46px;padding:0;border-radius:14px}
  .tc .tc-write input{font-size:16px}
  .tc .tc-write button{width:44px;min-height:44px;padding:5px;background-clip:content-box}
@@ -124,7 +137,7 @@
  .tc.flat .tc-acts{grid-auto-columns:minmax(0,1fr);justify-content:stretch}
  .tc.flat .tc-small{justify-content:center;margin-right:0}
 }
-@media(prefers-reduced-motion:reduce){.tc-links svg{transition:none}}
+@media(prefers-reduced-motion:reduce){.tc :is(.tc-links,.pt-box>button,.tc-fold) svg{transition:none}}
 /* 고르기 */
 .tc-opts{margin-top:16px;container:picks/inline-size}.tc-opts [role=radiogroup]{display:grid;gap:12px}.tc-opt{position:relative;min-width:0}
 .tc .tc-opt>[role=radio]{display:flex;justify-content:start;align-items:stretch;width:100%;height:100%;padding:0;overflow:hidden;border-radius:14px;box-shadow:inset 0 0 0 1px var(--line);color:var(--tc-text);font-weight:400;text-align:left;white-space:normal}
@@ -262,13 +275,14 @@
   .md-light>.md-action,.tc .tc-drafts .tc-opt.md-light .tc-zoom{background:white;color:#1a1a1a;outline:1px solid #1a1a1a}
 }
 
-/* 마지막 한 줄을 제목 뒤까지 잇는다. 사진, 열기 단추와 제목은 각각 밝기를 맞춘다. */
+/* 마지막 한 줄을 제목 뒤까지 잇는다. 사진, 열기 단추와 제목은 각각 밝기를 맞춘다.
+   이어 붙이는 색은 위에서 24(가장 큰 모서리) 아래부터 깐다. 끝까지 깔면 어두운 사진의 둥근 위 모서리에 밝은 색이 희끗하게 비친다. */
 @media (not (prefers-reduced-transparency:reduce)) and (not (prefers-contrast:more)) and (not (forced-colors:active)){
   .has-strip{--glass-base:#10101030;--glass-ink:#ececec;--glass-text:#c4c4c4;--glass-sub:#c4c4c4;--glass-on:#1a1a1a}
   .has-strip.strip-light{--glass-base:#10101009;--glass-ink:#1a1a1a;--glass-text:#3c3c3c;--glass-sub:#5f5f5f;--glass-on:#f5f5f5}
   .tc .tc-drafts .tc-opt.has-strip>[role=radio],
   .rt .rt-pics .rt-it.rt-visual.has-strip,.md-photo.has-strip,.md-vid.has-strip,.md-preview.md-visual.has-strip{
-    background-image:var(--picture-strip);background-size:100% 100%;background-repeat:no-repeat}
+    background-image:var(--picture-strip);background-position:bottom;background-size:100% calc(100% - 24px);background-repeat:no-repeat}
   .tc .tc-drafts .tc-opt.has-strip [role=radio]>span:last-child,
   .rt .rt-pics .rt-it.rt-visual.has-strip>.rt-tx,
   .md-photo.has-strip>.md-cap,.md-vid.has-strip>.md-vid-ft,.md-preview.md-visual.has-strip>.md-head{
@@ -289,3 +303,8 @@
 @media(forced-colors:active){
   .tc .tc-drafts .tc-opt [aria-checked=true] b::after{background:Highlight;color:HighlightText;forced-color-adjust:none}
 }
+
+/* 본문으로 이동하는 내 차례 카드. 독립 조작의 포인터는 각각 유지한다. */
+.tc[data-tc-body],.tc[data-tc-body]>:is(.tc-head,h4,p,.pt){cursor:pointer}
+.tc[data-tc-body] :is(.tc-code,.tc-more,.pt-text[tabindex],.tc-item>code){cursor:text}
+.tc[data-tc-body] :is(.tc-drafts,.tc-pick,.tc-acts,.tc-shots,.tc-links,.tc-list){cursor:default}

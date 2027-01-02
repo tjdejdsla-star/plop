@@ -19,7 +19,7 @@ rx!(
 );
 rx!(
     OUTSIDE,
-    r"(?:시안|디자인|목업|버전)\s*(?:을|를)?\s*(?:[6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종|안)|(?:[6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종)\s*(?:의\s*)?시안"
+    r"(?:시안|디자인|목업|버전)\s*(?:을|를)?\s*([6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종|안)|([6-9]|[1-9]\d+|여섯|일곱|여덟|아홉|열)\s*(?:개|가지|장|종)\s*(?:의\s*)?시안"
 );
 rx!(
     COUNT,
@@ -58,18 +58,74 @@ fn auto() -> bool {
     conf::get()["sian"]["auto"] != false
 }
 
+rx!(
+    FEATURES,
+    r"기능(?:을|도|은|이|들|들을)?\s*(?:[0-9]+|두|세|네|다섯|여러|몇)?\s*(?:개|가지|종류)?(?:를|만|씩)?\s*(?:추천|제안|추려|소개|정리)|(?:추천|제안)\s*(?:할|하는)?\s*(?:새\s*)?기능"
+);
+
 /// 한 결과로 묶는 일. 비교할 내용과 비교 화면 자체를 구별한다.
 pub(super) fn direct(text: &str) -> bool {
     NO.is_match(text)
+        || (FEATURES.is_match(text) && !text.contains("시안") && !VISUAL.is_match(text))
         || OUTSIDE.is_match(text)
         || (CONTENT.is_match(text) && !VISUAL.is_match(text))
         || (TRY.is_match(text) && !VISUAL.is_match(text) && said(text).is_none())
 }
 
+fn number(rx: &Regex, text: &str) -> Option<i64> {
+    let caps = rx.captures(text)?;
+    count_word(caps.iter().skip(1).flatten().next()?.as_str())
+}
+
+fn count_word(word: &str) -> Option<i64> {
+    let named = ["두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"].iter().position(|w| *w == word);
+    named.map(|at| at as i64 + 2).or_else(|| word.parse().ok())
+}
+
 pub(super) fn said(text: &str) -> Option<i64> {
-    let caps = COUNT.captures(text)?;
-    let word = caps.iter().skip(1).flatten().next()?.as_str();
-    [("두", 2), ("세", 3), ("네", 4), ("다섯", 5)].iter().find(|x| x.0 == word).map(|x| x.1).or_else(|| word.parse().ok())
+    number(&COUNT, text)
+}
+
+rx!(NONE, r"시안\s*(?:은|는|을)?\s*(?:없이|필요\s*없|생략)");
+rx!(CHANGE, r"(?i)(?:^|[^가-힣])더(?:요|해)?(?:[^가-힣]|$)|추가|고쳐|고치|고친|수정|바꿔|바꾸|바꿀|다듬|\b(?:more|another|fix|change|revise)\b");
+rx!(
+    MORE,
+    r"(?i)(?:하나|(?:한|([1-9]\d*|두|세|네|다섯|여섯|일곱|여덟|아홉|열))\s*(?:개|가지|안|장|종류|종|버전))\s*(?:만|씩)?\s*(?:더(?:(?:요|해)?(?:[^가-힣]|$)|만들|보여|그려|뽑|내|줘|추가|부탁|해\s*줘)|추가)|\b(?:one\s+more|another\s+(?:one|draft|version|option|design))\b"
+);
+rx!(WHOLE, r"(?:시안|디자인|목업|버전|안)(?:을|를|도|은|는)?\s*$");
+rx!(PART, r"(?:버튼|단추|줄|칸|사진|그림|글|문장|문구|색|선|점|표|항목|메뉴|아이콘|글자|글씨|제목|링크|문단|예시|질문|탭)(?:을|를|도|은|는)?\s*$");
+rx!(PUT, r"^\s*(?:넣|붙|달아|그어|적어|끼워)");
+
+/// 앞 시안에서 무엇을 바꾸거나 더해 달라는 말인가.
+pub(super) fn changes(text: &str) -> bool {
+    CHANGE.is_match(text) || extra(text).is_some()
+}
+
+/// "A안처럼 두 개 더"처럼 시안이라는 말을 생략할 수 있다. 시안 안에 넣을 부품 수는 뺀다.
+fn extra(text: &str) -> Option<i64> {
+    MORE.captures_iter(text).find_map(|c| {
+        let m = c.get(0)?;
+        let before = &text[..m.start()];
+        if !WHOLE.is_match(before) && (PART.is_match(before) || PUT.is_match(&text[m.end()..])) {
+            return None;
+        }
+        c.get(1).map_or(Some(1), |n| count_word(n.as_str()))
+    })
+}
+
+pub(super) fn one_more(text: &str) -> bool {
+    extra(text) == Some(1)
+}
+
+/// 고르던 시안을 하나로 끝내라는 말인가. 처음 맡긴 일과 달리 '하나 더'나 '눌러 보니 …'는 여기 들지 않는다.
+pub(super) fn narrows(text: &str) -> bool {
+    NONE.is_match(text) || NO.is_match(text) && !changes(text)
+}
+
+/// 고르던 시안을 두고 새로 말한 시안 수.
+pub(super) fn wanted(text: &str) -> Option<usize> {
+    let n = extra(text).or_else(|| said(text)).or_else(|| number(&OUTSIDE, text))?;
+    Some(n.clamp(1, 12) as usize)
 }
 
 /// 원문의 명시적인 개수와 별도 시안 요청만 이어 하는 일에도 반영한다.
@@ -140,6 +196,32 @@ mod tests {
     }
 
     #[test]
+    fn one_more_draft_is_not_the_same_as_one_result() {
+        for (text, one, narrow, n) in [
+            ("시안 하나 더 만들어 줘", true, false, Some(1)),
+            ("하나만 더 보여 줘", true, false, Some(1)),
+            ("하나더보여줘", true, false, Some(1)),
+            ("다른 느낌으로 하나 더 추가해 줘", true, false, Some(1)),
+            ("one more draft please", true, false, Some(1)),
+            ("버튼 눌러 보니 색이 약해, 둘 다 더 진하게 고쳐 줘", false, false, None),
+            ("버튼을 하나 더 만들어 줘", false, false, None),
+            ("버튼 두 개 더 추가해 줘", false, false, None),
+            ("A안처럼 두 가지 더", false, false, Some(2)),
+            ("시안 A를 참고해 4개만 더", false, false, Some(4)),
+            ("여섯 개 더 보여 줘", false, false, Some(6)),
+            ("아래쪽에 하나 더 넣어 줘", false, false, None),
+            ("시안 하나만 더 넣어 줘", true, false, Some(1)),
+            ("시안 여섯 개 더 보여 줘", false, false, Some(6)),
+            ("화면 시안 세 개 더", false, false, Some(3)),
+            ("하나만 남겨 줘", false, true, None),
+            ("시안 없이 바로 고쳐 줘", false, true, None),
+            ("소리만 비교하는 HTML 한 장으로 만들어 줘", false, true, None),
+        ] {
+            assert_eq!((one_more(text), narrows(text), wanted(text)), (one, narrow, n), "{text}");
+        }
+    }
+
+    #[test]
     fn compare_the_thing_the_user_wants_to_judge() {
         crate::temp::shared_data("drafts");
         for (request, plan, n) in [
@@ -148,6 +230,9 @@ mod tests {
             ("효과음 시안 세 개를 들려 줘", 3, 0),
             ("알림 소리 후보 3개, 한 화면에서 재생", 3, 0),
             ("여러 가지 기능을 비교해 볼 수 있는 버튼 만들어 줘", 0, 0),
+            ("회의 앱에 필요한 기능 세 가지를 추천해 줘", 3, 0),
+            ("여러 기능 추천해 줘", 3, 0),
+            ("두 기능을 추천하고 각 화면 시안 3개씩 보여줘", 3, 3),
             ("문구 후보 3개 뽑아줘", 3, 0),
             ("세 가지 질문이 있는 한 페이지를 만들어 줘", 3, 0),
             ("화면 시안 3개를 한 파일에 모아서 비교하게 해 줘", 3, 0),

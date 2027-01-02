@@ -2,8 +2,10 @@
 //!
 //! 일 AI 가 마지막 답에 "아이폰: 동작 | {값} | 한 문장" 을 적으면 그 스레드의 내 차례 카드가 된다. 폰은 사람이 누를 때만 하고
 //! 한 것을 `/phone/result` 로 알린다. 읽은 것은 그 일에 이어 시켜 마저 끝내게 한다. 대신 눌러 주는 길은 없다.
+use crate::permissions::plain;
 use crate::prelude::*;
 use crate::result::lines;
+use crate::schedule::when;
 use crate::store::Finish;
 use crate::turn;
 use std::collections::HashMap;
@@ -150,39 +152,65 @@ pub fn waiting(s: &Store) -> HashMap<i64, Vec<Value>> {
     out
 }
 
-/// 보내거나 적을 것을 그대로. AI 가 쓴 한 문장만 보고 누르지 않게 카드에 접어 둔다.
-fn exact(a: &Value) -> String {
-    const NAMES: [(&str, &str); 12] = [
+/// 보내거나 적을 값을 이름과 함께. AI 가 쓴 한 문장만 보고 누르지 않게 카드에 적는다.
+fn values(a: &Value) -> Vec<(&'static str, Vec<String>)> {
+    const NAMES: [(&str, &str); 13] = [
         ("to", "받는 사람"),
         ("cc", "참조"),
         ("subject", "제목"),
         ("title", "제목"),
-        ("body", "내용"),
         ("start", "시작"),
         ("end", "끝"),
         ("due", "언제까지"),
         ("location", "장소"),
-        ("query", "찾을 말"),
+        ("query", "검색어"),
         ("name", "이름"),
-        ("input", "넣을 말"),
+        ("input", "입력할 내용"),
+        ("notes", "메모"),
+        ("body", "내용"),
     ];
-    let one = |v: &Value| match v {
-        Value::Array(all) => all.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), String::from)).collect::<Vec<_>>().join(", "),
-        Value::String(t) => t.clone(),
-        v => v.to_string(),
-    };
-    let row = |name: &str, v: String| format!("{}: {v}", crate::i18n::t(name));
     let args = &a["args"];
-    let mut rows = vec![];
+    let one = |k: &str, v: &Value| match v.as_str() {
+        Some(t) if ["start", "end", "due"].contains(&k) => moment(t, truthy(&args["all_day"])),
+        Some(t) => t.to_string(),
+        None => v.to_string(),
+    };
+    let mut out = vec![];
     if of(a).reads && (truthy(&args["from"]) || truthy(&args["to"])) {
-        rows.push(row("기간", format!("{} ~ {}", st(&args["from"]), st(&args["to"])).trim().to_string()));
+        let day = |k: &str| moment(st(&args[k]), true);
+        out.push(("기간", vec![format!("{} ~ {}", day("from"), day("to")).trim().to_string()]));
     } else {
-        rows.extend(NAMES.iter().filter(|(k, _)| truthy(&args[*k])).map(|(k, name)| row(name, one(&args[*k]))));
+        let all = |k: &str| args[k].as_array().map_or_else(|| vec![one(k, &args[k])], |all| all.iter().map(|v| one(k, v)).collect());
+        out.extend(NAMES.iter().filter(|(k, _)| truthy(&args[*k])).map(|(k, name)| (*name, all(k))));
     }
     if let Some(n) = args["ids"].as_array().map(Vec::len).filter(|n| *n > 0) {
-        rows.push(crate::i18n::t(&format!("사진 {n}장")));
+        out.push(("대상", vec![format!("사진 {n}장")]));
     }
-    rows.join("\n")
+    out
+}
+
+/// 적힌 때를 읽는 말로. 읽지 못하면 적힌 그대로 둔다.
+fn moment(t: &str, day: bool) -> String {
+    match when::at(t) {
+        Some(at) if day || t.len() <= 10 => when::say::date(at, now()),
+        Some(at) => when::say::time(at, now()),
+        None => t.into(),
+    }
+}
+
+/// 같은 값을 화면 조각으로(plain/parts). 여럿이면 하나씩 이름표가 되고, 글은 줄이지 않는다.
+fn pieces(values: &[(&str, Vec<String>)], last: &str) -> Vec<Value> {
+    let piece = |(name, all): &(&str, Vec<String>)| {
+        let role = plain::role(name).unwrap_or("item");
+        let mut out = json!({"as": role, "label": name, "text": all.join(", ")});
+        match role {
+            "who" => out["tags"] = json!(all),
+            "text" => out["whole"] = json!(true),
+            _ => {}
+        }
+        out
+    };
+    values.iter().map(piece).chain((!last.is_empty()).then(|| plain::prose(last))).collect()
 }
 
 /// 내 차례 카드 한 장.
@@ -200,9 +228,12 @@ pub fn need(a: &Value) -> Value {
     if !op.line.is_empty() {
         (out["line"], out["note"]) = (json!(op.line), json!(op.line));
     }
-    let detail = exact(a);
-    if !detail.is_empty() {
-        (out["detail"], out["detail_label"]) = (json!(detail), json!("내용"));
+    let values = values(a);
+    if !values.is_empty() {
+        // 조각을 그리지 못하는 앱은 같은 값을 줄글로 펼쳐 본다
+        let rows: Vec<String> = values.iter().map(|(name, all)| format!("{}: {}", crate::i18n::t(name), all.join(", "))).collect();
+        (out["detail"], out["detail_label"]) = (json!(rows.join("\n")), json!("내용"));
+        out["parts"] = json!(pieces(&values, op.line));
     }
     out
 }
@@ -378,7 +409,12 @@ mod tests {
         let want = json!({"op": "calendar.read", "args": {"from": "2026-10-15", "to": "2026-10-18"}, "back": {"path": "/phone/result"}});
         assert_eq!((&n["acts"][0]["phone"], &n["acts"][0]["label"]), (&want, &json!("일정 보기")));
         assert_eq!(n["close"]["path"], "/phone/1/skip");
-        assert_eq!(n["detail"], "기간: 2026-10-15 ~ 2026-10-18");
+        assert!(
+            st(&n["detail"]).starts_with("기간: 2026년 10월 15일 목요일 ~ ") || st(&n["detail"]).starts_with("기간: 10월 15일 목요일 ~ "),
+            "{}",
+            n["detail"]
+        );
+        assert_eq!((&n["parts"][0]["label"], &n["parts"][1]), (&json!("기간"), &json!({"as": "note", "text": READ})));
     }
 
     #[test]
@@ -412,6 +448,12 @@ mod tests {
         let n = card(&p, t);
         assert_eq!((&n["acts"][0]["phone"]["args"]["to"], &n["line"]), (&json!(["010-0000-0000"]), &json!(COMPOSE)));
         assert_eq!(n["detail"], "받는 사람: 010-0000-0000\n내용: 7시에 봐요");
+        let want = json!([
+            {"as": "who", "label": "받는 사람", "text": "010-0000-0000", "tags": ["010-0000-0000"]},
+            {"as": "text", "label": "내용", "text": "7시에 봐요", "whole": true},
+            {"as": "note", "text": COMPOSE},
+        ]);
+        assert_eq!(n["parts"], want);
         let said = json!({"ref": "phone:1", "op": "message.compose", "ok": true, "data": {"result": "sent"}});
         assert_eq!(p.call("POST", "/phone/result", said).unwrap()["continued"], false);
         let j = p.store().job(id).unwrap();

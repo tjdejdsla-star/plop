@@ -48,7 +48,7 @@ async function simple(t, trip) {
     await beside(t);
     await reads(t, '/제주 2박 3일 가족 여행/');
     await t.gone('#inspect-tabs');
-    await t.press(BAR + does('inspector'));
+    await t.press('#inspect-now ' + does('inspector'));
     await t.gone('#inspect');
     await t.press('.panels ' + does('inspector'));
     await reads(t, '/제주 2박 3일 가족 여행/');
@@ -202,7 +202,7 @@ async function others(t, trip, list) {
     await t.keys('Enter');
     await reads(t, '/소금/', 30);
   });
-  await t.check('검토할 결과 고르기: 프로젝트 대화 옆에서 연 결과를 같은 프로젝트의 다른 결과로 바꿔 봄', async () => {
+  await t.check('볼 것 고르기: 프로젝트 대화 옆에서 연 결과를 같은 프로젝트의 다른 결과로 바꿔 봄', async () => {
     await open(t, list);
     await t.press('#tree ' + does('project', { p: PLACE }));
     await beside(t);
@@ -217,7 +217,7 @@ async function others(t, trip, list) {
       await reads(t, words);
     }
   });
-  await t.check('검토할 결과 고르기에서 만든 것: 만든 것 목록으로 감', async () => {
+  await t.check('볼 것 고르기에서 만든 것: 만든 것 목록으로 감', async () => {
     await open(t, list);
     await t.press(BAR + does('pick-job'));
     await t.press('.sheet ' + does('made'));

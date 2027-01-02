@@ -119,7 +119,7 @@ fn stock(w: &World) {
         why: Some(w.t("키 보관소의 키를 이 일에서 처음 써요.", "This job uses the key for the first time.").into()),
         more: json!({
             "say": w.t("'재고 시트 연결'이 SHEET_KEY 키로 sheets.example.com 에 요청을 보내려 해요.", "'Connect the stock sheet' wants to call sheets.example.com with SHEET_KEY."),
-            "does": [w.t("키 값은 AI 에게 보이지 않고 plop 이 대신 붙여 보내요.", "plop adds the key itself; the AI never sees it."), w.t("보내는 곳: sheets.example.com", "Goes to: sheets.example.com")],
+            "does": [w.t("키 값은 AI에게 보이지 않고 plop 이 대신 넣어서 보내요.", "plop adds the key itself; the AI never sees it."), w.t("보내는 곳: sheets.example.com", "Goes to: sheets.example.com")],
             "if_yes": w.t("이 일이 끝날 때까지 SHEET_KEY 키를 빌려 써요.", "The job may use SHEET_KEY until it ends."),
             "if_no": w.t("이 요청은 실패하고, AI 는 키 없이 할 수 있는 길로 이어 가요.", "The request fails, and the AI carries on without the key."),
             "detail": "GET /v4/spreadsheets/stock/values/A1:C40", "key": name,

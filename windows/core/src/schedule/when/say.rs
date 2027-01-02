@@ -66,6 +66,16 @@ fn time_in(ko: bool, at: f64, now: f64) -> String {
     }
 }
 
+/// 시각 없이 날만: "내일(11월 29일 일요일)".
+pub fn date(at: f64, now: f64) -> String {
+    let (at, now) = (Zone::Here.wall(at).date(), Zone::Here.wall(now).date());
+    if i18n::is_ko() {
+        day_ko(at, now)
+    } else {
+        en::say_day(at, now)
+    }
+}
+
 /// 언제까지: "12월 31일 목요일까지". 그날이 끝날 때까지면 시각은 적지 않는다.
 pub fn until(at: f64, now: f64) -> String {
     until_in(i18n::is_ko(), Zone::Here.wall(at), Zone::Here.wall(now))

@@ -24,7 +24,7 @@ mod tools;
 use crate::prelude::*;
 use crate::store::Finish;
 
-pub use tools::{server, signs_in};
+pub use tools::{server, signs_in, why};
 
 /// 설정 파일의 "extend": {"plop_tools": false} 로 끈다.
 fn off() -> bool {

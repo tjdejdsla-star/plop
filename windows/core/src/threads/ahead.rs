@@ -14,14 +14,15 @@ const AIM_MAX: usize = 400;
 fn r_auto(app: &A, rq: &Rq) -> Res {
     let (s, id) = (&app.store, rq.n(0));
     must(s, id)?;
-    let jobs: Vec<i64> = s.q("SELECT ref FROM thread_items WHERE kind='job' AND thread=?", [id]).iter().map(|r| r.i("ref")).collect();
-    let mut cards = choice::pending_for(s, &jobs);
+    let mut cards = choice::open_in(s, id, &[]);
     cards.retain(|a| choice::answer(s, a.i("id"), &Reply::Pick(int(&a.json("more")["rec"]) as usize), "auto"));
     let done: Vec<i64> = cards.iter().map(|a| a.i("id")).collect();
     done.iter().for_each(|a| {
         choice::carry_on(app, *a);
     });
-    let left = "SELECT COUNT(*) AS n FROM asks a JOIN thread_items i ON i.kind='job' AND i.ref=a.job_id WHERE i.thread=? AND a.status='pending'";
+    // 나눠 맡은 작은 일의 카드도 이 스레드의 것이다
+    let left = "SELECT COUNT(*) AS n FROM asks a JOIN jobs j ON j.id=a.job_id
+                JOIN thread_items i ON i.kind='job' AND i.ref IN (j.id, j.parent) WHERE i.thread=? AND a.status='pending'";
     let left = s.one(left, [id]).map_or(0, |r| r.i("n"));
     s.changed();
     let mut say = match done.len() {
@@ -29,7 +30,7 @@ fn r_auto(app: &A, rq: &Rq) -> Res {
         n => format!("고르는 카드 {n}개를 추천대로 골랐어요."),
     };
     if left > 0 {
-        say += &format!(" 허락이 필요한 카드 {left}개는 직접 봐 주세요.");
+        say += &format!(" 허용이 필요한 카드 {left}개는 직접 확인해 주세요.");
     }
     Ok(json!({"ok": true, "answered": done, "left": left, "say": say}).into())
 }
@@ -40,16 +41,16 @@ fn r_fork(app: &A, rq: &Rq) -> Res {
     let t = must(s, rq.n(0))?;
     let (id, text) = (t.i("id"), st(&d["text"]).trim());
     if text.is_empty() {
-        return bad(400, "어떻게 다르게 해 볼지 적어 주세요.");
+        return bad(400, "어떻게 다르게 할지 입력해 주세요.");
     }
     let mut flow = context(s, id, &[]).replace(HERE, "[갈라 나온 줄의 맥락: 아래 흐름에서 여기부터 다르게 해 본다]");
     if let Some(j) = d["job"].as_i64().filter(|j| of(s, "job", *j) == Some(id)).and_then(|j| s.job(j)) {
         flow += &format!("\n- 갈라진 자리: 일 #{} {}", j.i("id"), j.s("title"));
     }
-    let new = open(s, t.os("project"), &format!("갈래 · {}", t.s("title")));
+    let new = open(s, t.os("project"), &format!("따로 진행 · {}", t.s("title")));
     let line = Line { text: text.into(), src: "hub".into(), mode: "task".into(), here: json!({"thread": new, "refs": flow}), ..Line::default() };
     let out = talk::take(app, line)?;
-    let said = talk::say(app, &format!("여기서 갈라져 새 스레드에서 다르게 해 봐요: {}", head(&one_line(text), 80)), json!({"note": true}));
+    let said = talk::say(app, &format!("새 스레드에서 다른 방법으로 진행해요: {}", head(&one_line(text), 80)), json!({"note": true}));
     attach(s, "talk", said, id);
     s.changed();
     Ok(json!({"ok": true, "thread": new, "parts": out["parts"]}).into())
@@ -140,10 +141,10 @@ mod tests {
         s.add_ask(NewAsk { kind: "tool".into(), title: "지워도 될까요?".into(), job: Some(j), ..NewAsk::default() });
         let v = p.call("POST", &format!("/threads/{t}/auto"), json!({})).unwrap();
         assert_eq!((&v["answered"], &v["left"]), (&json!([a, b]), &json!(1)));
-        assert_eq!(v["say"], "고르는 카드 2개를 추천대로 골랐어요. 허락이 필요한 카드 1개는 직접 봐 주세요.");
+        assert_eq!(v["say"], "고르는 카드 2개를 추천대로 골랐어요. 허용이 필요한 카드 1개는 직접 확인해 주세요.");
         assert_eq!((s.ask(a).unwrap().s("note"), s.ask(b).unwrap().s("note")), ("싼 곳", "가까운 곳"));
         let v = p.call("POST", &format!("/threads/{t}/auto"), json!({})).unwrap();
-        assert_eq!(v["say"], "추천대로 고를 카드가 없어요. 허락이 필요한 카드 1개는 직접 봐 주세요.");
+        assert_eq!(v["say"], "추천대로 고를 카드가 없어요. 허용이 필요한 카드 1개는 직접 확인해 주세요.");
         assert_eq!(p.call("POST", "/threads/99/auto", json!({})), Err(404));
     }
 
@@ -157,13 +158,13 @@ mod tests {
         assert_eq!(p.call("POST", &path, json!({"text": " "})), Err(400));
         let v = p.call("POST", &path, json!({"text": "더 짧게 써 줘", "job": j})).unwrap();
         let new = v["thread"].as_i64().unwrap();
-        assert_eq!(must(s, new).unwrap().s("title"), "갈래 · 소개 글");
+        assert_eq!(must(s, new).unwrap().s("title"), "따로 진행 · 소개 글");
         let made = s.job(v["parts"][0]["id"].as_i64().unwrap()).unwrap();
         assert_eq!((made.s("raw"), of(s, "job", made.i("id"))), ("더 짧게 써 줘", Some(new)));
         let told = s.entry(made.i("entry_id")).unwrap();
         assert!(told.s("text").contains("[갈라 나온 줄의 맥락") && told.s("text").contains(&format!("- 갈라진 자리: 일 #{j} 소개 글 쓰기")));
         let last = s.one("SELECT t.text FROM talk t JOIN thread_items i ON i.kind='talk' AND i.ref=t.id WHERE i.thread=?", [t]).unwrap();
-        assert_eq!(last.s("text"), "여기서 갈라져 새 스레드에서 다르게 해 봐요: 더 짧게 써 줘");
+        assert_eq!(last.s("text"), "새 스레드에서 다른 방법으로 진행해요: 더 짧게 써 줘");
         let page = p.call("GET", &format!("/threads/{t}"), json!({})).unwrap();
         assert!(page["items"].as_array().unwrap().iter().any(|i| i["note"] == true), "답이 아니라 흐린 줄로 보인다");
     }
@@ -188,20 +189,20 @@ mod tests {
     fn what_people_see_has_english() {
         let said = [
             "추천대로 고를 카드가 없어요.",
-            "고르는 카드 2개를 추천대로 골랐어요. 허락이 필요한 카드 1개는 직접 봐 주세요.",
-            "어떻게 다르게 해 볼지 적어 주세요.",
-            "여기서 갈라져 새 스레드에서 다르게 해 봐요: shorter",
+            "고르는 카드 2개를 추천대로 골랐어요. 허용이 필요한 카드 1개는 직접 확인해 주세요.",
+            "어떻게 다르게 할지 입력해 주세요.",
+            "새 스레드에서 다른 방법으로 진행해요: shorter",
             "그런 스레드가 없어요.",
             "고른 스레드가 없어요.",
             "되돌아갈 말을 이 스레드에서 찾지 못했어요.",
-            "여기로 되돌아왔어요. 그 뒤 차례 2개는 보관한 스레드 '되돌리기 전'에 있어요.",
-            "그 말 뒤 차례 1개를 보관한 스레드로 옮겼어요.",
+            "여기로 되돌아왔어요. 그 뒤의 대화 2개는 보관한 스레드 '되돌리기 전'에 있어요.",
+            "그 뒤의 대화 1개를 보관한 스레드로 옮겼어요.",
             "최근 삭제된 항목에 있는 스레드만 완전히 지울 수 있어요.",
-            "이 스레드에 이어 붙여요",
+            "이 스레드에 이어서 진행해요",
             "그 스레드가 없어요.",
             "달라진 게 없으면 알리지 않고 같은 스레드에 이어서",
-            "닿는 스레드가 요즘 움직였어요",
-            "'Road' 스레드로 넘겼어요.",
+            "관련 스레드에 최근 활동이 있어요",
+            "'Road' 스레드에 맡겼어요.",
             "이미 한 일은 그 스레드에 그대로 있어요.",
         ];
         assert_eq!(without_english(said), [""; 0]);

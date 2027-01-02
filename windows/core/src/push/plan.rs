@@ -184,7 +184,7 @@ fn words(ev: &Event) -> (String, String) {
             ("끝났어요".into(), if text.is_empty() { title(60) } else { format!("{} · {text}", title(60)) })
         }
         "failed" => ("멈춘 일이 있어요".into(), title(120)),
-        "test" => ("시험 알림이에요".into(), "아이폰 푸시가 제대로 와요".into()),
+        "test" => ("테스트 알림이에요".into(), "아이폰 푸시가 제대로 와요".into()),
         "night" => (ev.title.clone(), ev.text.clone()),
         _ => (if ev.title.is_empty() { "플롭".into() } else { title(60) }, line(&ev.text, 180)),
     }
@@ -197,7 +197,7 @@ pub fn hidden(kind: &str, title: String) -> (String, String) {
         "done" if title.starts_with("끝난 일 ") => return (title, String::new()),
         "done" => ("끝났어요", ""),
         "failed" => ("멈춘 일이 있어요", ""),
-        "test" => ("시험 알림이에요", ""),
+        "test" => ("테스트 알림이에요", ""),
         _ => ("plop", "새 소식이 있어요"),
     };
     (a.into(), b.into())
@@ -381,7 +381,7 @@ mod tests {
         let m = &mut Memory::default();
         assert_eq!(why(m, &done(1), &Around { watching: true, ..out(0.0, None) }), "화면 보는 중");
         assert_eq!(why(m, &done(1), &Around { away: false, ..out(0.0, None) }), pc!("PC 쓰는 중"));
-        let ask = ev("ask", "물음", "", json!({"id": 1, "level": 1}));
+        let ask = ev("ask", "질문", "", json!({"id": 1, "level": 1}));
         assert_eq!(why(m, &ask, &Around { away: false, quiet: true, ..out(0.0, None) }), "보냄");
         let test = ev("test", "", "", json!({"level": 2}));
         assert_eq!(why(m, &test, &Around { watching: true, ..out(0.0, None) }), "보냄");

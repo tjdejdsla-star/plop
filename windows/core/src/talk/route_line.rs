@@ -358,7 +358,7 @@ fn from_job(app: &A, id: i64, to: &str) -> Result<Value, Bad> {
         match to {
             "talk" => "대화로 바꿨어요.",
             "keep" => "확인할 것으로 옮겼어요.",
-            _ => "거뒀어요.",
+            _ => "취소했어요.",
         },
     );
     let mut out = json!({"ok": true});
@@ -403,7 +403,7 @@ fn retrace(s: &Store, j: &Row, to: &str) -> Option<i64> {
     let say = match to {
         "talk" => "대화로 바꿨어요",
         "keep" => "확인할 것으로 옮겼어요",
-        _ => "거뒀어요",
+        _ => "취소했어요",
     };
     s.set_talk_quiet(line, &format!("{say} · {}", cut(j.s("title"), 30)), true, false, Some(ex));
     Some(line)
@@ -460,7 +460,7 @@ fn from_talk(app: &A, id: i64, to: &str) -> Result<Value, Bad> {
         }
         _ => {
             if let Some(r) = reply {
-                shift(app, r, "거뒀어요.", json!({"moved": {"to": "drop"}}), "drop", &[]);
+                shift(app, r, "취소했어요.", json!({"moved": {"to": "drop"}}), "drop", &[]);
             }
         }
     }

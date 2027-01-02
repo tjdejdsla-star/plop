@@ -5,14 +5,17 @@ use crate::engines::{Auth, Engine, Event, Fail, Outcome, Req, E};
 use crate::store::shared_store;
 use crate::temp;
 use crate::threads;
+use parking_lot::Mutex;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
+mod answers;
 mod council;
 mod doing;
 #[cfg(unix)] // 가짜 AI 는 윈도우에서 .cmd 로만 켜지고, .cmd 로는 그리지 않는다
 mod draw;
 mod moves;
+mod old_drafts;
 mod own;
 
 type Act = Box<dyn Fn(&Req, &mut dyn FnMut(Event), &Stop) -> Outcome + Send + Sync>;
@@ -193,7 +196,7 @@ fn a_lost_connection_is_told_without_waiting() {
     let began = Instant::now();
     reply::answer(app(), &t, vec![unreached("far"), unreached("away")]);
     let r = line(t.reply);
-    assert_eq!((r.s("text"), r.b("failed")), ("인터넷에 연결되지 않아 FAR 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.", true));
+    assert_eq!((r.s("text"), r.b("failed")), ("인터넷이 끊겨 FAR 에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.", true));
     assert!(began.elapsed() < Duration::from_secs(5), "닿지 못하는 다른 AI 까지 기다리지 않는다");
 }
 

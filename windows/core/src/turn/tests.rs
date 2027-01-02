@@ -41,6 +41,23 @@ fn tool(cmd: &str, sig: bool, plain: Value) -> NewAsk {
 }
 
 #[test]
+fn card_keeps_the_deadline_until_the_ask_is_removed() {
+    let p = Plop::new();
+    let s = p.store();
+    let id = s.add_ask(tool("pwd", false, json!({})));
+    let card = || card::of(s, &s.ask(id).unwrap());
+    let end = now().floor() + 25.75;
+    for deadline in [end, end - 42.0] {
+        s.x("UPDATE asks SET expires=? WHERE id=?", (deadline, id));
+        assert_eq!(card()["until"], json!(deadline));
+    }
+    s.x("UPDATE asks SET expires=? WHERE id=?", (now() + 7.0 * 3600.0, id));
+    assert!(card().get("until").is_none());
+    s.x("UPDATE asks SET expires=NULL WHERE id=?", [id]);
+    assert!(card().get("until").is_none());
+}
+
+#[test]
 fn what_loses_something_is_named_on_its_button() {
     let p = Plop::new();
     let plain = json!({"text": "프로그램을 꺼도 될까요?", "line": "Preview. 저장하지 않은 것은 사라질 수 있어요.", "label": "명령", "out": false});
@@ -71,9 +88,15 @@ fn what_can_be_undone_is_allowed_or_not() {
     assert_eq!((st(&c["text"]), st(&c["acts"][0]["label"]), &c["grave"]), ("메시지를 보낼까요?", "보내기", &Value::Null), "5초 안에 취소할 수 있다");
 }
 
+// judge는 저장소 밖의 권한 설정도 읽는다. 다른 시험의 자동 허용 설정과 분리한다.
+fn with_default_permissions() -> Plop {
+    crate::temp::data("turn");
+    Plop::new()
+}
+
 #[test]
 fn a_yes_just_given_can_be_made_only_for_this_time() {
-    let p = Plop::new();
+    let p = with_default_permissions();
     let (j, _) = job(&p, "running");
     let call = Call { job: Some(j), tool: "Bash", input: &json!({"command": "echo hi > ~/notes/a.txt"}), id: "" };
     let ask = || match judge(&p.app, &call) {
@@ -119,7 +142,7 @@ fn a_key_is_lent_for_the_job_once_or_always() {
             {"id": "allow", "label": "빌려주기", "call": yes(json!({"allow": true}))},
             {"id": "deny", "label": "거절", "call": yes(json!({"allow": false}))},
             {"id": "once", "label": "이번만", "place": "after", "call": yes(json!({"allow": true, "note": "once"}))},
-            {"id": "always", "label": "늘 빌려주기", "place": "more", "call": yes(json!({"allow": true, "note": "always"}))},
+            {"id": "always", "label": "항상 빌려주기", "place": "more", "call": yes(json!({"allow": true, "note": "always"}))},
         ],
         "ref": "ask:1", "step": "확인하기", "line": "키 값은 AI에게 보이지 않아요.",
         "detail": "GET api.example.com/v1/today", "detail_label": "주소", "until": 1,
@@ -173,8 +196,67 @@ fn a_mail_shows_who_gets_it_without_opening() {
     let what = "보내는 계정  shop@example.com\n받는 사람  guest@example.com\n제목  예약 안내\n\n토요일 3시 자리를 잡아 두었어요.";
     let more = json!({"say": "메일을 보낼까요?", "yes_label": "이번만 허용", "no_label": "거절"});
     let c = shown(&p, NewAsk { kind: card::MAIL.into(), title: "메일을 보낼까요?".into(), what: what.into(), more, ..NewAsk::default() });
-    assert_eq!((st(&c["line"]), st(&c["detail"]), st(&c["detail_label"])), ("guest@example.com · 예약 안내", what, "내용"));
+    assert_eq!(c["line"], "받는 사람: guest@example.com\n제목: 예약 안내\n내용: \"토요일 3시 자리를 잡아 두었어요.\"\n보낸 것은 되돌릴 수 없어요.");
+    assert_eq!((st(&c["detail"]), st(&c["detail_label"])), ("보내는 계정  shop@example.com", "자세히"));
     assert_eq!(c["acts"][0], json!({"id": "allow", "label": "이번만 허용", "call": yes(json!({"allow": true, "after": 5}))}));
+    let long = format!("{what}{}", " 의자는 넉넉해요.".repeat(200));
+    let c = shown(&p, NewAsk { kind: card::MAIL.into(), title: "메일을 보낼까요?".into(), what: long, ..NewAsk::default() });
+    assert!(st(&c["detail"]).ends_with('…'), "끝까지 다 보이지 않으면 줄임표로 알린다");
+    assert!(st(&c["line"]).contains("내용: "), "원문이 잘리면 요약도 남긴다");
+}
+
+#[test]
+fn only_repeated_purposes_and_available_mail_previews_are_folded() {
+    let p = Plop::new();
+    let body = "토요일 오후에 열두 명이 함께 앉을 자리가 있을까요? 두 시간 정도 쓸 수 있으면 좋겠어요.\n\n제목: 모임 장소 문의";
+    let to = "받는 사람: hall@example.com\n숨은 참조: copy@example.com\n제목: 모임 장소 문의";
+    let other = "첨부: 시간표.pdf\n보낸 것은 되돌릴 수 없어요.";
+    let line = format!("{to}\n내용: {}\n{other}", crate::permissions::plain::quote(body));
+    let detail = format!("{to}\n본문:\n{body}");
+    let mail = |why: &str, all: &str| {
+        let plain = json!({"text":"메일을 보내도 될까요?", "why":why, "line":line, "label":"내용", "out":true});
+        shown(&p, tool(all, false, plain))
+    };
+    for why in ["'메일 쓰고 보내기' 단계에서 요청했어요.", "메일을 보내려고 해요.", "메일 보내기"] {
+        let c = mail(why, &detail);
+        assert_eq!(c["line"], format!("{to}\n{other}"));
+        assert_eq!(c["detail"], body);
+        assert_eq!(c["acts"][0]["call"], yes(json!({"allow":true,"after":5})));
+    }
+    let why = "예약할 수 있는지 물어보려고 해요.";
+    assert_eq!(mail(why, &detail)["line"], format!("이유: {why}\n{to}\n{other}"));
+    assert_eq!(mail("", "")["line"], line);
+    let what = format!("받는 사람  hall@example.com\n제목  모임 장소 문의\n\n{body}");
+    let c = shown(
+        &p,
+        NewAsk {
+            kind: card::MAIL.into(),
+            title: "Gmail로 이 메일을 보낼까요?".into(),
+            what,
+            more: json!({"why":"'메일 보내기' 작업 중에 요청했어요."}),
+            ..NewAsk::default()
+        },
+    );
+    assert_eq!(c["line"], "받는 사람: hall@example.com\n제목: 모임 장소 문의\n보낸 것은 되돌릴 수 없어요.");
+    assert_eq!(c["detail"], body);
+}
+
+#[test]
+fn a_file_for_my_drive_says_it_is_not_shared() {
+    let p = Plop::new();
+    let what = "계정  shop@example.com\n위치  내 드라이브 최상위\n파일  표지.txt (1KB)\n새 파일로 저장하며 공유하지 않아요.";
+    let c = shown(
+        &p,
+        NewAsk {
+            kind: card::MAIL.into(),
+            title: "내 Drive에 파일을 올릴까요?".into(),
+            what: what.into(),
+            more: json!({"why": "폰에서도 표지를 보려고 해요."}),
+            ..NewAsk::default()
+        },
+    );
+    let want = "이유: 폰에서도 표지를 보려고 해요.\n파일: 표지.txt (1KB)\n새 파일로 저장하며 공유하지 않아요.";
+    assert_eq!((st(&c["line"]), st(&c["detail"]), &c["grave"]), (want, what, &Value::Null));
 }
 
 #[test]
@@ -189,6 +271,39 @@ fn a_choice_can_be_written_by_hand_or_closed() {
     let path = st(&c["close"]["path"]).to_string();
     p.call("POST", &path, c["close"]["body"].clone()).unwrap();
     assert!(inbox::brief(p.store()).me.is_empty(), "스레드 {t} 가 내 차례에서 빠진다");
+}
+
+mod mail;
+
+/// AI 가 쓴 글은 받는 사람 줄처럼 생겼어도 이름표가 되지 않는다.
+#[test]
+fn a_card_an_ai_wrote_has_no_name_tags() {
+    let p = Plop::new();
+    let say = "받는 사람: 나만\n내용: \"괜찮아요\"";
+    let c = shown(&p, NewAsk { kind: "다른 확인".into(), title: "이렇게 할까요".into(), more: json!({"say": say}), ..NewAsk::default() });
+    assert_eq!((st(&c["line"]), &c["parts"]), (say, &Value::Null));
+}
+
+/// 왜 하는지가 맨 앞에 오고, 이유에 적힌 말로 중요 표시나 단추가 바뀌지 않는다.
+#[test]
+fn a_card_says_why_before_what_happens() {
+    let p = Plop::new();
+    let why = "사라질 사진을 맡겨 두려고 해요.";
+    let line = "받는 곳: up.example.com\n보내는 내용: a.zip\n보낸 것은 되돌리기 어려워요.";
+    let plain = json!({"text": "인터넷으로 내용을 보낼까요?", "why": why, "line": line, "label": "명령", "out": true});
+    let c = shown(&p, tool("curl -T a.zip https://up.example.com", false, plain));
+    assert_eq!((st(&c["line"]), &c["grave"]), (&*format!("이유: {why}\n{line}"), &Value::Null));
+    let what = "보내는 계정  shop@example.com\n받는 사람  guest@example.com\n제목  예약 안내\n첨부  menu.pdf\n\n제목  본문에 적힌 말";
+    let c = shown(&p, NewAsk { kind: card::MAIL.into(), title: "메일을 보낼까요?".into(), what: what.into(), more: json!({"why": why}), ..NewAsk::default() });
+    let want =
+        format!("이유: {why}\n받는 사람: guest@example.com\n제목: 예약 안내\n내용: \"제목 본문에 적힌 말\"\n첨부: menu.pdf\n보낸 것은 되돌릴 수 없어요.");
+    assert_eq!((st(&c["line"]), &c["grave"]), (&*want, &Value::Null));
+    let more = json!({"why": "'날씨 모으기' 단계에서 요청했어요.", "to": "api.example.com", "sent": "도시: Seoul"});
+    let c = shown(&p, NewAsk { kind: "키".into(), title: "WEATHER 키를 빌려줄까요".into(), more, ..NewAsk::default() });
+    let want = "이유: '날씨 모으기' 단계에서 요청했어요.\n받는 곳: api.example.com\n보내는 내용: 도시: Seoul\n키 값은 AI에게 보이지 않아요.";
+    assert_eq!(st(&c["line"]), want);
+    let kinds: Vec<&str> = c["parts"].as_array().unwrap().iter().map(|p| st(&p["as"])).collect();
+    assert_eq!((kinds, &c["parts"][1]["tags"]), (vec!["why", "place", "item", "note"], &json!(["api.example.com"])));
 }
 
 fn ask_push(p: &Plop, j: i64) -> i64 {
@@ -322,7 +437,7 @@ fn a_bundle_leaves_out_what_goes_out() {
 
 #[test]
 fn what_was_skipped_can_be_done_again() {
-    let p = Plop::new();
+    let p = with_default_permissions();
     let s = p.store();
     let (j, t) = job(&p, "running");
     let input = json!({"command": "gh pr create --title 새판"});
@@ -333,7 +448,7 @@ fn what_was_skipped_can_be_done_again() {
     s.update_job(j, json!({"status": "done", "finished": now(), "summary": "다 썼어요"}));
     let need = inbox::brief(s).me[0]["need"].clone();
     assert_eq!((st(&need["kind"]), st(&need["text"])), ("missed", "답이 없어서 건너뛰었어요"));
-    assert!(st(&need["line"]).starts_with("GitHub에 PR 만들기 · 제목: 새판."), "{need}");
+    assert!(st(&need["line"]).starts_with("GitHub에 변경 요청 보내기 · 보내는 내용: 변경 내용을 합쳐 달라는 요청 · 제목: 새판 · "), "{need}");
     assert_eq!(need["close"]["body"]["ref"], format!("ask:{id}"));
 
     assert_eq!(p.call("POST", &format!("/ask/{id}/again"), json!({})).unwrap()["say"], "다시 하고 있어요");
@@ -357,6 +472,8 @@ fn every_word_on_a_card_has_english() {
         include_str!("../permissions/plain/cmd.rs"),
         include_str!("../permissions/plain/progs.rs"),
         include_str!("../permissions/plain/git.rs"),
+        include_str!("../permissions/plain/sends.rs"),
+        include_str!("../permissions/plain/why.rs"),
     ];
     let names =
         ["플롭 본문 변경", "받는 사람  ", "5초 뒤에 보내기", "건너뛴 일 다시 하기", "보낸 것", "내일 아침 8시", "오늘 저녁 7시", "다음 주 월요일 아침 8시"]; // 견주거나 기록에만 쓰는 이름

@@ -81,7 +81,7 @@ fn an_answer_without_end_lines_still_reads_well() {
 fn a_limit_message_is_not_shown_as_a_result() {
     let _room = room();
     let d = digest(&job(json!({"id": 1, "title": "조사"})), "You've hit your usage limit. Try again later.");
-    assert_eq!(d.fin.summary.as_deref(), Some("사용량 한도에 닿아 결과를 받지 못했어요."));
+    assert_eq!(d.fin.summary.as_deref(), Some("사용 한도에 도달해 결과를 받지 못했어요."));
     assert_eq!(d.next[0]["do"], "rerun");
 }
 
@@ -124,6 +124,8 @@ fn the_record_tells_each_step_then_what_was_said_and_the_log_file() {
     let rows = serve::record(&job(j.clone()));
     let text = rows.iter().map(|r| r["text"].to_string()).collect::<Vec<_>>().join("|");
     assert!(rows.len() == 4 && text.contains("시작했어요") && text.contains("AI가 남긴 말") && text.contains("버튼 셋"), "{rows:?}");
+    let old = job(json!({"notes": [{"at": 1_790_000_000, "t": "자동 허용: 연결된 도구 'wiki' 쓰기 (search_pages)"}]}));
+    assert!(serve::record(&old)[0]["text"].as_str().unwrap().ends_with("페이지 찾기"));
     // 결과물인 글은 결과 자리에서 읽는다
     std::fs::write(work.join("작업실/drafts/점검.md"), "버튼 셋을 눌러 봤어요.").unwrap();
     assert_eq!(serve::record(&job(json!({"path": "작업실/drafts/점검.md"}))), Vec::<Value>::new());

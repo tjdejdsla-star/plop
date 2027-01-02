@@ -71,6 +71,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_mac_is_told_only_of_tools_it_has() {
+        let data = crate::temp::data("work-fit");
         for name in ["work.md", "quick.md"] {
             let t = text(&prompts::read(name));
             for word in ["addons.py", "skillrefine", "PowerShell", "tasklist", "Stop-Process", "윈도우", "msedge", "{here}"] {
@@ -81,7 +82,10 @@ mod tests {
         let work = prompts::read("work.md");
         assert!(text(&work).contains("일정 적기:"));
         let (with, without) = (screen(&work, || true).unwrap(), screen(&work, || false).unwrap());
-        assert!(with.contains("appshot.mjs") && with.contains("simshot.sh") && !with.contains("--headless"));
+        for tool in ["appshot.mjs", "simshot.sh"] {
+            assert!(with.contains(&format!("{}/tools/{tool}", data.display())));
+        }
+        assert!(!with.contains("--headless"));
         assert!(!without.contains("appshot") && without.contains("--headless") && without.contains("simctl"));
     }
 

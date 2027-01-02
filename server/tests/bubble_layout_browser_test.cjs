@@ -47,7 +47,7 @@ const state = {worker:'idle', jobs:[], asks:[], done:[], msgs:[], talk, mine:[],
             const sizes = [];
             for (let n = 0; n < 8; ++n) {
               await new Promise(requestAnimationFrame);
-              sizes.push([log.offsetWidth, log.querySelector('[data-id="13"]').offsetHeight]);
+              sizes.push([log.offsetWidth, log.querySelector(':scope > [data-id="13"]').offsetHeight]);
             }
             return sizes;
           });

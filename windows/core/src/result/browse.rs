@@ -71,7 +71,7 @@ pub fn resolve(app: &A, place: &str) -> Result<PathBuf, Bad> {
     let of_project = |name: &str| rules::dir(s, name);
     match (kind, val.parse::<i64>()) {
         ("", _) => Ok(conf::work_dir()),
-        ("site", Ok(id)) => s.job(id).map(|j| work::folder_of(app, &j)).ok_or_else(|| Bad::new(404, "그 일의 작업 자리가 없어요.")),
+        ("site", Ok(id)) => s.job(id).map(|j| work::folder_of(app, &j)).ok_or_else(|| Bad::new(404, "그 작업의 폴더가 없어요.")),
         ("thread", Ok(id)) => {
             let project = s.one("SELECT project FROM threads WHERE id=?", [id]).and_then(|t| t.os("project").map(String::from));
             Ok(last_job(s, id).map(|j| work::folder_of(app, &j)).or_else(|| of_project(&project?)).unwrap_or_else(conf::work_dir))

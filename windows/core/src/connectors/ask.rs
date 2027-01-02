@@ -20,7 +20,7 @@ pub enum Miss {
 impl Miss {
     pub fn text(self) -> String {
         match self {
-            Miss::Resting => "AI 사용 한도로 자동 확인을 잠시 쉬어요.".into(),
+            Miss::Resting => "AI 사용 한도 때문에 자동 확인을 잠시 멈췄어요.".into(),
             Miss::Why(why) => why,
         }
     }

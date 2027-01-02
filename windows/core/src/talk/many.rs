@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 /// 최근 묶음: [{id, key(하던 대화의 이름), who[]}]. 고른 AI 와 이어 말하려고 남긴다.
 const GROUPS: &str = "many:groups";
 const KEEP: usize = 8;
-const ALONE: &str = "(같은 물음에 다른 AI 도 따로 답한다. 다른 AI 에게 묻거나 넘기지 말고 네 답만 쓴다.)";
+const ALONE: &str = "(같은 질문에 다른 AI 도 따로 답한다. 다른 AI 에게 묻거나 넘기지 말고 네 답만 쓴다.)";
 const BEFORE: &str = "바로 앞에서 물은 것에 답해 줘.";
 
 macro_rules! ask {
@@ -120,7 +120,7 @@ fn choose(app: &A, call: &Call) -> (Vec<Seat>, Vec<String>) {
         }
         let label = neun_apart(&engines::get(name).map_or_else(|| name.clone(), |e| e.label()));
         left_out.push(if engines::resting(app, name).is_some() {
-            format!("{label} 한도에 닿아 쉬는 중이라 뺐어요.")
+            format!("{label} 한도에 도달해 제외했어요.")
         } else {
             format!("{label} 지금 쓸 수 없어서 뺐어요.")
         });

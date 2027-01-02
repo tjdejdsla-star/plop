@@ -25,9 +25,17 @@ fn planned(app: &A, it: &Value) -> (i64, i64) {
     (id, thread)
 }
 
+fn alone(text: &str) -> council::Share {
+    council::Share { text: text.into(), own: text.into(), others: vec![] }
+}
+
 fn look(app: &A, it: Value) -> i64 {
     let (id, _) = planned(app, &it);
-    council::put(app, id, Talk { it, text: "빵집 누리집 만들어 줘".into(), split: true, planner: (ai("claude", |_, _, _| Outcome::default()), "opus".into()) });
+    council::put(
+        app,
+        id,
+        Talk { it, share: alone("빵집 누리집 만들어 줘"), split: true, planner: (ai("claude", |_, _, _| Outcome::default()), "opus".into()) },
+    );
     assert!(council::begin(app, id));
     id
 }
@@ -58,6 +66,15 @@ fn another_ai_mends_the_plan_before_the_work_begins() {
     assert_eq!(j.json("council")["plan"], json!({"by": "Gemini", "changes": "메뉴를 먼저 정하게 했어요"}));
     let kids = app.store.q("SELECT title FROM jobs WHERE parent=? ORDER BY id", [id]);
     assert!(kids.len() >= 3 && kids[0].s("title").contains("메뉴 정하기"), "{:?}", kids.iter().map(|k| k.s("title")).collect::<Vec<_>>());
+}
+
+#[test]
+fn work_handed_over_separately_is_named_so_it_is_not_added() {
+    assert_eq!(alone("표지 그려 줘").show(), "표지 그려 줘");
+    let text = "표지 다 되면 목차 쓰고, 여행 짐도 적어 줘";
+    let seen = council::Share { text: text.into(), own: "표지가 끝나면 목차 쓰기".into(), others: vec!["여행 짐 적기".into()] }.show();
+    assert!(seen.starts_with(text) && seen.contains("[이 계획이 맡은 몫]\n표지가 끝나면 목차 쓰기\n"), "{seen}");
+    assert!(seen.contains("넣지 않는다]\n- 여행 짐 적기\n"), "{seen}");
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! 받은 말을 가른다(server/worker.py capture, _capture_rules). 쓸 AI 가 있으면 대화 AI 가 앞 대화까지 읽고 정하고, 없으면 낱말 규칙이 가른다.
-use super::{about, hand, held, many, moves, named, plain, plan, race, reply, route_line, tasks, Line, Turn};
+use super::{about, greet, hand, held, many, moves, named, plain, plan, race, reply, route_line, tasks, Line, Turn};
 use crate::engines::{self, Auth, Role};
 use crate::prelude::*;
 use crate::rules::{self, Kind};
@@ -39,21 +39,29 @@ impl Mode {
 
 pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     let text = line.text.trim();
-    if text.is_empty() {
+    // 화면에 따라 붙는 프로젝트 표시는 답의 일부가 아니다.
+    let (bare, tag) = rules::strip_tag(text);
+    if !choice::visible(bare) {
         return bad(400, "보낼 글(text)이 비어 있어요.");
     }
     if line.here["race"].is_array() {
         return race::take(app, line);
     }
-    let (bare, tag) = rules::strip_tag(text);
+    if line.att.is_empty() && line.here["new"] != true {
+        if let Some(out) = choice::direct(app, &line.here, bare) {
+            return Ok(out);
+        }
+    }
     let want = line.want.clone().or_else(|| named::named(bare));
     let said = Said { app, line: &line, text, bare, tag, want };
     let asked = Mode::read(&line.mode);
     let auto = asked == Mode::Auto;
-    if let Some(out) = said.booked(asked) {
+    // 답을 기다리는 질문이 있으면 낱말로 앞질러 맺지 않고 대화 AI 가 말 전체를 읽는다
+    let waits = !SETTLED.contains(&line.src.as_str()) && !choice::asked(&app.store, &line.here).is_empty();
+    if let Some(out) = (!waits).then(|| said.booked(asked)).flatten() {
         return out;
     }
-    if let Some(mut out) = said.at_once(asked) {
+    if let Some(mut out) = (!waits).then(|| said.at_once(asked)).flatten() {
         route_line::label(app, &line, &mut out, auto, "rule", false);
         return Ok(out);
     }
@@ -64,14 +72,22 @@ pub(super) fn take(app: &A, line: Line) -> Result<Value, Bad> {
     if let Some(talk) = several.then(|| many::take(app, &line, bare)).flatten() {
         return Ok(json!({"parts": [], "talk": talk}));
     }
-    let front = said.front(asked);
+    let front = waits || said.front(asked);
     // 예전에 사람이 옮긴 말이면 처음부터 그쪽으로
     let fixed = if auto { route_line::fixed(&app.store, bare, front) } else { None };
-    let (mode, by) = fixed.map_or((asked, "rule"), |to| (to, "you"));
-    let job = about::target(&app.store, &line.here);
+    let (mode, by) = match fixed {
+        _ if waits => (if asked == Mode::Ask { asked } else { Mode::Auto }, "rule"),
+        Some(to) => (to, "you"),
+        None => (asked, "rule"),
+    };
+    let drafts = said.at_drafts(mode, front);
+    let job = drafts.clone().or_else(|| about::target(&app.store, &line.here));
     let follow = |j: &Row| about::follow(app, j, bare, &said.from(text));
-    let mut got = match job.as_ref().filter(|_| mode == Mode::Task).and_then(follow) {
-        Some(part) => Got { out: json!({"parts": [part]}), open: false, entry: None },
+    let mut got = match job.as_ref().filter(|_| mode == Mode::Task || drafts.is_some()).and_then(follow) {
+        Some(part) => {
+            greet::write(app, int(&part["id"]));
+            Got { out: json!({"parts": [part]}), open: false, entry: None }
+        }
         None => said.sort(mode, asked, front),
     };
     if let Some(j) = &job {
@@ -251,6 +267,14 @@ impl Said<'_> {
     fn front(&self, asked: Mode) -> bool {
         let note = asked == Mode::Auto && self.plain() && plain::is_note(self.bare);
         !note && front(self.app, &self.line.src, self.want.as_deref())
+    }
+
+    /// 대화 AI 가 읽지 않고 바로 일이 될 말이 이 스레드에서 기다리는 시안을 두고 한 말이면 시안을 낸 일. 읽을 말은 그 AI 가 가른다(split).
+    fn at_drafts(&self, mode: Mode, front: bool) -> Option<Row> {
+        let (app, line) = (self.app, self.line);
+        let by_rule = || mode == Mode::Auto && !front && rules::kind(self.bare) == Kind::Task && !reply::nobody(app);
+        let direct = line.here["thread"].is_i64() && !SETTLED.contains(&line.src.as_str()) && (mode == Mode::Task || by_rule());
+        direct.then(|| about::meant(&app.store, &line.here, self.bare)).flatten()
     }
 
     fn sort(&self, mode: Mode, asked: Mode, front: bool) -> Got {

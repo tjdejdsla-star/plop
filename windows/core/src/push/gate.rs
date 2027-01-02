@@ -78,7 +78,7 @@ impl Gate {
             _ => {}
         }
         if recent.is_some() {
-            Err("10분 안 되풀이")
+            Err("10분 안 반복")
         } else {
             Ok(())
         }
@@ -124,7 +124,7 @@ mod tests {
         }
         assert_eq!(g.check("t:1", &ask("done", 4, &none, 1700.0)), Ok(()));
         g.mark("t:1", "done", 4, 1700.0);
-        assert_eq!(g.check("t:1", &ask("done", 4, &none, 1800.0)), Err("10분 안 되풀이"));
+        assert_eq!(g.check("t:1", &ask("done", 4, &none, 1800.0)), Err("10분 안 반복"));
         assert_eq!(g.check("t:1", &ask("ask", 1, &none, 1800.0)), Ok(()));
         assert_eq!(g.check("t:2", &ask("done", 4, &json!({"after": true}), 1800.0)), Err("뒤처리 일"));
     }

@@ -217,7 +217,7 @@ fn a_letter_goes_once_and_only_as_it_was_shown() {
     let app = &app;
     sign_in(app, json!(["mail"]), "");
     let jid = job(app, "민수에게 회의 시간 알려 줘", "auto");
-    let d = json!({"to": "friend@example.com", "subject": "회의 시간", "body": "세 시에 봐요.\n고마워요."});
+    let mut d = json!({"to": "friend@example.com", "subject": "회의 시간", "body": "세 시에 봐요.\n고마워요.", "why": "시간이 바뀐 것을 알리려고"});
     let who = person(app, jid, true);
     let got = gmail_send(app, jid, &d).unwrap();
     assert_eq!(got, json!({"ok": true, "id": "sent-1", "already_completed": false, "verified": "gmail_id"}));
@@ -227,7 +227,13 @@ fn a_letter_goes_once_and_only_as_it_was_shown() {
     assert_eq!(sent.1, "Bearer access-1234");
     let raw = String::from_utf8(URL_SAFE_NO_PAD.decode(st(&parse(&sent.2)["raw"])).unwrap()).unwrap();
     assert!(raw.starts_with("From: me@example.com\r\nTo: friend@example.com\r\nSubject: =?UTF-8?B?"), "{raw}");
-    // 같은 것을 또 부탁하면 다시 보내지 않고 앞의 번호를 준다
+    let card = crate::turn::card::of(&app.store, &app.store.one("SELECT * FROM asks WHERE job_id=?", [jid]).unwrap());
+    assert_eq!(
+        st(&card["line"]),
+        "이유: 시간이 바뀐 것을 알리려고 해요.\n받는 사람: friend@example.com\n제목: 회의 시간\n내용: \"세 시에 봐요. 고마워요.\"\n보낸 것은 되돌릴 수 없어요."
+    );
+    // 같은 것을 또 부탁하면 까닭을 다르게 적었어도 다시 보내지 않고 앞의 번호를 준다
+    d["why"] = json!("다른 말");
     assert_eq!(gmail_send(app, jid, &d).unwrap()["already_completed"], true);
     assert_eq!(said.lock().iter().filter(|(p, _, _)| p == "/mail").count(), 1);
 }
@@ -265,17 +271,36 @@ fn an_unclear_answer_is_never_sent_again() {
     });
     let app = &app;
     sign_in(app, json!(["mail"]), "");
-    // 내가 쓴 글에 있는 주소 하나로 보내는 Super 일은 카드 없이 간다
+    // 내가 쓴 글에 있는 주소 하나로 보내는 Super 대화는 카드 없이 간다
     let jid = job(app, "friend@example.com 에게 회의 시간 보내 줘", "super");
+    app.store.update_job(jid, json!({"kind": "quick"}));
     let d = json!({"to": "friend@example.com", "subject": "회의", "body": "세 시"});
     let why = gmail_send(app, jid, &d).unwrap_err();
     assert!(why.code == 409 && why.msg.contains("불확실해요"), "{}", why.msg);
     assert!(gmail_send(app, jid, &d).unwrap_err().msg.contains("중복 전송을 막았으니"));
     assert_eq!(said.lock().iter().filter(|(p, _, _)| p == "/mail").count(), 1);
-    // 갔는지 모르는 것이 있으면, 조금 다른 글이라도 그냥 보내지 않고 마지막 카드에 적어 둔다
+    // 갔는지 모르는 것이 있으면 달라진 글도 바로 여쭙는다.
+    let who = person(app, jid, false);
     assert_eq!(gmail_send(app, jid, &json!({"to": "friend@example.com", "subject": "회의", "body": "네 시"})).unwrap_err().code, 403);
     assert_eq!(said.lock().iter().filter(|(p, _, _)| p == "/mail").count(), 1);
-    assert_eq!(app.store.get(&format!("lastask:{jid}"))["items"].as_array().map(Vec::len), Some(1));
+    assert!(who.join().unwrap().contains("네 시"));
+    assert!(app.store.get(&format!("lastask:{jid}")).is_null());
+}
+
+#[test]
+fn a_super_job_leaves_letters_to_others_for_the_end() {
+    let (app, said) = room("google-later", kind);
+    let app = &app;
+    sign_in(app, json!(["mail"]), "");
+    let jid = job(app, "friend@example.com 에게 회의 시간 보내 줘", "super");
+    let went = || said.lock().iter().filter(|(p, _, _)| p == "/mail").count();
+    let to = |who: &str| gmail_send(app, jid, &json!({"to": who, "subject": "회의", "body": "세 시"}));
+    let why = to("friend@example.com").unwrap_err();
+    assert!(why.code == 403 && why.msg.contains("적어 두었고"), "{}", why.msg);
+    assert_eq!((went(), app.store.get(&format!("lastask:{jid}"))["items"].as_array().map(Vec::len)), (0, Some(1)));
+    to("me@example.com").unwrap();
+    assert_eq!(went(), 1, "나에게 보내는 것은 바로 간다");
+    assert_eq!(app.store.n("SELECT COUNT(*) FROM asks WHERE job_id=? AND status='pending'", [jid]), 0);
 }
 
 #[test]
@@ -323,10 +348,10 @@ fn every_sentence_has_its_english() {
         pc!("이 PC에 등록해 둔 앱이 없어요."),
         "Google 연결을 확인해 주세요. 해제하지 못했어요.",
         "받는 사람  friend@example.com",
-        "파일  cover.txt (6 B)",
+        "파일  cover.txt (1KB)",
         "새 파일로 저장하며 공유하지 않아요.",
-        "그 파일을 찾지 못했어요. 작업실 안의 자리를 적어 주세요.",
-        pc!("로그인 답을 받을 자리를 이 PC 에 열지 못했어요. 방화벽이나 백신을 확인하세요."),
+        "그 파일을 찾지 못했어요. 작업실 안의 경로를 적어 주세요.",
+        pc!("이 PC 에서 로그인 응답을 받을 준비를 하지 못했어요. 방화벽이나 백신을 확인해 주세요."),
     ];
     assert_eq!(crate::testing::without_english(said.map(String::from)), [""; 0]);
 }

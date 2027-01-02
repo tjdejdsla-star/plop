@@ -41,7 +41,7 @@ impl Journal {
         }
         let wrote = std::fs::OpenOptions::new().create(true).append(true).open(file()).and_then(|mut f| writeln!(f, "{row}"));
         if let Err(e) = wrote {
-            note!("알림 기록을 적지 못했어요: {e}");
+            note!("알림 기록을 저장하지 못했어요: {e}");
         }
     }
 

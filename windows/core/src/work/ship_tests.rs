@@ -123,3 +123,53 @@ fn a_button_that_already_ships_is_not_doubled() {
     let next = d.ask("GET", &format!("/jobs/{id}"), Value::Null).1["job"]["next"].clone();
     assert!(button(&d, id).is_none() && next.as_array().unwrap().iter().any(|n| st(&n["label"]).contains("올리기")), "{next}");
 }
+
+#[test]
+fn app_ship_card_guides_result_review_before_approval() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude", |req, _, _| {
+        assert!(req.system.contains("결과물(화면 사진·요약)을 먼저 확인하고 승인한 뒤에만"));
+        done("고쳤어요.\n요약: 고쳤어요.\n올리기: 새 판을 아이폰 TestFlight에\n파일: 없음")
+    });
+    let id = d.add("아이폰 앱 화면 고치기");
+    d.start();
+    d.until(id, "done");
+    let a = d.app.store.wait_for(5.0, || card(&d, id)).expect("올릴까요 카드");
+    assert!(a.s("why").contains("결과물과 화면을 먼저 확인"), "why: {}", a.s("why"));
+    assert!(!st(&a.json("more")["say"]).contains("결과물"), "say should not repeat preview guide: {}", a.json("more")["say"]);
+    let need = crate::turn::card::of(&d.app.store, &a);
+    assert_eq!(need["text"], "TestFlight에 올릴까요?");
+    assert_eq!(need["release_review"], true);
+    assert!(!need["acts"].as_array().unwrap().iter().any(|x| x["id"] == "ship"));
+    let route = format!("/ask/{}", a.i("id"));
+    for body in [json!({"allow":true,"seen":true}), json!({"allow":true,"seen":true,"after":5})] {
+        assert_eq!(d.ask("POST", &route, body).0, 409);
+    }
+    assert!(card(&d, id).is_some());
+}
+
+#[test]
+fn a_missing_app_record_does_not_prompt_for_another_upload() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude",|_,_,_| done("요약: 앱을 만들었어요.\n바뀐 것: 앱을 만듦\n못 한 것: App Store Connect에 앱이 등록되지 않아 올리지 못했어요.\n올리기: 아이폰 TestFlight에 올리기 | 아이폰에서 시험하기"));
+    let id = d.add("앱을 만들어 TestFlight로 올려 줘");
+    d.start();
+    let j = d.until(id, "done");
+    assert!(j.s("result_text").contains("등록되지 않아"));
+    assert!(card(&d, id).is_none());
+    assert_eq!(button(&d, id), None);
+}
+
+#[test]
+fn the_deployment_fallback_respects_the_missing_destination() {
+    let d = open(json!({}));
+    listen(&d);
+    d.fakes.add("claude", |_, _, _| done("요약: 앱을 만들었어요.\n바뀐 것: 앱을 만듦\n못 한 것: App Store Connect에 앱 등록이 필요해 아직 올리지 않았어요."));
+    let id = d.add("아이폰 앱을 TestFlight에 올려 줘");
+    d.start();
+    let j = d.until(id, "done");
+    assert!(crate::ship::told(&j).is_none());
+    assert!(card(&d, id).is_none());
+}

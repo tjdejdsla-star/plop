@@ -159,7 +159,7 @@ fn material(app: &A, m: &Row, said: &str) -> String {
         ("쓸 곳", st(&p["where"]).into()),
         ("해 본다면", st(&p["step"]).into()),
         ("드는 품", st(&p["cost"]).into()),
-        ("걸리는 것", st(&p["block"]).into()),
+        ("주의할 점", st(&p["block"]).into()),
         ("사용자가 함께 적은 말", head(st(&p["say"]), 1000)),
         ("맡긴 일", done),
         ("더 알아본 것", dug(s, m)),
@@ -286,7 +286,7 @@ fn settle(app: &A, m: &Row, last: &Talk, a: Answer) {
     if a.note {
         note_down(app, m, last);
     }
-    close(s, id, last, if text.is_empty() { "메모에 적어 뒀어요." } else { &text }, &a.from);
+    close(s, id, last, if text.is_empty() { "메모에 저장했어요." } else { &text }, &a.from);
     s.changed();
 }
 
@@ -359,7 +359,7 @@ mod tests {
         acts::note(app, id, "폰에서도 돼?", &[]).unwrap();
         settle(app, &m, &first, Answer::read("무료예요.\n그림을 만들 때만 돈이 들어요."));
         assert_eq!(shown(s, id), [("돈 내야 해?".into(), "무료예요.\n그림을 만들 때만 돈이 들어요.".into()), ("폰에서도 돼?".into(), String::new())]);
-        assert_eq!(due(s, Some(id)), [id], "남은 물음은 이어서 답한다");
+        assert_eq!(due(s, Some(id)), [id], "남은 질문은 이어서 답한다");
         let m = row(s, id);
         let left = table::unanswered(&m);
         assert_eq!(left.len(), 1);
@@ -382,7 +382,7 @@ mod tests {
         let m = say("설치해 줘", "[일로 넘김] 그리기 도구 설치하기\n설치해 둘게요.");
         let jobs = |m: &Row| m.json("applied")["jobs"].as_array().unwrap().clone();
         assert_eq!((State::of(&m), m.json("applied")["line"].clone(), jobs(&m).len()), (State::Applied, json!("그리기 도구 설치하기"), 1));
-        assert_eq!(s.get(&format!("brief:{}", jobs(&m)[0])), Value::Null, "말로 시킨 일은 여느 일처럼 시작 전 물음을 거친다");
+        assert_eq!(s.get(&format!("brief:{}", jobs(&m)[0])), Value::Null, "말로 시킨 일은 여느 일처럼 시작 전 질문을 거친다");
         let m = say("첫 그림도 하나 그려 줘", "[일로 넘김] 그리기 도구로 첫 그림 그리기");
         assert_eq!((jobs(&m).len(), shown(s, id)[1].1.as_str()), (2, START));
         // 읽은 글이 시킨 알림은 걸지 않는다

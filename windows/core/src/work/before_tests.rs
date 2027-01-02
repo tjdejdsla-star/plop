@@ -49,7 +49,7 @@ fn something_big_and_new_is_asked_in_one_question_before_it_starts() {
     ask(&d.app, job, &plan(), &[], false);
     assert_eq!(d.app.store.n("SELECT COUNT(*) FROM asks", []), 1, "한 일에 한 번만 묻는다");
     let says = ["photos를 만들까요?", "끝나면 생기는 것", "더 좋은 방법", "만들 것", "걸리는 시간", "만들기", "나중에", "자세히", "7~25분 걸려요."];
-    assert_eq!(without_english(says.into_iter().chain(["나중에 하기로 하고 메모에 담아 뒀어요."])), [""; 0]);
+    assert_eq!(without_english(says.into_iter().chain(["나중에 하기로 하고 메모에 저장했어요."])), [""; 0]);
 }
 
 #[test]

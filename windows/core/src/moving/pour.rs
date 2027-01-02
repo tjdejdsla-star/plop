@@ -38,7 +38,7 @@ pub fn used(s: &Store, was: &Value) -> Option<String> {
     }
     let list = here.iter().map(|(what, n, _)| format!("{what} {n}개")).collect::<Vec<_>>().join(", ");
     Some(if was.is_null() {
-        format!("이 plop 에 이미 기록이 있어요({list}). 가져오면 그 자리에 옛 기록이 들어가요. 그래도 하려면 바꾸기를 골라 주세요. 있던 기록은 backups 폴더에 따로 남겨요.")
+        format!("이 plop 에 이미 기록이 있어요({list}). 가져오면 이전 기록으로 바뀌어요. 계속하려면 바꾸기를 선택해 주세요. 지금 기록은 backups 폴더에 따로 남겨요.")
     } else {
         "가져온 뒤에 여기서 바뀐 것이 있어요. 다시 가져오면 처음 가져온 때로 돌아가요. 그래도 하려면 바꾸기를 골라 주세요. 있던 기록은 backups 폴더에 따로 남겨요.".into()
     })
@@ -59,7 +59,7 @@ pub fn quiet(s: &Store) -> Result<(), Bad> {
 
 /// from 에 다 채운 기록을 s 에 붓는다. mark 는 kv 에 남길 것, shelf 는 있던 기록을 따로 남길 폴더, live 는 s 를 쓰는 plop 이 켜져 있는가.
 pub fn into(from: &Path, s: &Store, mut mark: Value, shelf: Option<&Path>, live: bool) -> Result<(), Bad> {
-    let why = |e: rusqlite::Error| Bad::new(507, format!("새 기록에 적지 못했어요: {e}. 디스크에 남은 곳이 있는지 확인한 뒤 다시 해 주세요."));
+    let why = |e: rusqlite::Error| Bad::new(507, format!("새 기록에 저장하지 못했어요: {e}. 저장 공간이 남아 있는지 확인한 뒤 다시 해 주세요."));
     tables::ready(s);
     let db = s.lock();
     if live {

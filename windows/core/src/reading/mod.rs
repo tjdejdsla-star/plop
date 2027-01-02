@@ -80,7 +80,7 @@ fn kept(folder: &Path, read: impl FnOnce(&Path) -> Result<String, String>) -> Re
     }
     let text = read(folder)?;
     if let Err(e) = write_file(&note, text.as_bytes()) {
-        note!("읽은 것을 적어 두지 못했어요: {e}");
+        note!("읽은 내용을 저장하지 못했어요: {e}");
     }
     Ok(text)
 }

@@ -7,7 +7,7 @@ use crate::prelude::*;
 
 const KEY: &str = "signals_hook_key_sha";
 const HEADER: &str = "X-Plop-Key";
-const OFF: &str = "바깥 알림 받기가 꺼져 있어요.";
+const OFF: &str = "외부 알림 받기가 꺼져 있어요.";
 
 /// 어디로 어떻게 보내면 되는지.
 pub fn info(app: &A) -> Value {
@@ -66,8 +66,8 @@ pub fn receive(app: &A, rq: &Rq) -> Res {
         News {
             source: "hook",
             key: format!("hook:{name}"),
-            ask: format!("{title} 알림이 왔어요. 살펴보고 처리해 둘까요?"),
-            task: format!("바깥에서 '{title}' 알림이 왔어요. 무슨 일인지 살펴보고 필요한 것을 처리해 주세요."),
+            ask: format!("{title} 알림이 왔어요. 확인하고 처리해 둘까요?"),
+            task: format!("외부에서 '{title}' 알림이 왔어요. 무슨 일인지 확인하고 필요한 것을 처리해 주세요."),
             title,
             text: head(st(&d["text"]), 4000),
             who: d["who"].as_str().filter(|w| !w.is_empty()).unwrap_or("hook").into(),
@@ -121,10 +121,10 @@ fn trial(app: &A) -> Res {
         News {
             source: "hook",
             key: format!("hook:test:{}", stamp()),
-            title: "시험 알림".into(),
-            ask: "시험으로 보낸 바깥 알림이 잘 왔어요.".into(),
-            task: "시험 알림이에요. 할 일은 없어요.".into(),
-            text: "시험".into(),
+            title: "테스트 알림".into(),
+            ask: "테스트로 보낸 외부 알림이 도착했어요.".into(),
+            task: "테스트 알림이에요. 할 일은 없어요.".into(),
+            text: "테스트".into(),
             who: "test".into(),
             ask_only: true,
             ..News::default()
@@ -134,5 +134,5 @@ fn trial(app: &A) -> Res {
         return Ok(json!({"ok": false, "say": "거르기 말(이 말이 있을 때만)에 걸려 스레드를 열지 않았어요."}).into());
     };
     let thread = card::close_trial(s, id);
-    Ok(json!({"ok": true, "thread": thread, "say": "시험 알림이 잘 왔어요."}).into())
+    Ok(json!({"ok": true, "thread": thread, "say": "테스트 알림이 정상적으로 도착했어요."}).into())
 }

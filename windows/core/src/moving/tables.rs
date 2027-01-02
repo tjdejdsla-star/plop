@@ -11,9 +11,9 @@ use std::collections::HashMap;
 
 /// 옛 plop 이 올리기 차례를 시작하며 일에 남긴 쪽지의 첫머리
 const SHIPPED: [&str; 3] = ["결과 화면에서 '올리기'를 눌러", "올리기를 허락받아", "맞춰 올리기:"];
-const MOVED: &str = "옛 plop 에서 옮겨 오며 멈췄어요.";
-const WAS_DOING: &str = "옛 plop 에서 하던 일이라 여기서는 멈춰 뒀어요. 거기서 끝났는지 보고, 끝나지 않았으면 다시 시도를 눌러 주세요.";
-const WAS_TALKING: &str = "옛 plop 이 답하던 중에 옮겨 와서 답이 없어요. 다시 물어봐 주세요.";
+const MOVED: &str = "이전 plop 에서 옮겨 오면서 멈췄어요.";
+const WAS_DOING: &str = "이전 plop 에서 진행하던 작업이라 여기서는 멈췄어요. 그쪽에서 끝났는지 확인하고, 끝나지 않았으면 다시 시도를 눌러 주세요.";
+const WAS_TALKING: &str = "이전 plop 이 답하던 중에 옮겨서 답이 없어요. 다시 물어봐 주세요.";
 /// 기록에 남기는 말
 #[cfg(test)]
 pub const NOTES: [&str; 3] = [MOVED, WAS_DOING, WAS_TALKING];
@@ -166,9 +166,9 @@ fn first_state(r: &mut Row) {
     let place = Some(place).filter(|p| !p.is_empty());
     let think = json!({"gist": r.s("summary"), "line": head(&one_line(r.s("intent")), 60), "project": place, "step": step, "old": true,
         "where": place.as_deref().unwrap_or("아직 없어요")});
-    let mut log = vec![json!({"at": r.f("created"), "text": "담았어요."})];
+    let mut log = vec![json!({"at": r.f("created"), "text": "저장했어요."})];
     if handed {
-        log.push(json!({"at": applied["at"].as_f64().unwrap_or(r.f("updated")), "text": "일로 넘겼어요."}));
+        log.push(json!({"at": applied["at"].as_f64().unwrap_or(r.f("updated")), "text": "일로 맡겼어요."}));
     }
     let state = if handed {
         "applied"
@@ -211,7 +211,7 @@ impl<'a> Pen<'a> {
 /// 옛 기록을 빈 기록 s 에 채운다.
 pub fn fill(old: &Old, s: &Store, instead: bool) -> Result<Seen, String> {
     let mut seen = Seen { at: now(), instead, ..Seen::default() };
-    let why = |e: rusqlite::Error| format!("옮긴 것을 적지 못했어요: {e}");
+    let why = |e: rusqlite::Error| format!("가져온 기록을 저장하지 못했어요: {e}");
     let db = s.lock();
     db.execute_batch("PRAGMA synchronous=OFF; BEGIN").map_err(why)?;
     for (table, fix) in TABLES {

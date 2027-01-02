@@ -120,7 +120,7 @@ pub fn check(m: &Maker) -> Value {
     let base = json!({"id": m.id, "name": m.name, "type": m.kind, "checked": fmt("%Y-%m-%dT%H:%M:%S", now()), "action": null});
     let Some(p) = m.program() else {
         let (state, lead) = if m.has_app() { ("install", format!("{} 앱은 있어요. ", m.app.0)) } else { ("none", String::new()) };
-        let say = format!("{lead}설치를 누르면 plop 이 공식 도구를 깔고 로그인 창을 열어요.");
+        let say = format!("{lead}설치를 누르면 plop 이 공식 도구를 설치하고 로그인 창을 열어요.");
         return join(base, json!({"state": state, "via": "", "say": say, "action": {"do": "install", "label": "설치"}}));
     };
     let inside = m.bundled(&p);
@@ -141,9 +141,13 @@ pub fn check(m: &Maker) -> Value {
 fn check_local() -> Value {
     let base = json!({"id": "local", "name": "로컬", "type": "openai", "checked": fmt("%Y-%m-%dT%H:%M:%S", now()), "action": null});
     let Some(app) = local::app() else {
-        return join(base, json!({"state": "none", "hide": true, "say": "내 컴퓨터 안에서 도는 AI 는 없어요."}));
+        return join(base, json!({"state": "none", "hide": true, "say": "내 컴퓨터에서 실행되는 AI는 없어요."}));
     };
-    let say = if local::up() { "켜져 있어요. 구독 없이 돌아요." } else { "필요할 때 plop 이 켜요. 구독 없이 돌아요." };
+    let say = if local::up() {
+        "실행 중이에요. 구독 없이 사용할 수 있어요."
+    } else {
+        "필요할 때 plop 이 실행해요. 구독 없이 사용할 수 있어요."
+    };
     join(base, json!({"state": "ready", "via": app, "say": say}))
 }
 
@@ -184,7 +188,7 @@ pub fn state(app: &A) -> Value {
                     t["busy"] = json!(b.what);
                     t["say"] = json!(match b.what {
                         "install" => "공식 도구를 까는 중이에요.",
-                        _ => "로그인 창을 열었어요. 거기서 로그인하면 저절로 붙어요.",
+                        _ => "로그인 창을 열었어요. 로그인하면 자동으로 연결돼요.",
                     });
                 }
                 Some(b) if !b.note.is_empty() => t["note"] = json!(b.note),
@@ -297,11 +301,11 @@ pub fn login_text(app: &A, e: &dyn Engine) -> String {
 /// 닿지 못했을 때 사용자에게 보일 말. 구독 AI 는 인터넷 너머에, 로컬 AI 는 이 PC 에 있다.
 pub fn down_text(e: &dyn Engine, out: &Outcome) -> String {
     if out.is_cut() {
-        format!("인터넷에 연결되지 않아 {} 에 닿지 못했어요. 연결을 확인하고 다시 해 주세요.", e.label())
+        format!("인터넷이 끊겨 {} 에 연결하지 못했어요. 인터넷을 확인하고 다시 해 주세요.", e.label())
     } else if e.auth() == Auth::Local {
-        format!("{} 에 닿지 못했어요. 켜져 있는지 확인해 주세요.", e.label())
+        format!("{} 에 연결하지 못했어요. 켜져 있는지 확인해 주세요.", e.label())
     } else {
-        format!("{} 에 닿지 못했어요. 인터넷 연결을 확인해 주세요.", e.label())
+        format!("{} 에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.", e.label())
     }
 }
 

@@ -4,7 +4,7 @@ use super::query::Ask;
 use crate::result::files;
 use crate::store::{Row, Store};
 use crate::threads::page::select;
-use crate::threads::{job_topic, who};
+use crate::threads::{handed, job_topic, text, who};
 use crate::util::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -87,22 +87,33 @@ pub fn talk(s: &Store, ask: &Ask, limit: usize) -> Value {
     let threads: HashMap<i64, i64> =
         select(s, "SELECT ref,thread FROM thread_items WHERE kind='talk' AND ref IN ({ids})", &ids).iter().map(|r| (r.i("ref"), r.i("thread"))).collect();
     let item = |(_, at, r): &(usize, f64, &Row)| {
-        let mut d = json!({"id": r.i("id"), "role": r.s("role"), "text": head(&one_line(r.s("text")), 160), "at": *at as i64, "day": day_text(*at)});
+        let mut d = json!({"id": r.i("id"), "role": r.s("role"), "text": r.s("text"), "at": *at as i64, "day": day_text(*at)});
         if let Some(t) = threads.get(&r.i("id")) {
             d["thread"] = json!(t);
         }
         d
     };
-    answer(hits.iter().take(limit).map(item).collect(), hits.len(), &ask.words)
+    let mut items: Vec<_> = hits.iter().take(limit).map(item).collect();
+    // 전달한 곳은 글 끝의 표시로 찾으므로, 이름을 붙인 다음에 표시를 걷고 줄인다.
+    crate::result::passed::present(s, &mut items);
+    for it in &mut items {
+        let said = text::bubble(st(&it["text"]));
+        it["text"] = json!(head(&one_line(handed::bare(&said)), 160));
+    }
+    answer(items, hits.len(), &ask.words)
 }
 
 /// 일의 진행 기록과 링크 메모.
 pub fn notes(s: &Store, ask: &Ask, limit: usize) -> Value {
     let jobs = s.q("SELECT id,title,notes FROM jobs WHERE IFNULL(notes,'') NOT IN ('','[]') ORDER BY id DESC LIMIT 2000", []);
     let mut hits: Vec<(usize, f64, Value)> = vec![];
-    for j in jobs.iter().filter(|j| ask.words.is_empty() || score(j.s("notes"), &ask.words) > 0) {
+    for j in &jobs {
+        let raw = j.s("notes");
+        if !ask.words.is_empty() && !raw.contains("연결된 도구 '") && !raw.contains("mcp__") && score(raw, &ask.words) == 0 {
+            continue;
+        }
         for n in j.json("notes").as_array().into_iter().flatten() {
-            let (text, at) = (st(&n["t"]), num(&n["at"]));
+            let (text, at) = (text::display_note(st(&n["t"])), num(&n["at"]));
             let hit = score(text, &ask.words);
             if hit > 0 || ask.words.is_empty() {
                 hits.push((hit, at, json!({"kind": "job", "job": j.i("id"), "title": j.s("title"), "text": head(&one_line(text), 160)})));
@@ -150,7 +161,15 @@ mod tests {
         let work = &jobs(&s, &ask, 5)["items"][0];
         assert_eq!((&work["title"], &work["project"], &work["ai"]), (&json!("표지"), &json!("제주 사흘"), &json!("claude")));
         assert_eq!(talk(&s, &ask, 5)["total"], 1);
+        s.add_talk("me", "숙소 후보를 찾아 줘\n(맡긴 곳: plop 일 #1) (프로젝트: 제주 사흘)", true, json!({}));
+        let found = &talk(&s, &read("숙소"), 5)["items"][0];
+        assert_eq!(found["text"], "「표지」에서 맡겼어요 숙소 후보를 찾아 주세요.", "보낸 곳을 표시하고 내부 번호와 프로젝트 꼬리표는 뺀다");
+        assert_eq!(found["role"], "hub");
+        assert_eq!(found["from"]["title"], "표지");
         assert_eq!(notes(&s, &ask, 5)["items"][0]["text"], "여행 사진을 골랐어요");
+        let job = s.add_job(crate::store::NewJob { title: "자료 찾기".into(), ..Default::default() });
+        s.note_quiet(job, "자동 허용: 연결된 도구 'wiki' 쓰기 (search_pages)");
+        assert_eq!(notes(&s, &read("페이지"), 5)["items"][0]["text"], "페이지 찾기");
         assert_eq!(jobs(&s, &read("어제 여행"), 5)["total"], 0);
     }
 }

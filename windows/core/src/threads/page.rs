@@ -22,7 +22,7 @@ const JOBS: &str = "SELECT i.thread, i.ref, j.id, j.status, j.kind, j.title, j.s
     FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread IN ({ids}) ORDER BY i.thread, i.ref";
 const DETAIL_JOBS: &str =
     "SELECT i.thread, i.ref, j.* FROM thread_items i LEFT JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread IN ({ids}) ORDER BY i.thread, i.ref";
-const LAST: &str = "SELECT t.id AS thread, i.kind, i.ref, a.text FROM threads t JOIN thread_items i ON i.rowid=(\
+const LAST: &str = "SELECT t.id AS thread, i.kind, i.ref, a.role, a.text FROM threads t JOIN thread_items i ON i.rowid=(\
     SELECT rowid FROM thread_items WHERE thread=t.id ORDER BY at DESC, rowid LIMIT 1) \
     LEFT JOIN talk a ON i.kind!='job' AND a.id=i.ref WHERE t.id IN ({ids})";
 
@@ -125,7 +125,15 @@ impl Page {
         p.asked = crate::signals::needs(s, ids);
         p.asked.extend(crate::addons::needs(s, ids));
         p.asked.extend(crate::extend::needs(s, ids));
-        p.last = select(s, LAST, ids).into_iter().map(|r| (r.i("thread"), r)).collect();
+        let mut last = select(s, LAST, ids);
+        let mut lines: Vec<_> = last.iter().map(|r| serde_json::json!({"id":r.i("ref"), "role":r.s("role"), "text":r.s("text")})).collect();
+        crate::result::passed::present(s, &mut lines);
+        for (r, line) in last.iter_mut().zip(lines) {
+            if line["from"].is_object() || line["reply_from"].is_object() {
+                r.set("text", line["text"].clone());
+            }
+        }
+        p.last = last.into_iter().map(|r| (r.i("thread"), r)).collect();
         let many: Vec<String> = p.jobs.iter().filter(|(_, v)| v.len() > 1).map(|(t, _)| format!("{SOFAR}{t}")).collect();
         p.sofar = kv_many(s, &many).into_iter().map(|(k, v)| (int(&Value::from(&k[SOFAR.len()..])), v)).collect();
         p
@@ -180,7 +188,10 @@ impl Page {
 
     /// 줄에 선 일이 왜 기다리나.
     pub fn why(&self, job: i64) -> Option<&str> {
-        self.waits[job.to_string()].as_str()
+        // 답한 직후에는 대기열을 다시 살피기 전이라도 방금 닫은 질문을 되살리지 않는다.
+        self.waits[job.to_string()]
+            .as_str()
+            .filter(|why| *why != super::lay::WAITING || self.asks.get(&job).is_some_and(|asks| asks.iter().any(|a| crate::choice::required(&a.json("more")))))
     }
 
     /// 이 스레드의 일 모두(거둔 것도).

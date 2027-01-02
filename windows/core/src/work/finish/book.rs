@@ -1,6 +1,6 @@
 //! 일 하나의 완주 기록(표 finish_log)과 그 기록으로 만든 표. 한 줄씩 더하기만 한다: 어디서 꺼지거나 멈춰도 다시 읽어 그 자리에서 잇는다.
 use super::snap::Snap;
-use super::table::{Claim, Crit, Do, Table};
+use super::table::{Claim, Crit, Do, Next, Table};
 use crate::app::A;
 use crate::store::Store;
 use crate::util::*;
@@ -71,6 +71,9 @@ pub struct Book {
     /// 고칠 때마다 한 것의 첫 문장
     pub tries: Vec<String>,
     pub looks: Vec<Look>,
+    /// 같은 확인 단계에서 먼저 끝난 자리. 최종 판정에 넣기 전에 결과물과 질문을 다시 대조한다.
+    pub witnesses: BTreeMap<i64, Value>,
+    phase: String,
     /// 하는 단계의 덧붙인 것
     pub arg: Value,
     /// 만드는 대화의 이름과, 노력을 올린 대화인가
@@ -119,6 +122,8 @@ impl Book {
             better: vec![],
             tries: vec![],
             looks: vec![],
+            witnesses: BTreeMap::new(),
+            phase: String::new(),
             arg: Value::Null,
             maker: String::new(),
             up: false,
@@ -140,9 +145,22 @@ impl Book {
 
     fn take(&mut self, n: i64, at: f64, e: &Value) {
         let (t, step) = (st(&e["t"]), self.t.step.as_ref().map(|s| s.job));
-        (self.n, self.last) = (n, t.into());
+        self.n = n;
+        if t == "witness" {
+            // 먼저 온 한 사람의 기록은 완료나 재시작이 아니다. 끊긴 단계의 답은 버린다.
+            if step == Some(Do::Look) && self.t.waits_for(e) && self.t.hold.is_none() && self.t.ver == int(&e["ver"]) {
+                if let Some(slot) = e["slot"].as_i64().filter(|i| (0..2).contains(i)) {
+                    self.witnesses.insert(slot, e.clone());
+                }
+            }
+            return;
+        }
+        self.last = t.into();
         if ["done", "fault"].contains(&t) && !self.t.waits_for(e) {
             return; // 멈춘 뒤에 늦게 온 답
+        }
+        if !matches!(t, "start" | "go" | "hold" | "long") || (t == "hold" && e["why"] != "restart") || truthy(&e["touched"]) {
+            self.witnesses.clear();
         }
         let had: BTreeSet<String> = self.t.crits.keys().cloned().collect();
         self.t.apply(e);
@@ -193,6 +211,7 @@ impl Book {
             "long" => self.long = true,
             "go" => self.pushed |= e["by"] == "user",
             "begin" => {
+                self.phase = st(&e["phase"]).to_string();
                 (self.arg, self.also) = (e["arg"].clone(), truthy(&e["notes"]));
                 if Do::of(st(&e["do"])).is_some_and(Do::works) {
                     (self.disk, self.undone) = (None, truthy(&e["undone"]));
@@ -269,13 +288,33 @@ impl Book {
         self.made.get(&self.t.ver)
     }
 
+    /// 새로 맡긴 일이 있는데 옛 판에 못 본 기준이 남았다. 옛 판을 더 보기 전에 새 부탁을 먼저 반영한다.
+    /// 보류·재개·직접 실행·호출 한도는 표가 그대로 결정한다.
+    pub fn next(&self) -> Next {
+        let next = self.t.next(&[]);
+        if matches!(next, Next::Do(Do::Look, _))
+            && self.t.says > 0
+            && self.t.rounds == 0
+            && self.t.best.is_none()
+            && self.words.iter().any(|k| !self.why.contains_key(k) && self.t.crits.get(k).is_some_and(|c| c.claim == Some(Claim::Fail)))
+        {
+            let (job, arg) = self.t.repair();
+            return Next::Do(job, arg);
+        }
+        next
+    }
+
     /// 목록에 보일 한 줄.
     fn glance(&self) -> String {
         let (ok, all) = self.tally();
         let step = self.t.step.as_ref().map(|s| s.job);
         let new = step == Some(Do::Fix) && self.unheard(&self.fixing());
         let doing = if new { "words" } else { step.map_or("", Do::name) };
-        json!({"ok": ok, "all": all, "round": self.t.rounds, "do": doing, "end": self.t.end.as_deref().unwrap_or("")}).to_string()
+        let mut brief = json!({"ok": ok, "all": all, "round": self.t.rounds, "do": doing, "end": self.t.end.as_deref().unwrap_or("")});
+        if step == Some(Do::Look) && !self.phase.is_empty() {
+            brief["phase"] = json!(self.phase);
+        }
+        brief.to_string()
     }
 }
 
@@ -315,6 +354,13 @@ pub fn add(app: &A, b: &Shared, e: &Value) {
     let _g = s.lock();
     let (jid, told) = {
         let mut b = b.lock();
+        // 종료 안내와 일꾼의 마지막 정리가 동시에 와도 같은 멈춤을 두 번 적지 않는다.
+        if e["t"] == "hold" && e["why"] == "restart" && (b.t.hold.is_some() || b.t.end.is_some()) {
+            return;
+        }
+        if e["t"] == "witness" && (!b.t.waits_for(e) || b.t.hold.is_some()) {
+            return;
+        }
         let (n, at) = (b.n + 1, now());
         s.x("INSERT INTO finish_log(job_id,n,at,data) VALUES(?,?,?,?)", (b.jid, n, at, e.to_string()));
         b.take(n, at, e);

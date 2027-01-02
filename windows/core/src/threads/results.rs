@@ -9,11 +9,11 @@ use super::who;
 use crate::result::words::say;
 use crate::store::{Row, Store};
 use crate::util::*;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 
 /// kv: 앞 차례의 보고(다음 차례가 jobs.report 를 덮기 전에 남긴 것)
-pub(super) const SNAP: &str = "roundlog:";
+pub(super) use crate::result::history::SNAP;
 const CHANGES_MAX: usize = 4;
 const POINTS_MAX: usize = 4;
 /// 요약과 이만큼 겹치면 같은 말이다
@@ -68,7 +68,12 @@ pub struct How {
 pub fn items(s: &Store, page: &Page, t: &Row, jobs: &[&Row], h: &History, how: How) -> Vec<Value> {
     let own: Vec<&Row> = jobs.iter().filter(|j| !j.b("parent")).copied().collect();
     let keys: Vec<String> = own.iter().flat_map(|j| h.done.get(&j.i("id")).into_iter().flatten()).map(|r| format!("{SNAP}{}", r.i("id"))).collect();
-    let snaps = kv_many(s, &keys);
+    let mut snaps = kv_many(s, &keys);
+    for row in h.done.values().flatten() {
+        if let Some(snap) = snaps.get_mut(&format!("{SNAP}{}", row.i("id"))) {
+            super::stale::prepare(s, row, snap);
+        }
+    }
     let mut out: Vec<Value> = own.iter().flat_map(|j| of_job(s, page, j, h, &snaps, how)).collect();
     let new: HashSet<i64> = own.iter().flat_map(|j| h.done.get(&j.i("id")).into_iter().flatten()).filter(|r| is_new(t, r)).map(|r| r.i("id")).collect();
     for it in out.iter_mut().filter(|it| new.contains(&int(&it["done"]))) {
@@ -88,9 +93,12 @@ fn of_job(s: &Store, page: &Page, j: &Row, h: &History, snaps: &HashMap<String, 
     let Some(rows) = h.done.get(&id) else { return vec![] };
     let rounds = h.rounds(j);
     let title = flow::title(j);
+    // 검토 중인 후속 답은 이미 jobs.report에 있다. done의 마지막 행은 지난 요청의 결과다.
+    // 진행 줄이 새 답을 한 번 그리므로 예전 자리는 저장된 내용만 읽는다.
+    let previewing = super::finish::early(j).is_some();
     let mut out = vec![];
     for (k, row) in rows.iter().enumerate() {
-        let latest = k + 1 == rows.len();
+        let latest = k + 1 == rows.len() && !previewing;
         let gap = |r: &Round| r.end.map_or(f64::INFINITY, |e| (e - row.f("at")).abs());
         let round = rounds.iter().filter(|r| gap(r) < 2.0).min_by(|a, b| gap(a).total_cmp(&gap(b)));
         let mut it = json!({"kind": "result", "job": id, "done": row.i("id"), "at": row.f("at"), "born": j.f("created"), "latest": latest, "round": round.map_or(k + 1, |r| r.i)});
@@ -151,13 +159,26 @@ fn now_card(s: &Store, page: &Page, j: &Row, row: &Row, since: f64, how: How, it
     }
     it["head"] = json!(fit(&head, HEAD_MAX));
     it["show"] = json!(card);
+    if ACTIVE.contains(&j.s("status")) {
+        held(&s.get(&format!("{SNAP}{}", row.i("id"))), it); // 다음 시안을 만드는 동안에도 앞 시안을 연다
+    }
     if how.process {
         it["process"] = process(s, j, &rep, since, row.f("at"));
     }
 }
 
+/// 그 차례의 시안과 파일을 남겨 둔 그대로 싣는다.
+fn held(snap: &Value, it: &mut Value) {
+    if snap["drafts"].is_object() {
+        (it["drafts"], it["files"], it["show"]) = (snap["drafts"].clone(), snap["files"].clone(), snap["show"].clone());
+        it.as_object_mut().map(|x| x.shift_remove("preview"));
+        crate::drafts::pin(it);
+    }
+}
+
 /// 남겨 둔 보고로 만드는 앞 차례의 카드.
 fn past_card(row: &Row, snap: &Value, it: &mut Value) {
+    held(snap, it);
     let summary = row.s("summary");
     let head = plain(if truthy(&snap["head"]) { st(&snap["head"]) } else { summary.split(" · ").next().unwrap_or("") }, Some(200));
     it["points"] = json!(points(snap, &head));
@@ -165,7 +186,7 @@ fn past_card(row: &Row, snap: &Value, it: &mut Value) {
     if !changes.is_empty() {
         it["changes"] = json!(changes);
     }
-    if let Some(shown) = snap["show"].as_array().filter(|s| !s.is_empty()) {
+    if let Some(shown) = snap["show"].as_array().filter(|s| !s.is_empty() && !snap["drafts"].is_object()) {
         it["show"] = json!(show::for_card(shown));
     }
     let missed = split_missed(summary).1;
@@ -185,7 +206,19 @@ pub fn snapshot(s: &Store, j: &Row) {
     }
     let rep = report(j);
     let head = if truthy(&rep["head"]) { st(&rep["head"]) } else { row.s("summary").split(" · ").next().unwrap_or("") };
-    s.set(&key, json!({"at": now(), "job": id, "head": head, "points": points(&rep, head), "changes": own_changes(&rep, head), "show": show::for_card(&crate::result::show::list(s, j, &rep))}));
+    let mut list = crate::result::show::list(s, j, &rep);
+    let mut snap = Map::new();
+    crate::drafts::snapshot(s, j, &mut snap, &mut list);
+    let list = show::for_card(&list);
+    snap.insert("images".into(), crate::result::history::remember(j, &rep, &list));
+    snap.insert("show".into(), Value::Array(list));
+    crate::drafts::hold(s, j, row.i("id"), &mut snap);
+    snap.insert("at".into(), json!(now()));
+    snap.insert("job".into(), json!(id));
+    snap.insert("head".into(), json!(head));
+    snap.insert("points".into(), json!(points(&rep, head)));
+    snap.insert("changes".into(), json!(own_changes(&rep, head)));
+    s.set(&key, Value::Object(snap));
 }
 
 /// 끝난 진행 줄(같은 일·같은 차례)을 결과 카드로 바꾼다. 짝이 없으면 때 자리에 끼운다.

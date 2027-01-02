@@ -5,7 +5,7 @@ use crate::work::{handoff, review};
 
 /// 검토가 남는 것을 쉬운 말로 적지 않았을 때
 pub const LEFT: &str = "확인해 보니 아직 맞지 않는 곳이 있어요.";
-const GO_ON: &str = "마저 고치기 | 확인에서 맞지 않다고 한 곳을 마저 고치고, 같은 잘못이 더 없는지 전체를 다시 확인해 주세요.";
+use crate::result::next::CHECK_AGAIN;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Found {
@@ -42,6 +42,9 @@ pub struct Verdict {
     pub checks: Vec<Check>,
     /// 기준은 모두 넘었는데 그 밖에서 짚은 것
     more: String,
+    /// 외부 조건만 남으면 확인 실패는 보존하되 같은 작업을 다시 시키지 않는다.
+    pub(in crate::work) waiting: bool,
+    reported: bool,
 }
 
 /// wanted 는 시작 전에 정한 통과 기준. 말로는 통과라 해도 근거가 비었거나 빠진 기준이 있으면 통과로 치지 않는다.
@@ -89,6 +92,28 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Verdict {
+    /// 한 검토에 실제 결함과 기기·배포처 문제가 섞여 있으면 결함만 다시 맡긴다.
+    pub(in crate::work) fn for_repair(&mut self, text: &str) {
+        if self.ok != Some(false) {
+            return;
+        }
+        let missed = handoff::lines_of(text, "못 한 것", 1).pop().unwrap_or_default();
+        let blocked = |c: &Check| crate::ship::prerequisite::blocked_check(&c.what, &c.how, &missed);
+        if !self.checks.iter().any(|c| c.found != Found::Pass && blocked(c)) {
+            return;
+        }
+        let actionable: Vec<_> = self.of(Found::Bad).filter(|c| !blocked(c)).map(|c| format!("- {}: {}", c.what, c.how)).collect();
+        if !actionable.is_empty() {
+            self.notes = actionable.join("\n");
+        } else {
+            self.waiting = true;
+            self.reported = !missed.is_empty();
+            if self.left.is_empty() {
+                self.left = self.checks.iter().find(|c| c.found != Found::Pass && blocked(c)).map(|c| head(&c.how, 200)).unwrap_or_default();
+            }
+        }
+    }
+
     /// 기준마다의 판정을 모은 것.
     pub fn of_checks(checks: Vec<Check>) -> Verdict {
         let mut v = Verdict { checks, ..Verdict::default() };
@@ -106,6 +131,7 @@ impl Verdict {
     pub fn line(&self) -> String {
         let word = match self.ok {
             Some(true) => "통과",
+            Some(false) if self.waiting => "모두 확인하지는 못했어요",
             Some(false) => "고칠 것이 남았어요",
             None => "모두 확인하지는 못했어요",
         };
@@ -118,7 +144,7 @@ impl Verdict {
 
     /// 기준마다의 판정을 적은 줄들.
     pub fn rows(&self, who: &str, fixed: bool) -> String {
-        let mut out = format!("\n검토: {who} 직접 돌려 봄 · {}{}", self.line(), if fixed { " · 고친 뒤 다시 돌려 봄" } else { "" });
+        let mut out = format!("\n검토: {who} 실행 검토 · {}{}", self.line(), if fixed { " · 수정 후 다시 확인" } else { "" });
         for c in &self.checks {
             out += &format!("\n검토 확인: {} · {} ({})", c.found.word(), c.what, c.how);
         }
@@ -130,15 +156,19 @@ impl Verdict {
         let mut out = self.rows(who, fixed);
         let first = |s: &str| head(s.lines().next().unwrap_or("").trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | ' ')), 120);
         if !self.more.is_empty() {
-            out += &format!("\n더 알아둘 것: 검토가 기준 밖에서 짚은 것이 있어요 - {}", first(&self.more));
+            out += &format!("\n더 알아둘 것: 검토에서 기준에 없는 문제도 찾았어요 - {}", first(&self.more));
         }
-        if self.ok == Some(false) {
+        if self.waiting {
+            if !self.reported && !self.left.is_empty() {
+                out += &format!("\n못 한 것: {}", self.left);
+            }
+        } else if self.ok == Some(false) {
             let left = match (self.left.as_str(), fixed) {
                 ("", false) => LEFT.into(),
                 ("", true) => format!("{LEFT} 고쳐 봤지만 다 바로잡지 못했어요."),
                 (left, _) => left.to_string(),
             };
-            out += &format!("\n못 한 것: {left}\n다음: {GO_ON}");
+            out += &format!("\n못 한 것: {left}\n다음: 마저 고치기 | {CHECK_AGAIN}");
         }
         out
     }
@@ -178,6 +208,6 @@ mod tests {
         assert!(v.tail("Claude", true).contains("\n못 한 것: 확인해 보니 아직 맞지 않는 곳이 있어요. 고쳐 봤지만 다 바로잡지 못했어요.\n"));
         let v = read("확인: 통과 | 단추가 보인다 | 찍어 봤어요\n판정: 고칠 것 있음\n고칠 것:\n1. 색이 조금 옅어요", &[]);
         assert_eq!((v.ok, v.notes.as_str()), (Some(true), ""));
-        assert!(v.tail("Claude", true).ends_with("더 알아둘 것: 검토가 기준 밖에서 짚은 것이 있어요 - 색이 조금 옅어요"));
+        assert!(v.tail("Claude", true).ends_with("더 알아둘 것: 검토에서 기준에 없는 문제도 찾았어요 - 색이 조금 옅어요"));
     }
 }

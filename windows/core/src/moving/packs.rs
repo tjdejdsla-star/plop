@@ -109,10 +109,10 @@ pub fn bring(old: &Old, to: &mut Ledger) -> Result<Vec<Line>, String> {
         }
     }
     Ok(vec![
-        Line::named("옛 plop 의 목록에 있던 꾸러미", listed.into_iter().map(|l| l.name).collect(), "맞는 일에 전처럼 저절로 붙어요."),
-        Line::named("받아 붙인 꾸러미", got, ""),
-        Line::named("일에 붙이는 내 스킬", mine, ""),
-        Line::named("받은 MCP 서버", servers, "서버에 적혀 있던 키는 이 컴퓨터의 열쇠 보관소로 옮겼어요."),
+        Line::named("이전 plop 목록에 있던 패키지", listed.into_iter().map(|l| l.name).collect(), "맞는 작업에 이전처럼 자동으로 적용돼요."),
+        Line::named("추가한 패키지", got, ""),
+        Line::named("작업에 연결하는 내 스킬", mine, ""),
+        Line::named("받은 MCP 서버", servers, "서버에 적혀 있던 키는 이 컴퓨터의 키 보관소로 옮겼어요."),
     ])
 }
 

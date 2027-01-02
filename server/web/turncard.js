@@ -41,7 +41,8 @@ const turnCard=(()=>{
     thread:id=>findT(id)[1]?.raw,
     redraw:()=>render(false),
     tell:(text,undo)=>wToast(text,undo&&'되돌리기',undo,undo?7000:0),
-    after(){ ibLoad(); SW.cardsAt=0; cardsLoad(true) },
+    // 답을 고른 직후에는 바깥 목록뿐 아니라 열린 대화의 선택 기록도 바로 읽는다.
+    after(){ if(SW.cur?.v==='th')thLoad(true); ibLoad(); SW.cardsAt=0; cardsLoad(true) },
     open:x=>openThread(x.id),
     look:(x,job)=>openJobResult(job),
     compose(x){
@@ -50,12 +51,13 @@ const turnCard=(()=>{
     },
     /* 결과 카드: 대화를 다시 그리기, 다시 읽기, 그 일을 옆 창에서 보기(넓은 화면만), 하는 중인 일, 바뀐 코드, … 메뉴 */
     log(){ thRender(false,true);if(DN.id!=null)doneFill(DN.id);renderMain() },
-    reload(){ thLoad(true);doneAgain();narrow.after() },
+    reload(){ doneAgain();narrow.after() },
     own:()=>false,
     job:it=>openJob({id:it.job,title:it.t,status:'running'}),
     changes:id=>push({t:'diff',id}),
-    menu(el,rows){ const r=el.getBoundingClientRect();ctxAt(rows.map(([label,go])=>go?[label,go]:[label,null,'cap']),r.right-200,r.bottom+4) }
+    menu(el,rows){ const r=el.getBoundingClientRect();ctxAt(rows.map(([label,go,on])=>go?[label,go,on?'on':'']:[label,null,'cap']),Math.max(r.right-200,edge(el)),r.bottom+4) }
   };
+  const edge=el=>el.closest('.tc')?.getBoundingClientRect().left||0;   // 메뉴가 카드 왼쪽으로 삐져나가지 않는 자리
   const view=()=>wide?.on()?wide:narrow;
 
   /* ---- 카드 모으기 ---- */
@@ -63,7 +65,7 @@ const turnCard=(()=>{
     card:t.need||{kind:'see',ref:'thread:'+t.id,text:t.sub||'확인이 필요해요',acts:[]}});
   function forAsk(a,threads){
     const t=a.thread&&(threads.find(t=>+t.id===a.thread)||view().thread(a.thread)), call=allow=>({path:'/ask/'+a.id,body:{allow}});
-    return {...t?forThread(t):{id:0,title:a.job?.title||a.from||'확인'},card:a.card||{kind:'ask',ref:'ask:'+a.id,text:a.title||'확인',line:a.say||a.what,
+    return {...t?forThread(t):{id:+a.thread||0,job:+(a.job?.id??a.job)||0,title:a.job?.title||a.from||'확인'},card:a.card||{kind:'ask',ref:'ask:'+a.id,text:a.title||'확인',line:a.say||a.what,
       acts:[{id:'allow',label:'허용',call:call(true)},{id:'deny',label:'거절',call:call(false)}]}};
   }
   /* 할지 말지만 묻는 글(지금 하기, 넘어가기)은 번호를 고르지 않고 단추 둘로 바로 답한다. 스레드의 물음은 서버가 가린다(choice.py 의 yes_no) */
@@ -106,9 +108,28 @@ const turnCard=(()=>{
   const find=ref=>every().find(x=>x.card.ref===ref);
 
   /* ---- 그리기 ---- */
+  // 정기 갱신 사이에도 남은 시간 표시가 바뀌는 순간에 맞춘다. 여러 화면에서 타이머 하나만 쓴다.
+  let wakeAt=Infinity, wakeTimer;
   function remain(until){
-    const m=Math.ceil((until*1000-Date.now())/60000);
-    return m<1?'곧 지나가요':m<120?m+'분 남음':Math.floor(m/60)+'시간 남음';
+    const now=Date.now(), end=until*1000, left=end-now;
+    if(left<=0)return '만료됐어요';
+    const unit=left<7200000?60000:3600000, n=Math.floor(left/unit);
+    // 정확히 60초면 아직 1분 남음. 만료는 종료 시각부터다.
+    const next=n?Math.floor(end-n*unit)+1:Math.ceil(end);
+    if(next<wakeAt){
+      clearTimeout(wakeTimer);
+      wakeAt=next;
+      wakeTimer=setTimeout(refreshTimes,next-now);
+    }
+    return !n?'곧 만료돼요':unit===60000?n+'분 남음':n+'시간 남음';
+  }
+  function refreshTimes(){
+    clearTimeout(wakeTimer);
+    wakeAt=Infinity;
+    each('[data-tc-until]',el=>{
+      const text=remain(+el.dataset.tcUntil);
+      if(el.textContent!==text)el.textContent=text;
+    });
   }
   const heldText=h=>String(h.text||'').replace('{n}',Math.max(1,Math.ceil((h.end-Date.now())/1000)));
   function holding(c){
@@ -120,7 +141,7 @@ const turnCard=(()=>{
   }
   function held(s,h){ s.hold={...h,end:Date.now()+h.left*1000};beat() }
   const safe=url=>/^https?:\/\//i.test(url)?url:/^\/(?!\/)/.test(url)?API+url:'';
-  const picture=m=>safe(String(m.thumb||m.kind==='image'&&m.url||''));
+  const picture=m=>safe(String(m.thumb||m.kind==='image'&&m.url||m.kind==='pair'&&m.after||''));
   /* 단추는 둘. 나아가는 것이 오른쪽 검정, 거절·미루기가 왼쪽. 나머지는 아래 작은 글로 */
   const pair=(no,go,more=[])=>(no||go?`<div class="tc-acts">${no}${go}</div>`:'')+(more.length?`<div class="tc-small">${more.join('')}</div>`:'');
   function html(x,{here=false,keys=false}={}){
@@ -129,31 +150,42 @@ const turnCard=(()=>{
     const line1=(text,btn,more='')=>`<section class="tc${here?' flat':''} tc-held" data-ref="${ref}" data-focus="tc:${ref}">${ic('check')}<span role="status"${more}>${esc(text)}</span>${btn}</section>`;
     if(hold)return line1(heldText(hold),b('undo','취소'),` data-tc-left="${ref}"`);
     if(s.said)return line1(s.said.text,s.said.back?b('back',s.said.label,'',off):'');
-    const who=here?'':!x.id?`<span class="tc-who"><span>${esc(x.title)}</span></span>`:
+    const linked=x.id>0||x.job>0;
+    const who=here?'':!linked?`<span class="tc-who"><span>${esc(x.title)}</span></span>`:
       b('open',`<span>${esc(x.title)}</span>`,'tc-who',`aria-label="${esc(x.title)} 열기" title="${esc([x.project,x.title].filter(Boolean).join(' · '))}"`);
     const now=c.form==='last'?JSON.stringify(c.items):'';
-    if(s.items!==now)Object.assign(s,{items:now,skip:null});   // 담긴 것이 바뀌면 처음부터 다시 고른다
+    if(s.items!==now)Object.assign(s,{items:now,skip:null,raw:null});   // 담긴 것이 바뀌면 처음부터 다시 고른다
     const none=c.form==='last'&&c.items?.length&&cut(c,s).length===c.items.length;   // 다 뺐으면 할 것이 없다
-    const act=(a,cls,body=esc(a.label))=>b('act:'+a.i,body,cls,`${cls==='tc-main'&&keys?'data-tc-top':''}${a.press?` title="${esc(a.press)}"`:''}${none&&carries(a)?' disabled':off}`);
+    const act=(a,cls,body=esc(a.label))=>b('act:'+a.i,body,cls,`${cls==='tc-main'&&keys&&!c.release_review?'data-tc-top':''}${a.press?` title="${esc(a.press)}"`:''}${none&&carries(a)?' disabled':off}`);
     const choose=c.form==='choose', acts=(c.acts||[]).map((a,i)=>({...a,i,on:a.call||a.open})).filter((a,i,all)=>a.place!=='after'&&!(a.id==='skip'&&c.close&&all.length>2));
     const [main,no,...rest]=acts.filter(a=>a.place!=='more'), more=[...choose?[]:rest,...acts.filter(a=>a.on&&a.place==='more')].map(a=>act(a,''));
     /* 할 것이 하나뿐이면 왼쪽은 내 차례에서 빼기다. 휴대폰 앱만 할 수 있는 것은 단추 대신 그렇게 적는다 */
     const skip=c.close?b('close','넘어가기','tc-no',off):'', left=no?act(no,'tc-no'):skip;
     const go=!main?b('look',c.open==='drafts'?'시안 보기':'열기','tc-main',keys?'data-tc-top':''):main.on?act(main,'tc-main'):'<small>아이폰에서 할 수 있어요</small>';
     const pics=!s.why&&(drawn(c)||choose&&plain(c)), picks=pics?chooser(c,s,b,off,c.picks?skip:'',keys,[],view().showsPick?.(x)):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
-    const last=c.form==='last', text=c.line||c.note, detail=last?listed(c,s,b,off):c.html||esc(c.detail||''), url=c.where?.url&&safe(String(c.where.url)), apart=!last&&x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
-    const links=(detail?b('detail',(c.detail_label||'명령')+(opened(c,s)?' 접기':' 보기')+ic('chev'),'',`aria-expanded="${opened(c,s)}"`):'')+
+    const last=c.form==='last', many=last&&c.items?.length>1;
+    // 한 통의 마지막 확인은 메일 항목 안에만 조각이 남아 있어도 같은 카드로 보인다.
+    const item=last&&!many&&!c.release_review&&c.items?.[0]?.parts;
+    const parts=c.parts?.length?c.parts:item?.length&&plopParts.isMail(item)?item:null;
+    const phone=c.kind==='phone'&&!!parts, text=c.line||c.note, detail=many?'':last?sole(c,parts):phone?'':c.html||esc(c.detail||''), folds=!last&&!!parts&&plopParts.folds(parts), url=c.where?.url&&safe(String(c.where.url)), apart=!last&&x.id&&c.write&&!s.why;   // 스레드의 카드는 작성칸에 쓴다
+    const fold=detail?b('detail',(folds?opened(c,s)?'접기':'모두 보기':(c.detail_label||'명령')+(opened(c,s)?' 접기':' 보기'))+ic('chev'),'',`aria-expanded="${opened(c,s)}"`):'';
+    /* 누가 받고 무엇이 나가는지는 조각으로 온다(parts.js). 아이폰 동작은 글까지 조각에 다 담겨 온다. 조각이 없는 카드와 옛 카드는 한 문단 */
+    const says=parts?plopParts.card(parts,{grave:c.grave,detail:last||phone?'':c.detail,open:opened(c,s),fold}):text&&text!==c.text?`<p${c.grave?' class="tc-grave"':''}>${esc(text)}</p>`:'';
+    const links=(folds?'':fold)+
       (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&c.kind!=='ask'&&!here&&main?b('job','결과 보기'):'');
-    const shots=(c.show||[]).slice(0,3).map((m,i)=>picture(m)?b('show:'+i,`<img alt="" src="${esc(picture(m))}" loading="lazy">`,'',`aria-label="${esc([m.caption||m.title||m.name,'크게 보기'].filter(Boolean).join(' '))}"`):'').join('');
-    if(apart&&!here)more.push(b('write-there',esc(c.write.hint||'쓰기')));
-    const tools=`${c.until?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:''}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}`;
+    const single=c.picks?.length===1, whole=c.release_review||single;   // 하나뿐인 시안은 보고 정하게 온전히 보인다. 스레드에서는 바로 위 결과에 크게 있다
+    const shots=(single&&here?[]:c.show||[]).slice(0,3).map((m,i)=>picture(m)?b('show:'+i,`<img alt="" src="${esc(picture(m))}" loading="lazy">${whole?`<span class="tc-zoom" aria-hidden="true">${ic('expand')}</span>`:''}`,'',`aria-label="${esc([m.caption||m.title||m.name,'크게 보기'].filter(Boolean).join(' '))}"`):'').join('');
+    if(apart&&(!here||choose&&c.required))more.push(b('write-there',esc(c.write.hint||'쓰기')));
+    const deadline=c.until&&Number.isFinite(+c.until)?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:'';
+    const tools=`${deadline}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}`;
     /* 스레드 안에서는 상자와 이름 줄 없이 물음부터. 어느 스레드인지와 내 차례 표시는 화면 머리에 있다 */
     const ask=`<h4${String(c.text).length>64||comparing(c)?' class="long"':''}>${here&&!comparing(c)?heading(c.text):esc(c.text)}</h4>`, head=here?`<div class="tc-q">${ask}${tools}</div>`:`<div class="tc-head">${who}${tools}</div>
       ${ask}`;
-    return `<section class="tc${here?' flat':''}" data-ref="${ref}" data-focus="tc:${ref}">${head}${text&&text!==c.text?`<p${c.grave?' class="tc-grave"':''}>${esc(text)}</p>`:''}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
+    return `<section class="tc${here?' flat':''}"${!here&&linked&&!s.busy&&!s.why?' data-tc-body':''} data-ref="${ref}" data-focus="tc:${ref}">${head}${says}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
       ${last&&c.self?.length?`<p class="tc-self"><b>직접 해 주세요</b>${c.self.map(t=>`<span>${esc(t)}</span>`).join('')}</p>`:''}
-      ${shots?`<div class="tc-shots">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
-      ${detail&&opened(c,s)?`<div class="tc-more${c.html||last?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
+      ${shots?`<div class="tc-shots${whole?' tc-review':''}">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
+      ${many?`<div class="tc-list"${here?'':' tabindex="0"'}>${listed(c,s,b,off)}</div>`:''}
+      ${detail&&!folds&&opened(c,s)?`<div class="tc-more${c.html||last?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
       ${picks}${apart||last&&!s.why?'':writing(c,s,b,off)}${choose||pics||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
   }
   /* 고르기. 줄을 누르면 골라지고 밝은 단추 하나로 정한다. 처음에는 추천한 것이 골라져 있다. 보기마다 그림이 있으면 이름과 설명과 그 그림이 한 덩이다.
@@ -165,9 +197,11 @@ const turnCard=(()=>{
   const picked=(acts,s)=>acts[s.pick]?s.pick:Math.max(0,acts.findIndex(a=>a.rec));
   const comparing=c=>c?.kind==='pick'&&c.form!=='choose'&&/^job:\d+$/.test(c.ref)&&!c.acts?.length&&c.picks?.length>1&&drawn(c)&&choosable(c).length===c.picks.length;
   const editable=c=>comparing(c)&&c.picks.every(a=>a.call?.path==='/jobs/'+c.ref.slice(4)+'/pick'&&typeof a.call.body?.key==='string');
+  // 넘겨 본 위치, 추천, 사용자가 직접 고른 번호를 구분한다.
+  const selectedDraft=(acts,s)=>Number.isInteger(s.pick)&&acts[s.pick]?s.pick:-1;
   function draftActions(c,b,off,no,act,on,more){
-    const primary=b('act:'+act.i,`${on+1}번으로 하기`,'tc-main',off);
-    const small=editable(c)?`<div class="tc-draft-extras">${b('note',ic('note')+`<span>${see(c.ref).notes?.[on]?'이어서 쓰기':'덧붙일 말'}</span>`,'',off)}${b('again',ic('loop')+'다시 만들기','',off)}</div>`:'';
+    const primary=act?b('act:'+act.i,`${on+1}번으로 하기`,'tc-main',off):b('unselected','시안을 골라 주세요','tc-main','disabled');
+    const small=editable(c)?`<div class="tc-draft-extras">${b('note',ic('note')+`<span>${see(c.ref).notes?.[on]?'이어서 쓰기':'덧붙일 말'}</span>`,'',act?off:'disabled')}${b('again',ic('loop')+'다시 만들기','',off)}</div>`:'';
     return `<div class="tc-draft-actions">${small}${pair(no,primary,more)}</div>`;
   }
   /* 답장과 시안별 메모는 다른 칸이다. 원래 답장은 그대로 두고, 편집하는 동안만 그 앞에 새 칸을 둔다.
@@ -196,7 +230,8 @@ const turnCard=(()=>{
     if(!editor)return;
     const {host,root,selector,form,ref,again,field,signal}=editor;
     const c=find(ref)?.card,s=see(ref);
-    const card=host.querySelector(`.tc[data-ref="${CSS.escape(ref)}"]:has(>.tc-drafts)`);
+    const match=`.tc[data-ref="${CSS.escape(ref)}"]:has(>.tc-drafts)`;
+    const card=host.matches(match)?host:host.querySelector(match);
     const entry=selector?host.querySelector(selector):card?.querySelector('.tc-draft-actions');
     if(!host.isConnected||host.matches('[data-gone]')||!card||!entry||root!==host.getRootNode()||!editable(c)||sign(c)!==signal||s.said||s.gone){
       closeEditor();return;
@@ -208,10 +243,11 @@ const turnCard=(()=>{
       b.setAttribute('aria-checked','false');b.setAttribute('aria-disabled','true');
     }
     if(form.nextElementSibling!==entry)entry.before(form);
-    const n=again?-1:picked(c.picks,s);
+    const n=again?-1:selectedDraft(c.picks,s);
+    if(!again&&n<0)return closeEditor();
     if(editor.n!==n){
       editor.n=n;
-      form.querySelector('h4').innerHTML=again?ic('loop')+`시안 ${c.picks.length}개 모두 다시 만들기`:`<i>${n+1}.</i> ${esc(c.picks[n].label)}`;
+      form.querySelector('h4').innerHTML=again?ic('loop')+(c.grouped?'모든 주제 다시 만들기':`시안 ${c.picks.length}개 모두 다시 만들기`):`<i>${n+1}.</i> ${esc(c.picks[n].label)}`;
       form.querySelector('.tc-main').textContent=again?'다시 만들기':`${n+1}번으로 하기`;
       field.value=(again?s.request:s.notes?.[n])||'';
     }
@@ -222,8 +258,8 @@ const turnCard=(()=>{
   function openEditor(el,c,again){
     closeEditor();
     const card=el.closest('.tc'),ref=c.ref;
-    const host=card.closest('#chat,#beside,#mn .pane')||card;
-    const selector=host.id==='chat'?'#composer':host.id==='beside'?'#beside-dock':host===card?'':'.ft .comp';
+    const host=card.closest('#chat,#beside,#mn .pane,.wd-rm')||card;
+    const selector=host.id==='chat'?'#composer':host.id==='beside'?'#beside-dock':host===card||host.matches('.wd-rm')?'':'.ft .comp';
     const hint=again?'바꿀 점이 있다면 적어 주세요':'이 시안에 덧붙일 말';
     const form=document.createElement('section');
     form.className='tc tc-editor';
@@ -248,7 +284,7 @@ const turnCard=(()=>{
     if(!confirm)return closeEditor(true);
     if(!editable(c)||signal!==sign(c)||s.gone||s.said)return closeEditor();
     if(draftLength())return;
-    if(!again&&n!==picked(c.picks,s))return syncEditor();
+    if(!again&&n!==selectedDraft(c.picks,s))return syncEditor();
     const note=field.value.trim(),call=again?{path:c.picks[0].call.path,body:{again:true}}:c.picks[n].call;
     return send(x,call,again?'시안을 새로 만들어요':`${n+1}번으로 이어서 만들어요`,note?{note}:{});
   }
@@ -259,46 +295,40 @@ const turnCard=(()=>{
     return {acts,on:picked(acts,see(ref)),pick(n){ see(ref).pick=n;view().redraw() }};
   }
   // 스레드와 프로젝트의 같은 질문만 맞춘다. 다른 창을 다시 그리거나 여는 동작은 없다.
-  const draftRails=new WeakMap();
-  function alignDraft(ref,{focus,skip,animate=false}={}){
+  function alignDraft(ref,{focus,animate=false}={}){
     const c=find(ref)?.card,s=see(ref);
     if(!comparing(c)||s.busy||s.said)return;
-    const acts=choosable(c),n=picked(acts,s);
+    const acts=choosable(c),n=selectedDraft(acts,s);
     if(editor?.ref===ref)syncEditor();
     each(`.tc[data-ref="${CSS.escape(ref)}"] .tc-drafts [role=radiogroup]`,rail=>{
       const buttons=rail.querySelectorAll('[role=radio]'),selected=buttons[n];
-      if(!selected||buttons.length!==acts.length)return;
+      if(buttons.length!==acts.length)return;
       if(rail.closest('.tc-renewing'))return;
-      buttons.forEach((b,i)=>{b.setAttribute('aria-checked',i===n);b.removeAttribute('aria-disabled');b.tabIndex=i===n?0:-1});
+      buttons.forEach((b,i)=>{b.setAttribute('aria-checked',i===n);b.removeAttribute('aria-disabled');b.tabIndex=i===Math.max(0,n)?0:-1});
       const note=rail.closest('.tc').querySelector('[data-tc=note] span');
-      if(note)note.textContent=s.notes?.[n]?'이어서 쓰기':'덧붙일 말';
+      if(note){
+        note.textContent=selected&&s.notes?.[n]?'이어서 쓰기':'덧붙일 말';
+        note.closest('button').disabled=!selected;
+      }
       const confirm=rail.closest('.tc').querySelector('.tc-draft-actions .tc-main');
       if(confirm){
-        confirm.dataset.tc='act:'+acts[n].i;
-        confirm.dataset.focus=`tc:${ref}:act:${acts[n].i}`;
-        confirm.textContent=`${n+1}번으로 하기`;
+        confirm.disabled=!selected;
+        confirm.dataset.tc=selected?'act:'+acts[n].i:'unselected';
+        confirm.dataset.focus=`tc:${ref}:${selected?'act:'+acts[n].i:'unselected'}`;
+        confirm.textContent=selected?`${n+1}번으로 하기`:'시안을 골라 주세요';
       }
+      if(!selected)return;
       if(rail===focus)selected.focus({preventScroll:true});
-      if(skip===rail||!rail.clientWidth||rail.scrollWidth<=rail.clientWidth+1)return;
+      if(!rail.clientWidth||rail.scrollWidth<=rail.clientWidth+1)return;
       const box=rail.getBoundingClientRect(),tile=selected.getBoundingClientRect();
       const left=rail.scrollLeft+tile.left-box.left-(box.width-tile.width)/2;
       rail.scrollTo({left,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
     });
   }
-  // 페이지의 정사각형 미리보기에서만 사방의 빈 여백을 덜어 낸다. 원본·확대·사진은 그대로 둔다.
-  function movedDraft(rail){
-    if(!rail.isConnected||!rail.clientWidth||rail.scrollWidth<=rail.clientWidth+1)return;
-    const ref=rail.closest('.tc').dataset.ref,c=find(ref)?.card,s=see(ref);
-    if(!comparing(c)||s.busy||s.said||renewing(ref))return;
-    const box=rail.getBoundingClientRect(),mid=box.left+box.width/2;
-    const distances=[...rail.children].map(tile=>{const r=tile.getBoundingClientRect();return Math.abs(r.left+r.width/2-mid)});
-    const n=distances.indexOf(Math.min(...distances));
-    if(n>=0&&n!==picked(choosable(c),s)){s.pick=n;alignDraft(ref,{skip:rail})}
-  }
   function chooser(c,s,b,off,no,keys=true,more=[],there=false){   // there: 같은 그림이 옆 창에 있어 여기서는 이름만
     const draft=comparing(c);
     if(draft&&s.question!==sign(c))Object.assign(s,{question:sign(c),pick:null,notes:[],request:''});
-    const acts=choosable(c), on=picked(acts,s);
+    const acts=choosable(c), on=draft?selectedDraft(acts,s):picked(acts,s);
     if(!acts.length)return '';
     const look=draft?'side':drawn(c)&&!there?c.look||'side':'plain', each=look==='side'||look==='rows';
     const img=a=>`<img alt="" src="${esc(picture(a.pic))}"${draft&&a.pic?.kind==='page'&&/^\/jobs\/\d+\/draft\/[^/]+\/thumb$/.test(a.pic.thumb)?' data-draft-thumb':''} loading="lazy">`;
@@ -308,17 +338,17 @@ const turnCard=(()=>{
         `aria-label="${esc(a.label)} ${draft||rule.page?rule.text:'크게 보기'}" title="${rule.text}"`);
     };
     const words=(a,n)=>`<span><b>${draft?`<span class="tc-number">${n+1}.</span> `:`<i>${n+1}</i>`}${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}</span>`;
-    if(draft&&on)requestAnimationFrame(()=>alignDraft(c.ref));
+    if(draft&&on>0)requestAnimationFrame(()=>alignDraft(c.ref));
     const actions=draft?draftActions(c,b,off,no,acts[on],on,more):pair(no,b('act:'+acts[on].i,`${on+1}번으로 하기`,'tc-main',(keys?'data-tc-top':'')+off),more);
     return `<div class="tc-opts as-${look}${draft?' tc-drafts'+(acts.length>4?' many':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
-      b('pick:'+n,(each?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===on?0:-1)+'"':''}${off}`)}${each?big(a):''}</div>`).join('')}</div>${
+      b('pick:'+n,(each?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===Math.max(0,on)?0:-1)+'"':''}${off}`)}${each?big(a):''}</div>`).join('')}</div>${
       look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${actions}`;
   }
   /* 고르기를 말로 적은 것(프로젝트 대화). 물음, 추천 한 줄, 선택 */
   function told(x){
     const c=x.card, s=see(c.ref), ref=esc(c.ref), off=s.busy?' disabled':'';
     if(comparing(c))return html(x,{here:true});
-    if(!options(c).length||c.form!=='choose'&&!c.picks||holding(c)||s.said)return html(x,{keys:true});
+    if(!options(c).length||c.form!=='choose'&&!(c.picks?.length>1)||holding(c)||s.said)return html(x,{keys:true});   // 하나뿐인 시안은 견줄 것이 없어 보통 카드로
     const b=(act,body,cls='',more='')=>`<button type="button" class="${cls}" data-tc="${act}" data-focus="tc:${ref}:${act}" ${more}>${body}</button>`;
     const there=view().showsPick?.(x,true), best=options(c).findIndex(a=>a.rec), all=(c.show||[]).slice(0,3).map((m,i)=>({m,i,src:picture(m)})).filter(p=>p.src);
     return `<section class="tc tc-told" data-ref="${ref}" data-focus="tc:${ref}"><p class="tc-ask">${esc(c.text)}</p>
@@ -328,17 +358,25 @@ const turnCard=(()=>{
   }
   /* 고르고 난 카드: 물음과 고른 것만 남는다. 프로젝트 대화와 스레드에서 같다 */
   const chosen=(q,pick)=>`<section class="tc tc-told tc-did">${q?`<p class="tc-ask">${esc(q)}</p>`:''}<div class="tc-chose"><b>${esc(pick)}</b>${ic('check')}</div></section>`;
-  /* 마지막 확인: 할 일마다 우리말 한 줄과 그 아래 명령. 여럿이면 하나씩 뺄 수 있고, 뺀 것에 기대는 일도 함께 빠진다 */
+  /* 마지막 확인. 여럿이면 할 일마다 이름, 조각, 접어 둔 명령을 한 덩이로 놓고 하나씩 뺄 수 있다. 뺀 것에 기대는 일도 함께 빠진다 */
   const carries=a=>a.call?.body?.allow===true;
   const opened=(c,s)=>s.open??(c.form==='last'&&c.open===true);   // 한 줄에 다 말하지 못한 카드는 펼친 채로 온다
   const cut=(c,s)=>(c.items||[]).filter(i=>s.skip?.has(i.id)).map(i=>i.id);
+  const bare=it=>it.parts&&plopParts.folds(it.parts)?'':it.detail||'';   // 글까지 조각에 다 담겼으면 원문을 또 펴지 않는다
+  const shown=(it,s)=>s.raw?.get(it.id)??(it.open===true||!it.label);   // label 이 없는 것은 이 칸이 생기기 전에 낸 카드다
+  const chose=c=>c.chose?.length?`<div class="tc-item"><b>이렇게 정했어요</b>${c.chose.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`:'';
+  /* 하나뿐이면 할 말은 물음 바로 아래에 이미 있다. 펼친 자리에는 위에 다 적지 못한 말과 명령만 둔다 */
+  function sole(c,parts){
+    const it=c.items?.[0], raw=it?bare(it):'', line=it&&!parts&&it.line&&!String(c.line||'').includes(it.line)?it.line:'';
+    return (raw||line?`<div class="tc-item">${line?`<b>${esc(it.text)}</b><p>${esc(line)}</p>`:''}${raw?`<code>${esc(raw)}</code>`:''}</div>`:'')+chose(c);
+  }
   function listed(c,s,b,off){
-    const xs=c.items||[], many=xs.length>1;
-    if(!many&&!xs[0]?.detail&&!c.chose?.length)return '';
-    return xs.map((it,n)=>{
-      const out=!!s.skip?.has(it.id);
-      return `<div class="tc-item"${out?' data-out':''}><div><b>${esc(it.text)}</b>${it.line?`<span>${esc(it.line)}</span>`:''}</div>${many&&it.skip?b('cut:'+n,ic('check'),'',`role="switch" aria-checked="${!out}" aria-label="${esc(it.text)}"${off}`):''}${it.detail?`<code>${esc(it.detail)}</code>`:''}</div>`;
-    }).join('')+(c.chose?.length?`<div class="tc-item"><div><b>이렇게 정했어요</b>${c.chose.map(t=>`<span>${esc(t)}</span>`).join('')}</div></div>`:'');
+    return c.items.map((it,n)=>{
+      const out=!!s.skip?.has(it.id), raw=bare(it), on=shown(it,s), name=esc(it.label||c.detail_label||'명령');
+      const said=it.parts?.length?plopParts.card(it.parts,{grave:it.grave}):it.line?`<p>${esc(it.line)}</p>`:'';
+      const code=raw?b('raw:'+n,name+(on?' 접기':' 보기')+ic('chev'),'tc-fold',`aria-expanded="${on}"`)+(on?`<code${raw.length>400?' tabindex="0"':''}>${esc(raw)}</code>`:''):'';
+      return `<div class="tc-item"${out?' data-out':''}><b>${esc(it.text)}</b>${it.skip?b('cut:'+n,ic('check'),'',`role="switch" aria-checked="${!out}" aria-label="${esc(it.text)}"${off}`):''}${said}${code}</div>`;
+    }).join('')+chose(c);
   }
   function toggle(c,s,n){
     const xs=c.items, skip=s.skip||=new Set(), out=!skip.has(xs[n].id), hit=new Set([xs[n].id]);
@@ -350,12 +388,12 @@ const turnCard=(()=>{
   }
   /* 쓰는 한 줄. 거절을 길게 누르면 까닭을 쓰는 줄이 된다 */
   const denial=c=>(c.acts||[]).find(a=>a.id==='deny'&&a.call);
-  const writer=c=>{ const no=see(c.ref).why&&denial(c); return no?{...no.call,key:'note',hint:'거절하는 까닭'}:c.write };
+  const writer=c=>{ const no=see(c.ref).why&&denial(c); return no?{...no.call,key:'note',hint:'거절하는 이유'}:c.write };
   function writing(c,s,b,off){
     const w=writer(c);
     if(!w)return '';
     const hint=esc(w.hint||'쓰기');
-    return `<div class="tc-write"><input type="text" autocomplete="off" data-in="turn:${esc(c.ref)}" data-focus="tc:${esc(c.ref)}:in" value="${esc(s.text||'')}" placeholder="${hint}" aria-label="${hint}"${s.busy?' readonly':''}>${b('write',ic('up'),'','aria-label="보내기"'+(s.text?.trim()?off:' disabled'))}</div>`;
+    return `<div class="tc-write"><input type="text" autocomplete="off" data-in="turn:${esc(c.ref)}" data-focus="tc:${esc(c.ref)}:in" value="${esc(s.text||'')}" placeholder="${hint}" aria-label="${hint}"${s.busy?' readonly':''}>${b('write',ic('up'),'','aria-label="보내기"'+(hasWords(s.text)?off:' disabled'))}</div>`;
   }
   /* 여러 장. Enter 는 맨 앞 카드 하나에만. 스레드 안(here)에서는 모두 허용 단추까지 한 묶음 */
   function cards(xs,{here=false,keys=false}={}){
@@ -387,6 +425,10 @@ const turnCard=(()=>{
     try{
       const r=refused(await post(call.path,{...call.body,...more},18000));
       if(r?.hold){ s.past=0;s.why=false;held(s,r.hold) }
+      else if(r?.reading){   // 적은 글을 대화에서 읽는 중이다. 답으로 읽히면 카드가 사라지고, 아니면 그대로 기다린다
+        if(editor?.ref===c.ref)closeEditor();
+        s.text='';s.why=false;view().tell(r.say);
+      }
       else{
         const back=r?.undo, once=r?.once;
         if(call===c.close&&comparing(c)){
@@ -394,6 +436,7 @@ const turnCard=(()=>{
           say(x,'시안을 고르지 않고 넘어갔어요','되돌리기',reverse&&(()=>undo(c,reverse)));
         }
         else if(call===c.close)view().tell(r?.say||said,call.undo&&(()=>undo(c,call.undo)));
+        else if(r?.pending&&c.grouped)view().tell(r.say);
         else if(once)kept(x,once);
         else say(x,r?.say||said,'되돌리기',back&&(()=>undo(c,back)));
         if(editor?.ref===c.ref)closeEditor();
@@ -418,7 +461,7 @@ const turnCard=(()=>{
     try{
       const r=refused(await post(path,{until:o.until},15000));
       leave(x.card);
-      say(x,r?.say||'미뤘어요','바꾸기',el=>view().menu(el,[...options.filter(v=>v!==o).map(v=>[v.label,()=>put(x,v)]),['미루지 않기',()=>undo(x.card,back)]]));
+      say(x,r?.say||'미뤘어요','바꾸기',el=>view().menu(el,[...options.filter(v=>v!==o).map(v=>[v.label,()=>put(x,v)]),['미루기 취소',()=>undo(x.card,back)]]));
     }catch(e){ view().tell(e?.plop&&e.message||'미루지 못했어요. 다시 눌러 주세요') }
     s.busy=false;settle();
   }
@@ -483,9 +526,10 @@ const turnCard=(()=>{
     for(const x of xs){ see(x.card.ref).busy=false;askPending.delete(askNo(x.card)) }
     settle();
   }
+  const hasWords=text=>/[^\s\p{C}\p{M}\p{Default_Ignorable_Code_Point}\u2800]/u.test(text||'');
   function write(ref){
     const x=find(ref), w=x&&writer(x.card), text=(see(ref).text||'').trim();
-    if(w&&text)send(x,w,w.key==='note'?'거절했어요':'답을 보냈어요',{[w.key]:text});
+    if(w&&hasWords(text))send(x,w,w.key==='note'?'거절했어요':'답을 보냈어요',{[w.key]:text});
   }
   function press(el){
     const [what,i]=el.dataset.tc.split(':');
@@ -494,15 +538,17 @@ const turnCard=(()=>{
     const ref=el.closest('.tc').dataset.ref, x=find(ref), c=x?.card, s=see(ref);
     if(what==='back')return void s.said?.back?.(el);   // 답한 카드는 서버의 목록에 더는 없다
     if(!x)return view().redraw();
-    if(what==='open')view().open(x);
+    if(what==='open')return x.id?view().open(x):view().look(x,x.job,true);
     if(what==='detail'){ s.open=!opened(c,s);view().redraw() }
     if(what==='cut'){ toggle(c,s,+i);view().redraw() }
+    if(what==='raw'){ const it=c.items[+i];(s.raw||=new Map()).set(it.id,!shown(it,s));view().redraw() }
     if(what==='say')return view().compose(x);   // 글로 답하면 서버가 이 물음의 답으로 받는다(choice.py 의 bind_capture)
-    if(editable(c)&&(what==='note'||what==='again'))return !s.busy&&!s.said&&!s.gone&&openEditor(el,c,what==='again');
+    if(editable(c)&&(what==='note'||what==='again'))return (what==='again'||selectedDraft(c.picks,s)>=0)&&!s.busy&&!s.said&&!s.gone&&openEditor(el,c,what==='again');
     if(what==='pick'){
       if(comparing(c)){
         if(s.busy||s.said||renewing(ref)||!c.picks[+i])return;
-        s.pick=+i;return alignDraft(ref,{animate:true});
+        const next=selectedDraft(c.picks,s)===+i?null:+i;
+        s.pick=next;return alignDraft(ref,{animate:next!==null});
       }
       /* 옆으로 넘기는 자리에서는 고른 것이 온전히 보이게 따라간다 */
       const host=el.getRootNode(), rail=()=>host.querySelector(`[data-ref="${CSS.escape(ref)}"] [role=radiogroup]`), at=rail()?.scrollLeft||0;
@@ -520,7 +566,12 @@ const turnCard=(()=>{
     if(what==='show'){
       const m=c.show[i];
       const one=m=>({kind:'image',title:m.title||m.caption||x.title,name:m.save||m.name||'그림.png',src:safe(String(m.url))});
-      if(m.kind==='image')viewOpen({...one(m),set:c.show.filter(m=>m.kind==='image').map(one)});
+      if(m.kind==='pair'&&m.after){
+        const part=(url,side)=>one({url,title:[m.name,side].filter(Boolean).join(' · ')});
+        const after=part(m.after,m.before?'후':'');
+        viewOpen({...after,set:m.before?[part(m.before,'전'),after]:[after]});
+      }else if(m.kind==='image')viewOpen({...one(m),set:c.show.filter(m=>m.kind==='image').map(one)});
+      else if(m.kind==='video'&&c.release_review&&m.url)viewOpen({...one(m),kind:'video'});
       else if(c.job)view().look(x,c.job);
     }
     if(what==='pic'){
@@ -536,7 +587,7 @@ const turnCard=(()=>{
       if(!a?.call)return view().open(x);
       if(c.form==='last'&&carries(a))return send(x,a.call,'답을 보냈어요',{skip:cut(c,s)});
       if(editable(c)){
-        if(editor?.ref===ref||+i!==picked(choosable(c),s))return;
+        if(editor?.ref===ref||+i!==selectedDraft(choosable(c),s))return;
         return send(x,a.call,`${+i+1}번으로 이어서 만들어요`);
       }
       send(x,a.call,SAID[a.label]||(c.form==='choose'?'골랐어요':'답을 보냈어요'));
@@ -562,7 +613,13 @@ const turnCard=(()=>{
     if(Date.now()>restUntil&&!b.disabled)b.click();
     return true;
   }
-  function each(what,f){ for(const root of roots)root.querySelectorAll(what).forEach(f) }
+  // 프로젝트 대화는 slot에 놓여 있어 누름은 전달돼도 ShadowRoot의 검색에는 잡히지 않는다.
+  function each(what,f){
+    for(const root of roots){
+      root.querySelectorAll(what).forEach(f);
+      root.host?.querySelectorAll(what).forEach(f);
+    }
+  }
   /* 그 카드를 화면에 보인다. 알림이나 링크로 왔을 때 */
   function show(ref,root){
     const el=[...root.querySelectorAll('.tc')].find(el=>el.dataset.ref===ref&&seen(el));   // 물러나는 장에도 같은 카드가 있을 수 있다
@@ -579,7 +636,10 @@ const turnCard=(()=>{
   }
   const refOf=el=>/^turn:(.+)$/.exec(el.dataset?.in||'')?.[1];
   function listen(root){
-    if(!roots.size)setInterval(()=>each('[data-tc-until]',el=>{ const t=remain(+el.dataset.tcUntil);if(el.textContent!==t)el.textContent=t }),20000);
+    if(!roots.size){
+      setInterval(refreshTimes,20000);
+      globalThis.document?.addEventListener('visibilitychange',()=>{ if(!document.hidden)refreshTimes() });
+    }
     roots.add(root);
     root.addEventListener('load',e=>{
       if(!e.target.matches?.('.tc-pic img'))return;
@@ -605,17 +665,18 @@ const turnCard=(()=>{
     root.addEventListener('pointerup',e=>{ deny&&e.timeStamp-deny.at>=LONG?why():lift();setTimeout(()=>{ skip=false }) },true);   // 뗄 때의 누름만 삼킨다
     for(const type of ['pointercancel','pointerleave','scroll'])root.addEventListener(type,lift,true);
     root.addEventListener('click',e=>{
-      const el=e.target.closest?.('[data-tc]');
-      if(!el)return;
+      let el=e.target.closest?.('[data-tc]');
+      if(!el){
+        const card=e.target.closest?.('.tc[data-tc-body]');
+        // 제목·설명·여백은 본문으로 보낸다. 안쪽 조작, 글 선택, 시안 넘기기는 가로채지 않는다.
+        if(!card||e.defaultPrevented||e.button!==0||!window.getSelection()?.isCollapsed||
+           e.target.closest('button,a,input,select,textarea,label,summary,details,video,audio,[role=button],[role=radio],[contenteditable],.pt-text[tabindex],.tc-code,.tc-more,.tc-list,.tc-drafts,.tc-pick,.tc-editor,.tc-shots,.tc-links,.tc-acts'))return;
+        el=card.querySelector('.tc-who[data-tc="open"]');
+        if(!el)return;
+      }
       e.preventDefault();e.stopImmediatePropagation();
       if(!el.disabled&&!skip)press(el);
       skip=false;
-    },true);
-    root.addEventListener('scroll',e=>{
-      const rail=e.target;
-      if(!rail.matches?.('.tc-drafts [role=radiogroup]'))return;
-      clearTimeout(draftRails.get(rail));
-      draftRails.set(rail,setTimeout(()=>movedDraft(rail),120));
     },true);
     root.addEventListener('input',e=>{
       if(e.target===editor?.field){
@@ -629,7 +690,7 @@ const turnCard=(()=>{
       if(!ref)return;
       see(ref).text=e.target.value;
       const go=e.target.parentElement.querySelector('[data-tc=write]');
-      if(go)go.disabled=!e.target.value.trim();
+      if(go)go.disabled=!hasWords(e.target.value);
     });
     root.addEventListener('keydown',e=>{
       const el=e.target;
@@ -643,11 +704,16 @@ const turnCard=(()=>{
       if(el.matches?.('.tc-drafts [role=radio]')&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
         const rail=el.closest('[role=radiogroup]'),ref=el.closest('.tc').dataset.ref,c=find(ref)?.card,s=see(ref);
         if(!comparing(c)||s.busy||s.said||renewing(ref))return;
-        const n=picked(choosable(c),s),last=c.picks.length-1;
+        const buttons=[...rail.querySelectorAll('[role=radio]')];
+        const n=buttons.indexOf(el),last=buttons.length-1;
         const next={ArrowRight:n+1,ArrowLeft:n-1,ArrowUp:n-1,ArrowDown:n+1,Home:0,End:last}[e.key];
         if(Number.isInteger(next)){
           e.preventDefault();e.stopImmediatePropagation();
-          s.pick=Math.min(last,Math.max(0,next));alignDraft(ref,{focus:rail,animate:true});
+          const target=buttons[Math.min(last,Math.max(0,next))];
+          // 방향키는 훑어보기, Space·Enter는 단추의 기본 선택이다.
+          for(const b of buttons)b.tabIndex=b===target?0:-1;
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'nearest',inline:'nearest'});
           return;
         }
       }
@@ -656,5 +722,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,comparing,waits,heading,join:v=>{ wide=v }};
+  return {narrow,edge,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,comparing,waits,heading,join:v=>{ wide=v }};
 })();

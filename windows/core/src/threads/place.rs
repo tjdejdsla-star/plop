@@ -2,7 +2,7 @@
 use super::page::Page;
 use super::projects::{self, auto_about, clean, find, same_target, sync_topics, touch};
 use super::text::{ask_text, key};
-use super::{edit, flow};
+use super::{edit, flow, handed};
 use crate::prelude::*;
 
 /// 사람이 옮긴 것들: 나누는 AI 가 이 사람의 기준으로 삼는다. [{"text","from","to","at"}]
@@ -18,15 +18,18 @@ struct Home {
 
 /// 새 일이 들어갈 스레드를 정해 붙이고, 그 번호를 준다.
 ///
-/// here 는 보낸 자리(thread, room, project)와 나누는 AI 의 답(line 이어 갈 스레드, line_title 제목, topic_about 프로젝트 설명)이다.
+/// here 는 보낸 자리(thread, room, project. 떠나온 스레드는 from)와 나누는 AI 의 답(line 이어 갈 스레드, line_title 제목, topic_about 프로젝트 설명)이다.
 pub fn place(s: &Store, jid: i64, here: &Value) -> i64 {
     let Some(j) = s.job(jid) else { return 0 };
     let _g = s.lock();
     let from = here["thread"].as_i64();
     let said = ["project", "room"].iter().map(|k| clean(st(&here[*k]))).find(|n| !n.is_empty());
-    let planned = clean(j.s("topic"));
     let about = st(&here["topic_about"]);
     let next = line_no(&here["line"]).and_then(|i| open_thread(s, i)).or_else(|| from.and_then(|i| open_thread(s, i)));
+    // 앞 일을 따라간 몫과 부탁한 자리에 남은 몫은 주제를 다르게 짐작해도 다시 옮기지 않는다.
+    let waits = here["waits"] == true && next.is_some();
+    let stays = (here["stays"] == true || here["left"] == true) && next.as_ref().is_some_and(|t| Some(t.i("id")) == from);
+    let planned = if waits || stays { String::new() } else { clean(j.s("topic")) };
     // 나누는 AI 가 다른 대상으로 본 일은 그 스레드에 잇지 않는다
     let next = next.filter(|t| {
         let home = t.os("project").or(t.os("cand")).unwrap_or("");
@@ -49,8 +52,9 @@ pub fn place(s: &Store, jid: i64, here: &Value) -> i64 {
         }
     };
     super::attach(s, "job", jid, thread);
-    if let Some(src) = from.filter(|f| *f != thread) {
-        say_moved(s, src, jid, thread);
+    if let Some(src) = here["from"].as_i64().or(from).filter(|f| *f != thread) {
+        // 앞 일이 이미 끝났으면 기다린다고 하지 않는다
+        say_moved(s, src, jid, thread, next.is_some(), waits && here["over"] != true);
     }
     s.x("UPDATE jobs SET topic=? WHERE id=?", (&home.project, jid));
     if let Some(p) = &home.project {
@@ -104,12 +108,13 @@ fn join(s: &Store, j: &Row, t: &Row, home: &Home, title: Option<&str>) -> i64 {
         s.x("UPDATE threads SET project=?, cand=NULL WHERE id=?", (p, id));
         sync_topics(s, Some(id));
     }
-    // 같은 스레드의 앞 결과를 바탕으로 한다(work 가 읽는다)
+    // 이어받을 결과를 따로 정하지 않았으면 같은 스레드의 앞 결과를 바탕으로 한다(work 가 읽는다)
     let base =
         "SELECT j.id FROM thread_items i JOIN jobs j ON j.id=i.ref WHERE i.kind='job' AND i.thread=? AND j.id!=? AND j.status IN ('done','failed','canceled') \
                 AND (IFNULL(j.summary,'')!='' OR IFNULL(j.path,'')!='') ORDER BY j.id DESC LIMIT 1";
-    if let Some(b) = s.one(base, (id, j.i("id"))) {
-        s.set(&format!("carry:{}", j.i("id")), json!({"job": b.i("id")}));
+    let carry = format!("carry:{}", j.i("id"));
+    if let Some(b) = s.one(base, (id, j.i("id"))).filter(|_| s.get(&carry).is_null()) {
+        s.set(&carry, json!({"job": b.i("id")}));
     }
     if let Some(title) = title {
         edit::set_title(s, id, title, false);
@@ -117,17 +122,18 @@ fn join(s: &Store, j: &Row, t: &Row, home: &Home, title: Option<&str>) -> i64 {
     id
 }
 
-/// 보낸 자리와 다른 곳에서 처리하면 보낸 자리에 한 줄 남긴다.
-fn say_moved(s: &Store, from: i64, jid: i64, to: i64) {
+/// 보낸 자리와 다른 곳에서 처리하면 보낸 자리에 어디로 왜 갔는지 한 줄 남긴다. joined 는 하던 스레드에 이은 것, waits 는 거기서 앞 일을 기다리는 것.
+fn say_moved(s: &Store, from: i64, jid: i64, to: i64, joined: bool, waits: bool) {
     let (Some(src), Some(dst)) = (super::card::row(s, from), super::card::row(s, to)) else { return };
     let home = |t: &Row| t.os("project").or(t.os("cand")).unwrap_or("").to_string();
-    let title = head(&one_line(dst.s("title")), 30);
-    let text = match home(&dst) {
-        p if !p.is_empty() && !same_target(&p, &home(&src)) => format!("이 부탁은 '{p}' 쪽으로 옮겨 처리해요."),
-        _ if !title.is_empty() => format!("이 부탁은 '{title}'에서 따로 처리해요."),
-        _ => "이 부탁은 따로 떼어 처리해요.".into(),
+    let there = home(&dst);
+    let why = match joined {
+        true => handed::NEXT,
+        false if !there.is_empty() && !same_target(&there, &home(&src)) => handed::HOME,
+        false => handed::APART,
     };
-    let extra = json!({"relocated": {"job": jid, "thread": to, "project": dst.v("project"), "from": from}});
+    let text = format!("{}.", handed::moved(if waits { handed::WAITS } else { why }, dst.s("title"), &there));
+    let extra = json!({"relocated": {"job": jid, "thread": to, "project": dst.v("project"), "from": from, "why": why, "waits": waits}});
     let line = s.add_talk("hub", &text, true, extra);
     super::attach(s, "talk", line, from);
 }
@@ -270,8 +276,66 @@ mod tests {
         assert_ne!(to, t);
         assert_eq!(home(&s, to).0, "가게");
         let said = s.one("SELECT a.text FROM thread_items i JOIN talk a ON a.id=i.ref WHERE i.kind='talk' AND i.thread=?", [t]).unwrap();
-        assert_eq!(said.s("text"), "이 부탁은 '가게' 쪽으로 옮겨 처리해요.");
+        assert_eq!(said.s("text"), "이 부탁은 '가게'에 관한 일이라 '가게 간판 바꾸기' 스레드로 옮겼어요.");
         assert!(projects_text(&s).contains("가게") && lines_text(&s, "여행").starts_with(&format!("  L{t} [여행]")));
+    }
+
+    #[test]
+    fn work_that_waits_goes_to_that_thread_whatever_it_is_about() {
+        let s = memory_store();
+        for p in ["여행", "가게"] {
+            touch(&s, p, "on", "");
+        }
+        let (a, b) = (super::super::open(&s, Some("가게"), "차림표"), super::super::open(&s, Some("여행"), "표지"));
+        let j = job(&s, "안내문", "여행 글", 1);
+        assert_eq!(place(&s, j, &json!({"thread": a, "from": b, "waits": true})), a);
+        assert_eq!((home(&s, a).0, s.job(j).unwrap().s("topic")), ("가게".into(), "가게"));
+        let said = || {
+            let d = super::super::view::items(&s, &super::super::page::Page::detail(&s, b), b);
+            let it = d.iter().find(|i| i["relay"] == true).cloned().unwrap();
+            (it["text"] == "이 부탁은 '차림표'에서 앞 일이 끝나면 시작해요.", it["relocated"]["waits"] == true)
+        };
+        assert_eq!(said(), (true, true));
+        s.update_job_quiet(j, json!({"status": "running"}));
+        assert_eq!(said(), (true, false), "시작한 뒤에는 기다린다고 하지 않는다");
+    }
+
+    #[test]
+    fn one_request_split_into_several_jobs_is_told_once() {
+        let s = memory_store();
+        let (a, b) = (super::super::open(&s, None, "차림표"), super::super::open(&s, None, "표지"));
+        let wait = |title: &str, entry: i64| {
+            let j = job(&s, title, "", entry);
+            s.update_job_quiet(j, json!({"created": now()}));
+            place(&s, j, &json!({"thread": a, "from": b, "waits": true}));
+            j
+        };
+        let told = || super::super::view::items(&s, &Page::detail(&s, b), b).iter().filter(|i| i["relay"] == true).count();
+        (wait("안내문", 1), wait("값", 1));
+        assert_eq!(told(), 1);
+        let (me, apart) = (s.add_talk("me", "사진도 넣고 글꼴도 바꿔 줘", true, json!({})), [wait("사진", 2), wait("글꼴", 3)]);
+        assert_eq!(told(), 3, "다른 때 한 부탁은 따로 알린다");
+        // 한 답에서 나온 일이면 나눈 글이 달라도 한 부탁이다
+        let reply = s.add_talk("hub", "둘 다 할게요.", true, json!({"reply_to": me, "then": {"jobs": apart.map(|id| json!({"id": id}))}}));
+        [me, reply].iter().for_each(|t| super::super::attach(&s, "talk", *t, b));
+        assert_eq!(told(), 2);
+    }
+
+    #[test]
+    fn the_note_left_behind_says_why_it_moved() {
+        let s = memory_store();
+        ["여행", "가게"].iter().for_each(|p| drop(touch(&s, p, "on", "")));
+        let (from, packing) = (super::super::open(&s, Some("여행"), "표지"), super::super::open(&s, Some("여행"), "짐 싸기"));
+        let left = |here: Value, topic: &str, n: i64| {
+            place(&s, job(&s, "우산", topic, n), &here);
+            let r = s.one("SELECT text, extra FROM talk ORDER BY id DESC LIMIT 1", []).unwrap();
+            (r.s("text").to_string(), st(&r.json("extra")["relocated"]["why"]).to_string())
+        };
+        let next = left(json!({"thread": from, "line": packing}), "", 1);
+        assert_eq!(next, ("이 부탁은 '짐 싸기'에 이어지는 일이라 그 스레드로 옮겼어요.".into(), handed::NEXT.into()));
+        // 프로젝트는 사람이 정해 준 대로 두고, 하던 일과만 나눈다
+        let apart = left(json!({"thread": from, "project": "여행", "line_title": "간판"}), "가게", 2);
+        assert_eq!(apart, ("이 부탁은 하던 일과 달라서 '간판' 스레드로 옮겼어요.".into(), handed::APART.into()));
     }
 
     #[test]

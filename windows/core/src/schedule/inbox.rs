@@ -49,7 +49,7 @@ pub fn read(app: &A) {
         let asked = m.oi("reply_to");
         match asked.and_then(|ask| row::missed(s).into_iter().find(|b| b.made["ask"] == ask)) {
             Some(b) => answered(app, &b, text),
-            None if asked.is_some_and(|ask| s.n("SELECT COUNT(*) FROM msgs WHERE id=? AND kind='ask'", [ask]) > 0) => {} // 다른 조각이 낸 물음의 답
+            None if asked.is_some_and(|ask| s.n("SELECT COUNT(*) FROM msgs WHERE id=? AND kind='ask'", [ask]) > 0) => {} // 다른 조각이 낸 질문의 답
             None if !text.is_empty() => heard(app, text),
             None => {}
         }
@@ -143,9 +143,9 @@ pub fn give_up(app: &A) {
         let of = |job: i64| jobs.iter().find(|(j, _)| *j == job).copied();
         let Some((job, id)) = of(r.i("job")).or_else(|| of(r.i("parent"))) else { continue };
         let Some(b) = row::one(s, id).filter(|b| b.rule.repeats()) else { continue };
-        s.decide(r.i("ask"), false, Some("예약한 일이라 답을 기다리지 않고 이번 차례를 건너뜀"));
+        s.decide(r.i("ask"), false, Some("예약된 작업이라 답을 기다리지 않고 이번 실행을 건너뜀"));
         work::cancel(app, job);
-        let note = format!("물음에 {}분 동안 답이 없어 이번 차례를 건너뜀", (ASK_SKIP / 60.0) as i64);
+        let note = format!("{}분 동안 답이 없어 이번 실행을 건너뜀", (ASK_SKIP / 60.0) as i64);
         row::set_note(s, b.id, &note);
         history::log(s, b.id, &note, &json!({"jobs": [job]}), false, true);
         s.changed();

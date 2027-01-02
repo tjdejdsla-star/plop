@@ -159,7 +159,7 @@ fn a_job_that_waits_for_something_goes_on_by_itself() {
     };
     let j = set(Why::Limit, Some(now() + 3600.0));
     let why = hold::held(&d.app, &j).unwrap();
-    assert!(why.starts_with("Claude 사용 한도가 차서 쉬고 있어요.") && why.ends_with("쯤 저절로 이어 해요."), "{why}");
+    assert!(why.starts_with("Claude 사용 한도가 차서 대기 중이에요.") && why.ends_with("쯤 자동으로 이어서 해요."), "{why}");
     let j = set(Why::Limit, Some(now() - 1.0));
     assert_eq!(hold::held(&d.app, &j), None);
     assert!(held(&d, id).is_none() && d.notes(id).contains("이어서 해요."));

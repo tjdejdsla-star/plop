@@ -70,7 +70,7 @@ fn load(file: &Path) -> Result<Value, String> {
     if fits {
         Ok(v)
     } else {
-        Err("설정 파일의 모양이 달라요".into())
+        Err("설정 파일의 형식이 달라요".into())
     }
 }
 
@@ -172,7 +172,7 @@ fn turn(app: &A, rq: &Rq) -> Res {
     let Some(on) = d["on"].as_bool() else { return bad(400, "on 은 true 나 false 여야 해요.") };
     let Some(t) = TOOLS.iter().find(|t| d["app"] == t.id) else { return bad(400, "지원하지 않는 CLI예요.") };
     if on && !knows(t) {
-        return bad(409, "Claude Code 를 새 판으로 바꾼 뒤 켜 주세요.");
+        return bad(409, "Claude Code 를 업데이트한 뒤 켜 주세요.");
     }
     let me = std::env::current_exe().map_err(|e| Bad::new(500, e.to_string()))?;
     if let Err(e) = put(t, on, &me) {

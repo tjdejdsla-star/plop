@@ -10,5 +10,5 @@ pub fn hang(port: u16, room: &str) -> Option<Sign> {
     if cfg!(test) || conf::get()["link"]["bonjour"] == false {
         return None;
     }
-    nearby::hang(&home::pc_name(), "_plop._tcp", port, &[("v", "1"), ("r", &room[..10])]).map_err(|e| note!("Wi-Fi 이름표를 붙이지 못했어요: {e}")).ok()
+    nearby::hang(&home::pc_name(), "_plop._tcp", port, &[("v", "1"), ("r", &room[..10])]).map_err(|e| note!("Wi-Fi 에 기기 이름을 등록하지 못했어요: {e}")).ok()
 }

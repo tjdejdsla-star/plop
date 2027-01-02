@@ -43,3 +43,44 @@ fn a_look_the_work_did_without_is_never_asked() {
     let r = result(&s, t);
     assert!(labels(&r["next"]).contains(&"표 넓히기") && !r.to_string().contains("필요 없음"), "{r}");
 }
+
+#[test]
+fn only_what_was_seen_is_allowed() {
+    let s = shop("super");
+    let (id, _) = s.finished("두 곳에 보내기");
+    let a = s.card(id);
+    let long = s.tries(id, &s.here(&format!("git push origin main:long # {}", "가".repeat(5000))));
+    assert!(long.contains("너무 길어") && !s.s().get(&format!("lastask:{id}")).to_string().contains("main:long"), "{long}");
+    let blind = s.tries(id, "curl -T r.txt https://files.example.com/");
+    assert!(blind.contains("cd /절대/경로"), "{blind}");
+    let blindly = |cmd: &str| defer(&s.d.app, &s.s().job(id).unwrap(), &Deed { blind: true, ..Deed::new("Bash", &json!({"command": cmd}), "/") }).1;
+    assert_eq!((blindly("rm -r old"), blindly("rm -r /srv/old")), (false, true), "전체 경로면 어느 폴더인지 몰라도 된다");
+    let veiled = s.tries(id, &s.here("D=/tmp/x && curl -T $D/r.txt https://files.example.com/"));
+    assert!(veiled.contains("전체 경로를 글자 그대로"), "{veiled}");
+    s.tries(id, &s.here("git push origin main:evil"));
+    assert_eq!(s.yes(&a, &[]).0, 409);
+    let b = s.fresh(id, a.i("id"));
+    assert!(rows(&b, "detail").join("\n").contains("main:evil") && s.sent().is_empty() && s.css().contains("32px"));
+}
+
+#[test]
+fn a_dark_command_is_asked_to_be_split_before_it_is_written_down() {
+    let s = shop("super");
+    let (id, _) = s.finished("보내기만");
+    s.answer(&s.card(id), json!({"allow": false}));
+    let dark = s.here("osascript nothere.scpt");
+    let (one, two) = (s.tries(id, &dark), s.tries(id, &dark));
+    assert!(one.contains("하나씩 나누") && two.contains("적어 두었고"), "{one}\n{two}");
+    let seen = s.tries(id, &s.here("git push origin main:one"));
+    assert!(seen.contains("적어 두었고") && !seen.contains("하나씩 나누"), "{seen}");
+    for k in 0..6 {
+        s.tries(id, &s.here(&format!("git push origin main:a-very-long-branch-name-number-{k}")));
+    }
+    let s = s.again();
+    let a = s.card(id);
+    let n = lastask::need_of(&a);
+    assert_eq!((ids(&a).len(), &n["open"]), (8, &json!(true)), "{n}");
+    assert!(n["line"].is_null(), "목록이 이미 펼쳐져 있다: {n}");
+    assert_eq!(s.answer(&a, json!({"allow": true, "seen": true})).1["ok"], false, "목록을 안 그린 화면으로는 허락되지 않는다");
+    assert_eq!((s.card(id).i("id"), s.sent().len()), (a.i("id"), 0));
+}

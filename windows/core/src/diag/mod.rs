@@ -72,7 +72,7 @@ pub fn data(id: &str, name: &str, say: String) -> Problem {
 /// 가볍게 살피기. deep 이면 기록 파일까지.
 pub fn look(app: &A, deep: bool) {
     let settings = conf::error().map(|_| {
-        data("data:config", "설정", "설정 파일(config.json)을 읽지 못해 앞의 설정으로 돌고 있어요. 백업에서 되살리거나 plop 에 고쳐 달라고 해 주세요.".into())
+        data("data:config", "설정", "설정 파일(config.json)을 읽지 못해 이전 설정으로 실행 중이에요. 백업에서 복원하거나 plop 에 고쳐 달라고 해 주세요.".into())
     });
     settle(app, "data:config", settings);
     let low = conf::get()["prefs"]["disk_low_gb"].as_f64().unwrap_or(LOW_DISK);
@@ -98,7 +98,7 @@ fn record_broken() -> bool {
 
 // ---------------------------------------------------------------- 진단 글
 fn report(app: &A) -> String {
-    let mut out = vec![format!("plop 진단 묶음 · {}", fmt("%Y-%m-%d %H:%M", now())), format!("판 {VERSION} · {} · {}", os::version(), std::env::consts::ARCH)];
+    let mut out = vec![format!("plop 진단 정보 · {}", fmt("%Y-%m-%d %H:%M", now())), format!("판 {VERSION} · {} · {}", os::version(), std::env::consts::ARCH)];
     out.extend(engines::all().iter().map(|e| format!("AI {}: {}", e.label(), if e.available() { "연결됨" } else { "연결 안 됨" })));
     if let Some((free, all)) = os::disk(&conf::data()) {
         out.push(format!("저장 공간: 남은 {}GB / {}GB", free / 1_000_000_000, all / 1_000_000_000));

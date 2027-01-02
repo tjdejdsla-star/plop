@@ -65,14 +65,14 @@ fn open(app: &A, id: &str) -> Result<Value, Bad> {
         let b = book::read(app);
         let p = sheet::me_path(s);
         let text = std::fs::read_to_string(&p).unwrap_or_else(|_| sheet::render_me(&b.items));
-        let hint = "한 줄에 하나씩 \"- \" 로 적어요. ## 칸이 종류, 줄 끝 (고정)은 늘 함께 건네요.";
+        let hint = "한 줄에 하나씩 \"- \" 로 적어요. ## 제목은 종류이고, 줄 끝에 (고정)을 붙이면 항상 AI에 전달돼요.";
         return Ok(
             json!({"id": "me", "title": "나", "kind": "me", "ver": sheet::ver(&text), "text": text, "n": b.items.len(), "updated": when(&p), "hint": hint}),
         );
     }
     let (name, p) = find(s, id)?;
     let text = std::fs::read_to_string(&p).unwrap_or_else(|_| sheet::blank(&name));
-    let hint = format!("'{name}' 일과 대화에만 건네요. 자유롭게 적어요.");
+    let hint = format!("'{name}' 일과 대화에만 전달돼요. 자유롭게 적어요.");
     Ok(json!({"id": id, "title": name, "kind": "project", "ver": sheet::ver(&text), "n": sheet::count(&text), "text": text, "updated": when(&p), "hint": hint}))
 }
 
@@ -116,8 +116,8 @@ impl Plan {
 
     fn say(&self) -> String {
         match self.groups.len() {
-            0 => "겹치는 기억이 없어요.".into(),
-            n => format!("겹치는 기억 {n}묶음을 하나씩으로 합칠 수 있어요."),
+            0 => "중복된 기억이 없어요.".into(),
+            n => format!("중복된 기억 {n}묶음을 하나로 합칠 수 있어요."),
         }
     }
 
@@ -163,7 +163,7 @@ fn tidy(app: &A, rq: &Rq) -> Res {
         return Ok(json!({"ok": true, "dropped": 0, "say": p.say()}).into());
     }
     let n = book::change(app, |b| (b.merge(&ids), true));
-    Ok(json!({"ok": true, "dropped": n, "say": format!("겹치는 기억 {n}줄을 합쳤어요. 되돌리기로 한 번에 돌려요.")}).into())
+    Ok(json!({"ok": true, "dropped": n, "say": format!("중복된 기억 {n}개를 합쳤어요. '되돌리기'로 한 번에 되돌릴 수 있어요.")}).into())
 }
 
 fn untidy(app: &A, _: &Rq) -> Res {

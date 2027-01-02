@@ -54,7 +54,7 @@ impl Home {
         let id = token(16);
         let both: [u8; 64] = noise::random();
         if let Err(e) = vault.set(&format!("link/{id}"), &both) {
-            note!("폰 연결 열쇠를 적어 두지 못했어요: {e}");
+            note!("폰 연결 키를 저장하지 못했어요: {e}");
         }
         let h = Home::new(&id, &both).expect("64바이트로 만든 열쇠");
         h.remember(&file, &here);
@@ -65,7 +65,7 @@ impl Home {
     pub fn adopt(data: &Path, both: &[u8; 64], vault: &impl Vault) -> Result<Home, String> {
         let id = noise::room(&both[32..]); // 같은 열쇠를 다시 넘겨받아도 한 자리에 적히게
         vault.set(&format!("link/{id}"), both)?;
-        let h = Home::new(&id, both).ok_or("열쇠의 꼴이 달라요.")?;
+        let h = Home::new(&id, both).ok_or("키 형식이 달라요.")?;
         let here = std::fs::canonicalize(data).unwrap_or(data.to_path_buf());
         h.remember(&data.join("link").join("home.json"), &here);
         Ok(h)
@@ -88,7 +88,7 @@ impl Home {
         let id = self.secret.trim_start_matches("link/");
         let card = json!({"v": 1, "id": id, "home": here.to_string_lossy()});
         if let Err(e) = write_file(file, card.to_string().as_bytes()) {
-            note!("폰 연결 자리를 적지 못했어요: {e}");
+            note!("폰 연결 위치를 저장하지 못했어요: {e}");
         }
     }
 }

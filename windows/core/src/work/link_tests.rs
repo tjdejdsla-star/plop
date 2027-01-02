@@ -78,7 +78,7 @@ fn an_issue_is_read_before_the_work_and_answered_after_it() {
     let prompt = d.fakes.calls()[0].prompt.clone();
     assert!(prompt.contains("이슈 acme/app#12 · 단추가 눌리지 않아요 (open)\n첫 화면이에요.") && prompt.contains("- lee: 저도 그래요"), "{prompt}");
     assert_eq!(prompt.matches("----- 끝 -----").count(), 1, "읽어 온 글은 구분선 밖으로 나오지 못한다");
-    assert!(d.notes(id).contains("링크 1개의 내용을 읽어 지시에 붙였어요."));
+    assert!(d.notes(id).contains("링크 1개의 내용을 읽어 요청에 추가했어요."));
     assert_eq!(d.ask("GET", &format!("/threads/{thread}"), Value::Null).1["links"], json!([URL]));
     assert_eq!(d.ask("GET", &format!("/links?url={URL}"), Value::Null).1["threads"], json!([thread]));
 
@@ -127,7 +127,7 @@ fn a_link_can_be_tied_to_a_thread_and_untied() {
 #[test]
 fn what_people_see_has_english() {
     let said = [
-        "링크 2개의 내용을 읽어 지시에 붙였어요.",
+        "링크 2개의 내용을 읽어 요청에 추가했어요.",
         "이슈에 결과 남기기",
         "이슈에 결과를 남길까요? · 이슈를 닫을까요?",
         "결과 남기기",

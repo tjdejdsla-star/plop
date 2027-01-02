@@ -4,10 +4,11 @@ use super::book::{visible, Book};
 use super::net::{self, Trouble};
 use super::{access, Live};
 use crate::lastask;
-use crate::permissions::{kinds::Kind, kinds::Mode, levels, words};
+use crate::permissions::{kinds::Kind, kinds::Mode, levels, plain, words};
 use crate::prelude::*;
 use crate::result::files;
 use crate::store::NewAsk;
+use crate::taken::size;
 use crate::threads::{self, text::rx};
 use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -72,7 +73,7 @@ fn attached(v: &Value, most: u64) -> Got<Attached> {
     let place = text(v, 1024, "파일 경로")?;
     let shop = files::real(&conf::workshop_dir()).ok_or(wrong("작업실 폴더를 찾지 못했어요."))?;
     let at = files::full(&place).filter(|p| p.exists()).or_else(|| paths_in_shop(&place));
-    let real = at.as_deref().and_then(files::real).ok_or(wrong("그 파일을 찾지 못했어요. 작업실 안의 자리를 적어 주세요."))?;
+    let real = at.as_deref().and_then(files::real).ok_or(wrong("그 파일을 찾지 못했어요. 작업실 안의 경로를 적어 주세요."))?;
     let inside = real.strip_prefix(&shop).map_err(|_| no("작업실 안의 파일을 골라 주세요."))?;
     let parts: Vec<String> = inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
     let shown = inside.to_string_lossy();
@@ -155,7 +156,7 @@ fn only(d: &Value, keys: &[&str], say: &str) -> Got<()> {
 }
 
 fn mail(d: &Value, from: &str) -> Got<Parcel> {
-    only(d, &["to", "subject", "body", "files", "account"], "받는 사람, 제목, 본문과 첨부만 지정하세요.")?;
+    only(d, &["to", "subject", "body", "files", "account", "why"], "받는 사람, 제목, 본문과 첨부만 지정하세요.")?;
     let (to, subject) = (text(&d["to"], 254, "수신자")?, text(&d["subject"], 200, "제목")?);
     if [to.as_str(), from].iter().any(|a| MAILBOX.find(a).is_none_or(|m| m.as_str() != *a)) {
         return Err(wrong("확인된 이메일 주소 한 개를 지정하세요."));
@@ -177,7 +178,7 @@ fn mail(d: &Value, from: &str) -> Got<Parcel> {
     }
     let mut what = format!("보내는 계정  {from}\n받는 사람  {to}\n제목  {subject}");
     if !files.is_empty() {
-        what += &format!("\n첨부  {}", files.iter().map(|f| format!("{} ({} B)", f.name, f.data.len())).collect::<Vec<_>>().join(", "));
+        what += &format!("\n첨부  {}", files.iter().map(|f| format!("{} ({})", f.name, size(f.data.len() as u64))).collect::<Vec<_>>().join(", "));
     }
     let raw = URL_SAFE_NO_PAD.encode(letter(from, &to, &subject, &body, &files));
     let prints: Vec<Value> = files.iter().map(|f| json!([f.name, hash(&f.data)])).collect();
@@ -191,7 +192,7 @@ fn mail(d: &Value, from: &str) -> Got<Parcel> {
 }
 
 fn drive(d: &Value, account: &str) -> Got<Parcel> {
-    only(d, &["file", "account"], "plop 에서 새 파일을 만들 때는 파일 경로만 지정하세요.")?;
+    only(d, &["file", "account", "why"], "plop 에서 새 파일을 만들 때는 파일 경로만 지정하세요.")?;
     let f = attached(&d["file"], DRIVE_MOST)?;
     let edge = format!("plop-{}", token(32));
     let about = json!({"name": f.name, "mimeType": f.mime});
@@ -201,7 +202,7 @@ fn drive(d: &Value, account: &str) -> Got<Parcel> {
     data.extend(format!("\r\n--{edge}--\r\n").bytes());
     let print = hash(&f.data);
     Ok(Parcel {
-        what: format!("계정  {account}\n위치  내 드라이브 최상위\n파일  {} ({} B)\n새 파일로 저장하며 공유하지 않아요.", f.name, f.data.len()),
+        what: format!("계정  {account}\n위치  내 드라이브 최상위\n파일  {} ({})\n새 파일로 저장하며 공유하지 않아요.", f.name, size(f.data.len() as u64)),
         same: json!([account, f.name, print]),
         data,
         ctype: format!("multipart/related; boundary={edge}"),
@@ -225,7 +226,7 @@ fn allowed(app: &A, jid: i64, kind: Kind, service: &str) -> Got<Row> {
     Ok(j)
 }
 
-/// Super 일에서 카드 없이 보내도 되나: 내 Drive 에 두는 것과, 받는 사람이 나이거나 내가 쓴 글에 있는 주소가 그 하나뿐인 메일.
+/// Super 에서 카드 없이 보내도 되나: 내 Drive 에 두는 것과 나에게 보내는 메일. 바로 답하는 대화에서는 내가 쓴 글에 있는 주소가 그 하나뿐인 메일도.
 /// 주소가 여럿이면 붙여 넣은 글일 수 있고, AI 가 고른 계정이 내 글에 없으면 잘못 고른 것일 수 있어 묻는다.
 fn told(app: &A, j: &Row, service: &str, from: &str, d: &Value) -> bool {
     let s = &app.store;
@@ -242,10 +243,16 @@ fn told(app: &A, j: &Row, service: &str, from: &str, d: &Value) -> bool {
         return false;
     }
     let to = st(&d["to"]).trim().to_lowercase();
+    if service == "drive" || to == from.to_lowercase() {
+        return true;
+    }
+    if lastask::on(s, j) {
+        return false; // 남에게 가는 것은 끝에 한 번에 여쭌다
+    }
     let mut named: Vec<&str> = MAILBOX.find_iter(&said).map(|m| m.as_str()).collect();
     named.sort_unstable();
     named.dedup();
-    service == "drive" || to == from.to_lowercase() || named == [to.as_str()]
+    named == [to.as_str()]
 }
 
 /// 묻지 못한 까닭.
@@ -265,11 +272,11 @@ fn later(app: &A, j: &Row, service: &str, d: &Value, (title, p): (&str, &Parcel)
     let row = |head: &str| p.what.lines().find_map(|l| l.strip_prefix(head)).map(str::trim);
     let line = row("받는 사람  ").or_else(|| row("파일  ")).or_else(|| p.what.lines().next()).unwrap_or("");
     let redo = format!("{} {d}", if service == "mail" { "plop_gmail_send" } else { "plop_drive_upload" });
-    let deed = lastask::Deed { title, line, detail: &p.what, out: true, redo: &redo, ..lastask::Deed::new(ASK, &input, "/") };
+    let deed = lastask::Deed { title, line, why: st(&d["why"]), detail: &p.what, out: true, redo: &redo, ..lastask::Deed::new(ASK, &input, "/") };
     Err(Unasked::Later(lastask::defer(app, j, &deed).0))
 }
 
-fn approve(app: &A, j: &Row, title: &str, what: &str) -> Got<()> {
+fn approve(app: &A, j: &Row, title: &str, what: &str, why: &str) -> Got<()> {
     let s = &app.store;
     let id = s.add_ask(NewAsk {
         kind: ASK.into(),
@@ -279,7 +286,7 @@ fn approve(app: &A, j: &Row, title: &str, what: &str) -> Got<()> {
         job: Some(j.i("id")),
         timeout: Some(WAIT),
         why: Some("표시된 내용에 한 번만 적용돼요. 답하지 않으면 실행하지 않아요.".into()),
-        more: json!({"say": title, "yes_label": "이번만 허용", "no_label": "거절"}),
+        more: json!({"say": title, "once": true, "yes_label": "이번만 허용", "no_label": "거절", "why": plain::reason(why, Some(j))}),
         ..NewAsk::default()
     });
     match s.wait_ask(id, WAIT + 2.0) {
@@ -333,7 +340,7 @@ fn send(app: &A, jid: i64, d: &Value, service: &'static str) -> Got<Value> {
     let fine = match () {
         _ if told(app, &j, service, &account, d) => Ok(()),
         _ if lastask::on(s, &j) => later(app, &j, service, d, (title, &p)),
-        _ => approve(app, &j, title, &p.what).map_err(Unasked::No),
+        _ => approve(app, &j, title, &p.what, st(&d["why"])).map_err(Unasked::No),
     };
     // 답을 기다리는 사이 일이 멈췄거나 다시 시작했으면 그 허락은 이 실행의 것이 아니다
     let again = || match allowed(app, jid, kind, service) {

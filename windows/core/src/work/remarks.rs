@@ -83,6 +83,7 @@ pub fn send(app: &A, rq: &Rq) -> Res {
     let lines: Vec<String> = open.iter().enumerate().map(|(i, n)| format!("{}. {}", i + 1, line(n))).collect();
     let text = format!("결과에 남긴 메모 {}개예요. 하나씩 반영해 고쳐 주세요.\n{}", open.len(), lines.join("\n"));
     followup::say(app, id, &text).map_err(|why| Bad::new(409, why))?;
+    crate::drafts::told(s, &j, &text);
     turn(&mut all, "open", "sent");
     save(s, id, &all);
     Ok(json!({"ok": true, "job": id, "notes": all}).into())
