@@ -1,5 +1,6 @@
 // 답의 모양: 갈 곳과 물건은 사진 카드로, 일정, 비교, 숫자, 차트, 영상은 저마다의 모양으로. 사진과 영상의 정보는 가짜 인터넷이 준다(web.mjs).
 import { Web } from '../web.mjs';
+import { nap } from '../plop.mjs';
 
 export const title = '답의 모양';
 const SAY = '#home-say', VIEW = '.vw.on';
@@ -79,15 +80,27 @@ async function room(t) {
 
 async function slow(t, web) {
   await t.check('사진을 찾는 데 오래 걸려도: 글과 카드가 먼저 나오고, 찾은 사진은 그 자리에 채워짐', async () => {
-    web.slow = 1500;
+    // 새로 열린 홈의 말풍선이 나타나는 동안 사진을 먼저 보내 버리지 않는다.
+    let release, pending = false;
+    const read = new Promise(ok => { release = ok; });
+    web.beforeAnswer = async at => {
+      await nap(1500);
+      if (at.startsWith(SHOWN)) {
+        pending = true;
+        await read;
+      }
+    };
     try {
       await talk(t, '은하수 온실은 어때?', `조용해서 좋아요.\n\n${fence('곳', '은하수 온실 | 저녁에도 열어요 | 은하수 온실')}`, '.rt-it >> text=저녁에도 열어요');
-      if (await t.page.locator(SAY + ' img').count()) throw Error('사진이 벌써 있어서 먼저 나온 것인지 알 수 없어요');
-      if (/[|`]/.test(await t.text(SAY))) throw Error('기호가 보여요: ' + await t.text(SAY));
-      await loaded(t, SAY, 1);
+      await t.until(() => pending, '온실 사진을 요청하지 않았어요');
+      const first = await t.page.locator(SAY).evaluate(box => ({ text: box.innerText, photo: !!box.querySelector('img') }));
+      if (first.photo || !first.text.includes('조용해서 좋아요.')) throw Error('사진보다 먼저 보여야 할 글과 카드를 확인하지 못했어요');
+      if (/[|`]/.test(first.text)) throw Error('기호가 보여요: ' + first.text);
     } finally {
-      web.slow = 0;
+      release();
+      web.beforeAnswer = null;
     }
+    await loaded(t, SAY + ' .rt-it:has-text("은하수 온실")', 1);
   });
 }
 
