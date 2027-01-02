@@ -38,11 +38,13 @@ async function home(t) {
 const asked = (t, words) => t.until(async () => (await t.threads()).find(l => l.title === words), `${words} 스레드가 생기지 않아요`, 40);
 
 async function writing(t) {
+  // 보낸 직후 홈이 다시 그려져도 사라진 입력칸 값을 읽지 않는다. 칸이 없으면 빈 글과 다르다.
+  const value = () => t.page.locator(BOX).evaluateAll(([box]) => box?.value);
   await t.check('첫 화면에서 쓰고 보내기 단추: 일이 생기고 쓰는 칸이 비워짐', async () => {
     await home(t);
     await t.write(BOX, '우유 값 알아봐 줘');
     await t.press(SEND);
-    await t.same(() => t.page.inputValue(BOX), '', '보낸 뒤에도 글이 남아 있어요');
+    await t.same(value, '', '보낸 뒤에도 글이 남아 있어요');
     await asked(t, '우유 값 알아보기');
   });
   await t.check('첫 화면에서 Enter: 보내지고, Shift+Enter 는 줄만 바꿈', async () => {
@@ -50,9 +52,9 @@ async function writing(t) {
     await t.write(BOX, '빵집 찾아 줘');
     await t.keys('Shift+Enter');
     await t.page.keyboard.type('가까운 곳으로');
-    await t.same(() => t.page.inputValue(BOX), '빵집 찾아 줘\n가까운 곳으로', '줄이 바뀌지 않아요');
+    await t.same(value, '빵집 찾아 줘\n가까운 곳으로', '줄이 바뀌지 않아요');
     await t.keys('Enter');
-    await t.same(() => t.page.inputValue(BOX), '', '보낸 뒤에도 글이 남아 있어요');
+    await t.same(value, '', '보낸 뒤에도 글이 남아 있어요');
     await asked(t, '빵집 찾아보기');
   });
   await t.check('쓰다 만 글: 다른 화면에 다녀와도 남아 있음', async () => {
@@ -199,15 +201,20 @@ async function talking(t) {
     // 전송 확인은 잠깐만 보인다. 마지막 줄의 글자가 다 나타나기를 기다리면 이미 사라질 수 있다.
     // 질문이 화면 밖으로 나갈 만큼 답장이 쌓인 순간 내려서 누르고, 답의 마지막 줄은 이동 뒤 확인한다.
     const mine = t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first();
-    await t.until(() => mine.evaluate(e => {
-      const n = e.closest('.tk-log'), r = e.getBoundingClientRect();
+    // 답을 받을 때 줄이 교체된다. 현재 붙어 있는 말풍선과 그 목록을 한 번에 읽는다.
+    await t.until(() => mine.evaluateAll(([e]) => {
+      const n = e?.closest('.tk-log');
+      if (!n) return false;
+      const r = e.getBoundingClientRect();
       if (n.scrollHeight - n.clientHeight < n.scrollTop + r.bottom - n.getBoundingClientRect().top + 8) return false;
       n.scrollTop = n.scrollHeight;
       return true;
     }), '질문 아래에 긴 답이 나타나지 않아요', 20);
     await t.press('button.plop-sent.sent-find[aria-label*="옛이야기"]');
-    const sentVisible = () => mine.evaluate(e => {
-      const pane = e.closest('.tk-log').getBoundingClientRect(), r = e.getBoundingClientRect();
+    const sentVisible = () => mine.evaluateAll(([e]) => {
+      const n = e?.closest('.tk-log');
+      if (!n) return false;
+      const pane = n.getBoundingClientRect(), r = e.getBoundingClientRect();
       return r.top >= pane.top && r.bottom <= pane.bottom;
     });
     await t.until(sentVisible, '보낸 말이 있는 자리로 가지 않아요');

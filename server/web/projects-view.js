@@ -39,15 +39,47 @@ function pjNote(t){
 }
 const pjCur=()=>{ const d=!narOn()&&selOf('projects'), p=d&&findT(d.id)[0]; return p?p.n:LOOSE; };
 
+// 제목 밑의 작은 그림만 3:2로 받는다. 사진 원본 및 일반 미리 보기에는 영향을 주지 않는다.
+function pjStripPath(src){
+  const [base,query='']=String(src).split('?',2);
+  const path=base.replace(/^\/jobs\/(\d+)\/file$/,'/done/$1/thumb').replace(/^\/done\/\d+\/show\/\d+$/,'$&/thumb');
+  if(!/^\/(?:jobs|done)\/\d+\/(?:(?:(?:show\/\d+|draft\/[A-Za-z0-9-]+|preview\.pdf)\/)?thumb|shot\/\d+[ab])$/.test(path))return src;
+  return path+'?'+(query?query+'&':'')+'strip=1';
+}
+function pjLoadShots(box){
+  for(const img of box.querySelectorAll('.pjr img[data-src]')){
+    const url=img.dataset.src;
+    img.removeAttribute('data-src');
+    img.onerror=()=>{
+      const fallback=img.dataset.fallback;
+      img.removeAttribute('data-fallback');
+      if(fallback)img.src=fallback;
+      else img.remove();
+    };
+    img.src=url;
+  }
+}
 // 결과의 사진·문서·화면만. 썸네일이 없거나 깨지면 뒤에 깔린 문서 그림이 보인다.
-function pjShots(t,max=2){
+function pjBenchShots(t,tree=false){
+  if(!t.job||!['new','done'].includes(t.phase))return '';
+  return pjShots({id:t.id,t:t.title,s:t.phase==='new'?'new':'end',raw:{end:{job:t.job}}},2,tree?'tree':'work');
+}
+function pjShots(t,max=2,area=''){
   const end=t.raw?.end, job=+(end?.job||t.raw?.result_job);
   if(!job||!['new','end'].includes(t.s))return '';
   const d=(D.done||[]).find(x=>+x.id===job), show=normShow(end?.show);
   let L=(show.length?show:d?.show||[]).filter(s=>s.kind!=='audio').map(s=>s.kind==='pair'?s.after:s.thumb||(s.kind==='image'?s.url:''));
   if(!L.length&&d&&d.file?.kind!=='audio'&&(d.thumb||d.file))L=[d.thumb||''];
+  if(area)L=L.filter(Boolean);
   if(!L.length)return '';
-  return `<div class="pjr">${L.slice(0,max).map((u,i)=>`<button data-act="done" data-id="${t.id}" aria-label="${esc(t.t)} 결과 ${i+1}">${ic('doc')}${u?`<img data-src="${esc(u.charAt(0)==='/'?API+u:u)}" alt="">`:''}</button>`).join('')}${L.length>max?`<small>+${L.length-max}</small>`:''}</div>`;
+  const action=area==='tree'?'data-do="thread"':area?'data-act="wbOpen"':'data-act="done"';
+  const local=u=>u.charAt(0)==='/'?API+u:u;
+  const picture=u=>{
+    if(!u)return '';
+    const view=pjStripPath(u);
+    return '<img alt="" loading="lazy" decoding="async" data-output-path="'+esc(u.split('?')[0])+'" data-src="'+esc(local(view))+'"'+(view!==u?' data-fallback="'+esc(local(u))+'"':'')+'>';
+  };
+  return `<div class="pjr">${L.slice(0,max).map((u,i)=>`<button ${action} data-id="${t.id}" aria-label="${esc(t.t)} 결과 ${i+1}">${ic('doc')}${picture(u)}</button>`).join('')}${L.length>max?`<small>+${L.length-max}</small>`:''}</div>`;
 }
 function pjRow(t,cur){
   const sub=t.s==='end'&&!pjRest(t)?tookOf(t):pjNote(t);
@@ -81,7 +113,7 @@ const pjEl=n=>$$('#mn .pane:not([data-gone]) .pjs').find(s=>s.dataset.pjn===n);
 function pjSet(s,on){
   const box=s.querySelector('.pjx');
   s.classList.toggle('on',on); s.querySelector('.pjcv').setAttribute('aria-expanded',on); box.inert=!on;
-  if(on)for(const img of box.querySelectorAll('img[data-src]')){ img.src=img.dataset.src; img.removeAttribute('data-src'); }
+  if(on)pjLoadShots(box);
 }
 function pjPaint(pane){ for(const s of pane.querySelectorAll('.pjs'))pjSet(s,!!S.pjOpen[s.dataset.pjn]); }
 function pjFold(n){

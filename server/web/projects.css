@@ -31,7 +31,7 @@
 .projs .row.pjl.cur::before{inset:0 8px;border-radius:10px}
 /* room-1217 대화방 장: 줄 화면과 같은 모양(내 말 = 회색 말풍선, plop = 좁으면 물 말풍선·넓으면 맨 글), 둥글기는 말풍선 곡률 */
 .rm{display:flex;flex-direction:column;gap:14px;max-width:680px;margin:0 auto;padding:12px 0 20px}
-.rm-me{align-self:flex-end;max-width:78%;padding:10px 15px;border-radius:var(--plop-corner,19px);background:#EDEDED;color:var(--s-ink,var(--ink));font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.rm-me{align-self:flex-end;max-width:78%;padding:10px 15px;background:#EDEDED;color:var(--s-ink,var(--ink));font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .t-dark .rm-me{background:#2A2A2A}
 .rm-q{align-self:flex-end;margin:0 4px -8px 0;font-size:13px;color:var(--s-mute,var(--ink3))}
 .rm-pl{align-self:flex-start;max-width:88%;display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.65;color:var(--s-body,var(--s-ink,var(--ink)));overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
@@ -64,7 +64,9 @@
 .t-dark .pjr::before{border-color:#5C5C5C}
 .pjr button{position:relative;display:grid;place-items:center;flex:none;width:66px;height:44px;overflow:hidden;border-radius:9px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line)}
 .pjr button>svg{width:18px;height:18px;stroke-width:1.5;color:var(--ink3)}
-.pjr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:9px;box-sizing:border-box}
+.pjr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;background:var(--paper);border:0;border-radius:inherit;box-sizing:border-box}
+.pjr button::after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid var(--line);border-radius:inherit}
+@supports(corner-shape:squircle){.pjr button,.pjr button::after,.pjr img{corner-shape:var(--pl-curve,squircle)}}
 .pjr small{padding-left:2px;font-size:12px;font-weight:500;color:var(--ink3)}
 .pj0{padding:6px 20px 10px var(--pjx);font-size:13px;color:var(--ink3)}
 .pjm{display:flex;align-items:center;gap:5px;min-height:40px;width:100%;padding:0 20px 0 var(--pjx);font-size:13.5px;font-weight:500;color:var(--ink3);text-align:left}

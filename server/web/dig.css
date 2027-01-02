@@ -153,7 +153,7 @@
 .dg .dg-bell {margin-top:20px}
 .dg .dg-note {display:flex;align-items:center;justify-content:center;gap:8px;max-width:700px;margin:0 auto;padding:10px 20px 0;font-size:13px;line-height:18px;color:var(--ink3);text-align:center;text-wrap:balance}
 .dg-note:last-child {padding-bottom:16px}
-.dg .dg-mine {width:fit-content;max-width:calc(100% - 48px);margin:20px 0 0 auto;padding:12px 16px;border-radius:24px 24px 5px 24px;background:var(--well);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.dg .dg-mine {width:fit-content;max-width:calc(100% - 48px);margin:20px 0 0 auto;padding:12px 16px;background:var(--well);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .dg-pick {display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;line-height:20px}
 .dg-pick+.dg-pick {margin-top:12px}
 .dg-pick>span {flex:1}
@@ -181,7 +181,7 @@
 .dg .dg-links:has(~.dig-chat) {position:sticky;top:0;z-index:1;margin-inline:-20px;padding:0 20px;background:var(--bg)}
 .dg-links:has(~.dig-chat)::after {content:'';position:absolute;inset:100% 0 auto;height:16px;background:linear-gradient(var(--bg),transparent);pointer-events:none}
 .dig-chat {display:flex;flex-direction:column;align-items:flex-start;margin-top:12px}
-.dig-chat .dig-me {align-self:flex-end;max-width:calc(100% - 56px);padding:10px 16px;border-radius:22px;background:var(--well);color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
+.dig-chat .dig-me {align-self:flex-end;max-width:calc(100% - 56px);padding:10px 16px;background:var(--well);color:var(--ink);white-space:pre-line;overflow-wrap:anywhere}
 .dig-chat .dig-re {position:relative;max-width:calc(100% - 44px);margin-top:10px;padding:12px 18px;border-radius:22px;color:var(--ink);overflow-wrap:anywhere;transform-origin:0 100%;box-shadow:inset 0 1.5px 2px rgb(0 0 0/.34),inset 1px 0 1.5px rgb(0 0 0/.12),inset 0 -2px 2px rgb(255 255 255/.95),inset -1.5px 0 1.5px rgb(255 255 255/.8),0 3px 7px rgb(0 0 0/.07)}
 .t-dark .dig-chat .dig-re {box-shadow:inset 0 1.5px 2px rgb(255 255 255/.3),inset 1px 0 1.5px rgb(255 255 255/.12),inset 0 -2px 2px rgb(0 0 0/.5),0 3px 7px rgb(0 0 0/.3)}
 .dig-chat .dig-re p {white-space:pre-line;text-wrap:pretty}

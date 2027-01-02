@@ -203,8 +203,9 @@ const turnCard=(()=>{
     const deadline=c.until&&Number.isFinite(+c.until)?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:'';
     const tools=`${deadline}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}`;
     /* 스레드 안에서는 상자와 이름 줄 없이 물음부터. 어느 스레드인지와 내 차례 표시는 화면 머리에 있다 */
-    const ask=`<h4${String(c.text).length>64||comparing(c)?' class="long"':''}>${here&&!comparing(c)?heading(c.text):esc(c.text)}</h4>`, head=here?`<div class="tc-q">${ask}${tools}</div>`:`<div class="tc-head">${who}${tools}</div>
-      ${ask}`;
+    const scope=comparing(c)&&choosable(c).some(a=>draftScreen(a.pic,false).mode)?draftScope(b,s.question===sign(c)&&s.whole):'';
+    const ask=`<h4${String(c.text).length>64||comparing(c)?' class="long"':''}>${here&&!comparing(c)?heading(c.text):esc(c.text)}</h4>`, head=here?`<div class="tc-q">${ask}${scope}${tools}</div>`:`<div class="tc-head">${who}${tools}</div>
+      ${ask}${scope}`;
     return `<section class="tc${here?' flat':''}"${!here&&linked&&!s.busy&&!s.why?' data-tc-body':''} data-ref="${ref}" data-focus="tc:${ref}">${head}${says}${impact(c.impact)}${c.clash?.text?`<p class="tc-clash">${esc(c.clash.text)}${c.clash.sub?`<small>${esc(c.clash.sub)}</small>`:''}</p>`:''}
       ${last&&c.self?.length?`<p class="tc-self"><b>직접 해 주세요</b>${c.self.map(t=>`<span>${esc(t)}</span>`).join('')}</p>`:''}
       ${shots?`<div class="tc-shots${whole?' tc-review':''}">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
@@ -350,24 +351,86 @@ const turnCard=(()=>{
       rail.scrollTo({left,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
     });
   }
+  // 작은 그림 띠와 가로 스크롤은 위치만 바꾼다. 전달할 번호는 시안 본문을 탭한 때에만 정한다.
+  function draftStrip(acts,s,b,c){
+    return '<div class="tc-strip" role="group" aria-label="시안 둘러보기">'+acts.map((a,n)=>{
+      const {mode,src}=draftScreen(a.pic,s.whole,draftRound(c));
+      return b('browse:'+n,'<img alt="" loading="lazy" draggable="false" src="'+esc(src)+'"'+(mode?' data-draft-screen="'+mode+'"':'')+'>','',
+       'aria-label="'+(n+1)+'번 '+esc(a.label)+' 보기" aria-current="'+((s.page??0)===n)+'"');
+    }).join('')+'</div>';
+  }
+  function browseDraft(rail,n,animate=true){
+    const cell=rail.children[n];
+    if(!cell||rail.scrollWidth<=rail.clientWidth+1)return;
+    const frame=rail.getBoundingClientRect(),rect=cell.getBoundingClientRect();
+    const left=rail.scrollLeft+rect.left-frame.left-(frame.width-rect.width)/2;
+    rail.scrollTo({left,behavior:animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+  }
+  function trackDraft(rail){
+    if(!rail.isConnected||!rail.clientWidth||rail.scrollWidth<=rail.clientWidth+1)return;
+    const strip=rail.nextElementSibling;
+    if(!strip?.classList.contains('tc-strip'))return;
+    const edge=rail.getBoundingClientRect(),mid=edge.left+edge.width/2;
+    let page=0,distance=Infinity;
+    for(let i=0;i<rail.children.length;i++){
+      const box=rail.children[i].getBoundingClientRect(),d=Math.abs((box.left+box.right)/2-mid);
+      if(d<distance){page=i;distance=d}
+    }
+    const current=strip.children[page];
+    if(!current)return;
+    see(rail.closest('.tc').dataset.ref).page=page;
+    if(current.getAttribute('aria-current')!=='true'){
+      strip.querySelector('[aria-current=true]')?.setAttribute('aria-current','false');
+      current.setAttribute('aria-current','true');
+    }
+    if(strip.clientWidth>0&&strip.scrollWidth>strip.clientWidth){
+      const r=current.getBoundingClientRect(),parent=strip.getBoundingClientRect();
+      if(r.left<parent.left||r.right>parent.right)strip.scrollLeft+=(r.left-parent.left)+(r.width-parent.width)/2;
+    }
+  }
+  function draftScreen(p,whole,round){
+    const page=p?.kind==='page'&&/^\/jobs\/\d+\/draft\/[a-zA-Z]\w*\/thumb$/.test(p.thumb);
+    const variant=!!(page&&p.focus===true);
+    const mode=variant?(whole?'whole':'focus'):'';
+    const query=variant?'?'+mode+'=1'+(round?'&v='+round:''):'';
+    return {mode,src:picture(p||{})+query,fit:page&&!variant};
+  }
+  function draftScope(b,whole=false){
+    const tab=(value,text,path)=>b('scope:'+Number(value),`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>${text}`,'',`aria-pressed="${!!whole===value}"`);
+    return '<div class="tc-scope" role="group" aria-label="미리보기 범위">'+
+      tab(false,'핵심만','M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 9h8v6H8Z')+
+      tab(true,'전체 화면','M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 19h2')+'</div>';
+  }
   function chooser(c,s,b,off,no,keys=true,more=[],there=false){   // there: 같은 그림이 옆 창에 있어 여기서는 이름만
     const draft=comparing(c);
-    if(draft&&s.question!==sign(c))Object.assign(s,{question:sign(c),pick:null,notes:[],request:''});
+    if(draft&&s.question!==sign(c))Object.assign(s,{question:sign(c),whole:false,marks:[],page:0,pick:null,notes:[],request:''});
     const acts=choosable(c), on=draft?selectedDraft(acts,s):picked(acts,s);
     if(!acts.length)return '';
-    const look=draft?'side':drawn(c)&&!there?c.look||'side':'plain', each=look==='side'||look==='rows';
-    const img=a=>`<img alt="" src="${esc(picture(a.pic))}"${draft&&a.pic?.kind==='page'&&/^\/jobs\/\d+\/draft\/[^/]+\/thumb$/.test(a.pic.thumb)?' data-draft-thumb':''} loading="lazy">`;
+    const look=draft?'side':drawn(c)&&!there?c.look||'side':'plain', withPicture=look==='side'||look==='rows';
+    const img=a=>{
+      if(!draft)return `<img alt="" src="${esc(picture(a.pic))}" loading="lazy">`;
+      const {mode,src,fit}=draftScreen(a.pic,s.whole,draftRound(c));
+      return `<img alt="" src="${esc(src)}" ${mode?'data-draft-screen="'+mode+'"':fit?'data-draft-thumb':''} loading="lazy">`;
+    };
     const big=a=>{
       const rule=mediaCommand(a.pic);
       return b('pic:'+a.i,draft||rule.page?mediaSymbol(a.pic):ic('expand'),'tc-zoom',
         `aria-label="${esc(a.label)} ${draft||rule.page?rule.text:'크게 보기'}" title="${rule.text}"`);
     };
-    const words=(a,n)=>`<span><b>${draft?`<span class="tc-number">${n+1}.</span> `:`<i>${n+1}</i>`}${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}</span>`;
-    if(draft&&on>0)requestAnimationFrame(()=>alignDraft(c.ref));
+    // 책갈피는 비교 중 남겨 두는 표시다. 선택 번호, 답 전송과 서로 독립적이다.
+    const bookmark=(a,n)=>b('mark:'+n,
+      '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4-6 4Z"/></svg>',
+      'tc-bookmark',`aria-label="${esc(a.label)} 책갈피" title="책갈피" aria-pressed="${!!s.marks?.[n]}"`);
+    const words=(a,n)=>`<span><b>${draft?`<span class="tc-number">${n+1}.</span> `:`<i>${n+1}</i>`}${esc(a.label)}${a.rec?'<em>추천</em>':''}</b>${a.sub&&(!draft||String(a.sub).trim()!==a.label)?`<span>${esc(a.sub)}</span>`:''}</span>`;
+    if(draft&&(s.page??on)>0)requestAnimationFrame(()=>{
+      each('.tc[data-ref="'+CSS.escape(c.ref)+'"] .tc-drafts [role=radiogroup]',rail=>{
+        browseDraft(rail,s.page??on,false);trackDraft(rail);
+      });
+    });
     const actions=draft?draftActions(c,b,off,no,acts[on],on,more):pair(no,b('act:'+acts[on].i,`${on+1}번으로 하기`,'tc-main',(keys?'data-tc-top':'')+off),more);
-    return `<div class="tc-opts as-${look}${draft?' tc-drafts'+(acts.length>4?' many':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
-      b('pick:'+n,(each?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===Math.max(0,on)?0:-1)+'"':''}${off}`)}${each?big(a):''}</div>`).join('')}</div>${
-      look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${actions}`;
+    return `<div ${draft?'data-count="'+acts.length+'"':''} class="tc-opts as-${look}${draft?' tc-drafts'+(acts.length>4?' many':acts.length===2?' duo':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
+      b('pick:'+n,(withPicture?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===Math.max(0,on)?0:-1)+'"':''}${off}`)}${withPicture?big(a):''}${draft?bookmark(a,n):''}</div>`).join('')}</div>${
+      draft?draftStrip(acts,s,b,c):look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${actions}`;
   }
   /* 고르기를 말로 적은 것(프로젝트 대화). 물음, 추천 한 줄, 선택 */
   function told(x){
@@ -382,7 +445,16 @@ const turnCard=(()=>{
       ${c.picks&&c.close?chooser(c,s,b,off,b('close','넘어가기','tc-no',off),true,[b('say','다르게 말하기','',off)],there):chooser(c,s,b,off,b('say','다르게 말하기','tc-no',off),true,[],there)}</section>`;
   }
   /* 고르고 난 카드: 물음과 고른 것만 남는다. 프로젝트 대화와 스레드에서 같다 */
-  const chosen=(q,pick)=>`<section class="tc tc-told tc-did">${q?`<p class="tc-ask">${esc(q)}</p>`:''}<div class="tc-chose"><b>${esc(pick)}</b>${ic('check')}</div></section>`;
+  function chosen(q,pick,draft){
+    if(draft?.title){
+      const valid=/^\/jobs\/\d+\/draft\/\d+-[a-zA-Z]\/thumb$/.test(draft.thumb);
+      const src=valid?draft.thumb+(draft.focus?'?focus=1':''):'';
+      const img=src?'<img loading="lazy" alt="" src="'+esc(src)+'"'+(draft.focus?' data-draft-screen="focus"':'')+'>':'';
+      return '<section class="tc tc-told tc-did"><div class="tc-record" role="status">'+img+
+        '<div><small>'+ic('check')+'선택한 시안</small><b>'+esc(draft.title)+'</b></div></div></section>';
+    }
+    return `<section class="tc tc-told tc-did">${q?`<p class="tc-ask">${esc(q)}</p>`:''}<div class="tc-chose"><b>${esc(pick)}</b>${ic('check')}</div></section>`;
+  }
   /* 마지막 확인. 여럿이면 할 일마다 이름, 조각, 접어 둔 명령을 한 덩이로 놓고 하나씩 뺄 수 있다. 뺀 것에 기대는 일도 함께 빠진다 */
   const carries=a=>a.call?.body?.allow===true;
   const opened=(c,s)=>s.open??(c.form==='last'&&c.open===true);   // 한 줄에 다 말하지 못한 카드는 펼친 채로 온다
@@ -597,11 +669,21 @@ const turnCard=(()=>{
     if(what==='raw'){ const it=c.items[+i];(s.raw||=new Map()).set(it.id,!shown(it,s));view().redraw() }
     if(what==='say')return view().compose(x);   // 글로 답하면 서버가 이 물음의 답으로 받는다(choice.py 의 bind_capture)
     if(editable(c)&&(what==='note'||what==='again'))return (what==='again'||selectedDraft(c.picks,s)>=0)&&!s.busy&&!s.said&&!s.gone&&openEditor(el,c,what==='again');
+    if(what==='browse'&&comparing(c)){
+      const rail=el.closest('.tc-drafts')?.querySelector('[role=radiogroup]');
+      if(rail&&!s.busy&&c.picks[+i])browseDraft(rail,+i);
+      return;
+    }
     if(what==='pick'){
       if(comparing(c)){
         if(s.busy||s.said||renewing(ref)||!c.picks[+i])return;
+        const rail=el.closest('[role=radiogroup]');
+        if(rail&&rail.clientWidth<560&&rail.scrollWidth>rail.clientWidth+1){
+          const tile=el.getBoundingClientRect(),box=rail.getBoundingClientRect();
+          if(tile.right<box.left+box.width*.5||tile.left>box.right-box.width*.5)return browseDraft(rail,+i);
+        }
         const next=selectedDraft(c.picks,s)===+i?null:+i;
-        s.pick=next;return alignDraft(ref,{animate:next!==null});
+        s.page=+i;s.pick=next;return alignDraft(ref,{animate:next!==null});
       }
       /* 옆으로 넘기는 자리에서는 고른 것이 온전히 보이게 따라간다 */
       const host=el.getRootNode(), rail=()=>host.querySelector(`[data-ref="${CSS.escape(ref)}"] [role=radiogroup]`), at=rail()?.scrollLeft||0;
@@ -627,10 +709,34 @@ const turnCard=(()=>{
       else if(m.kind==='video'&&c.release_review&&m.url)viewOpen({...one(m),kind:'video'});
       else if(c.job)view().look(x,c.job);
     }
+    if(what==='mark'&&comparing(c)){
+      if(!choosable(c)[+i]||s.question!==sign(c))return;
+      s.marks??=[];
+      const pressed=s.marks[+i]=!s.marks[+i];
+      each(`.tc[data-ref="${CSS.escape(ref)}"] .tc-bookmark[data-tc="mark:${+i}"]`,btn=>btn.setAttribute('aria-pressed',pressed));
+      return;
+    }
+    if(what==='scope'&&comparing(c)){
+      s.whole=i==='1';
+      each(`.tc[data-ref="${CSS.escape(ref)}"]`,card=>{
+        card.querySelectorAll('.tc-scope button').forEach(tab=>tab.setAttribute('aria-pressed',tab.dataset.tc===el.dataset.tc));
+        card.querySelectorAll('.tc-drafts :is(.tc-pic,.tc-strip) img').forEach((img,k)=>{
+          const index=img.closest('.tc-strip')?Number(img.parentElement.dataset.tc.split(':')[1]):k;
+          const {mode,src}=draftScreen(choosable(c)[index]?.pic,s.whole,draftRound(c));
+          if(!mode||img.getAttribute('src')===src)return;
+          img.parentElement.querySelector('canvas')?.remove();img.hidden=false;
+          img.removeAttribute('data-draft-thumb');
+          img.dataset.draftScreen=mode;
+          img.alt='';
+          img.src=src;
+        });
+      });
+      return;
+    }
     if(what==='pic'){
       const draft=comparing(c), items=options(c).filter(a=>a.pic);
       const one=({pic:m,label},n)=>({kind:m.kind==='page'?'html':m.kind,title:label,name:m.save||label+({page:'.html',pdf:'.pdf'}[m.kind]||'.png'),src:safe(String(m.url||m.thumb)),
-        ...draft&&!renewing(ref)?{draftIndex:n,pickDraft:()=>{if(sign(find(ref)?.card||{})===sign(c)&&!s.said&&!s.busy&&!renewing(ref)){s.pick=n;alignDraft(ref)}}}:{}});
+        ...draft&&!renewing(ref)?{draftIndex:n,pickDraft:()=>{if(sign(find(ref)?.card||{})===sign(c)&&!s.said&&!s.busy&&!renewing(ref)){s.page=n;s.pick=n;alignDraft(ref)}}}:{}});
       viewOpen({...one(options(c)[i],+i),set:items.map(one)});
     }
     if(what==='act'){
@@ -694,10 +800,28 @@ const turnCard=(()=>{
       globalThis.document?.addEventListener('visibilitychange',()=>{ if(!document.hidden)refreshTimes() });
     }
     roots.add(root);
+    const scheduled=new WeakSet();
+    root.addEventListener('scroll',ev=>{
+      const rail=ev.target;
+      if(!rail?.matches?.('.tc-drafts [role=radiogroup]')||scheduled.has(rail))return;
+      scheduled.add(rail);
+      requestAnimationFrame(()=>{scheduled.delete(rail);trackDraft(rail)});
+    },true);
     root.addEventListener('load',e=>{
       if(!e.target.matches?.('.tc-pic img'))return;
       if(e.target.hasAttribute('data-draft-thumb'))fitWebThumb(e.target);
       mediaTone(e.target,e.target.closest('.tc-opt'));
+    },true);
+    root.addEventListener('error',e=>{
+      const img=e.target;
+      if(!img.matches?.('.tc-drafts .tc-pic img,.tc-strip img,.tc-record img'))return;
+      if(img.hasAttribute('data-draft-screen')){
+        img.removeAttribute('data-draft-screen');
+        img.setAttribute('data-draft-thumb','');
+        img.src=img.src.split('?')[0];
+      }else if(img.closest('.tc-record'))img.hidden=true;
+      else if(img.closest('.tc-strip'))img.replaceWith(String(1+Number(img.parentNode.dataset.tc.split(':')[1])));
+      else img.alt='원본 열기';
     },true);
     let hold=0, skip=false, deny=null;
     const lift=()=>{ clearTimeout(hold);deny=null };

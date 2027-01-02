@@ -44,6 +44,48 @@ pub(super) fn call(app: &A, id: i64, body: Value) -> Result<Value, (u16, String)
 }
 
 #[test]
+fn compare_uses_two_views_of_one_original_and_keeps_both_with_the_round() {
+    let work = room();
+    let app = work.app();
+    let id = app.store.add_job(NewJob { title: "행사 카드".into(), raw: "시안 두 개".into(), status: "running".into(), ..Default::default() });
+    let (a, b) = (write(&work, "행사A.html"), write(&work, "행사B.html"));
+    let photo = |s: &str| work.join(format!("{a}.{s}.png"));
+    image::RgbImage::new(390, 740).save(photo("preview")).unwrap();
+    image::RgbaImage::new(336, 202).save(photo("focus")).unwrap();
+    image::RgbImage::new(390, 740).save(work.join(format!("{b}.preview.png"))).unwrap();
+    end(&app, id, &format!("시안: A | 포스터형 | 제목 | {a}\n시안: B | 정보형 | 시간 | {b}\n요약: 두 가지"));
+    let opts = || picks(id, &app.store.get(&key(id)));
+    assert_eq!(opts()[0]["pic"]["focus"], true);
+    assert!(opts()[1]["pic"].get("focus").is_none());
+    let get = |suffix: &str| {
+        let url = format!("/jobs/{id}/draft/{suffix}");
+        match crate::http::handle(&app, Rq::new("GET", &url, Default::default(), Default::default(), crate::http::Peer::Phone("t".into()))) {
+            Reply::File(f) => f.path,
+            _ => panic!("그림을 찾지 못함 {url}"),
+        }
+    };
+    assert_eq!(image::image_dimensions(get("A/thumb?focus=1")).unwrap(), (336, 202));
+    assert_eq!(image::image_dimensions(get("A/thumb?whole=1")).unwrap(), (390, 740));
+    assert_eq!(get("B/thumb?focus=1"), get("B/thumb"));
+    assert_eq!(image::image_dimensions(get("B/thumb?strip=1")).unwrap(), (198, 132));
+    assert_eq!(image::image_dimensions(get("A/thumb?whole=1")).unwrap(), (390, 740));
+    assert!(get("A").ends_with("행사A.html"));
+    std::fs::remove_file(photo("focus")).unwrap();
+    std::fs::remove_file(work.join(&a)).unwrap();
+    assert_eq!(image::image_dimensions(get("1-A/thumb?focus=1")).unwrap(), (336, 202));
+    let mut chosen = app.store.get(&key(id));
+    assert!(choice_card(id, &chosen).is_none());
+    chosen["picked_at"] = json!(1234);
+    chosen["picked"] = json!("A");
+    let card = choice_card(id, &chosen).unwrap();
+    assert_eq!(card["title"], "1번 포스터형");
+    assert_eq!(card["thumb"], format!("/jobs/{id}/draft/1-A/thumb"));
+    assert_eq!(card["focus"], true);
+    assert_eq!(opts()[0]["pic"]["focus"], true);
+    assert!(opts()[0]["call"]["body"]["key"] == "A");
+}
+
+#[test]
 fn drafts_are_shown_side_by_side_and_one_is_picked() {
     let work = room();
     let app = work.app();

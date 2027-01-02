@@ -1867,7 +1867,6 @@ html.wd-lg .view:not(#v-flow)>*{max-width:720px}
 /* 글 눈금을 옮겨 온 내용에도(변수는 그림자 뿌리 :host 에서 물려받음) */
 .wd-th .th-me,.wd-th .th-pl,.wd-dn,.wd-dn .md{font-size:var(--t-body,15px)!important;line-height:1.6!important}
 .wd-th .th-pl small,.wd-th .th-pl small *{font-size:var(--t-meta,12px)!important}
-.wd-th .th-me{border-radius:var(--plop-corner,19px)!important}
 .wd-dn .fold>button{font-size:var(--t-sub,13px)!important}
 .wd-host{max-width:760px}
 /* ---- 보기 방식·전문가 조각 (Paseo·Orca 처음부터 반영 12-10). 결과 장 안(slot)은 그림자 값(--ink·--line·--t-*)을 물려받는다 ---- */
@@ -2429,9 +2428,9 @@ html[data-studio] #wd[data-studio-overlay]{pointer-events:none!important}
 /* piece dig-hunt.css */
 /* piece parts.css */
 /* piece turncard.css */
-/* piece corners.css */
 /* piece resultcard.css */
 /* piece thread-line.css */
+/* piece corners.css */
 /* piece mark.css */
 </style><style id="attachment-tray">
 /* piece workfolders.css */
@@ -3252,7 +3251,6 @@ li.gone{ opacity:.45; }
 /* piece inbox.css */
 /* piece parts.css */
 /* piece turncard.css */
-/* piece corners.css */
 /* piece composer-session.css */
 /* piece settings-pane.css */
 /* piece surfaces.css */
@@ -3261,6 +3259,7 @@ li.gone{ opacity:.45; }
 /* piece reading-position.css */
 /* piece resultcard.css */
 /* piece thread-line.css */
+/* piece corners.css */
 [data-sent-muted]{visibility:hidden!important;pointer-events:none!important}
 /* piece projects.css */
 /* Keep controls aligned across all panes. */
@@ -3781,7 +3780,7 @@ document.querySelectorAll('.sq').forEach(sq);
 
 var $=function(s){return document.querySelector(s)};
 // Use the same circular corners as the water shader. Updating only the radius leaves the measured box unchanged.
-const sentCorners=typeof ResizeObserver==='function'?new ResizeObserver(items=>{
+const waterCorners=typeof ResizeObserver==='function'?new ResizeObserver(items=>{
   for(const {target,borderBoxSize} of items){
     const size=borderBoxSize?.[0]||borderBoxSize;
     const side=Math.min(size?.inlineSize||target.offsetWidth,size?.blockSize||target.offsetHeight);
@@ -3789,7 +3788,7 @@ const sentCorners=typeof ResizeObserver==='function'?new ResizeObserver(items=>{
   }
 }):null;
 function h(t,c,x){ var e=document.createElement(t); if(c) e.className=c; if(x!=null) e.textContent=x;
-  if(c==='tk-me'||c==='tk-plop'||c==='th-me'||(typeof c==='string'&&c.startsWith('th-me '))) sentCorners?.observe(e);
+  if(c==='tk-plop') waterCorners?.observe(e);
   return e }
 var HOST='집 Mac', HOSTS='Mac';   // 18판: the name of the computer the server runs on, long and short. The server says it (state.host.name, .short); an older server does not, and then these stand
 var phone=$('.phone'), view=$('#v-flow'), composer=$('#composer');
@@ -8325,7 +8324,7 @@ var badgeSig='';
 function badge(){ var o={asks:needMe(),mine:mineOpen(),jobs:aiOpen().length,msgs:msgUnread()}, s=o.asks+'/'+o.mine+'/'+o.jobs+'/'+o.msgs; if(s===badgeSig) return; badgeSig=s; native('badge',o) }   // asks = everything that waits for my answer; msgs = things said to me that I have not read
 
 /* a short note at the top; it can carry one thing to press */
-var toastEl=$('#toast'), toastT=0; if(toastEl) sentCorners?.observe(toastEl);
+var toastEl=$('#toast'), toastT=0;
 var toastLv=0;   // 플롭-246: 떠 있는 알림 줄의 등급(1 답 기다림 … 4 끝남, 0 = 누른 것에 대한 대답). 낮은 등급이 높은 등급을 덮지 못한다
 /* 메뉴 안에서 위아래 화살표와 Home, End 로 줄을 옮긴다. 끝에서는 처음으로 돈다 */
 function menuArrows(menu){
@@ -9869,7 +9868,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
   function thRender(first,keep){ thHead(); window.dispatchEvent(new Event('plop-thread-render')); var d=S.thD, items=((d&&d.items)||[]).filter(function(it){ return it&&it.kind!=='relay'&&it.relay!==true });
     S.thDrafts=thCard&&thCard.draftSign(items);
     var sig=JSON.stringify([items.map(function(it){ var lv=it.kind==='talk'&&it.who!=='me'?talkLive(it.id):null;
-      return [it.kind,it.id,it.at,it.q,it.pick,it.chose,it.t,it.text&&it.text.length,it.lead&&it.lead.say,it.done,it.failed,it.ai,it.model,mediaStamp(it),lv&&[lv.done,lv.failed,mediaStamp(lv)],thCard&&thCard.sign(it)] }),
+      return [it.kind,it.id,it.at,it.q,it.pick,it.chose,it.draft_choice,it.t,it.text&&it.text.length,it.lead&&it.lead.say,it.done,it.failed,it.ai,it.model,mediaStamp(it),lv&&[lv.done,lv.failed,mediaStamp(lv)],thCard&&thCard.sign(it)] }),
       S.thDrafts,thLiveSig(d),S.pend.map(function(p){ return [p.text,p.st] }),!!d,thWaiting(),d&&d.origin,d&&d.delivery]);
     function mediaStamp(msg){return Array.isArray(msg.media)?msg.media.map(function(m){var u=String(m&&m.url||'');return [u.length,u.slice(-96)]}):null}
     if(sig===S.thSig&&!first) return; S.thSig=sig; thReading.beforeRender(); thOrigin(); var prevTop=thV.scrollTop, stick=!keep&&!S.thUp&&(first||nearBottom()||(S.thGo||0)>Date.now());
@@ -9898,7 +9897,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
         if(p){b.classList.add('wait');b.dataset.sending=p.request.rid}
         fg.appendChild(b);
       }
-      else if(it.kind==='answer'&&it.chose&&thCard){ var ch=el('div','th-chose'); ch.innerHTML=thCard.chosen(it.q,it.chose); fg.appendChild(ch) }
+      else if(it.kind==='answer'&&it.chose&&thCard){ var ch=el('div','th-chose'); ch.innerHTML=thCard.chosen(it.q,it.chose,it.draft_choice); fg.appendChild(ch) }
       else if(it.kind==='answer'){ if(it.pick){ if(it.q) fg.appendChild(el('small','th-q',String(it.q))); fg.appendChild(el('div','th-me th-pick',String(it.pick))); } else if(it.t){ var an=el('div','th-ans'); an.appendChild(el('span','',String(it.t))); fg.appendChild(an) } }   // choice-1210 고른 것·허락 답 한 줄
       else if(it.kind==='talk') fg.appendChild(plopSays(it,i===items.length-1&&!S.pend.length));
       const rid=it.id??it.job??it.from_job;
@@ -9917,7 +9916,11 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
       fg.appendChild(box);
     });
     const on=thLog.contains(doc.activeElement)&&doc.activeElement.dataset.focus;   // 카드의 단추에 가 있었으면 새로 그린 그 단추로
+    // 같은 카드를 떼었다 붙여도 보던 장을 유지한다. 새 카드에는 이전 위치를 물려주지 않는다.
+    const rails=[...thLog.querySelectorAll('.rc-pics.pages,.tc-drafts [role=radiogroup],.tc-drafts .tc-strip')]
+      .map(rail=>[rail,rail.scrollLeft]).filter(([,left])=>left);
     thKeep(fg); thLog.textContent=''; thLog.appendChild(fg);
+    for(const [rail,left] of rails)if(thLog.contains(rail))rail.scrollLeft=left;
     if(on) thLog.querySelector('[data-focus="'+CSS.escape(on)+'"]')?.focus({preventScroll:true});
     sendTok.refresh(thV);
     const entering=S.thIn;
@@ -10494,6 +10497,7 @@ function renderDrawer(anim){ renderTabs(); const d=$('.dr'); if(!d) return; cons
   const key=b=>JSON.stringify([b.dataset.act,b.dataset.id,b.dataset.v,b.title]);
   const restore=focused?.matches('button[data-act]')&&d.contains(focused)?key(focused):null;
   d.innerHTML=html;
+  d.querySelectorAll('.dr-shots.open').forEach(pjLoadShots);
   if(restore){
     const next=Array.from(d.querySelectorAll('button[data-act]')).find(b=>key(b)===restore);
     if(next&&!next.closest('[inert]')) next.focus({preventScroll:true});
@@ -10733,7 +10737,7 @@ function rmItems(n,all){
       left.delete(ref);
       return x?rmAsk(x,n):'';
     }
-    if(i.k==='ask') return i.chose?rmTold('rm-chose-'+(i.id||'j'+i.job),turnCard.chosen(i.what,i.pick),rmFrom(i.line,rmTitle({id:i.line,title:i.title},n),i.at)):i.pick?`<p class="rm-q">${esc(i.what)}</p><div class="rm-me">${esc(i.pick)}</div>`:`<p class="rm-ans">${esc((i.title?i.title+': ':'')+(i.note||'답했어요'))}</p>`;
+    if(i.k==='ask') return i.chose?rmTold('rm-chose-'+(i.id||'j'+i.job),turnCard.chosen(i.what,i.pick,i.draft_choice),rmFrom(i.line,rmTitle({id:i.line,title:i.title},n),i.at)):i.pick?`<p class="rm-q">${esc(i.what)}</p><div class="rm-me">${esc(i.pick)}</div>`:`<p class="rm-ans">${esc((i.title?i.title+': ':'')+(i.note||'답했어요'))}</p>`;
     if(i.k==='reply') return i.text||i.media?rmReply(i,n):i.wait?'<div class="rm-wait" role="status" aria-label="plop 이 답을 쓰는 중"><i></i><i></i><i></i></div>':'';
     return '';
   }).join('');
@@ -11692,6 +11696,7 @@ function onClick(e){
       S.drRes=S.drRes||{}; const on=!S.drRes[id]; S.drRes[id]=on;
       t.setAttribute('aria-expanded',String(on)); t.setAttribute('aria-label','결과 그림 '+(on?'접기':'펼치기'));
       shots.inert=!on; shots.classList.toggle('open',on);
+      if(on)pjLoadShots(shots);
       afterDrawerToggle(clean); break;
     }
     case 'drmore': {
@@ -12966,9 +12971,9 @@ a.mm-title:hover{text-decoration:underline;text-underline-offset:3px}
 /* 스레드와 결과 화면의 카드는 문서 쪽에 놓여 그림자 속 화면에 꽂힌다 */
 /* piece parts.css */
 /* piece turncard.css */
-/* piece corners.css */
 /* piece resultcard.css */
 /* piece mark.css */
+/* piece corners.css */
 </style>
 
 

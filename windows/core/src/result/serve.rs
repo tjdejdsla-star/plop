@@ -45,12 +45,12 @@ pub fn routes(r: &mut Router) {
     });
     r.get("/done/{n}/preview.pdf/thumb", |app, rq| {
         let f = preview_file(app, rq)?;
-        small(&format!("preview-{}-{}", rq.n(0), rq.q("v").unwrap_or_default()), Some(&f))
+        small(&format!("preview-{}-{}", rq.n(0), rq.q("v").unwrap_or_default()), Some(&f), rq)
     });
     r.get("/done/{n}/doc", |app, rq| Src::main(app, rq)?.doc(rq));
     r.get("/done/{n}/doc/img/{n}", |app, rq| Src::main(app, rq)?.doc_image(rq, 1));
     r.get("/done/{n}/show/{n}", |app, rq| Src::extra(app, rq)?.open(rq));
-    r.get("/done/{n}/show/{n}/thumb", |app, rq| Src::extra(app, rq)?.thumb());
+    r.get("/done/{n}/show/{n}/thumb", |app, rq| Src::extra(app, rq)?.thumb(rq));
     r.get("/done/{n}/show/{n}/doc", |app, rq| Src::extra(app, rq)?.doc(rq));
     r.get("/done/{n}/show/{n}/img/{n}", |app, rq| Src::extra(app, rq)?.doc_image(rq, 2));
     r.get("/report/level", |_, _| Ok(level().into()));
@@ -95,7 +95,17 @@ fn picture(f: &Found) -> Res {
     Ok(r)
 }
 
-fn small(key: &str, f: Option<&Found>) -> Res {
+fn small(key: &str, f: Option<&Found>, rq: &Rq) -> Res {
+    if rq.q_on("strip") {
+        if let Some(path) = f.and_then(|src| thumbs::strip(key, src)) {
+            return picture(&Found { path, kind: "image", ctype: "image/png" });
+        }
+    }
+    if rq.q_on("focus") {
+        if let Some(path) = f.and_then(|src| thumbs::result_screen(key, src)) {
+            return picture(&Found { path, kind: "image", ctype: "image/png" });
+        }
+    }
     match f.and_then(|f| thumbs::of(key, f)) {
         Some(path) => picture(&Found { path, kind: "image", ctype: "image/jpeg" }),
         None => bad(404, "미리 보기 그림을 만들 수 없어요."),
@@ -107,7 +117,7 @@ fn thumb(app: &A, rq: &Rq) -> Res {
     let j = job(app, rq)?;
     let id = j.i("id");
     let shot = shots::current(&app.store, &[id]).remove(&id).map(|p| p[0].after.clone());
-    small(&id.to_string(), shot.or_else(|| files::seen(j.s("path"))).as_ref())
+    small(&id.to_string(), shot.or_else(|| files::seen(j.s("path"))).as_ref(), rq)
 }
 
 fn explain(app: &A, rq: &Rq) -> Res {
@@ -147,6 +157,12 @@ fn shot(app: &A, rq: &Rq) -> Res {
     let id = rq.n(0);
     let pairs = shots::current(&app.store, &[id]).remove(&id).unwrap_or_default();
     match shots::find(&pairs, rq.s(1)) {
+        Some(f) if rq.q_on("strip") => {
+            if let Some(path) = thumbs::strip(&format!("{id}-shot"), &f) {
+                return picture(&Found { path, kind: "image", ctype: "image/png" });
+            }
+            picture(&f)
+        }
         Some(f) => picture(&f),
         None => bad(404, "그 화면 사진이 없어요."),
     }
@@ -200,8 +216,8 @@ impl Src {
         }
     }
 
-    fn thumb(&self) -> Res {
-        small(&self.key, Some(&self.found))
+    fn thumb(&self, rq: &Rq) -> Res {
+        small(&self.key, Some(&self.found), rq)
     }
 
     /// 글(md·txt)을 화면으로 열면 날 글 대신 다듬은 한 장을 준다. 표 자료(csv·json)는 그대로.
@@ -286,12 +302,40 @@ mod literal_tests {
     use super::*;
 
     #[test]
+    fn narrow_list_previews_use_the_same_file_without_replacing_the_original() {
+        use crate::store::NewJob;
+        let work = files::tests::room();
+        let app = work.app();
+        let id = app.store.add_job(NewJob { title: "책장터".into(), raw: "책장터".into(), status: "done".into(), ..Default::default() });
+        let place = "작업실/drafts/작은그림.html";
+        let original = work.join(place);
+        std::fs::write(&original, "<main>책장터</main>").unwrap();
+        image::RgbImage::from_pixel(390, 844, image::Rgb([20, 30, 40])).save(original.with_extension("html.preview.png")).unwrap();
+        image::RgbImage::from_pixel(336, 202, image::Rgb([203, 88, 13])).save(original.with_extension("html.focus.png")).unwrap();
+        let rep = json!({"show_files":[{"path":place}]}).to_string();
+        app.store.x("UPDATE jobs SET path=?, report=? WHERE id=?", rusqlite::params![place, rep, id]);
+        let file =
+            |url: &str| match crate::http::handle(&app, Rq::new("GET", url, Default::default(), Default::default(), crate::http::Peer::Phone("test".into()))) {
+                Reply::File(f) => f.path,
+                _ => panic!("그림이 없는 주소 {url}"),
+            };
+        for route in [format!("/done/{id}/thumb"), format!("/done/{id}/show/0/thumb"), format!("/jobs/{id}/thumb")] {
+            let path = file(&format!("{route}?v=5&strip=1"));
+            let img = image::open(&path).unwrap().to_rgb8();
+            assert_eq!(img.dimensions(), (198, 132));
+            assert_eq!(img.get_pixel(90, 65)[0], 203);
+            assert_ne!(file(&route), path);
+            let opened = file(&format!("{route}?v=5&focus=1"));
+            assert_eq!(image::image_dimensions(opened).unwrap(), (336, 202));
+            assert_ne!(image::image_dimensions(file(&route)).unwrap(), (198, 132));
+        }
+        assert_eq!(std::fs::read_to_string(file(&format!("/jobs/{id}/file"))).unwrap(), "<main>책장터</main>");
+    }
+
+    #[test]
     fn preserve_code_and_indentation_without_reading_image_references() {
         let work = files::tests::room();
-        for (extension, text) in [
-            ("py", "# 작은 제목\nif True:\n    print('<b>')\n# ![예](예.png)"),
-            ("txt", "첫 줄\n    둘째 줄\n\t셋째 줄"),
-        ] {
+        for (extension, text) in [("py", "# 작은 제목\nif True:\n    print('<b>')\n# ![예](예.png)"), ("txt", "첫 줄\n    둘째 줄\n\t셋째 줄")] {
             let place = format!("작업실/drafts/결과.{extension}");
             std::fs::write(work.join(&place), text).unwrap();
             let src = Src::at("1".into(), "글", &place, "/done/1/doc/img/".into()).ok().unwrap();

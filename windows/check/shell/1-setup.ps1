@@ -24,11 +24,21 @@ function Choose($h, $name, $on) {
     Start-Sleep 1   # 쪽이 막 바뀌는 중에는 눌리지 않는다
     Press-Until { if ((Checked $h $name) -ne $on) { Click-Piece $h (Box $h $name) } } { (Checked $h $name) -eq $on } "눌러도 '$name' 이 바뀌지 않아요"
 }
+# 첫 화면과 마지막 화면의 단추는 ID가 같다. 여전히 처음 화면일 때만 다시 누른다.
+function Finish-Install($h) {
+    $null = Until { (Words $h) -match '한 줄로 맡기면' } '첫 쪽이 나오지 않아요' 20
+    Press-Until {
+        $button = [Win]::GetDlgItem($h, 1)
+        if ((Words $h) -match '한 줄로 맡기면' -and [Win]::Text($button) -match '설치|다음') {
+            Click-Item $h 1
+        }
+    } { (Words $h) -notmatch '한 줄로 맡기면' } '설치를 눌러도 첫 쪽 그대로예요'
+    $null = Until { (Words $h) -match '다 깔았어요' } { "끝 쪽이 나오지 않아요: $(Words $h)" } 120
+}
 # 사람처럼 끝까지 눌러 깐다. 고르지 않은 칸은 나온 그대로 둔다. 두 칸이 처음에 어떻게 나왔는지를 준다
 function Install-By-Hand($open, $boot) {
     $h = Setup-Page '/LANG=1042'
-    Press-Until { Click-Item $h 1 } { (Words $h) -notmatch '한 줄로 맡기면' } '설치를 눌러도 첫 쪽 그대로예요'
-    $null = Until { (Words $h) -match '다 깔았어요' } { "끝 쪽이 나오지 않아요: $(Words $h)" } 120
+    Finish-Install $h
     $first = [pscustomobject]@{ open = Checked $h $openBox; boot = Checked $h $bootBox }
     if ($null -ne $open) { Choose $h $openBox $open }
     if ($null -ne $boot) { Choose $h $bootBox $boot }
@@ -126,8 +136,7 @@ Check '예를 누르면: 예전 plop 을 끝내고 새 plop 으로 바꿈' {
     $h = Older-Question
     Click-Item $h 6
     $page = Until { Dialogs $installer.Id | Where-Object { [Win]::GetDlgItem($_, 1) -ne 0 -and [Win]::GetDlgItem($_, 6) -eq 0 } | Select-Object -First 1 } '예를 눌러도 설치 창이 나오지 않아요' 20
-    Click-Item $page 1
-    $null = Until { (Words $page) -match '다 깔았어요' } '끝 쪽이 나오지 않아요' 120
+    Finish-Install $page
     Choose $page $openBox $false
     End-Setup $page 1 '마침을 눌러도 창이 닫히지 않아요'
     Must ($older.HasExited -and (Get-Item $exe).VersionInfo.FileVersion -notlike '0.2*') '새 plop 으로 바뀌지 않았어요'

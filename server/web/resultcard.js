@@ -26,7 +26,9 @@ const resultCard=(()=>{
     const source=f=>shown.find(m=>f.url ? m.url===f.url||m.kind==='doc'&&m.url?.replace(/\/doc$/,'?raw=1')===f.url : m.name&&m.name===f.name);
     for(const m of shown){
       const play=/^(audio|video)$/.test(m.kind), thumb=m.thumb&&!lost[safe(m.thumb)]&&m.thumb;
-      const src=safe(String(play?m.play_url||m.url:thumb||(m.kind==='image'?m.url:'')||''));
+      const photo=safe(String(play?m.play_url||m.url:thumb||(m.kind==='image'?m.url:'')||''));
+      const focus=m.kind==='page'&&/^\/(?:done|jobs)\/\d+\/(?:show\/\d+\/)?thumb(?:\?|$)/.test(photo)&&!/[?&](?:focus|whole|strip)=/.test(photo);
+      const src=focus?photo+(photo.includes('?')?'&':'?')+'focus=1':photo;
       if(src&&!lost[src]&&!had.has(m.url)){ (play?plays:pics).push({...m,src});took(m) }
     }
     for(const f of [...list(it.files).filter(f=>!f.draft_key||!it.drafts),...shown]){
@@ -176,10 +178,30 @@ const resultCard=(()=>{
     const [,first,rest='']=/^([^\n]{8,}?[^\d\s][.!?])\s+(\S[^]*)$/.exec(text)||[,text];
     return `<div class="rc-head"><p class="rc-lead${first.length>64?' long':''}"${role}>${turnCard.heading(bare(first))}</p>${more}</div>${rest?`<p class="rc-rest">${esc(rest)}</p>`:''}`;
   }
+  // 목록의 작은 그림을 눌렀을 때 좁은 대화의 같은 화면으로 한 번만 이동한다.
+  let requestedPage;
+  function showRequestedPage(){
+    if(!requestedPage||performance.now()>requestedPage.until){requestedPage=null;return}
+    // 휴대폰 대화는 본문에, 작업실은 자체 루트에 그린다.
+    for(const root of [document,...roots]){
+      const target=[...root.querySelectorAll('.rc-pics.pages img[data-rc-thumb]')].find(img=>
+        img.dataset.rcThumb===requestedPage.path&&img.clientWidth&&!img.closest('[inert],[data-gone]'));
+      if(!target)continue;
+      const rail=target.closest('.rc-pics'),item=target.closest('button');
+      if(rail.scrollWidth>rail.clientWidth+1){
+        const frame=rail.getBoundingClientRect(),cell=item.getBoundingClientRect();
+        rail.scrollTo({left:rail.scrollLeft+cell.left-frame.left-(frame.width-cell.width)/2,behavior:'instant'});
+      }
+      requestedPage=null;
+      break;
+    }
+  }
   function pictures(pics,b,what='pic'){
     const name=m=>esc(m.caption||m.title||(m.kind==='image'?m.word:m.name)||'그림');
-    const shots=pics.map((m,i)=>b(what+':'+i,`<img alt="" src="${esc(m.src)}" loading="lazy"${m.kind==='image'&&m.src===safe(m.url)?' data-photo':''}>${m.word||pics.length>1&&m.caption?`<small>${m.word||esc(m.caption)}</small>`:''}`,'',`aria-label="${name(m)} 크게 보기"`)).join('');
-    return shots?`<div class="rc-pics${pics.length>1?' two':''}">${shots}</div>`:'';
+    const pages=pics.length>1&&pics.every(p=>p.kind==='page'&&p.interaction!=='listen'&&p.thumb);
+    if(pages&&requestedPage)requestAnimationFrame(showRequestedPage);
+    const shots=pics.map((m,i)=>b(what+':'+i,`<img alt="" src="${esc(m.src)}" loading="lazy"${m.kind==='page'?' data-page data-rc-thumb="'+esc(String(m.thumb||'').split('?')[0])+'"':m.kind==='image'&&m.src===safe(m.url)?' data-photo':''}>${m.word||pics.length>1&&m.caption?`<small>${m.word||esc(m.caption)}</small>`:''}`,'',`aria-label="${name(m)} 크게 보기"`)).join('');
+    return shots?`<div class="rc-pics${pages?' two pages':pics.length>1?' two':''}">${shots}</div>`:'';
   }
   /* 글(blocks)이 없는 옛 결과의 속: 이름 붙인 표, 결과물, 못 한 것 */
   function plain(it,{k,b,page}){
@@ -583,6 +605,11 @@ const resultCard=(()=>{
       if(el.textContent!==t)el.textContent=t;
     }) },20000);
     root.addEventListener('click',e=>{
+      const source=e.target.closest?.('.pjr button')?.querySelector('img[data-output-path]');
+      if(source){
+        requestedPage={path:source.dataset.outputPath,until:performance.now()+12000};
+        requestAnimationFrame(showRequestedPage);
+      }
       const el=e.target.closest?.('[data-rc]');
       if(!el)return;
       e.preventDefault();e.stopImmediatePropagation();
@@ -591,6 +618,7 @@ const resultCard=(()=>{
     root.addEventListener('play',e=>mediaPlays(e.target),true);
     root.addEventListener('load',e=>{
       const img=e.target;
+      if(requestedPage&&img.matches?.('.rc-pics.pages img'))requestAnimationFrame(showRequestedPage);
       if(!img.matches?.('.rc-draft-picture img'))return;
       if(img.hasAttribute('data-web'))fitWebThumb(img);
       mediaTone(img,img.parentElement);
@@ -603,6 +631,12 @@ const resultCard=(()=>{
         return;
       }
       if(!e.target.matches?.('.rc-pics img'))return;
+      const original=e.target.getAttribute('data-rc-thumb');
+      if(original&&/[?&]focus=1$/.test(e.target.getAttribute('src'))&&!e.target.hasAttribute('data-retried')){
+        e.target.setAttribute('data-retried','');
+        e.target.src=e.target.getAttribute('src').replace(/[?&]focus=1$/,'');
+        return;
+      }
       if(e.target.hasAttribute('data-photo')){
         const img=e.target,button=img.closest('button');
         if(!button)return;

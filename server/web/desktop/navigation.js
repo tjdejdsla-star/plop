@@ -174,9 +174,9 @@ function renderTree(){
    ${btn('project',p||'그 밖의 일',ic('deskFolder')+`<b class="truncate">${esc(p||'그 밖의 일')}</b>${open?'':summary(children)}`,'pj',{p,focus:'p'+p})}
    </div>${open?`<div class="leaves">${shown.map(t=>btn('thread',[t.title,AIN[aiK(t.engine)]||t.engine,phases[t.phase]||'완료',age(t.updated)].filter(Boolean).join(' · '),
      `<span class="truncate grow">${displayName(t)}</span>${prSign(t)}${sign(t.phase)}`,
-     'leaf'+tone(t.phase)+' '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')).join('')}${more}</div>`:''}</div>`
+     'leaf'+tone(t.phase)+' '+(selected&&t.id===X.thread?'chosen':''),{id:t.id,focus:'t'+t.id},selected&&t.id===X.thread?'aria-current="page"':'')+pjBenchShots(t,true)).join('')}${more}</div>`:''}</div>`
  }).join('');
- setHtml('#tree',tree||empty(X.filter||match?'찾은 것이 없어요':'프로젝트가 없어요','',X.filter||match?textBtn('clear-filter','모두 보기'):textBtn('new-project','새 프로젝트')))
+ if(setHtml('#tree',tree||empty(X.filter||match?'찾은 것이 없어요':'프로젝트가 없어요','',X.filter||match?textBtn('clear-filter','모두 보기'):textBtn('new-project','새 프로젝트'))))pjLoadShots(q('#tree'))
 }
 function renderTabs(){
  const other=X.tool&&X.tool!=='inbox';

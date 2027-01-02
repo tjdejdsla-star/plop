@@ -18,7 +18,12 @@ const byHand=(()=>{
  listen(document);
  /* 누르는 사이 화면이 새로 그려지면 브라우저는 누름을 버린다. 같은 자리에 같은 단추가 다시 있으면 이어 준다. 길게 누른 것은 다른 뜻일 수 있어 두고 본다 */
  let held=null;const same=b=>JSON.stringify([{...b.dataset},b.getAttribute('aria-label')||b.textContent]);
- addEventListener('pointerdown',e=>{const el=!e.button&&e.composedPath()[0]?.closest?.('button');held=el?{el,root:el.getRootNode(),is:same(el),at:e.timeStamp}:null},true);
+ addEventListener('pointerdown',e=>{
+  const el=!e.button&&e.composedPath()[0]?.closest?.('button');
+  // 결과 미리보기는 resultCard가 카드와 파일을 함께 확인해서 한 번만 연다.
+  const preview=el&&el.matches('[data-card] .rc-file[data-preview-src],[data-card] .rt-page[data-preview-src]');
+  held=el&&!preview?{el,root:el.getRootNode(),is:same(el),at:e.timeStamp}:null
+ },true);
  addEventListener('pointercancel',()=>{held=null},true);
  addEventListener('pointerup',e=>{
   const was=held;held=null;if(!was||was.el.isConnected||e.timeStamp-was.at>450)return;

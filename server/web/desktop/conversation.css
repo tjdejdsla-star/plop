@@ -33,7 +33,7 @@
 .user{display:flex;justify-content:flex-end;align-items:center}
 .again{display:flex;margin-right:4px;opacity:0;transition:opacity .12s}.user:hover .again,.again:focus-within{opacity:1}
 .again .icon{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;color:var(--faint)}.again .icon:hover{color:var(--ink)}.again svg{width:16px;height:16px}
-.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px;border-radius:23px}
+.user>div{max-width:85%;white-space:pre-wrap;line-height:1.64;background:var(--bubble);padding:12px 18px}
 .message.response{text-align:left}
 .response>.state{display:flex;width:fit-content;min-height:14px}
 .response>.answer+.state{margin-top:7px}
@@ -177,7 +177,7 @@
 #dock>:not(#decision){flex:none}
 #decision:not(:empty){min-height:0;max-height:46vh;overflow:auto;overscroll-behavior:contain;padding:4px 0 10px}
 .turn-head{gap:6px;min-height:28px;margin-bottom:6px;font-size:13px}.turn-head b{color:var(--ink);font-weight:640}.turn-head .text{min-height:28px;font-size:13px}
-#composer{border-radius:20px;border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
+#composer{border-radius:var(--pl-card);border:1px solid var(--edge);background:var(--field);padding:12px 10px 10px}
 #composer:focus-within{border-color:var(--quiet);box-shadow:0 0 0 2.5px var(--hover)}
 #entry{display:block;line-height:1.63;font-size:15px;padding:0 6px;max-height:calc(var(--seen,100vh)*.24);min-height:43px;letter-spacing:-.013em}
 /* 단추 높이 28, 그림 단추 너비 28, 사이 4. 누르거나 고를 때 자리가 움직이지 않는다 */

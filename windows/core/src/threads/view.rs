@@ -458,7 +458,11 @@ fn answers(s: &Store, page: &Page, jobs: &[&Row]) -> Vec<Value> {
             let name = if k.chars().count() == 1 || k.chars().all(|c| c.is_ascii_digit()) { format!("{k}안") } else { k };
             (crate::drafts::PICK_TITLE.to_string(), name.clone(), format!("{name} 할게요"))
         };
-        out.push(json!({"kind": "answer", "t": format!("{q} · {name}"), "q": q, "pick": pick, "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))}));
+        let mut answer = json!({"kind": "answer", "t": format!("{q} · {name}"), "q": q, "pick": pick, "chose": name, "at": num(&rec["picked_at"]), "ref": format!("job:{}", j.i("id"))});
+        if let Some(card) = crate::drafts::choice_card(j.i("id"), rec) {
+            answer["draft_choice"] = card;
+        }
+        out.push(answer);
     }
     let own: Vec<i64> = jobs.iter().map(|j| j.i("id")).collect();
     for r in select(s, "SELECT * FROM mine WHERE status='done' AND kind='check' AND done_at IS NOT NULL AND job_id IN ({ids})", &own) {
@@ -519,9 +523,17 @@ mod tests {
         assert_eq!(r[0]["pick"], "잠금 화면 · 왼쪽, 모아보기 · 제목순");
         assert_eq!(t[0]["q"], r[0]["what"]);
         assert_eq!(t[0]["chose"], r[0]["pick"]);
+        assert!(t[0].get("draft_choice").is_none());
+        assert!(r[0].get("draft_choice").is_none());
         s.set("drafts:7", json!({"items":[{"key":"A","name":"왼쪽"},{"key":"B","name":"오른쪽"}],"picked":"A","picked_at":135}));
         assert_eq!(room()[0]["what"], "시안 2개 가운데 하나를 골라 주세요");
         assert_eq!(thread()[0]["chose"], "A안");
+        assert_eq!(thread()[0]["draft_choice"], json!({"title":"1번 왼쪽"}));
+        assert_eq!(room()[0]["draft_choice"], thread()[0]["draft_choice"]);
+        s.set("drafts:7", json!({"items":[{"key":"X","name":"포스터형"},{"key":"M","name":"정보형"}],"picked":"M","picked_at":146}));
+        assert_eq!(thread()[0]["draft_choice"]["title"], "2번 정보형");
+        s.set("drafts:7", json!({"items":[{"key":"A","name":"아직"}],"picked":"A"}));
+        assert!(thread().is_empty() && room().is_empty());
     }
 
     #[test]

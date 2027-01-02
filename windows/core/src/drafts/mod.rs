@@ -25,7 +25,7 @@ pub use kept::{drop_all, hold, pin};
 pub use meant::{meant, of_thread, question};
 pub use pick::heard;
 pub use revise::{passed, told};
-pub use view::{attach, for_job, picks, snapshot};
+pub use view::{attach, choice_card, for_job, picks, snapshot};
 pub use words::{guide, pressed};
 
 use crate::pieces::Piece;

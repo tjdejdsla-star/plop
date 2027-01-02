@@ -283,13 +283,44 @@ pub fn picks(id: i64, rec: &Value) -> Vec<Value> {
         if !i.desc.is_empty() {
             act["sub"] = json!(i.desc);
         }
-        if let Some(f) = files::look(&i.path) {
+        if let Some(f) = find(id, Some(&rec), &i.key) {
             act["pic"] = crate::choice::pics::one(&f, &format!("/jobs/{id}/draft/{}", i.key), &i.name);
+            if thumbs::focused(&f).is_some() {
+                act["pic"]["focus"] = json!(true);
+            }
         }
         act["call"] = json!({"path": format!("/jobs/{id}/pick"), "body": {"key": i.key, "round": rec.round.max(1)}});
         act
     };
     rec.current().iter().map(one).collect()
+}
+
+/// 대화에 남는 답은 실제로 보였던 주제 안의 번호와 이름을 쓴다. 여러 주제의 선택은 원래 목록을 유지한다.
+/// 파일이 사라져도 이름은 남긴다. 그림이 있으면 그때의 판에 묶인 주소만 돌려준다.
+pub fn choice_card(id: i64, data: &Value) -> Option<Value> {
+    if !truthy(&data["picked"]) || !truthy(&data["picked_at"]) || data["choices"].as_array().is_some_and(|v| v.len() > 1) {
+        return None;
+    }
+    let rec = Rec::from(data.clone())?;
+    let item = rec.item(rec.picked.as_deref()?)?;
+    let n = rec.items.iter().filter(|it| it.group == item.group).position(|it| it.key == item.key)? + 1;
+    let mut title = format!("{n}번");
+    if !item.name.trim().is_empty() {
+        title.push(' ');
+        title.push_str(item.name.trim());
+    }
+    let mut card = json!({"title":title});
+    let slot = format!("{}-{}", rec.round.max(1), item.key);
+    if !item.path.is_empty() {
+        if let Some(f) = find(id, Some(&rec), &slot).filter(thumbs::can) {
+            card["kind"] = json!(if f.kind == "html" { "page" } else { f.kind });
+            card["thumb"] = json!(format!("/jobs/{id}/draft/{slot}/thumb"));
+            if thumbs::focused(&f).is_some() {
+                card["focus"] = json!(true);
+            }
+        }
+    }
+    Some(card)
 }
 
 /// 주소에 적힌 시안. 남겨 둔 사본이 먼저고, 판 없이 글자만 적혔으면 새 판의 것부터 찾는다.
@@ -332,7 +363,23 @@ pub fn file(app: &A, rq: &Rq) -> Res {
 }
 
 pub fn thumb(app: &A, rq: &Rq) -> Res {
-    let small = found(app, rq).zip(kept::slot(rq.s(1))).and_then(|(f, at)| thumbs::of(&format!("{}-{at}", rq.n(0)), &f));
+    let Some((f, at)) = found(app, rq).zip(kept::slot(rq.s(1))) else {
+        return bad(404, "미리 보기 그림을 만들 수 없어요.");
+    };
+    let key = format!("{}-{at}", rq.n(0));
+    // 전체 화면은 여백까지 원본의 비율을 보존한다. 예전 클라이언트에는 그대로 여백을 줄인 축소판을 준다.
+    if rq.q_on("strip") {
+        if let Some(path) = thumbs::strip(&key, &f) {
+            return files::send(&Found { path, kind: "image", ctype: "image/png" }, false);
+        }
+    }
+    let focus = rq.q_on("focus");
+    if focus || rq.q_on("whole") {
+        if let Some(path) = thumbs::draft_screen(&key, &f, focus) {
+            return files::send(&Found { path, kind: "image", ctype: "image/png" }, false);
+        }
+    }
+    let small = thumbs::of(&key, &f);
     match small {
         Some(path) => files::send(&Found { path, kind: "image", ctype: "image/jpeg" }, false),
         None => bad(404, "미리 보기 그림을 만들 수 없어요."),

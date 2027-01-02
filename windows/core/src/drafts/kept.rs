@@ -59,6 +59,9 @@ fn copy(f: &Found, dir: &Path) -> std::io::Result<()> {
         Some(page) => write_file(&dir.join(&name), page.as_bytes())?,
         None => std::fs::copy(&f.path, dir.join(&name)).map(drop)?,
     }
+    if let Some(shot) = thumbs::focused(f) {
+        std::fs::copy(shot, dir.join(format!("{name}.focus.png")))?;
+    }
     match thumbs::rendered(f) {
         Some(shot) => std::fs::copy(shot, dir.join(format!("{name}.preview.png"))).map(drop),
         None => Ok(()),

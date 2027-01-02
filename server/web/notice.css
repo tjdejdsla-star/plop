@@ -4,7 +4,7 @@
  box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 6px 0 16px;width:max-content;
  height:auto;min-height:var(--note-h);max-width:min(560px,calc(100% - 24px));
  color:var(--note-ink);background:var(--note-paper);font-size:14px;font-weight:500;line-height:1.35;
- border-radius:var(--plop-corner,16px);box-shadow:0 3px 16px #0002,inset 0 0 0 1px color-mix(in srgb,currentColor 10%,transparent),inset 0 1px #fff4;
+ border-radius:var(--plop-medium,14px);box-shadow:0 3px 16px #0002,inset 0 0 0 1px color-mix(in srgb,currentColor 10%,transparent),inset 0 1px #fff4;
  touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer;overscroll-behavior:contain;
 }
 .screen #toast[data-note]{--note-paper:var(--s-fill2,var(--s-bg));--note-ink:var(--s-ink)}

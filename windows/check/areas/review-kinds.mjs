@@ -98,6 +98,43 @@ async function pressInside(t, what) {
 // 미리보기를 만들 수 있는 기기에서는 사진, 그 밖에는 이름과 열기 단추가 나온다.
 // 검토 창과 크게 보기 모두 실제 문서가 열린 뒤에만 다음 동작으로 넘어간다.
 const pageCard = '#messages .rc :is(.rc-file, .rt-page)';
+// 같은 마우스 누름을 전달하는 도중 노드를 교체한다. 대화가 새로 그려져도
+// 클릭은 한 번만 일어나고, 다른 자료라면 한 번도 일어나지 않아야 한다.
+async function redrawOnPress(t, other) {
+  const row = t.find(pageCard).first();
+  await row.hover();
+  await row.evaluate((el, other) => {
+    const events = new AbortController();
+    const probe = window.fileTapTest = { events, replaced: false, clicks: 0 };
+    const match = 'button.rc-file[data-preview-src],button.rt-page[data-preview-src]';
+    const root = el.getRootNode();
+    // 결과가 도착하며 그리기 직전에 버튼이 바뀌어도, 실제로 누른 버튼에 적용한다.
+    root.addEventListener('pointerdown', e => {
+      const b = e.target.closest(match);
+      if (!b || !b.closest('#messages .rc')) return;
+      const next = b.cloneNode(true);
+      next.onclick = b.onclick;
+      if (other) next.dataset.previewSrc += '?other=1';
+      probe.replaced = true;
+      b.replaceWith(next);
+    }, { capture: true, once: true, signal: events.signal });
+    window.addEventListener('click', e => {
+      if (e.composedPath().some(n => n.matches?.(match))) probe.clicks++;
+    }, { capture: true, signal: events.signal });
+  }, other);
+  // 실제 클릭을 한 번에 보내 원격 실행 도중 길게 누른 것으로 바뀌지 않게 한다.
+  try {
+    await row.click();
+    await t.page.waitForTimeout(260);
+    const tap = await t.page.evaluate(() => {
+      const { replaced, clicks } = window.fileTapTest;
+      return { replaced, clicks };
+    });
+    if (!tap.replaced || tap.clicks !== (other ? 0 : 1)) throw Error(`결과 단추 다시 그리기 ${JSON.stringify(tap)}`);
+  } finally {
+    await t.page.evaluate(() => { window.fileTapTest.events.abort(); delete window.fileTapTest; });
+  }
+}
 async function openedPage(t) {
   const panel = '#output iframe', large = '.vw.on iframe';
   await t.sees(`${panel}, ${large}`);
@@ -143,36 +180,20 @@ async function page(t, line) {
     await openedPage(t);
   });
   await t.check('결과 카드의 파일을 누르는 사이 카드가 새로 그려져도: 헛눌리지 않고 결과가 열림', async () => {
-    const row = pageCard;
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
-    await t.gone('#output iframe');
-    await t.find(row).first().evaluate(e => e.addEventListener('pointerdown', () => {
-      const next = e.cloneNode(true);
-      next.onclick = e.onclick;   // 그림 단추도 다시 그렸을 때처럼 원래의 여는 동작을 갖는다
-      e.replaceWith(next);
-    }));   // 밖에서 시키면 느린 기계에서는 오가는 사이 길게 누른 것이 된다
-    await t.find(row).first().hover();
-    await t.page.mouse.down();
-    await t.page.mouse.up();
+    await t.gone('#output iframe, .vw.on iframe');
+    await redrawOnPress(t, false);
     await openedPage(t);
   });
   await t.check('눌렀다가 뗄 때 같은 자리에 다른 파일이 오면 열지 않음', async () => {
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
-    await t.gone('#output iframe');
-    const row = t.find(pageCard).first();
-    await row.evaluate(e => e.addEventListener('pointerdown', () => {
-      const next = e.cloneNode(true);
-      next.dataset.previewSrc += '?other=1';
-      next.onclick = e.onclick;
-      e.replaceWith(next);
-    }));
-    await row.hover();
-    await t.page.mouse.down();
-    await t.page.mouse.up();
-    await t.page.waitForTimeout(260);
-    await t.gone('#output iframe');
+    await t.gone('#output iframe, .vw.on iframe');
+    await redrawOnPress(t, true);
+    await t.gone('#output iframe, .vw.on iframe');
     await t.sees('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }) + '[aria-pressed=true]');
   });
+  // 앞의 미리보기가 실패해도 남은 자료 점검을 가리지 않게 한다.
+  if (await t.count('.vw.on .vw-x')) await t.press('.vw.on .vw-x');
   await t.check('위치 표시: Esc 로 그만둠', async () => {
     const on = () => t.attr(FOOT + does('locate'), 'aria-pressed');
     await open(t, line);

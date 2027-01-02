@@ -35,6 +35,15 @@ svg{stroke-width:1.5}
 .branch{margin-bottom:8px}.folder,.pj{height:34px}.folder{padding:0 3px 0 0}.folder .icon{order:1}.pj{padding:0 4px 0 12px}.pj b{font-weight:640;color:var(--ink)}.pj .state{color:var(--mute);gap:5px;font-size:12px}.pj .state svg{width:12px;height:12px}.pj .truncate{margin-right:auto}
 .leaf{min-height:32px;height:32px;padding:0 10px 0 12px;gap:9px;font-size:13px;font-weight:500}.leaf small{font-size:12px;font-weight:400}.small .leaf{min-height:30px;height:30px}
 .leaves{display:grid;gap:1px;padding-top:1px}.leaf{color:var(--mute)}.leaf:not(.is-done){color:var(--text)}.leaf.chosen{color:var(--ink)}.leaf .state{width:14px;margin-left:-2px}
+.leaves>.pjr{position:relative;display:flex;gap:6px;align-items:center;margin:0 0 7px 17px;padding-left:17px;color:var(--mute)}
+.leaves>.pjr::before{content:"";position:absolute;left:0;top:-5px;width:12px;height:27px;border:solid #adadad;border-width:0 0 1px 1px;border-radius:0 0 0 9px}
+:host([data-theme=dark]) .leaves>.pjr::before{border-color:#5c5c5c}
+.leaves>.pjr button{display:grid;place-items:center;position:relative;width:66px;height:44px;padding:0;background:var(--paper);border-radius:9px;overflow:hidden}
+.leaves>.pjr button::after{content:"";position:absolute;inset:0;border:1px solid var(--edge);border-radius:inherit;pointer-events:none}
+.leaves>.pjr img{position:absolute;inset:0;width:100%;height:100%;background:var(--paper);object-fit:cover;border-radius:inherit}
+.leaves>.pjr button,.leaves>.pjr img,.leaves>.pjr button::after{corner-shape:var(--pl-curve,squircle)}
+.leaves>.pjr button:hover::after{border-color:var(--mute)}
+.leaves>.pjr small{font-size:12px;font-variant-numeric:tabular-nums}
 /* 열 줄 밑은 펼치기. 접힌 줄에 볼 것이 있으면 접힌 프로젝트처럼 수를 함께 적는다 */
 .leaf.more,.leaf.more:not(.is-done){color:var(--mute)}.leaf.more:hover{color:var(--text)}.leaf.more .state{width:auto;margin:0;gap:5px;font-size:12px}.leaf.more>svg{width:14px;height:14px;margin-right:-1px}.leaf.more[aria-expanded=true]>svg{transform:rotate(180deg)}
 /* 굵은 이름은 내 차례만 */
@@ -100,7 +109,7 @@ svg{stroke-width:1.5}
 #side-tabs{gap:4px;padding-inline:8px}#side-tabs .tab{padding-inline:12px}#side-tabs small{color:var(--faint);font-weight:500;margin-left:-2px}#side-body{flex:1;overflow:auto;padding:8px 8px 20px}#side-body .tc{padding:8px 11px 11px}
 #side-body h3{margin:14px 12px 6px;font-size:12px;font-weight:500;color:var(--faint)}
 .got{width:100%;min-height:54px;padding:6px 12px;gap:12px;justify-content:flex-start;border-radius:8px}.got b{font-weight:500}.got .muted{font-size:13px}.got small{align-self:flex-start;margin-top:3px}
-.past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px;border-radius:18px}
+.past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px}
 .compact #home-side{width:300px}.compact .flow .where{display:none}
 @media(max-height:780px){#home-spot{--size:200px}.flow{height:50px}#home-flow{--gap:46px}}
 .got .where{width:110px;flex:none;color:var(--faint);font-size:13px}.sheet .got small,#matches .got small{width:64px;text-align:right;align-self:center;margin:0}

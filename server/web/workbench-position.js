@@ -75,14 +75,14 @@ const wbView=(()=>{
     const filter=JSON.stringify([WB.query,WB.filter,WB.sort,WB.direction,WB.project]);
     const reset=filter!==lastFilter;
     if(reset){mark=null;lastFilter=filter}
-    const parts=[WB.items,WB.failed,filter,Array.from(WB.pins).join(','),new Date().toDateString(),Array.from(WB.folded||[]).join('|')];
+    const parts=[WB.items,WB.failed,filter,Array.from(WB.pins).join(','),new Date().toDateString(),Array.from(WB.folded||[]).join('|'),D.done];
     const changed=mounted||parts.some((x,i)=>lastParts[i]!==x);
     if(changed){
       const active=SR.activeElement, btn=desk.contains(active)&&active?.dataset;
       const {controls,rows}=wbRows();
       if(!mounted&&!reset&&lastParts[0]!==WB.items)capture();
       if(controls!==lastControls)$('#wb-tools',desk).innerHTML=controls;
-      if(rows!==lastRows){wbCloseSlide();box.innerHTML=rows}
+      if(rows!==lastRows){wbCloseSlide();box.innerHTML=rows;pjLoadShots(box)}
       lastControls=controls;lastRows=rows;lastParts=parts;
       if(reset)box.scrollTop=0;
       if(btn?.act&&!active.isConnected&&!SR.activeElement){

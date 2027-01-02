@@ -223,17 +223,24 @@ function Tray-Icon([switch]$Bare) {
 function Tray-Says { (Tray-Icon).name -replace '^plop plop', 'plop' }
 # 숨은 그림들이 같은 창을 공유한다. 마우스가 옮겨가는 동안 순서가 바뀌어도 다른 앱을 누르지 않는다.
 function Test-PlopTrayHit($icon, [int]$x, [int]$y) {
-    $part = $UI::FromPoint([System.Windows.Point]::new($x, $y))
-    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
-    for ($i = 0; $null -ne $part -and $i -lt 6; $i++) {
-        $item = $part.Current
-        if ($item.AutomationId -eq 'NotifyItemIcon') {
-            return ($item.Name -like 'plop*' -and $item.BoundingRectangle.Contains($x, $y) -and
-                $icon.part.Current.BoundingRectangle.Contains($x, $y) -and [Win]::At($x, $y) -eq $icon.bar)
-        }
-        $part = $walker.GetParent($part)
+    # Windows 11에서 FromPoint는 그림 대신 펼친 창 전체를 돌려줄 수 있다.
+    # 마우스를 옮긴 뒤 모든 그림을 다시 읽고 이 자리를 차지하는 그림 하나를 확인한다.
+    if ([Win]::At($x, $y) -ne $icon.bar) { return $false }
+    $mark = [System.Windows.Automation.PropertyCondition]::new($UI::AutomationIdProperty, 'NotifyItemIcon')
+    $items = $UI::FromHandle($icon.bar).FindAll($Tree::Descendants, $mark)
+    $hit = $null
+    foreach ($part in $items) {
+        $rect = $part.Current.BoundingRectangle
+        if ($rect.IsEmpty -or $rect.Width -le 0 -or $rect.Height -le 0) { continue }
+        if ($x -lt $rect.Left -or $x -ge $rect.Right -or $y -lt $rect.Top -or $y -ge $rect.Bottom) { continue }
+        if ($null -ne $hit -or $part.Current.Name -notlike 'plop*') { return $false }
+        $hit = $part
     }
-    return $false
+    if ($null -eq $hit) { return $false }
+    $r = $hit.Current.BoundingRectangle
+    return (-not $r.IsEmpty -and $hit.Current.Name -like 'plop*' -and
+        [int]($r.X + $r.Width / 2) -eq $x -and [int]($r.Y + $r.Height / 2) -eq $y -and
+        [Win]::At($x, $y) -eq $icon.bar -and [Win]::CursorAt($x, $y))
 }
 function Press-Tray([switch]$Right) {
     foreach ($try in 1..3) {

@@ -59,6 +59,7 @@ const state = {worker:'idle', jobs:[], asks:[], done:[], msgs:[], talk, mine:[],
         await page.waitForFunction(() => {
           const els = [...document.querySelectorAll('#tkLog > [data-id]')];
           return els.length === 4 && els.every(el => {
+            if (el.classList.contains("tk-me")) return getComputedStyle(el).borderBottomRightRadius === "5px";
             const expected = Math.min(24, .36 * Math.min(el.offsetWidth, el.offsetHeight));
             return Math.abs(parseFloat(getComputedStyle(el).getPropertyValue('--plop-corner')) - expected) < .25;
           });
@@ -66,14 +67,18 @@ const state = {worker:'idle', jobs:[], asks:[], done:[], msgs:[], talk, mine:[],
         const rows = await page.locator('#tkLog > [data-id]').evaluateAll(els => els.map(el => {
           const c = getComputedStyle(el);
           return {sent:el.classList.contains('tk-me'), x:c.paddingLeft, y:c.paddingTop,
-            r:c.borderTopLeftRadius, br:c.borderBottomRightRadius, gap:el.offsetTop-(el.previousElementSibling?.offsetTop||0)-(el.previousElementSibling?.offsetHeight||0),
+            r:c.borderTopLeftRadius, br:c.borderBottomRightRadius, other:[c.borderTopRightRadius,c.borderBottomLeftRadius], gap:el.offsetTop-(el.previousElementSibling?.offsetTop||0)-(el.previousElementSibling?.offsetHeight||0),
             overflow:el.scrollWidth - el.clientWidth, height:el.offsetHeight};
         }));
         assert.deepEqual(rows.map(r=>r.sent),[true,false,true,false]);
         for (const [i,b] of rows.entries()) {
           assert.equal(b.x, b.sent?'22px':'18px');
           assert.equal(b.y, b.sent?'15px':'12px');
-          if (b.sent) assert.equal(b.r,b.br);
+          if (b.sent) {
+            assert.equal(b.r,width<=600?'22px':'18px');
+            assert.deepEqual(b.other,[b.r,b.r]);
+            assert.equal(b.br,'5px');
+          } else assert.notEqual(b.br,'5px');
           if (i) assert(b.gap >= 26,JSON.stringify(rows));
           assert(b.height < 175 && b.overflow < 2,JSON.stringify(rows));
         }

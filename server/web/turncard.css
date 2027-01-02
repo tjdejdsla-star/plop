@@ -187,8 +187,17 @@
 }
 /* 시안 보기와 답하는 곳을 한 덩이로 둔다. 옆 창의 폭이 달라져도 이 자리의 폭이 기준이다. */
 .tc:has(>.tc-drafts){container:draft/inline-size}
+/* 한 번만 둥글게 자르고, 선택선은 안으로 그린다. */
+:root,:host{--pl-card:var(--plop-large,20px);--pl-curve:var(--plop-box-curve,squircle)}
+@media(max-width:600px){:root,:host{--pl-card:var(--plop-large,24px)}}
+.tc .tc-q:has(.tc-scope){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tc .tc-q:has(.tc-scope)>h4{flex:1 1 auto;max-width:100%}
+.tc .tc-scope{display:inline-flex;justify-self:end;align-self:center;gap:0;padding:3px;border-radius:999px;background:var(--tc-well);flex:none}
+.tc .tc-scope button{display:inline-flex;gap:6px;padding:0 12px;min-height:28px;border-radius:999px;background:none;color:var(--tc-mute);font-size:13px;white-space:nowrap}
+.tc .tc-scope button[aria-pressed=true]{background:var(--paper,var(--bg));color:var(--ink);font-weight:640}
+.tc .tc-scope svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tc .tc-drafts .tc-opt>[role=radio]{
-  height:100%;padding:0;border-radius:20px;gap:0;position:relative;isolation:isolate;
+  height:100%;padding:0;border-radius:var(--pl-card);gap:0;position:relative;isolation:isolate;box-shadow:none;
   background:color-mix(in srgb,var(--ink) 5%,transparent);
   backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%)}
 .tc .tc-drafts .tc-opt>[role=radio]:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
@@ -198,7 +207,7 @@
 .tc .tc-drafts .tc-opt b .tc-number{font-weight:500;flex:none;color:var(--tc-mute)}
 .tc .tc-drafts .tc-opt b::after{
   content:"";display:grid;place-items:center;box-sizing:border-box;flex:none;width:21px;height:21px;
-  margin-left:auto;border-radius:50%;border:1.25px solid color-mix(in srgb,var(--tc-text) 28%,transparent)}
+  order:-1;margin-right:5px;border-radius:50%;border:1.25px solid color-mix(in srgb,var(--tc-text) 32%,transparent)}
 .tc .tc-drafts .tc-opt [aria-checked=true] b::after{
   content:"✓";font:600 13px/1 system-ui;color:var(--tc-on);background:var(--ink);border:0}
 .tc.tc-renewing .tc-drafts .tc-opt b::after{visibility:hidden}
@@ -206,19 +215,43 @@
 @media(prefers-reduced-transparency:reduce){.tc .tc-drafts .tc-opt>[role=radio]{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--tc-soft)}}
 .tc-drafts [role=radiogroup]{align-items:stretch}
 .tc:has(.tc-drafts) .tc-x{margin-right:0}
-.tc-drafts .tc-pic{height:auto;width:100%;aspect-ratio:1.6;background:var(--photo-rim,none) var(--photo-edge,var(--tc-well));padding:0;margin:0;border-radius:0;overflow:hidden;position:relative}
+.tc-drafts .tc-opt{--draft-ratio:1.6}
+.tc-drafts .tc-pic{height:auto;width:100%;aspect-ratio:var(--draft-ratio);background:var(--photo-rim,none) var(--photo-edge,var(--tc-well));padding:0;margin:0;border-radius:0;overflow:hidden;position:relative}
 .tc-drafts .tc-pic :is(img,canvas){position:absolute;inset:0;object-position:center;object-fit:contain}
 .tc-drafts .tc-pic img:has(+canvas){display:none}
+/* 핵심 화면은 원본의 비율을 지킨다. 모자란 폭만 끝 색으로 잇고 바깥 카드가 한 번 자른다. */
+.tc .tc-drafts .tc-pic img[data-draft-screen]{width:100%;height:100%;max-width:100%;max-height:100%;inset:0;border-radius:0;object-fit:contain}
+.tc .tc-drafts .tc-opt b{min-width:0;overflow-wrap:anywhere;align-items:flex-start}
+.tc .tc-drafts .tc-opt [role=radio]>span:last-child{display:flex;flex-direction:column;box-sizing:border-box;padding:13.5px 56px 12px 14px;min-height:48px}
+@supports(corner-shape:squircle){
+  .tc,.tc .tc-drafts .tc-opt>[role=radio],.tc .tc-drafts .tc-opt>[role=radio]::after,
+  #composer{corner-shape:var(--pl-curve)}
+}
+@media(pointer:coarse),(max-width:599px){
+  .tc .tc-scope button{min-height:38px}
+}
 .tc-drafts .tc-pic canvas{display:block;width:100%;height:100%}
-.tc-drafts .tc-opt [role=radio]>span:last-child{padding:8px 15px 10px}
+.tc .tc-drafts .tc-opt [role=radio] b+span{padding-left:31px}
+.tc .tc-drafts .tc-opt .tc-bookmark{
+  position:absolute;right:5px;bottom:2px;z-index:3;width:44px;height:44px;min-height:44px;
+  display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--glass-text,var(--tc-text))}
+/* 위쪽 마진의 백분율은 카드 폭 기준이다. 설명 줄 수와 무관하게 그림 바로 아래 첫 제목과 맞춘다. */
+.tc .tc-drafts .tc-opt:has(.tc-pic) .tc-bookmark{top:2px;bottom:auto;margin-top:calc(100% / var(--draft-ratio))}
+.tc .tc-drafts .tc-opt .tc-bookmark svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;fill:none}
+.tc .tc-drafts .tc-opt .tc-bookmark[aria-pressed=true]{color:var(--glass-ink,var(--ink))}
+.tc .tc-drafts .tc-opt .tc-bookmark[aria-pressed=true] svg{fill:currentColor}
+.tc .tc-drafts .tc-opt .tc-bookmark:focus-visible{outline:2px solid currentColor;outline-offset:-6px}
+@media(hover:hover){.tc .tc-drafts .tc-opt .tc-bookmark:hover:not(:disabled){
+  background:radial-gradient(circle closest-side,color-mix(in srgb,currentColor 9%,transparent) 72%,transparent 76%)}}
+
 .tc-drafts .tc-opt b{font-size:14px;line-height:20px;min-height:20px;letter-spacing:-.01em}
 .tc-drafts .tc-opt b+span{margin-top:3px;font-size:13px;line-height:18px;color:var(--tc-mute);letter-spacing:-.01em}
 .tc-draft-actions,.tc-draft-extras{display:flex;align-items:center;gap:8px}
-.tc-draft-actions{justify-content:space-between;flex-wrap:wrap;margin-top:16px}
-.tc-draft-extras{margin-left:-8px}
+.tc-draft-actions{justify-content:flex-end;flex-wrap:wrap;margin-top:16px;column-gap:16px}
+.tc-draft-extras{margin:0}
 .tc .tc-draft-extras button{gap:6px;color:var(--tc-mute);font-size:13px;font-weight:500}
 .tc-draft-extras svg{width:16px;height:16px}
-.tc .tc-draft-actions .tc-acts{margin:0 0 0 auto;grid-auto-columns:minmax(104px,auto)}
+.tc .tc-draft-actions .tc-acts{margin:0;grid-auto-columns:minmax(104px,auto)}
 .tc-editing>.tc-draft-actions,.tc-editor+:is(#composer,#beside-dock,.comp){display:none!important}
 .tc-renewing .tc-drafts [role=radio]{cursor:default}
 .tc-renewing .tc-opt [role=radio]:hover:not(:disabled){background:none}
@@ -245,30 +278,57 @@
  .tc-editor textarea{min-height:24px;max-height:72px}
 }
 .rc-all[data-rc=draft-details][aria-expanded=true] svg{transform:rotate(180deg)}
-@container picks (440px <= width < 620px){
-  .tc-drafts:not(.many) [role=radiogroup]{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
-  .tc-drafts:not(.many) .tc-opt{flex:0 0 min(73%,320px);scroll-snap-align:center}
-}
-.tc-drafts.many [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
-.tc-drafts.many .tc-opt{flex:0 0 min(86%,280px);scroll-snap-align:center}
+/* 같은 대화 안에서도 실제로 쓸 수 있는 너비와 장수에 따라 펼치거나 넘긴다. */
+.tc-drafts .tc-strip{display:none}
+.tc .tc-drafts [role=radiogroup]{box-sizing:border-box}
+.tc .tc-drafts.many [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+.tc .tc-drafts.many .tc-opt{flex:0 0 min(85%,360px);scroll-snap-align:center;scroll-snap-stop:always}
+.tc .tc-drafts.many .tc-strip{display:flex}
 @container draft (width < 524px){
   .tc .tc-draft-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
   .tc .tc-draft-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
   .tc .tc-draft-actions .tc-acts{grid-auto-columns:minmax(0,1fr);margin:0;justify-content:stretch}
   .tc .tc-draft-actions button{padding-inline:6px;min-height:44px}
 }
-@container picks (width < 440px){
-  .tc-drafts [role=radiogroup]{display:flex;padding:2px;margin:0;box-sizing:border-box;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding:2px;scrollbar-width:none}
-  .tc-drafts .tc-opt,.tc-drafts.many .tc-opt{flex:0 0 87%;scroll-snap-align:center;scroll-snap-stop:always}
-  .tc-drafts .tc-pic{max-height:330px}
-  .tc .tc-drafts .tc-opt>[role=radio]{border-radius:24px}
+@container draft (width < 310px){
+  .tc .tc-draft-actions .tc-acts button{font-size:14px;letter-spacing:-.025em;padding-inline:3px}
 }
-
-.tc-drafts .tc-opt>[role=radio]::after{content:"";position:absolute;inset:0;border:1px solid var(--line);border-radius:inherit;pointer-events:none}
-.tc .tc-drafts [role=radiogroup]{padding:5px;scroll-padding:5px}
+@container picks (width < 560px){
+  .tc .tc-drafts[data-count="2"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .tc .tc-drafts[data-count="2"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="2"] .tc-strip{display:flex}
+}
+@container picks (width < 648px){
+  .tc .tc-drafts[data-count="3"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .tc .tc-drafts[data-count="3"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="3"] .tc-strip{display:flex}
+}
+@container picks (width < 864px){
+  .tc .tc-drafts[data-count="4"] [role=radiogroup]{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .tc .tc-drafts[data-count="4"] .tc-opt{flex:0 0 min(85%,410px);scroll-snap-align:center;scroll-snap-stop:always}
+  .tc .tc-drafts[data-count="4"] .tc-strip{display:flex}
+}
+@container picks (560px <= width < 620px){.tc .tc-drafts.duo [role=radiogroup]{display:grid;overflow:visible}}
+.tc .tc-strip{align-items:center;justify-content:safe center;gap:4px;width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin-top:4px}
+.tc .tc-strip button{position:relative;flex:none;display:grid;place-items:center;border:0;background:none;width:52px;min-height:44px;padding:0;color:var(--ink)}
+.tc .tc-strip button img{display:block;border-radius:8px;object-fit:contain;width:44px;height:28px;opacity:.65}
+.tc .tc-strip button[aria-current=true] img{opacity:1}
+.tc .tc-strip button[aria-current=true]::after{content:"";position:absolute;inset:5px 1px;border-radius:11px;border:1.5px solid currentColor;pointer-events:none}
+.tc .tc-strip button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:14px}
+.tc .tc-record{display:flex;align-items:center;gap:13px;max-width:100%;box-sizing:border-box;width:fit-content;margin-left:auto;padding:10px 18px 10px 10px;background:var(--tc-soft);border-radius:var(--pl-card);color:var(--ink);text-align:left}
+.tc .tc-record img:not([hidden]){display:block;width:88px;height:55px;border-radius:13px;object-fit:contain;flex:none}
+.tc .tc-record :is(b,small){line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.tc .tc-record b{display:block;font-size:16px;font-weight:620}
+.tc .tc-record small{display:flex;align-items:center;gap:4px;margin-bottom:2px;font-size:13px;font-weight:500;color:var(--tc-mute)}
+.tc .tc-record small svg{width:13px;height:13px;stroke-width:2}
+.tc .tc-record>div:first-child{padding-left:6px}
+@supports(corner-shape:squircle){.tc .tc-record,.tc .tc-record img,.tc .tc-strip button::after,.tc .tc-strip img{corner-shape:var(--pl-curve)}}
+.tc-drafts .tc-opt>[role=radio]::after{content:"";position:absolute;inset:0;border:1px solid var(--tc-edge);border-radius:inherit;pointer-events:none;z-index:2}
+.tc .tc-drafts [role=radiogroup]{margin-inline:-2px;padding:2px;scroll-padding:2px}
 .tc .tc-drafts .tc-opt>[role=radio][aria-checked=true],
 .tc .tc-drafts .tc-opt>[role=radio][aria-checked=true]:hover:not(:disabled){
-  box-shadow:0 0 0 2px var(--tc-on),0 0 0 4px var(--ink)}
+  box-shadow:none}
+.tc .tc-drafts .tc-opt>[aria-checked=true]::after{border:2px solid var(--ink)}
 .tc .tc-drafts .tc-opt>[role=radio]:focus-visible{outline-offset:-5px}
 .tc:not(.tc-renewing) .tc-drafts [role=radio]:active:not(:disabled)::after{background:#16161617}
 @media(prefers-reduced-motion:no-preference){

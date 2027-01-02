@@ -96,11 +96,15 @@ pub fn picked(s: &Store, jobs: &[&Row]) -> Vec<Value> {
     let keys: Vec<String> = jobs.iter().map(|j| format!("drafts:{}", j.i("id"))).collect();
     let recs = kv_many(s, &keys);
     let one = |j: &&Row| {
-        let drafts::Chosen { name, at, what } = drafts::chosen(recs.get(&format!("drafts:{}", j.i("id")))?)?;
+        let data = recs.get(&format!("drafts:{}", j.i("id")))?;
+        let drafts::Chosen { name, at, what } = drafts::chosen(data)?;
         let mut it = row("ask", at, j);
         (it["id"], it["kind"], it["what"]) = (json!(0), json!(drafts::PICK_TITLE), json!(what));
         (it["state"], it["note"], it["pick"]) = (json!("answered"), json!(""), json!(name));
         it["chose"] = json!(true);
+        if let Some(card) = drafts::choice_card(j.i("id"), data) {
+            it["draft_choice"] = card;
+        }
         Some(it)
     };
     jobs.iter().filter_map(one).collect()

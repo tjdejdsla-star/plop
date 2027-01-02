@@ -131,6 +131,7 @@ function wbRows(){
       </button>
       <button type="button" class="wb-slide" data-act="wbPin" data-id="${t.id}" hidden${WB.pins.has(+t.id)?' disabled':''}>${t.pinned?'고정 해제':'고정'}</button>
       <button class="wb-actions" data-act="wbActions" data-id="${t.id}" aria-label="${esc(t.title)} 동작" aria-haspopup="menu">${ic('more')}</button>
+      ${pjBenchShots(t)}
     </div>`;
   }).join('');
   return {controls:`${WB.project==null?'':`<button class="wb-proj" data-act="wbProject" aria-label="${esc(PN(WB.project))}만 보는 중. 모두 보기">${ic('deskFolder')}${esc(PN(WB.project))}${ic('x')}</button>`}

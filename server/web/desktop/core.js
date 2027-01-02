@@ -90,7 +90,7 @@ function morph(live,next){
   // 같은 그림의 여백과 글자색도 같이 보존한다. 답장 칸을 열어도 img의 load는 다시 오지 않는다.
   if(n.classList.contains('tc-opt')&&old.classList.contains('tc-opt')){
     const from=old.querySelector('.tc-pic img'),to=n.querySelector('.tc-pic img');
-    if(from&&to&&from.isEqualNode(to)){
+    if(from&&to&&from.getAttribute('src')===to.getAttribute('src')){
       for(const k of ['md-light','has-strip','strip-light'])if(old.classList.contains(k))n.classList.add(k);
       for(const k of ['--photo-edge','--photo-rim','--picture-strip']){
         const value=old.style.getPropertyValue(k);

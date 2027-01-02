@@ -1,23 +1,40 @@
-/* 플롭 디자인 언어 §2. 반지름은 각 면의 크기대로, 곡선은 보낸 말풍선과 같이.
-   원형 전송·닫기, 물방울, 상태 점, 회전 표시, 번호와 스위치는 원을 유지한다.
-   corner-shape를 모르는 브라우저에는 기존 border-radius가 그대로 남는다. */
-:is(
-  /* 대화와 작성칸. 작업 줄과 맞닿는 모서리의 반지름은 그대로 0이다. */
-  .user>div,.me,.bub,.tk-me,.th-me,.rm-me,.sh-c-me,.sy.me .tx,.dig-mine,.dig-me,.dig-re,.dg-mine,
+/* 플롭 디자인 언어 2·6절. 글자 수와 바탕색보다 누른 뒤의 동작을 따른다.
+   CSS 곡선을 지원하지 않는 브라우저도 반지름과 보낸 말의 방향은 지킨다. */
+:root,:host{
+  --plop-small:8px;
+  --plop-medium:14px;
+  --plop-large:20px;
+  --plop-speech:18px;
+  --plop-fold:5px;
+  --plop-action-curve:superellipse(1.3);
+  --plop-box-curve:squircle;
+  --plop-speech-curve:superellipse(1.5)
+}
+@media(max-width:600px){
+  :root,:host{--plop-small:12px;--plop-medium:18px;--plop-large:24px;--plop-speech:22px}
+}
+/* 보낸 말에만 오른쪽 아래 접힘이 있다. 상태 .me, .tog.bub, 답의 물 테두리는 제외한다. */
+.user>div,.past .user>div,.th .me:not(.rc-bar *),.home .bub:not(.tog),
+.tk-log>.tk-me,.tk-me,.th-me,.wd-th .th-me,.rm-me,.sh-c-me,.sy.me .tx,
+.dig-chat .dig-me,.dg .dg-mine,.dig-mine,.dig-me{
+  border-radius:var(--plop-speech) var(--plop-speech) var(--plop-fold) var(--plop-speech);
+  corner-shape:var(--plop-speech-curve)
+}
+/* 패널, 목록, 사진, 입력, 보조 동작. 붙은 면과 사진의 잘라내기 반지름은 각 부품에 둔다. */
+:where(
   #composer,.composer,.comp,.askbar,#home-say,#beside-dock,.thread-line,.thread-strip,
   .thread-strip [data-line],.thread-line [data-line],.thread-results [data-line],.line-body>[data-line],
   .line-body .rc-step [data-rc=job],.thread-latest,.turn-bar,.thread-tab,.draft-where,
-  /* 글이 있는 알약, 고르는 칸과 움직이는 선택 바탕 */
-  .primary,.soft,.mine,.home-turn,.home-quick[data-act=results],.home-start button,.tbtn,.btn,
+  /* 구획과 움직이는 선택 바탕 */
+  .home-start button,.dig-chat .dig-re,
   .pill,.pill .hl,.tab,.tog,.tog button,.tog>.hl,.seg,.seg button,.picks,.picks button,.ais button,.ais>i,
   .hint.wq-more,.tk-bar button,.tk-more,.tk-chip,.sh-pill,.sh-chip,.sh-btn,.sh-open,.sh-path button,
-  .rm button,.ask .bt button,.askstrip,.mc-act,.fold>button,.slab button,.th-sl-origin,.su-h,.wx-chip,.wb-proj,
+  .rm button,.askstrip,.fold>button,.th-sl-origin,.su-h,.wx-chip,.wb-proj,
   .dr .session-link,.dr-seg button,.dr-big,.dr-see,.dr-pk,.dr-again,.tk-lm-pp,.tk-lm-btn,
   .mm-prog,.mm-badge,.mm-tag,.md-ext,.md-big,.md-retry,.pv-draft-pick,.pv-seg,.pv-seg button,
   .rt-go a,.rt-switch,.rt-pairname,.pjf .pl,.sb-undo,.sb-undo button,.plop-sent,.toast,#toast,
-  #dialog-actions button,#composer-dialog footer button,.attachment-review footer button,
   /* 물음, 선택지, 결과와 첨부 */
-  .tc,.tc-main,.tc-no,.tc-soft,.tc-acts button,.tc-opt>[role=radio],.tc-opt em,.tc-pic,.tc-who,
+  .tc,.tc-acts button,.tc-opt>[role=radio],.tc-opt em,.tc-pic,.tc-who,
   .tc-more,.tc-all,.tc-write,.tc-stage,.tc-shots button,.tc-chose,.tc-item>code,
   .rc-file,.rc-draft-card,.rc-pics button,.rc-play video,.rc-still,.rc-go,.rc-fin>button,
   .rt-ph,.rt-map,.rt-lk,.rt-paper,.rt-it.rt-visual,.rt-th,.rt-actions,.rt-action,
@@ -40,12 +57,45 @@
   #off-info,#off-info button,#noaip button,#offp button,.spot-tip,.spot-tip button,.file-open,
   .line-note textarea,.change,.file,.dig-recycle,.marked img,.pv-cell img,.pjr .thumb,
   .md-fthumb,.md-row .th,.md-code,.md pre,.quick-folder,.sh-path,.sh-more,.sh-img,.fold-b
-),.pjr::before,#toast[data-note]:not([data-note=undo])>button::before,
+):not([hidden]),.kv dd .kvb,.pjr::before,#toast[data-note]:not([data-note=undo])>button::before,
 .wb-row::before,.wb-row::after,.row.cur::before,.wr.cur::before,.line-top [data-line]::before{
-  corner-shape:squircle
+  corner-shape:var(--plop-box-curve)
 }
-/* 긴 문구가 두 줄이 되어도 브라우저가 실제 높이의 절반으로 제한한다. */
-.tc :is(.tc-main,.tc-no,.tc-soft){border-radius:999px}
-@media(max-width:600px),(pointer:coarse){
-  .tc .as-plain .tc-opt>[role=radio]{border-radius:18px}
+
+/* 읽기, 고르기, 한 줄 입력. 스위치와 AI를 끌어 고르는 바탕은 고유 모양이다. */
+.pill,.pill .hl,.pill .tab,.tog,.tog button,.tog>.hl,.tab,.tk-chip,.sh-chip,.home .home-start button,
+.wb-proj,.pjf .pl,.dr-seg button,.mm-prog,
+.pv-draft-pick,.pv-seg,.pv-seg button,.mm-search,.search,.searchbox,#pj-search,
+#wdS .s3find,#wdS .s3i,#wdS .s3sel,#wdS .s3g,.dr .session-link,
+.th-pg .thread-results [data-line]{
+  border-radius:var(--plop-small)
+}
+/* 짧은 이름표와 한 줄 답장칸은 높이가 낮아도 실행 알약으로 보이지 않게 한다. */
+.tc .tc-opts .tc-opt em,.th-sl-origin,.mm-badge,.mm-tag,.md-ext,#wdS .acct-tag{border-radius:6px}
+.composer.sq,.app.nar.tabs .ft .comp.ln1:not(.thread-line:not(:empty)+*){border-radius:var(--plop-medium)}
+.seg,.picks{border-radius:var(--plop-small)}
+.tc .tc-scope,.tc .tc-scope button{border-radius:var(--plop-small);corner-shape:var(--plop-box-curve)}
+.tc .tc-scope button{border-radius:calc(var(--plop-small) - 3px)}
+.seg button,.picks button,#wdS .s3g>button{border-radius:calc(var(--plop-small) - 2px)}
+.tc .as-plain .tc-opt>[role=radio],#wdS .s3x,.media-menu,.ctx,.sb-menu,
+#toast.toast,.toast,.plop-sent{border-radius:var(--plop-medium)}
+.ask,.attachment-review,#composer-dialog{border-radius:var(--plop-large)}
+
+/* 실행·결정은 같은 알약. 한 줄·여러 줄 모두 실제 높이의 절반에서 멈춘다. */
+.primary,.soft,.mine,.home.hA .home-turn,.app.nrail .home-quick[data-act=results],
+.tbtn,.btn,.ask .bt button,.mc-act,.slab button,.sh-btn,.sh-open,.sh-path button,
+.dr-big,.dr-see,.dr-again,.tk-lm-btn,.mm-add-btn,.md-big,.md-retry,.rt-go a,
+.su-set .warn button,.lv-set .warn button,.lv-warn button,.sb-undo button,
+.tc :is(.tc-main,.tc-no,.tc-soft),.tc.tc-told .tc-acts :is(.tc-main,.tc-no,.tc-soft),
+.thread-line .line-acts [data-line],#wdS .s3b,#dialog-actions button,
+#composer-dialog footer button,.attachment-review footer button,
+#off-info button,#noaip button,#offp button,.spot-tip button{
+  border-radius:999px;
+  corner-shape:var(--plop-action-curve)
+}
+/* 전송, 닫기, 번호, 회전 표시와 물방울은 원이다. 선택과 독립적인 그림 위 조작도 원이다. */
+.tc .tc-opt .tc-zoom,.tc .tc-review .tc-zoom,.tc .tc-zoom,.tc .tc-x,
+.tc-opt i,.tc .tc-acts button.tc-x{
+  border-radius:50%;
+  corner-shape:round
 }

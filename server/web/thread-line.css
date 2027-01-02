@@ -74,7 +74,7 @@
  .th-pg .thread-line:has(>.line-body>.rc-step):has(>.line-acts)>.line-acts{padding-block:0}
 }
 /* 한 면을 나눠 그리므로 위아래가 같은 크기와 곡선을 쓴다. */
-#dock,.th-pg .ft{--tl-corner:20px;--tl-body:15px}
+#dock,.th-pg .ft{--tl-corner:var(--pl-card,20px);--tl-body:15px}
 .thread-line:not(:empty){display:flex;flex-direction:column;min-height:0;border:1px solid var(--edge,var(--tl-rule));border-radius:var(--tl-corner) var(--tl-corner) 0 0;background:var(--tl-bg);overflow:hidden}
 #decision:has(.thread-line:not(:empty))+#composer{border-top:0;border-radius:0 0 var(--tl-corner) var(--tl-corner)}
 #decision:has(.thread-line:not(:empty))+#composer:focus-within{box-shadow:none}
@@ -206,7 +206,7 @@
  #chat,.th-pg{--tl-action:44px}
  .line-body .rc-step .rc-top>:first-child,.line-body .rc-step [data-rc=job]{min-height:var(--tl-action);border-radius:12px}
  .line-body .rc-step .rc-top>button::after{inset:0}
- #dock,.th-pg .ft{--tl-corner:24px;--tl-body:16px}
+ #dock,.th-pg .ft{--tl-corner:var(--pl-card,24px);--tl-body:16px}
  .thread-line,.thread-results,.thread-strip{--tl-h:44px}
  .thread-strip:not(:empty){border-radius:18px}
  .thread-line [data-line],.thread-strip [data-line]{font-size:15px}
@@ -220,7 +220,7 @@
 }
 @media(max-width:640px){
  #mn .th-pg .ft :is(.thread-line,.comp.ln1){margin-inline:12px}
- .th-pg .thread-results [data-line]{min-width:44px;min-height:44px;padding-inline:10px;border-radius:22px;color:var(--ink);background:var(--tl-soft)}
+ .th-pg .thread-results [data-line]{min-width:44px;min-height:44px;padding-inline:10px;border-radius:var(--plop-small,12px);color:var(--ink);background:var(--tl-soft)}
  .th-pg .thread-results [aria-expanded=true]{background:var(--ink);color:var(--tl-bg)}
  .th-pg .thread-results .line-full{display:none}
  .th-pg .thread-results .line-compact{display:flex;align-items:center;gap:4px}

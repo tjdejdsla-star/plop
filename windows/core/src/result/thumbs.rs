@@ -1,4 +1,4 @@
-//! 결과의 작은 미리 보기(server/server.py 의 _thumb). 긴 변 600(화면을 찍은 것은 960), JPEG, 100KB 아래로 자료 폴더의 thumbs/ 에 둔다.
+//! 결과의 작은 미리 보기. 긴 변 600(화면을 찍은 것은 960). 일반 축소판은 JPEG, 비교용 화면은 투명도를 보존하는 PNG.
 //! 그림은 여기서 줄이고, 글·페이지·문서·영상의 첫 모습은 Mac 의 훑어보기가 그린다. 그것이 없는 곳에서는 화면이 그림 없이 보여 준다.
 use super::files::{self, stamp, text_of, Found};
 use super::page::escape;
@@ -36,11 +36,21 @@ pub fn can(f: &Found) -> bool {
 /// HTML을 열어야만 채워지는 표와 목록도 보이도록, 만든 쪽이 화면을 찍어 둔 경우 그 사진을 쓴다.
 /// 서버에서 HTML을 실행하지 않는다. 결과 폴더 안의 같은 파일명에 붙인 실제 그림만 허용한다.
 pub(crate) fn rendered(f: &Found) -> Option<PathBuf> {
+    beside(f, ".preview.png")
+}
+
+/// 열었을 때와 별도로, 비교할 부분만 실제 크기로 찍은 그림. 서버는 HTML을 실행하지 않는다.
+pub(crate) fn focused(f: &Found) -> Option<PathBuf> {
+    rendered(f)?;
+    beside(f, ".focus.png")
+}
+
+fn beside(f: &Found, suffix: &str) -> Option<PathBuf> {
     if f.kind != "html" {
         return None;
     }
     let mut name = f.path.as_os_str().to_os_string();
-    name.push(".preview.png");
+    name.push(suffix);
     let shot = PathBuf::from(name);
     if f.path.starts_with(conf::data()) {
         return files::fits(shot).map(|p| p.path); // 지난 판의 사본에 나란히 담아 둔 그림
@@ -86,6 +96,183 @@ pub fn of(key: &str, f: &Found) -> Option<PathBuf> {
         write_file(&out, &if page { small(near(img), PAGE) } else { small(img, SIDE) }?).ok()?;
     }
     Some(out)
+}
+
+/// 흰색으로 합성하면 둥근 모서리에 흰 선이 남으므로 핵심 영역은 투명도를 유지한다.
+/// 별도 그림이 낡거나 손상되면 호출자가 언제든 일반 미리 보기로 돌아간다.
+pub(crate) fn draft_screen(key: &str, f: &Found, focus: bool) -> Option<PathBuf> {
+    let (shot, scope) = if focus { (focused(f)?, "focus") } else { (rendered(f)?, "whole") };
+    let meta = shot.metadata().ok()?;
+    let identity = format!("{}-{:?}-{}", shot.display(), meta.modified().ok()?, meta.len());
+    let out = conf::data().join(KEPT).join(format!("{key}-{scope}-{}.png", &sha256_hex(identity.as_bytes())[..20]));
+    if !out.is_file() {
+        let image = open(&shot)?;
+        let img = if image.width().max(image.height()) > PAGE { image.thumbnail(PAGE, PAGE) } else { image };
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(img.into_rgba8()).write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+        write_file(&out, bytes.get_ref()).ok()?;
+    }
+    Some(out)
+}
+
+/// 대화에 다시 펼친 HTML 결과도 같은 부분을 더 높은 해상도로 보여 준다.
+/// 별도 촬영본이 없는 긴 화면은 목록과 같은 영역을 찾는다. 원본을 여는 주소는 바꾸지 않는다.
+pub(crate) fn result_screen(key: &str, f: &Found) -> Option<PathBuf> {
+    if let Some(path) = draft_screen(key, f, true) {
+        return Some(path);
+    }
+    let src = rendered(f)?;
+    let meta = src.metadata().ok()?;
+    let id = format!("{}-{:?}-{}", src.display(), meta.modified().ok()?, meta.len());
+    let out = conf::data().join(KEPT).join(format!("{key}-detail1-{}.png", &sha256_hex(id.as_bytes())[..20]));
+    if !out.is_file() {
+        let pic = open(&src)?;
+        let pic = if pic.width().max(pic.height()) > PAGE { pic.thumbnail(PAGE, PAGE) } else { pic };
+        let pic = if pic.height() > pic.width() {
+            let (x, y, w, h) = strip_area(&pic);
+            pic.crop_imm(x, y, w, h)
+        } else {
+            pic
+        };
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        pic.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+        write_file(&out, bytes.get_ref()).ok()?;
+    }
+    Some(out)
+}
+
+/// 제목 아래 실선에 붙는 66×44 그림 전용. 큰 미리 보기나 원본의 주소와 크기는 바꾸지 않는다.
+/// 먼저 사람이 지정한 그림, 다음은 저장된 첫 화면, 끝으로 기존 썸네일을 쓴다.
+pub(crate) fn strip(key: &str, f: &Found) -> Option<PathBuf> {
+    let render = |src: &Path, fixed: bool| -> Option<PathBuf> {
+        let meta = src.metadata().ok()?;
+        let id = format!("{}-{:?}-{}-{fixed}", src.display(), meta.modified().ok()?, meta.len());
+        let out = conf::data().join(KEPT).join(format!("{key}-strip2-{}.png", &sha256_hex(id.as_bytes())[..20]));
+        if !out.is_file() {
+            let pic = open(src)?;
+            let pic = if pic.width().max(pic.height()) > PAGE { pic.thumbnail(PAGE, PAGE) } else { pic };
+            let tile = strip_tile(pic, fixed)?;
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            tile.write_to(&mut bytes, image::ImageFormat::Png).ok()?;
+            write_file(&out, bytes.get_ref()).ok()?;
+        }
+        Some(out)
+    };
+    focused(f)
+        .and_then(|p| render(&p, true))
+        .or_else(|| rendered(f).and_then(|p| render(&p, false)))
+        .or_else(|| (f.kind == "image").then(|| render(&f.path, false)).flatten())
+        .or_else(|| render(&of(key, f)?, false))
+}
+
+/// 3배 크기의 한 장을 만든다. 이미 잘라 둔 시안과 가로세로 비가 비슷하면 글자를 자르지 않고 끝 색만 잇는다.
+fn strip_tile(img: DynamicImage, fixed: bool) -> Option<DynamicImage> {
+    let (w, h) = (img.width(), img.height());
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let (x, y, width, height) = if fixed { (0, 0, w, h) } else { strip_area(&img) };
+    let view = img.crop_imm(x, y, width, height);
+    let fit = view.resize(198, 132, image::imageops::FilterType::Lanczos3).to_rgba8();
+    let (w, h) = fit.dimensions();
+    if w == 0 || h == 0 || fit.pixels().all(|p| p[3] == 0) {
+        return None;
+    }
+    let dx = (198 - w) / 2;
+    let dy = (132 - h) / 2;
+    // 세로 포스터나 긴 띠를 끝 픽셀로 길게 늘리지 않는다. 여백에서만 같은 그림을 흐리게 잇는다.
+    if fixed && (dx > 14 || dy > 10) {
+        let mut behind = view.resize_to_fill(198, 132, image::imageops::FilterType::Triangle).blur(10.0).to_rgba8();
+        image::imageops::replace(&mut behind, &fit, dx.into(), dy.into());
+        return Some(DynamicImage::ImageRgba8(behind));
+    }
+    Some(DynamicImage::ImageRgba8(image::RgbaImage::from_fn(198, 132, |x, y| *fit.get_pixel(x.saturating_sub(dx).min(w - 1), y.saturating_sub(dy).min(h - 1)))))
+}
+
+/// 예전 페이지는 쪽 머리와 아래 설명 사이에 있는 그림을 찾는다.
+/// 양옆 바탕이 비슷하면서 넓게 색이 이어지는 줄을 한데 묶는다. 긴 문서는 첫 내용부터, 일반 사진은 가운데부터 본다.
+fn strip_area(img: &DynamicImage) -> (u32, u32, u32, u32) {
+    let (w, h) = (img.width(), img.height());
+    if w < 8 || h < 8 {
+        return (0, 0, w, h);
+    }
+    let sample = on_white(&img.thumbnail(180, 270));
+    let (sx, sy) = sample.dimensions();
+    if sx < 6 || sy < 6 {
+        return (0, 0, w, h);
+    }
+    let diff = |p: Rgb<u8>, q: Rgb<u8>| p.0.into_iter().zip(q.0).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
+    let mut flat = 0;
+    let mut best = (0u32, 0, 0, 0, 0);
+    let mut run = (0u32, sx, 0, 0, 0);
+    let mut first = None;
+    let mut min_x = sx;
+    let mut max_x = 0;
+    for y in 0..sy {
+        let ground = *sample.get_pixel(0, y);
+        if diff(ground, *sample.get_pixel(sx - 1, y)) > 26 {
+            continue;
+        }
+        flat += 1;
+        let (mut count, mut left, mut right, mut color) = (0, sx, 0, 0);
+        for x in 1..sx - 1 {
+            let pix = *sample.get_pixel(x, y);
+            if diff(pix, ground) <= 22 {
+                continue;
+            }
+            count += 1;
+            left = left.min(x);
+            right = x + 1;
+            if pix.0.iter().max().unwrap() - pix.0.iter().min().unwrap() > 38 {
+                color += 1;
+            }
+        }
+        if count * 20 >= sx {
+            if first.is_none() {
+                first = Some(y);
+            }
+            min_x = min_x.min(left);
+            max_x = max_x.max(right);
+        }
+        if count * 3 < sx && color * 6 < sx {
+            continue;
+        }
+        if run.0 == 0 || y > run.4 + 3 {
+            run = (0, sx, 0, y, 0);
+        }
+        run = (run.0 + count + color * 2, run.1.min(left), run.2.max(right), run.3, y + 1);
+        if run.0 > best.0 && (run.4 - run.3) * 7 >= sx {
+            best = run;
+        }
+    }
+    let document = flat * 3 > sy * 2 && max_x > min_x;
+    let mut box_w = w;
+    let mut mid_x = w / 2;
+    let mut mid_y = h / 2;
+    let mut top = None;
+    if document {
+        let (l, r) = if best.0 > 0 { (best.1, best.2) } else { (min_x, max_x) };
+        let left = l * w / sx;
+        let right = r * w / sx;
+        box_w = (right - left + if best.0 > 0 { 0 } else { w / 30 }).max(w / 2).min(w);
+        mid_x = (left + right) / 2;
+        if best.0 > 0 {
+            let start = best.3 * h / sy;
+            let end = best.4 * h / sy;
+            mid_y = (start + end) / 2;
+            // 그림 아래에 제목이 이어진 포스터는 이전 절의 머리글 대신 그림 아랫부분을 함께 둔다.
+            if (end - start) * 5 < box_w * 3 {
+                top = Some(start.saturating_sub(box_w / 90));
+            }
+        } else {
+            top = Some((first.unwrap_or(0) * h / sy).saturating_sub(box_w / 20));
+        }
+    }
+    box_w = box_w.min((h * 3 / 2).max(1));
+    let box_h = (box_w * 2 / 3).clamp(1, h);
+    let left = mid_x.saturating_sub(box_w / 2).min(w - box_w);
+    let y = top.unwrap_or_else(|| mid_y.saturating_sub(box_h / 2)).min(h - box_h);
+    (left, y, box_w, box_h)
 }
 
 /// 훑어보기가 그린 첫 모습. 영상은 훑어보기가 못 그려도 첫 장면을 뽑아 본다.
@@ -191,6 +378,97 @@ pub fn on_white(img: &DynamicImage) -> RgbImage {
 mod tests {
     use super::super::files::{look, tests::room};
     use super::*;
+
+    #[test]
+    fn list_strip_prefers_the_saved_region_and_finds_old_inset_art() {
+        let work = room();
+        let page = work.join("작업실/drafts/목록.html");
+        std::fs::write(&page, "<h1>원본</h1>").unwrap();
+        let mut image = RgbImage::from_pixel(390, 844, Rgb([249, 248, 242]));
+        for y in 282..492 {
+            for x in 25..365 {
+                image.put_pixel(x, y, Rgb([32, 58, 140]));
+            }
+        }
+        for y in 28..33 {
+            for x in 20..80 {
+                image.put_pixel(x, y, Rgb([26, 26, 26]));
+            }
+        }
+        image.save(page.with_extension("html.preview.png")).unwrap();
+        let f = look("작업실/drafts/목록.html").unwrap();
+        let large = open(&result_screen("32", &f).unwrap()).unwrap().to_rgb8();
+        assert!(large.width() > 198 && large.height() > 132);
+        assert_eq!(large.get_pixel(large.width() / 2, large.height() / 2)[2], 140);
+        let first = strip("32", &f).unwrap();
+        let item = open(&first).unwrap().to_rgb8();
+        assert_eq!(item.dimensions(), (198, 132));
+        assert!(item.pixels().filter(|p| p[2] == 140).count() * 4 > 198 * 132 * 3);
+        let mut art = image::RgbaImage::from_pixel(336, 202, image::Rgba([218, 78, 10, 255]));
+        art.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+        art.save(page.with_extension("html.focus.png")).unwrap();
+        let next = strip("32", &f).unwrap();
+        assert_ne!(first, next);
+        assert_eq!(open(&next).unwrap().to_rgb8().get_pixel(99, 66)[0], 218);
+        assert_eq!(strip("32", &f), Some(next));
+        assert_eq!(open(&rendered(&f).unwrap()).unwrap().height(), 844);
+        std::fs::write(page.with_extension("html.focus.png"), b"bad").unwrap();
+        assert_eq!(strip("32", &f), Some(first));
+        assert_eq!(std::fs::read_to_string(page).unwrap(), "<h1>원본</h1>");
+    }
+
+    #[test]
+    fn list_strip_handles_text_margins_transparency_and_tiny_images() {
+        let mut img = RgbImage::from_pixel(400, 820, Rgb([255; 3]));
+        for y in [90, 105, 120, 780] {
+            for x in 35..110 {
+                img.put_pixel(x, y, Rgb([20; 3]));
+            }
+        }
+        let (_, top, _, height) = strip_area(&DynamicImage::from(img));
+        assert!(top < 90 && top + height > 120);
+        assert!(strip_tile(DynamicImage::new_rgba8(30, 30), true).is_none());
+        let band = RgbImage::from_fn(600, 80, |x, _| if x == 0 { Rgb([250, 10, 0]) } else { Rgb([10, 25, 201]) });
+        let card = strip_tile(DynamicImage::from(band), true).unwrap().to_rgb8();
+        assert_eq!(card.dimensions(), (198, 132));
+        assert!(card.get_pixel(0, 0)[2] > 180);
+        assert_eq!(card.get_pixel(99, 66)[2], 201);
+        for (w, h) in [(1, 1), (800, 5), (8, 9), (50, 1024), (600, 400)] {
+            let pic = strip_tile(DynamicImage::new_rgb8(w, h), false).unwrap();
+            assert_eq!((pic.width(), pic.height()), (198, 132));
+        }
+    }
+
+    #[test]
+    fn focus_is_optional_current_bounded_and_preserves_transparency() {
+        let work = room();
+        let page = work.join("작업실/drafts/두장.html");
+        let preview = page.with_extension("html.preview.png");
+        let focus = page.with_extension("html.focus.png");
+        std::fs::write(&page, "<main>시안</main>").unwrap();
+        let f = look("작업실/drafts/두장.html").unwrap();
+        image::RgbaImage::new(1280, 720).save(&focus).unwrap();
+        assert_eq!(focused(&f), None);
+        image::RgbImage::new(390, 844).save(&preview).unwrap();
+        let full = draft_screen("18-A", &f, false).unwrap();
+        assert_eq!(image::image_dimensions(full).unwrap(), (390, 844));
+        let crop = draft_screen("18-A", &f, true).unwrap();
+        assert_eq!(image::image_dimensions(&crop).unwrap(), (960, 540));
+        assert_eq!(open(&crop).unwrap().to_rgba8().get_pixel(0, 0)[3], 0);
+        assert_ne!(of("18-A", &f), Some(crop));
+        std::fs::write(&focus, b"invalid").unwrap();
+        assert_eq!(draft_screen("18-A", &f, true), None);
+        image::RgbaImage::new(64, 64).save(&focus).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+        std::fs::File::options().write(true).open(&focus).unwrap().set_modified(old).unwrap();
+        assert!(focused(&f).is_none());
+        std::fs::remove_file(&focus).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&preview, &focus).unwrap();
+            assert_eq!(focused(&f), None);
+        }
+    }
 
     #[test]
     fn a_rendered_page_keeps_its_picture_and_its_interactive_original_separate() {

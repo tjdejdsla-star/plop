@@ -70,12 +70,14 @@ async function run(browser,width,mode){
   page.on('pageerror',e=>errors.push(String(e.stack||e.message)));
   page.setDefaultTimeout(5200);
   await page.addInitScript(stream,state);
-  // 엔터 전송은 100ms라 외부에서 96ms를 기다린 뒤 조회하면 이미 끝날 수 있다.
-  // 같은 화면의 시계로 입력 시각과 체크가 처음 나타난 시각을 잰다.
-  if(mode==='multiline-room-key')await page.addInitScript(()=>{
+  // 바로 수신한 대화에서는 외부에서 조회하는 동안 이미 모션이 끝날 수 있다.
+  // 입력과 체크를 같은 브라우저의 시계로 재서 한 프레임이라도 일찍 뜨면 잡는다.
+  const instantRoom=room&&!lateRoom&&!restoreRoom;
+  if(instantRoom)await page.addInitScript(key=>{
     const receipt=window.roomReceipt={};
-    window.addEventListener('keydown',e=>{
-      if(e.key!=='Enter'||e.shiftKey||receipt.down!==undefined)return;
+    window.addEventListener(key?'keydown':'pointerdown',e=>{
+      if(receipt.down!==undefined)return;
+      if(key ? e.key!=='Enter'||e.shiftKey : !e.composedPath().some(n=>n.matches?.('.snd')))return;
       receipt.down=performance.now();
       const watch=new MutationObserver(()=>{
         if(document.querySelector('.plop-sent')){
@@ -85,7 +87,7 @@ async function run(browser,width,mode){
       });
       watch.observe(document,{childList:true,subtree:true});
     },true);
-  });
+  },mode==='multiline-room-key');
   let ack,allowLookup;
   const lookup=pick?new Promise(resolve=>{allowLookup=resolve}):null;
   await page.route('**/*', async r=>{
@@ -261,7 +263,7 @@ async function run(browser,width,mode){
     assert.equal(requests.length,1,'exactly one request');
     assert.equal(await field.inputValue(),'','보낸 글은 말풍선에만 보여야 해요');
     if(file)assert.equal(requests[0].files.length,1);
-    if(!(room&&key))assert.equal(await page.locator('.plop-sent').count(),0);
+    if(!instantRoom)assert.equal(await page.locator('.plop-sent').count(),0);
     const motion=await page.evaluate(()=>window.sentMotion);
     assert.equal(motion.length,reduce?0:1,'only the new bubble moves');
     assert.equal(await page.locator('.plop-tok').count(),0);
@@ -370,9 +372,11 @@ async function run(browser,width,mode){
       await find.click();
     }
     await mark.waitFor({timeout:1800});
-    if(room&&key){
+    if(instantRoom){
       const {shown,down}=await page.evaluate(()=>window.roomReceipt);
-      assert(shown-down>=96,JSON.stringify({shown,down}));
+      const elapsed=shown-down;
+      if(process.env.DIAG)console.log(name,'receipt',elapsed);
+      assert(elapsed>=motion[0].duration-4,JSON.stringify({shown,down,elapsed}));
       assert.equal(requests.length,1,'확인 표시가 나올 때까지 한 번만 전송');
     }
     assert.equal(await find.count(),0);
