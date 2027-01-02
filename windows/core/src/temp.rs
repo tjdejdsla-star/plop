@@ -56,7 +56,6 @@ impl Held {
             for d in t.gone.iter().chain([&late()]) {
                 let _ = std::fs::remove_dir_all(d);
             }
-            let _ = std::fs::remove_dir(home()); // 비었을 때만 지워진다
             EMPTY.notify_all();
         }
     }
@@ -76,14 +75,37 @@ pub fn late() -> PathBuf {
     std::env::temp_dir().join(format!("plop-late-{}", std::process::id()))
 }
 
-/// 시험이 아는 사용자 폴더. 비어 있고, 프로그램 하나가 나눠 쓴다.
+// 사용자 폴더는 자료 묶음 밖에서 돌아가는 시험도 쓴다. 묶음이 바뀔 때 지우면
+// Windows에서 다른 스레드의 create_dir_all 도중에 폴더가 사라질 수 있다.
+static HOME_USERS: Mutex<usize> = Mutex::new(0);
+static HOME: LazyLock<PathBuf> = LazyLock::new(|| {
+    let top = std::env::temp_dir();
+    crate::result::files::real(&top).unwrap_or(top).join(format!("plop-home-{}", std::process::id()))
+});
+
+struct HomeUser;
+
+impl Drop for HomeUser {
+    fn drop(&mut self) {
+        let mut users = HOME_USERS.lock();
+        *users -= 1;
+        if *users == 0 {
+            let _ = std::fs::remove_dir(&*HOME); // 비었을 때만 지워진다
+        }
+    }
+}
+
+/// 시험이 아는 사용자 폴더. 마지막으로 쓰는 스레드가 끝날 때까지 둔다.
 pub fn home() -> PathBuf {
-    static AT: LazyLock<PathBuf> = LazyLock::new(|| {
-        let top = std::env::temp_dir();
-        crate::result::files::real(&top).unwrap_or(top).join(format!("plop-home-{}", std::process::id()))
+    thread_local!(static USER: HomeUser = {
+        let mut users = HOME_USERS.lock();
+        if *users == 0 {
+            std::fs::create_dir_all(&*HOME).unwrap();
+        }
+        *users += 1;
+        HomeUser
     });
-    std::fs::create_dir_all(&*AT).unwrap();
-    AT.clone()
+    USER.with(|_| HOME.clone())
 }
 
 fn make(name: &str) -> PathBuf {
@@ -116,6 +138,17 @@ pub fn shared_data(group: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_data_group_finishing_keeps_a_live_home() {
+        let kept = home();
+        let peer = std::thread::spawn(|| {
+            data("temp-peer");
+            home()
+        });
+        assert_eq!(peer.join().unwrap(), kept);
+        assert!(kept.is_dir());
+    }
 
     #[test]
     fn a_folder_goes_away_with_its_test() {
