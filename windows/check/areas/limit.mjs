@@ -16,7 +16,7 @@ export async function run(t) {
   let row;
   await t.check('한도에 닿으면: 언제까지 쉬는지 알림이 뜨고, 보기를 누르면 사용량이 열림', async () => {
     row = await t.give('긴 보고서 써 줘', { want: 'run' });
-    await t.sees('#toast >> text=/사용 한도에 닿아 오[전후] \\d+:\\d\\d쯤까지 쉬어요/', 20);
+    await t.sees('#toast >> text=/사용 한도에 도달해 오[전후] \\d+:\\d\\d쯤까지 대기해요/', 20);
     await t.press('#toast button');
     await t.sees('.s3h >> text=사용량');
     await t.sees(/100%/, 20);
@@ -25,7 +25,7 @@ export async function run(t) {
   await t.check('쉬는 동안: 홈의 줄과 작업실이 왜 쉬고 언제 이어 하는지 말함', async () => {
     await t.sees(t.page.locator('#home-flow').getByText(WAITS));
     await t.press(`#home-flow [data-do=thread][data-id="${row.id}"]`);
-    await t.sees(t.page.locator('#messages').getByText(WAITS));
+    await t.sees(t.page.locator('#messages').getByText(/AI 사용 한도.+오[전후] \d+:\d\d쯤 한도가 풀리면 자동으로 시작할게요/));
   });
   await t.check('쉬는 동안: 검토 창이 영어로 된 한도 안내를 결과처럼 보이지 않음', async () => {
     if (await t.count(/hit your/)) throw Error('영어로 된 한도 안내가 보여요');

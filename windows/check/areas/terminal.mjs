@@ -298,7 +298,7 @@ async function others(t, line, AI, OTHER) {
       await t.press(FOOT + does('term-ports'));
       await t.press(port(t, OTHER));
       await t.press('.sheet ' + does('end-port'));
-      await t.sees('.sheet >> text=plop 이 띄운 것이 아니에요');
+      await t.sees('.sheet >> text=plop 이 실행한 프로그램이 아니에요');
       await t.press('.sheet .text >> text=취소');
       if (!(await up(OTHER))) throw Error('취소했는데 꺼졌어요');
       await t.keys('Escape');

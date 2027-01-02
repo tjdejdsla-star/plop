@@ -53,6 +53,7 @@ function mountStudio(){
   /* 같은 시안 그림이 옆에 열려 있는지. room 은 프로젝트 대화에 놓인 물음 */
   showsPick:(x,room=false)=>seesPanel()&&(guiding()?room&&X.beside===x.id:pickSet()?.ref===x.card.ref),
   tell:message,after(){if(X.project&&!X.thread&&belowEnd()<240)q('#log').scrollTop=q('#log').scrollHeight;ibLoad(true);cardsLoad(true);refresh()},
+  readThreads:()=>refresh(true),
   open:x=>visit(x.project||'',x.id),
   look:(x,job,all)=>all?auxiliary('made',()=>openJobResult(job),{title:x.title,one:true}):look({id:x.id,job}),
   compose(x){
@@ -103,6 +104,7 @@ function keep(data){
 }
 function begin(){
  if(!node)mountStudio();
+ if(node.classList.contains('lone'))dismiss(false);
  X.on=true;root.removeAttribute('data-studio-wait');root.setAttribute('data-studio','');host.dataset.studio='';node.hidden=false;syncTheme();layout();
  const prev=read('route',{}),t=prev?.id&&item(prev.id);
  const first=projectExists(prev?.p)?prev.p:(prev?.p===''?'':names()[0]||'');

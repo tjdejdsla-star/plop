@@ -87,6 +87,16 @@ async function writing(t) {
     await jot(t, '우유 사기');
     await jot(t, '벽지 고르기');
   });
+  await t.check('저장한 것의 카드와 목록에 같은 자료가 보이고 원래 보기로 돌아옴', async () => {
+    const switcher = dig('kept-view');
+    const list = PANE + ' .dg-row:has-text("벽지 고르기")', grid = PANE + ' .dg-tile:has-text("벽지 고르기")';
+    await t.sees(row('벽지 고르기'));
+    const fromList = await t.count(list);
+    await t.press(switcher);
+    await t.sees(fromList ? grid : list);
+    await t.press(switcher);
+    await t.sees(fromList ? list : grid);
+  });
   await t.check('메모에 붙이기: + 로 파일을 붙이고 ↑ 단추로 적으면 그 파일이 메모에 남고, 누르면 열림', async () => {
     await goTab(t, 'memo');
     await t.press(`${PANE} ${act('quick')}`);
@@ -174,7 +184,7 @@ async function putting(t) {
     await more(t, '지난 자료로 옮기기');
     await t.gone(row('화분 물 주기'));
     await t.sees(row('벽지 고르기'));
-    await t.press(`${TOAST} >> text=되돌리기`);
+    await t.press(`${TOAST}[data-note=undo] button[aria-label="되돌리기"]`);
     await t.sees(row('화분 물 주기'), 12);
   });
   await t.check('지난 자료 보기: 넘긴 메모가 있고, 다시 꺼내기를 누르면 저장한 것으로 돌아옴', async () => {
@@ -225,7 +235,7 @@ async function handing(t) {
     await t.until(async () => !(await now()).remind, '알림이 떨어지지 않아요');
     await choose('버리기');
     await t.gone(row('커튼 재기'));
-    await t.press(`${TOAST} >> text=되돌리기`);
+    await t.press(`${TOAST}[data-note=undo] button[aria-label="되돌리기"]`);
     await t.until(now, '되살아나지 않아요');
   });
   await t.check('plop 이 지은 단추로 맡기기: 스레드 보기로 그 대화가 열리고, 되돌릴 수 있음', async () => {
@@ -280,7 +290,7 @@ async function finding(t) {
     await t.sees(`${CARD}:has-text("${b.title}")`);
     await t.press(`${CARD} [data-k=drop]`);
     await t.until(async () => (await t.get('/dig')).bin.some(d => d.title === b.title), '휴지통에 없어요');
-    await t.press(`${TOAST} >> text=되돌리기`);
+    await t.press(`${TOAST}[data-note=undo] button[aria-label="되돌리기"]`);
     await t.sees(`${CARD}:has-text("${b.title}")`);
     await t.until(async () => (await found()).some(d => d.title === b.title), '되돌려지지 않았어요');
     await t.press(`${CARD} .dg-art`);

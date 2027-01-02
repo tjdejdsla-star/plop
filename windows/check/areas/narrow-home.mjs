@@ -147,7 +147,7 @@ async function attaching(t) {
   await t.check('+ 의 PC 폴더 찾기: 폴더를 찾는 창이 열리고 Esc 로 닫힘', async () => {
     await home(t);
     await t.press(PLUS);
-    await t.press('.media-menu button >> text=PC 폴더 찾기');
+    await t.press('.media-menu button >> text=' + (WIN ? 'PC' : 'Mac') + ' 폴더 찾기');
     await t.sees('.folder-picker input');
     await t.keys('Escape');
     await t.gone('.folder-picker');
@@ -197,6 +197,12 @@ async function talking(t) {
     await t.keys('Enter');
     const more = '#tkMore.on', top = () => t.page.locator('.tk-log').evaluate(e => e.scrollTop);
     await t.sees(`${TALK} >> text=30째 날에는`, 20);
+    await t.find('.tk-log').first().evaluate(e => { e.scrollTop = e.scrollHeight; });
+    await t.press('button.plop-sent.sent-find[aria-label*="옛이야기"]');
+    await t.until(() => t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first().evaluate(e => {
+      const pane = e.closest('.tk-log').getBoundingClientRect(), r = e.getBoundingClientRect();
+      return r.top >= pane.top && r.bottom <= pane.bottom;
+    }), '보낸 말이 있는 자리로 가지 않아요');
     await t.page.locator('.tk-log').hover();
     // 위로 올려 다시 읽는 때. 뒤늦게 온 소식이 맨 아래로 데려가면 다시 올린다
     await t.until(async () => { await t.page.mouse.wheel(0, -900); await t.page.waitForTimeout(400); return t.count(more); }, '위로 올려도 이어 읽기가 나오지 않아요');

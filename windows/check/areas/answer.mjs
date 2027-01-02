@@ -82,6 +82,8 @@ async function picking(t) {
     id = (await t.give('간판 골라 줘', { room: ROOM, want: 'me' })).id;
     await open(t, '간판 고르기');
     await t.until(() => t.page.locator(HERE + ' .tc-opt img').evaluateAll(l => l.length === 2 && l.every(i => i.naturalWidth === 39)), '보기의 그림이 보이지 않아요');
+    // 이 질문은 추천이 있는 일반 고르기다. 시안의 미선택 상태는 compare.mjs에서 따로 확인한다.
+    await t.sees(HERE + ' [aria-checked=true]:has-text("낮 간판")');
     await t.press(HERE + ' [aria-label="밤 간판 크게 보기"]');
     await t.sees(VIEW + ' img');
     await t.keys('Escape');

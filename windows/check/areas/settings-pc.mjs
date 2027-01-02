@@ -59,7 +59,7 @@ async function pause(t) {
 }
 
 async function awake(t) {
-  const KEEP = '일하는 동안 PC 깨워 두기', ALWAYS = 'plop 켜진 동안 늘 깨워 두기';
+  const KEEP = '작업 중 PC 잠자기 방지', ALWAYS = 'plop 이 켜져 있는 동안 잠자기 방지';
   const now = key => async () => (await t.get('/awake'))[key];
   await t.check('깨워 두기: 늘 깨워 두기를 켜고 끔. 다시 읽어도 그대로', async () => {
     await open(t, 'mac', true);
@@ -207,10 +207,10 @@ async function find(t) {
     const box = '.settings-rail .s3find', rows = () => t.text('.settings-rail .s3fr');
     await open(t, 'mac');
     for (const word of ['손쉬운 사용', '화면 기록', '파일 및 폴더']) {
-      await t.write(box, '깨워');
-      await t.until(async () => /깨워 두기/.test(await rows()), '있는 설정이 나오지 않아요');
+      await t.write(box, '잠자기');
+      await t.until(async () => /잠자기 방지/.test(await rows()), '있는 설정이 나오지 않아요');
       await t.write(box, word);
-      await t.until(async () => !/깨워 두기/.test(await rows()), '적은 말대로 바뀌지 않아요');
+      await t.until(async () => !/잠자기 방지/.test(await rows()), '적은 말대로 바뀌지 않아요');
       if ((await rows()).includes(word)) throw Error(`눌러도 갈 곳이 없는 것이 나와요: ${word}`);
     }
     await t.write(box, '구글');

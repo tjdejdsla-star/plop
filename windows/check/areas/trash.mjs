@@ -49,7 +49,7 @@ async function empty(t) {
     await t.sees(/지운 것이 없어요/);
     if (await t.count(s3('trall'))) throw Error('지울 것이 없는데 "모두 지우기"가 있어요');
     await t.press(s3('trback'));
-    await t.sees('#wdS .s3h:text-is("PC")');
+    await t.sees(`#wdS .s3h:text-is("${process.platform === 'darwin' ? 'Mac' : 'PC'}")`);
   });
 }
 
@@ -62,7 +62,7 @@ async function restore(t) {
       const says = await t.text(line);
       if (!says.includes(d.name) || !/\d+일 남음/.test(says)) throw Error(`줄의 글이 맞지 않아요: ${says}`);
       await t.press(s3('trres', { k: d.k, v: d.v }));
-      await said(t, /되살렸어요/);
+      await said(t, /되돌렸어요/);
       await t.gone(line);
       await t.until(d.here, `되살렸는데 제자리에 없어요: ${d.name}`);
     }
@@ -78,7 +78,7 @@ async function purge(t) {
       const was = await left(t);
       const ask = s3('trpurge', { k: d.k, v: d.v });
       await t.press(ask);
-      await t.sees(/완전히 지우면 되살릴 수 없어요/);
+      await t.sees(/완전히 삭제하면 복원할 수 없어요/);
       await t.press(s3('trno'));
       await t.sees(ask);
       if (await left(t) !== was) throw Error(`취소했는데 지워졌어요: ${d.name}`);

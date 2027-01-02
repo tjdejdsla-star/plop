@@ -127,12 +127,12 @@ Check 'plop rm 번호: 그 스레드가 목록에서 없어짐, 도는 일은 --
     $n = New-Job '모임 안내문 지울 것 써 줘'
     $null = Expect (Cmd "wait $n") 0 '끝났어요'
     $id = (Ask-Plop "/cli/where?job=$n").thread
-    $null = Expect (Cmd "rm $n") 0 '지웠어요'
+    $null = Expect (Cmd "rm $n") 0 '삭제했어요 · 최근 삭제된 항목에서 30일 동안 복원할 수 있어요'
     Must ($id -notin @(Threads | ForEach-Object id)) '지웠는데 목록에 있어요'
     $busy = New-Job '오래 걸리는 일 지우기'
     $null = Until { (Ask-Plop "/cli/where?job=$busy").found } '스레드가 생기지 않아요' 30
     $null = Expect (Cmd "rm $busy") 1 '--force'
-    $null = Expect (Cmd "rm $busy --force") 0 '지웠어요'
+    $null = Expect (Cmd "rm $busy --force") 0 '삭제했어요 · 최근 삭제된 항목에서 30일 동안 복원할 수 있어요'
 }
 Check 'plop pair: 아이폰을 잇는 쪽이 브라우저로 열림' {
     $null = Expect (Cmd 'pair') 0 '열었어요 · http://127\.0\.0\.1:8787/internal/link/page'

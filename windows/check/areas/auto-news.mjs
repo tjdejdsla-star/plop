@@ -48,8 +48,8 @@ async function letters(t) {
     await asked(t, "박선생 님에게서 '현장학습 날짜' 메일이 왔어요");
     if ((await t.threads()).some(l => l.sub.includes('지난주 회의'))) throw Error('켜기 앞에 온 메일까지 물었어요');
   }, { seconds: 150 });
-  await t.check('늘 맡기기: 보낸 이를 믿는 곳에 넣고, 이번 것도 맡겨 끝까지 함. 새 메일을 끄면 더 묻지 않음', async () => {
-    await t.press(`${HOME} ${answer('늘 맡기기')}`);
+  await t.check('항상 맡기기: 보낸 이를 믿는 곳에 넣고, 이번 것도 맡겨 끝까지 함. 새 메일을 끄면 더 묻지 않음', async () => {
+    await t.press(`${HOME} ${answer('항상 맡기기')}`);
     await t.gone(HOME + ':not(.tc-held)');
     await t.heard('현장학습 날짜');
     await t.until(async () => (await t.threads()).some(l => l.sub.includes('답장 초안을 썼어요')), '맡긴 일이 끝나지 않아요', 30);

@@ -8,7 +8,7 @@ export const title = '허용 묻기: 한꺼번에, 두 창에서';
 const SCRIPT = { ask: 'python 정리.py', why: '표 정리하기' };
 /// 무엇을 묻는 카드인지로 하나를 고른다
 const about = word => `${HOME}:has-text("${word}")`;
-const TOOL = about('프로그램을 설치해도 될까요'), SHIP = about('GitHub에 올릴까요'), RUN = about('스크립트를 돌려도 될까요');
+const TOOL = about('프로그램을 설치해도 될까요'), SHIP = about('GitHub에 올릴까요'), RUN = about('코드를 실행해도 될까요');
 /// 허용한 카드가 있던 자리에 몇 초 남는 한 줄
 const HELD = HOME + '.tc-held';
 
@@ -77,7 +77,7 @@ async function several(t) {
   });
   await t.check('작업실의 모두 이번만: 밖으로 보내는 것은 남겨 두고 나머지를 한 번에 허용하며, 기억하지 않음', async () => {
     await t.press(`${TOOL} ${card('open')}`);
-    await t.press('#messages ' + card('all'));
+    await t.press('#decision ' + card('all'));
     await t.sees('#toast >> text=2개를 이번만 허용했어요');
     await left(1);
     await forgot();

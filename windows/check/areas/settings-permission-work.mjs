@@ -142,15 +142,15 @@ async function log(t) {
     await t.press('#pmBox button:has-text("권한 기록")');
     await t.sees('#pmBox h1:text-is("권한 기록")');
   };
-  await t.check('권한 기록: 묻지 않고 한 것은 자동, 내가 답한 것은 허용이나 거절, 고칠 곳을 적은 것은 물음으로 나옴', async () => {
+  await t.check('권한 기록: 묻지 않고 한 것은 자동, 내가 답한 것은 허용이나 거절, 고칠 곳을 적은 것은 질문으로 나옴', async () => {
     await openLog();
-    const words = (await t.get('/permissions/log?days=7')).rows.map(r => ({ auto: '자동', denied: r.pass ? '이번만 해도 돼요' : '거절', super: 'Super' })[r.kind] || (r.status === 'allowed' ? '허용' : '물음'));
+    const words = (await t.get('/permissions/log?days=7')).rows.map(r => ({ auto: '자동', denied: r.pass ? '이번만 해도 돼요' : '거절', super: 'Super' })[r.kind] || (r.status === 'allowed' ? '허용' : '질문'));
     await t.same(() => t.page.locator(`${LINE} .s3lv > :first-child`).allInnerTexts().then(l => l.map(s => s.trim()).join()), words.join(), '줄의 이름이 한 일과 달라요');
   });
-  await t.check('권한 기록 거르기: 자동, 물음, 거절, Super, 모두를 누르면 그것만 남음', async () => {
+  await t.check('권한 기록 거르기: 자동, 질문, 거절, Super, 모두를 누르면 그것만 남음', async () => {
     await openLog();
     const { counts, rows } = await t.get('/permissions/log?days=7');
-    for (const [name, want] of [['자동', counts.auto], ['물음', counts.asked], ['거절', counts.denied], ['Super', counts.super], ['모두', rows.length]]) {
+    for (const [name, want] of [['자동', counts.auto], ['질문', counts.asked], ['거절', counts.denied], ['Super', counts.super], ['모두', rows.length]]) {
       await t.press(`${FILTER}:text-is("${name}")`);
       await t.same(() => t.count(LINE), want, `${name} 의 줄 수가 달라요`);
     }

@@ -76,12 +76,18 @@ async function following(t) {
 async function failing(t) {
   await t.check('실패하면: 내 차례로 올라오고 까닭을 보여 주며, 이어서 말하거나 결과 카드의 다시 하기를 누르면 다시 함', async () => {
     const { id } = await t.give('방 크기 재 줘', { want: 'me', room: ROOM });
-    await open(t, '방 크기 재기');
-    await t.sees('#messages .tc[data-ref] >> text=끝내지 못했어요');
+    if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
+    await t.press('#tree ' + does('project', { p: ROOM }));
+    await t.press('#messages [id^="turn-job:"] [data-do=thread][aria-label="방 크기 재기 열기"]');
+    await t.same(() => t.text('#beside-head b'), '방 크기 재기', '물어본 스레드가 열리지 않아요');
+    await t.same(() => t.text('#messages h1'), ROOM, '프로젝트 대화를 벗어났어요');
+    await t.press('#beside-head ' + does('beside-big'));
+    await t.same(() => t.text('#messages h1'), '방 크기 재기', '물어본 스레드로 이동하지 않아요');
+    await t.sees('#decision .tc[data-ref] >> text=끝내지 못했어요');
     await t.sees(/도면 파일을 읽지 못했어요/);
     await tell(t, '다시 재 줘');
     await t.sees(line('방 셋을 다시 쟀어요'), 40);
-    await t.gone('#messages .tc[data-ref] >> text=끝내지 못했어요');
+    await t.gone('#decision .tc[data-ref] >> text=끝내지 못했어요');
     await t.until(async () => (await mine(t, id)).phase === 'done', '다시 했는데 내 차례에 남아 있어요');
     t.acts([{ when: '방 크기', do: [{ end: '요약: 이번에는 도면도 읽었어요.\n파일: 없음' }] }, ...WORK]);
     await t.press('#messages .rc [data-rc^="next:"]:has-text("다시 하기")');
@@ -97,6 +103,7 @@ async function shapes(t) {
     await t.press('#messages .rc [aria-label="코드 복사"]');
     await t.sees('#messages .rc >> text=복사됨');
     await beside(t);
+    await t.press('#output button:text-is("작업 설명 보기")');
     await t.sees('#inspect table >> text=거실');
     await t.sees('#inspect a[href="https://example.com/chart"]');
     await t.outside(() => t.press('#inspect a[href="https://example.com/chart"]'), /example\.com\/chart/);
@@ -124,7 +131,8 @@ async function stopped(t) {
     await panel(t, row, 'preview', true);
     await t.sees('#output >> text=결과 대기 중');
     await t.post(`/jobs/${row.steps[0].job}/cancel`, {});
-    await t.sees('#output >> text=취소됨');
+    await t.sees('#inspect-now >> text=취소됨');
+    await t.sees('#output >> text=아직 결과가 없어요');
     await t.press('#output ' + does('details'));
     await t.sees(`#dialog-body >> text=${words}`);
     await t.keys('Escape');

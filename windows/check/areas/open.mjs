@@ -10,7 +10,7 @@ const SCRIPT = [
   { when: '제안 찾기', talk: JSON.stringify({ items: [TENT] }) },
 ];
 const WIDE = {
-  thread: '#messages >> text=우유는 삼천 원', ask: '#messages >> text=프로그램을 설치해도 될까요?', found: '.dig-text >> text=' + TENT.title,
+  thread: '#messages >> text=우유는 삼천 원', ask: '#decision >> text=프로그램을 설치해도 될까요?', found: '.dig-text >> text=' + TENT.title,
   cards: '#tool-list', projects: '#rail [data-do=history][aria-current]',
 };
 

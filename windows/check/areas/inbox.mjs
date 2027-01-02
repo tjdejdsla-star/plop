@@ -112,7 +112,7 @@ async function stopped(t) {
     ({ id } = await t.give('창고 정리 해 줘', { want: 'me' }));
     await t.press(`${HOME} ${card('close')}`);
     await t.gone(HOME + ':not(.tc-held)');
-    await t.press('#toast button >> text=되돌리기');
+    await t.press('#toast[data-note=undo] button[aria-label="되돌리기"]');
     await t.sees(HOME);
   });
   await t.check('멈춘 일: 까닭이 보이고, 다시 하기를 누르면 이어서 끝냄', async () => {

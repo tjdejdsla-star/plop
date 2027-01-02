@@ -10,6 +10,29 @@ const MB = 1024 * 1024;
 
 export async function run(t) {
   await t.start();
+  await t.check('웹 작업실에서 받아쓰기를 시작하고 멈추면 적은 말만 남고 자동 전송되지 않음', async () => {
+    // 앱 창은 Windows 받아쓰기를 쓴다. 웹에서는 브라우저가 돌려주는 말만 흉내 내고 마이크에 접근하지 않는다.
+    const page = await t.plop.browserPage({ viewport: { width: 1200, height: 780 } });
+    try {
+      const before = (await t.threads()).length;
+      await t.plop.eyes(false, page.context());
+      await page.addInitScript(() => {
+        window.SpeechRecognition = class {
+          start() { this.onresult({ results: [[{ transcript: '재료 목록' }]] }); }
+          abort() { window.dictationStopped = true; }
+        };
+      });
+      await page.goto(t.plop.url);
+      const mic = page.locator('#mic [data-do=listen]');
+      await mic.click({ timeout: 10000 });
+      await t.same(() => page.inputValue(ENTRY), '재료 목록', '받아쓴 말이 달라요');
+      await mic.click();
+      await t.until(() => page.evaluate(() => window.dictationStopped), '받아쓰기가 멈추지 않아요');
+      await t.same(() => page.inputValue(ENTRY), '재료 목록', '받아쓴 말이 지워졌어요');
+      await t.same(async () => (await t.threads()).length, before, '말만 했는데 보내졌어요');
+      t.ledger.add(await page.evaluate(() => plopSeen.take()));
+    } finally { await page.close(); }
+  });
   await typing(t);
   await attaching(t);
   await uploading(t);
@@ -216,13 +239,13 @@ async function attaching(t) {
     const huge = made('아주 큰 파일.bin', '');
     truncateSync(huge, 2 * 1024 * MB + 1);
     await chooseHuge(t, huge);
-    await t.sees(`${TOAST} >> text=파일 하나는 2GB까지 붙일 수 있어요`);
+    await t.sees(`${TOAST} >> text=파일 하나는 2GB까지 첨부할 수 있어요`);
     await t.same(() => files(t), 0, '너무 큰 파일이 붙었어요');
     unlinkSync(huge);
   });
   await t.check('빈 파일: 붙지 않고 까닭을 알려 줌', async () => {
     await choose(t, made('빈 파일.txt', ''));
-    await t.sees(`${TOAST} >> text=빈 파일과 폴더는 붙일 수 없어요`);
+    await t.sees(`${TOAST} >> text=빈 파일과 폴더는 첨부할 수 없어요`);
     await t.same(() => files(t), 0, '빈 파일이 붙었어요');
   });
   await t.check('처음 보는 종류의 파일도 보내지고, AI 가 그 이름을 받음', async () => {
@@ -293,7 +316,7 @@ async function wide(t) {
     await t.write(ENTRY, LONG);
     await t.press(does('expand-entry'));
     await t.same(() => t.page.inputValue('#layer .editor'), LONG, '쓰던 글이 없어요');
-    await t.keys('Control+End');
+    await t.keys(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
     await t.page.keyboard.type(' 이어 써요');
     await t.keys('Enter');
     await t.page.keyboard.type('줄도 바꿔요');
@@ -305,7 +328,7 @@ async function wide(t) {
     for (const [i, close] of [() => t.press('#layer ' + does('dismiss')), () => t.keys('Escape')].entries()) {
       await t.press(ENTRY);
       await t.press(does('expand-entry'));
-      await t.page.keyboard.press('Control+End');
+      await t.page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
       await t.page.keyboard.type(` 덧붙임${i}`);
       await close();
       await t.gone(DIALOG);

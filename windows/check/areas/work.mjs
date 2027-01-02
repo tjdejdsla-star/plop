@@ -104,6 +104,8 @@ async function reading(t, id) {
     await t.sees('#dialog-body >> text=씨앗 골라 줘');
     await t.sees('#dialog-body >> text=씨앗 셋을 골랐어요');
     await t.press('#layer ' + does('look'));
+    await t.sees('#output >> text=따로 만든 파일은 없어요');
+    await t.press('#output button:text-is("작업 설명 보기")');
     await t.sees('#inspect >> text=씨앗 셋을 골랐어요');
     await t.press(more);
     await t.keys('Escape');

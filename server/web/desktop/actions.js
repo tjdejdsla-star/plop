@@ -269,8 +269,9 @@ function walk(zone,by){
 studioKeys=function(e){
  if(e.key==='Escape'&&light.on()){e.preventDefault();e.stopImmediatePropagation();light.stop(false);return true}   // 적는 칸이 먼저 받으면 안내가 남는다
  if(X.on&&S.settingsOpen&&(e.metaKey||e.ctrlKey)&&/^k$/i.test(e.key)){e.preventDefault();e.stopImmediatePropagation();light.stop(false);const f=q('.s3find',SR)||doc.querySelector('.s3find');f?.focus();f?.select();return true}
- if(!X.on&&X.popup&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();dismiss();return true}
- if(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview'))return false;
+ const alone=!X.on&&!!X.popup?.recast;
+ if(!alone&&(!X.on||S.settingsOpen||root.classList.contains('wd-lift')||root.classList.contains('wd-preview')))return false;
+ if(alone&&e.key!=='Escape'&&e.key!=='Tab')return true;
  if(e.isComposing||e.keyCode===229||e.defaultPrevented)return true;
  const inMenu=e.composedPath()[0].closest?.('.sb-menu,#ctx');
  if(inMenu)return e.key!=='Escape'||inMenu.id!=='ctx';   // 메뉴 안의 글쇠는 메뉴 것이다. 뒤의 목록이 받으면 이름 칸의 j, k, ? 가 먹힌다

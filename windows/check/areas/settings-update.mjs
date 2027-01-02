@@ -30,7 +30,7 @@ const prefs = async t => (await t.get('/update/settings')).prefs;
 async function page(t) {
   await open(t, 'mac', true);
   await t.press(s3('upsopen'));
-  await t.sees('#wdS .s3h:text-is("새 판")');
+  await t.sees('#wdS .s3h:text-is("업데이트")');
 }
 
 const sw = v => s3('upsset', { v });
@@ -98,7 +98,7 @@ async function found(t, now) {
     await t.reload();
     await open(t, 'mac');
     await t.sees(s3('updgo'));
-    await t.until(async () => (await t.text('#wdS')).includes(`plop 새 판 ${NEW}`), '판 번호가 보이지 않아요');
+    await t.until(async () => (await t.text('#wdS')).includes(`plop 새 버전 ${NEW}`), '판 번호가 보이지 않아요');
   }, { seconds: 60 });
   await t.check('새 판: 설정의 첫 장에도 알림 줄이 있고, 업데이트를 누르면 거기서 바로 받기 시작함', async () => {
     await open(t, 'eng');
@@ -110,14 +110,14 @@ async function found(t, now) {
 
 /// 받다가 막히면 기다리라는 말이 남지 않고, 까닭과 다시 하는 단추가 나온다.
 async function broken(t, now) {
-  const tries = [['other', '받은 파일이 확인 값과 다르면', /받은 파일이 릴리스와 달라요/], ['cut', '받다가 연결이 끊기면', /새 판을 받다가 연결이 끊겼어요/], ['nosum', '확인 값이 없으면', /릴리스에 파일 확인 값이 없어요/]];
+  const tries = [['other', '받은 파일이 확인 값과 다르면', /받은 파일이 릴리스와 달라요/], ['cut', '받다가 연결이 끊기면', /업데이트를 다운로드하다가 연결이 끊겼어요/], ['nosum', '확인 값이 없으면', /릴리스에 파일 확인 값이 없어요/]];
   for (const [how, when, why] of tries) await t.check(`새 판 올리기: ${when} 올리지 않고 까닭을 말함. 다시 할 수 있음`, async () => {
     const version = (await t.get('/update')).current;
     Object.assign(now, { latest: NEW, how });
     await t.post('/update/check', {});
     await open(t, 'mac');
     await t.press(s3('updgo'));
-    await said(t, /새 판을 받고 있어요/);
+    await said(t, /업데이트를 다운로드하고 있어요/);
     await t.until(async () => why.test(await t.text('#wdS')), '까닭이 보이지 않아요', 20);
     await t.sees(s3('updgo'));
     const after = await t.get('/update'), shelf = join(t.plop.data, 'update');

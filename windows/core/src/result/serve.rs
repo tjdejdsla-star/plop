@@ -218,6 +218,13 @@ impl Src {
     /// 글의 덩이와, 글 안에서 나온 차례대로의 그림.
     fn read(&self) -> (Vec<Value>, Vec<Found>) {
         let text = files::text_of(&self.found.path, DOC_BYTES);
+        // 코드에 적힌 #, *, 그림 경로는 문서 서식이 아니다. 들여쓴 일반 글도 공백을 살려 보낸다.
+        let suffix = ext(&self.found.path);
+        if matches!(suffix.as_str(), "py" | "js" | "ts" | "css" | "sh" | "ps1" | "bat" | "sql" | "yml" | "yaml" | "toml" | "xml")
+            || (suffix == "txt" && text.lines().any(|line| line.starts_with([' ', '\t'])))
+        {
+            return (vec![json!({"t": "code", "lang": suffix, "text": text})], vec![]);
+        }
         let dir = self.place.rsplit_once('/').map(|x| x.0).unwrap_or("");
         let images = RefCell::new(vec![]);
         let url = |place: &str| {
@@ -259,4 +266,27 @@ fn set_level(app: &A, rq: &Rq) -> Res {
     let mut out = level();
     out["ok"] = json!(true);
     Ok(out.into())
+}
+
+#[cfg(test)]
+mod literal_tests {
+    use super::*;
+
+    #[test]
+    fn preserve_code_and_indentation_without_reading_image_references() {
+        let work = files::tests::room();
+        for (extension, text) in [
+            ("py", "# 작은 제목\nif True:\n    print('<b>')\n# ![예](예.png)"),
+            ("txt", "첫 줄\n    둘째 줄\n\t셋째 줄"),
+        ] {
+            let place = format!("작업실/drafts/결과.{extension}");
+            std::fs::write(work.join(&place), text).unwrap();
+            let src = Src::at("1".into(), "글", &place, "/done/1/doc/img/".into()).ok().unwrap();
+            let (blocks, images) = src.read();
+            assert_eq!(blocks, vec![json!({"t":"code","lang":extension,"text":text})]);
+            assert!(images.is_empty());
+            let page = page::page("글", &blocks);
+            assert!(page.contains("<pre") && page.contains(&page::escape(text)));
+        }
+    }
 }

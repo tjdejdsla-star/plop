@@ -45,7 +45,7 @@ export async function run(t) {
   await t.check('시험해 보기: 쓸 곳을 모르는 키는 바깥으로 보내지 않고 까닭을 적음', async () => {
     await show();
     await t.press(`${line} [data-s3=kbtest]`);
-    await t.sees(`${line} >> text=/쓸 곳 주소가 없어 시험할 수 없어요/`);
+    await t.sees(`${line} >> text=/사용할 주소가 없어 테스트할 수 없어요/`);
   });
   await t.check('키 값은 자료 폴더의 어느 파일에도 글자 그대로 남지 않음', async () => {
     const files = readdirSync(t.plop.data, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => join(f.parentPath ?? f.path, f.name));

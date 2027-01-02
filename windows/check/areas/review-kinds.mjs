@@ -95,6 +95,19 @@ async function pressInside(t, what) {
 }
 
 /// 눌러 볼 수 있는 웹 화면.
+// 미리보기를 만들 수 있는 기기에서는 사진, 그 밖에는 이름과 열기 단추가 나온다.
+// 검토 창과 크게 보기 모두 실제 문서가 열린 뒤에만 다음 동작으로 넘어간다.
+const pageCard = '#messages .rc :is(.rc-file, .rt-page)';
+async function openedPage(t) {
+  const panel = '#output iframe', large = '.vw.on iframe';
+  await t.sees(`${panel}, ${large}`);
+  const full = await t.count(large);
+  await t.sees(t.page.frameLocator(full ? large : panel).getByText('가게 첫 화면'));
+  if (full) {
+    await t.press('.vw.on .vw-x');
+    await t.gone('.vw.on');
+  }
+}
 async function page(t, line) {
   await t.check('웹 화면 결과: 그 자리에서 열리고, 안의 단추도 눌림', async () => {
     await open(t, line);
@@ -126,18 +139,39 @@ async function page(t, line) {
     await settled(t, line);
     await t.sees('#messages >> text=제목을 키웠어요');   // 새 카드가 들어서며 앞 카드가 접혀 자리가 밀린다
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
-    await t.press('#messages .rc .rc-file');
-    await t.sees('#output iframe');
+    await t.press(pageCard);
+    await openedPage(t);
   });
   await t.check('결과 카드의 파일을 누르는 사이 카드가 새로 그려져도: 헛눌리지 않고 결과가 열림', async () => {
-    const row = '#messages .rc .rc-file';
+    const row = pageCard;
     await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
     await t.gone('#output iframe');
-    await t.find(row).first().evaluate(e => e.addEventListener('pointerdown', () => e.replaceWith(e.cloneNode(true))));   // 밖에서 시키면 느린 기계에서는 오가는 사이 길게 누른 것이 된다
+    await t.find(row).first().evaluate(e => e.addEventListener('pointerdown', () => {
+      const next = e.cloneNode(true);
+      next.onclick = e.onclick;   // 그림 단추도 다시 그렸을 때처럼 원래의 여는 동작을 갖는다
+      e.replaceWith(next);
+    }));   // 밖에서 시키면 느린 기계에서는 오가는 사이 길게 누른 것이 된다
     await t.find(row).first().hover();
     await t.page.mouse.down();
     await t.page.mouse.up();
-    await t.sees('#output iframe');
+    await openedPage(t);
+  });
+  await t.check('눌렀다가 뗄 때 같은 자리에 다른 파일이 오면 열지 않음', async () => {
+    await t.press('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }));
+    await t.gone('#output iframe');
+    const row = t.find(pageCard).first();
+    await row.evaluate(e => e.addEventListener('pointerdown', () => {
+      const next = e.cloneNode(true);
+      next.dataset.previewSrc += '?other=1';
+      next.onclick = e.onclick;
+      e.replaceWith(next);
+    }));
+    await row.hover();
+    await t.page.mouse.down();
+    await t.page.mouse.up();
+    await t.page.waitForTimeout(260);
+    await t.gone('#output iframe');
+    await t.sees('#inspect-tabs ' + does('inspect-tab', { tab: 'files' }) + '[aria-pressed=true]');
   });
   await t.check('위치 표시: Esc 로 그만둠', async () => {
     const on = () => t.attr(FOOT + does('locate'), 'aria-pressed');
@@ -197,7 +231,10 @@ async function media(t, lines) {
   });
   await t.check('그림(svg): 그림이 보임', async () => {
     await open(t, lines['간판 도안 그리기']);
-    await t.same(drawn, 300, '그림이 그려지지 않아요');
+    // Mac은 SVG를 긴 변 1600의 PNG로 그려 보내고 Windows는 원본을 브라우저가 그린다.
+    const size = process.platform === 'darwin' ? [1600, 1067] : [300, 200];
+    await t.same(drawn, size[0], '그림이 그려지지 않아요');
+    await t.same(() => t.find('#output img').evaluate(im => im.naturalHeight), size[1], '세로 길이가 달라요');
   });
   await t.check('PDF 문서: 문서 보는 칸이 열림', async () => {
     await open(t, lines['계약 문서 만들기']);
@@ -325,10 +362,22 @@ async function spots(t, lines) {
   await t.check('위치 표시, 그림: 찍은 둘레의 사진이 AI 와 말풍선에 감', async () => {
     await open(t, lines['표지 사진 만들기']);
     await t.press(FOOT + does('locate'));
-    await t.press('#output .device img');
+    // 폭이 홀수인 작은 그림의 한가운데를 누르면 브라우저가 픽셀을 반올림할 수 있다.
+    // 보이는 그림 안에서 실제 누른 위치를 재고 AI에 보낸 백분율과 비교한다.
+    const image = t.find('#output .device img').first();
+    await image.evaluate(im => im.ownerDocument.defaultView.addEventListener('click', e => {
+      const b = im.getBoundingClientRect(), k = Math.min(b.width / im.naturalWidth, b.height / im.naturalHeight);
+      const w = im.naturalWidth * k, h = im.naturalHeight * k;
+      const percent = v => Math.round(Number(v.toFixed(4)) * 100);
+      im.dataset.where = [percent((e.clientX - b.left - (b.width - w) / 2) / w),
+                          percent((e.clientY - b.top - (b.height - h) / 2) / h)].join(',');
+    }, { once: true, capture: true }));
+    await t.press(image);
+    const [x, y] = (await image.getAttribute('data-where') || '').split(',').map(Number);
+    if (![x, y].every(n => Math.abs(n - 50) <= 2)) throw Error('그림의 한가운데에 닿지 않았어요');
     await t.page.keyboard.type('파랗게 바꿔 줘');
     await t.keys('Enter');
-    await t.heard('표시 1: 그림', '왼쪽에서 50% 위에서 50%', '- 사진: ', '파랗게 바꿔 줘');
+    await t.heard('표시 1: 그림', `왼쪽에서 ${x}% 위에서 ${y}%`, '- 사진: ', '파랗게 바꿔 줘');
     await t.until(() => t.page.locator('#messages .marked img').evaluateAll(l => l.some(i => i.naturalWidth === 640)), '말풍선에 사진이 없어요');
     await settled(t, lines['표지 사진 만들기']);
   });

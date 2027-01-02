@@ -86,7 +86,7 @@ async function making(t) {
   await idea('주간 돌아보기', /^매주 일요일 오후 8시/);
   await idea('구독 점검', /^매달 1일 오전 9시/);
   await seen(t, 'expert');   // 이 둘은 간단히 보기에서는 숨는다
-  await idea('깨진 시험 보기', /^평일 오전 9시/);
+  await idea('실패한 테스트 확인하기', /^평일 오전 9시/);
   await idea('변경 기록', /^매주 금요일 오후 5시/);
   await seen(t, 'simple');
   await t.check('말 한 줄로 만들기: 적은 때와 하는 일로 예약됨', async () => {

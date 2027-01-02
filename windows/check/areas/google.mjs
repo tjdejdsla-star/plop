@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { Google } from '../google.mjs';
 import { does } from '../hand.mjs';
 import { open, row, s3 } from '../settings.mjs';
-import { answer, card, ended, HOME, work, YES, NO } from './asks.mjs';
+import { answer, ended, HOME, work, YES, NO } from './asks.mjs';
 
 export const title = 'Google 과 바깥 연결';
+const PC = process.platform === 'darwin' ? '이 Mac' : '이 PC';
 const PANEL = '#wdS .direct-panel', LOGIN = /accounts\.google\.com\/o\/oauth2/;
 const el = id => `${PANEL} #direct-${id}`;
 const account = name => `${PANEL} .s3r[data-uid]:has-text("${name}")`;
@@ -73,7 +74,7 @@ async function register(t) {
     await choose('글');
     await t.sees(/JSON 파일을 읽을 수 없어요/);
     await choose(JSON.stringify(DESKTOP));
-    await t.sees(/이 PC에 등록했어요/);
+    await t.sees(new RegExp(PC + '에 등록했어요'));
     await t.gone(el('setup'));
     if (await t.find(el('open')).isDisabled()) throw Error('등록했는데 계정 추가가 눌리지 않아요');
   }, { fine: /POST \/internal\/direct$/ });
@@ -196,8 +197,8 @@ async function send(t, far) {
     t.acts([letter]);
     const { id } = await t.give('friend@example.com 에게 회의 시간을 메일로 보내 줘', { want: 'me' });
     await t.press('#rail ' + does('home'));
-    await t.press(`${HOME} ${card('detail')}`);
-    for (const word of ['school@example.com', LETTER.to, LETTER.body]) await t.sees(`${HOME} >> text=${word}`);
+    // 받는 사람과 본문은 메일 카드에 처음부터 보인다.
+    for (const word of ['school@example.com', LETTER.to, LETTER.subject, LETTER.body]) await t.sees(`${HOME} >> text=${word}`);
     await t.press(`${HOME} ${answer('이번만 허용')}`);
     await ended(t, id, YES);
     const [m] = far.mails;
@@ -233,7 +234,7 @@ async function leave(t, far) {
     await answering(t, act('home@example.com', 'disconnect'), false);
     await t.sees(account('home@example.com'));
     const asked = await answering(t, act('home@example.com', 'disconnect'));
-    if (!asked.includes('이 PC')) throw Error(`물음의 글이 달라요: ${asked}`);
+    if (!asked.includes(PC)) throw Error(`물음의 글이 달라요: ${asked}`);
     await t.gone(account('home@example.com'));
     if (!far.gone.includes('home')) throw Error('Google 에는 허락이 남았어요');
   });

@@ -13,6 +13,8 @@ function insertFeedback(text){
  }
  addText(text)
 }
+// 글의 들여쓰기와 코드의 기호는 그대로 두고, 드래그해서 가리킬 수 있게 한다.
+const literalFile=name=>/\.(?:txt|log|py|js|ts|css|sh|ps1|bat|sql|yml|yaml|toml|xml)$/i.test(name||'');
 const jobFile=()=>X.panel?.file||(X.panel?.status==='done'?null:asList(D.done).find(r=>+r.id===X.job)?.file);   // 끝난 작업에 파일이 없다면 그새 지운 것이다
 /* 이어 시키면 같은 일이 같은 이름의 파일을 고친다. 마지막으로 손댄 때와 다시 불러오기를 누른 때를 붙여야 글도 그림도 새 것을 읽는다. 보고를 다듬는 일(gate)은 파일을 건드리지 않는다 */
 const jobVersion=()=>Math.max(0,...asList(X.panel?.runs).filter(r=>r.kind!=='gate').map(r=>+r.finished||0))+(X.asked?'-'+X.asked:'');
@@ -35,11 +37,12 @@ function jobOutputs(j=X.panel){
  for(const m of asList(j?.show)){
   if(!m?.url||m.kind==='pair'||seen.has(m.url))continue;
   if(drafts.length&&record.main_is_draft===true&&m.url===mainUrl)continue;
-  const kind=m.kind==='page'?'html':m.kind;
+  const raw=m.kind==='doc'&&f?.kind==='text'&&m.url==='/done/'+X.job+'/doc'&&literalFile(f.name);
+  const kind=raw?'text':m.kind==='page'?'html':m.kind;
   seen.add(m.url);
   const rawName=m.name||((m.main||[mainUrl,'/done/'+X.job+'/doc'].includes(m.url))&&f?.name)||m.caption||m.title||'';
   const label=m.caption||m.title||(rawName?resultCard.called(rawName).replace(/\.\w+$/,''):'')||(KINDS[kind]||'결과물');
-  const url=m.kind==='doc'?m.url+(m.url.includes('?')?'&':'?')+'html=1':m.url;
+  const url=raw?mainUrl:m.kind==='doc'?m.url+(m.url.includes('?')?'&':'?')+'html=1':m.url;
   out.push({kind,url,rawUrl:m.url,name:rawName||label,label,sub:m.name&&m.caption&&m.name!==m.caption?resultCard.called(m.name):'',preview:m.preview||''})
  }
  if(f&&!record?.main_is_draft){
@@ -327,6 +330,9 @@ async function readTextFile(id){
   const f=activeOutput(X.panel)?.item||jobFile(),name=String(f?.name||''),ext=(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase();
   const ctype=(res.headers.get('content-type')||'').toLowerCase();
   const body=text.replace(/^\uFEFF/,'').slice(0,160000);
+  if(literalFile(name)){
+   const pre=doc.createElement('pre');pre.className='plain-pre';pre.textContent=body;el.replaceChildren(pre);return
+  }
   if(ext==='html'||ext==='htm'||/^text\/html\b/.test(ctype)||/^\s*(?:<!doctype\s+html\b|<html[\s>])/i.test(body)){
    const fr=doc.createElement('iframe');
    fr.className='html-frame';fr.setAttribute('sandbox','allow-scripts');fr.setAttribute('referrerpolicy','no-referrer');
@@ -340,9 +346,6 @@ async function readTextFile(id){
   if(ext==='json'){
    let out=body;try{out=JSON.stringify(JSON.parse(body),null,2)}catch{}
    const pre=doc.createElement('pre');pre.className='plain-pre';pre.textContent=out;el.replaceChildren(pre);return
-  }
-  if(ext==='txt'||ext==='log'){
-   const pre=doc.createElement('pre');pre.className='plain-pre';pre.textContent=body;el.replaceChildren(pre);return
   }
   try{wordsInto(el,body)}catch{el.textContent=body}
  }catch{

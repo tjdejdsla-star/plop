@@ -10,6 +10,8 @@
   const DOES = ['data-do', 'data-s3', 'data-act', 'data-account', 'data-a', 'data-s'], WHICH = ['data-v', 'data-k', 'data-value', 'data-tab', 'data-page', 'data-level', 'data-view', 'data-key'];
   // 하는 일을 적어 두지 않은 줄. 글이 줄마다 달라서 종류의 이름으로 적는다
   const ROWS = {
+    '#toast[data-note] > span[role=button]': '알림 닫기',
+    'button.plop-sent.sent-find': '보낸 메시지로 이동',
     '.th-proc-hd': '과정 펼치기', '.th-proc-tg:not(.up)': '과정 보기', '.th-allow-hd': '허용한 것 펼치기', '.th-sl-btn': '단계 펼치기', '.th-sl-row': '단계의 일 열기', '.th-flow': '하는 중인 일 열기', '.th-job': '멈춘 일의 상자 열기', '.th-more': '결과 화면 열기', 'button.md-frow': '결과 파일 열기', '.th-ph>button': '과정의 걸음 펼치기', '.sh-st.tog, .sh-st.tog *': '일의 단계 펼치기',
     '.sh-said>button': 'AI 가 남긴 말 펼치기',
     '.rt-vd': '답의 영상 틀기', '.rt-it': '답의 카드 크게 보기', '.rt-lk': '답의 링크 열기', '.rt-copy': '답의 글 복사',
@@ -37,6 +39,8 @@
   const PARTS = { '.tc-links a': '내 차례 카드 › 바깥 주소 열기', '.tc-write input': '내 차례 카드 › 쓰는 칸', 'a.rc-file': '결과 카드 › 파일 내려받기', 'button.rc-file': '결과 카드 › 파일 열기',
     '.gr-lg button': '도표 › 선 하나만 보기', '.gr-sw': '도표 › 표로 바꾸기', '.gr-more': '도표 › 더 보기' };
   function onCard(e) {
+    // 같은 동작을 아래 줄과 대화 본문에 함께 쓴다. 번호나 바뀌는 진행 문구와 무관하게 동작별로 확인한다.
+    if (e.hasAttribute('data-line')) return '스레드 진행 줄 › ' + e.dataset.line.split(':')[0];
     const part = Object.keys(PARTS).find(c => e.matches(c));
     if (part) return PARTS[part];
     const at = Object.keys(CARDS).find(a => e.hasAttribute(a));

@@ -105,7 +105,7 @@ Check '집 컴퓨터가 꺼져 있으면: 창에 닿지 않는다고 나오고, 
     Stop-Far
     $null = Press-Tray
     $null = Until { At-Home } '띠가 없어요' 40
-    $null = Until { (Words (Window)) -match '켜지면 저절로 이어져요' } '닿지 않는다는 말이 없어요' 40
+    $null = Until { $words = Words (Window); $words -match '연결되지 않아요' -and $words -match '켜지면 자동으로 연결돼요' } '닿지 않는다는 말이 없어요' 40
     Shot 'computers-꺼짐'
     Front-Window
     Click-Piece (Window) (Back-Button)

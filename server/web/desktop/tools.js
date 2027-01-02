@@ -271,7 +271,12 @@ function engineSliders(){
    넓은 화면은 누른 단추 옆에, 좁은 화면(X.on 아님)은 그 위 아래쪽에 이 창만 띄운다 */
 studioRecast=async function(job,from){
  let spot=from;const lone=!X.on;
- if(lone){if(!node)mountStudio();node.hidden=node.inert=false;node.className='lone';syncTheme()}
+ const under=lone&&shOpen&&!sheet.inert?sheet:null;
+ if(lone){
+  if(!node)mountStudio();
+  node.hidden=node.inert=false;node.className='lone';syncTheme();
+  host.setAttribute('data-studio-recast','');if(under)under.inert=true
+ }
  else if(shOpen){   // 누른 단추가 든 옛 창은 닫히므로 그 자리만 남긴다
   const b=from.getBoundingClientRect(),o=node.getBoundingClientRect();spot=doc.createElement('i');
   spot.style.cssText=`position:absolute;left:${b.left-o.left}px;top:${b.top-o.top}px;width:${b.width}px;height:${b.height}px;pointer-events:none`;ui.append(spot);sheetClose()
@@ -280,9 +285,16 @@ studioRecast=async function(job,from){
  const engine=job.engine&&asList(D.engines).find(e=>aiK(e.name)===aiK(job.engine))?.name||'';
  const now=popup('engine','',engineMenu(engine),textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
  q('#layer').dataset.at='engine';q('#layer .sheet').classList.add('recast');
- now.release=()=>{free?.();if(spot!==from)spot.remove();if(lone){node.hidden=!X.on;node.className=''}};
+ now.release=()=>{
+  free?.();if(spot!==from)spot.remove();
+  if(lone){
+   host.removeAttribute('data-studio-recast');if(under)under.inert=false;
+   node.hidden=!X.on;node.className=''
+  }
+ };
  now.recast={engine,model:'',modelName:'',effort:'',last:{...read('ai',{}),[engine]:null},picked:new Set(),job};   // picked: 손수 고른 것(모델은 그 AI 의 이름, 노력은 effort)
  X.focused=from;now.fit=engineSliders();
+ if(lone)q('#dialog-body button[aria-pressed=true],#dialog-body button:not(:disabled)')?.focus({preventScroll:true});
  const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
  if(list)X.models=asList(list.engines);
  if(X.popup!==now)return;

@@ -136,7 +136,7 @@ async function watching(t) {
   await t.check('지켜보기의 +: 지켜볼 서버를 말로 더하는 화면이 열림', async () => {
     await auto(t);
     await t.press(seg('signal'));
-    await t.press(`${PANE} [aria-label="지켜볼 서버 더하기"]`);
+    await t.press(`${PANE} [aria-label="지켜볼 서버 추가"]`);
     await t.sees(`${PANE} .au1`);
   });
 }

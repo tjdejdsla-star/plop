@@ -164,7 +164,7 @@ Check '미리 볼 수 없는 결과 파일의 내려받기를 누르면: 다운�
     $into = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path
     $had = @(Get-ChildItem $into -ErrorAction SilentlyContinue | ForEach-Object Name)
     Fresh-Window "--open=job:$((Ask-Plop '/state').done[0].id)"
-    Click-Like '묶음\.zip 내려받기$'
+    Click-Like '^묶음 다운로드$'
     $got = Until { Get-ChildItem $into -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin $had -and $_.Name -match '\.zip$' } | Select-Object -First 1 } "다운로드 폴더에 놓이지 않아요: $into" 20
     Must ($got.Length -eq 22) "받은 크기가 달라요: $($got.Length)"
 }

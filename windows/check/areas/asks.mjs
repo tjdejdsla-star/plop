@@ -11,7 +11,7 @@ export const YES = '허락받아 했어요', NO = '막혀서 못 했어요';
 export const work = (name, ...steps) => ({ when: name, plan: { title: name }, do: [...steps, { end: `요약: ${YES}.\n파일: 없음`, refused: `요약: ${NO}: {told}\n파일: 없음` }] });
 
 /// 내 차례 카드. 홈의 오른쪽, 대화의 물은 자리, 내 차례 목록이 같은 카드를 보이고 그 자리에서 답한다.
-export const HOME = '#side-body .tc', HERE = '#messages .tc[data-ref]', BADGE = '#rail [data-do=inbox] em';
+export const HOME = '#side-body .tc', HERE = ':is(#decision, #messages) .tc[data-ref]', BADGE = '#rail [data-do=inbox] em';
 export const answer = name => `[data-tc^="act:"]:has-text("${name}")`;
 /// 카드의 다른 단추: open 스레드 이름, detail 명령 보기, close 내 차례에서 빼기, undo 취소, write 보내기
 export const card = name => `[data-tc="${name}"]`;
@@ -49,7 +49,7 @@ async function thread(t) {
     t.acts([work('사진 줄이기', INSTALL)]);
     row = await t.give('사진 줄이기 해 줘', { want: 'me' });
     await t.sees(HOME + ' >> text=프로그램을 설치해도 될까요?');
-    await t.sees(HOME + ' >> text=ImageMagick.ImageMagick. 나중에 지울 수 있어요');
+    for (const word of ['설치할 프로그램', 'ImageMagick.ImageMagick', '나중에 지울 수 있어요.']) await t.sees(HOME + ' >> text=' + word);
     for (const name of ['거절', '허용']) await t.sees(`${HOME} ${answer(name)}`);
     await t.same(() => t.text(BADGE), '1', '왼쪽 메뉴의 수가 달라요');
   });

@@ -23,9 +23,14 @@ const PIXELS: u64 = 80_000_000;
 /// 글의 첫 모습에 드는 줄
 const LINES: usize = 40;
 
+// WebM은 시스템에서 첫 장을 만들지 못할 수 있어 플레이어에서 직접 읽는다.
+pub(super) fn system_preview(ext: &str) -> bool {
+    media::HERE && ext != "webm"
+}
+
 pub fn can(f: &Found) -> bool {
     let picture = f.kind == "image" && ["png", "jpg", "jpeg", "gif", "webp", "bmp"].contains(&ext(&f.path).as_str());
-    picture || (media::HERE && f.kind != "audio" && ext(&f.path) != "zip") || rendered(f).is_some()
+    picture || (system_preview(&ext(&f.path)) && f.kind != "audio" && ext(&f.path) != "zip") || rendered(f).is_some()
 }
 
 /// HTML을 열어야만 채워지는 표와 목록도 보이도록, 만든 쪽이 화면을 찍어 둔 경우 그 사진을 쓴다.

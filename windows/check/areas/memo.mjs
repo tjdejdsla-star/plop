@@ -112,6 +112,16 @@ async function reading(t) {
     await t.sees(rowOf(t, '우유 사기'));
     await t.gone(rowOf(t, '벽지 고르기').locator('[data-state=new]'));
   });
+  await t.check('저장한 것에서 카드와 목록을 바꿔도 같은 자료가 보이고 원래 보기로 돌아감', async () => {
+    const layout = does('me-layout'), list = '.dig-cards.is-list .memo-line', grid = '.dig-cards:not(.is-list) .dig-card';
+    const fromList = await t.count(list);
+    await t.sees(fromList ? list : grid);
+    await t.press(layout);
+    await t.sees(fromList ? grid : list);
+    await t.sees(rowOf(t, '우유 사기'));
+    await t.press(layout);
+    await t.sees(fromList ? list : grid);
+  });
   await t.check('Esc: 펼친 메모에서 목록으로 돌아감', async () => {
     await openMemo(t, '벽지 고르기');
     await t.keys('Escape');
@@ -225,6 +235,9 @@ async function putting(t) {
   await t.check('지난 자료 보기: 펼쳐서 다시 꺼내기를 누르면 저장한 것으로 돌아옴', async () => {
     await openMemo(t, '화분 물 주기');
     await more(t, '지난 자료로 옮기기');
+    await t.press('#toast:not([hidden])[data-note=undo] > span[role=button]');
+    await t.gone('#toast[data-note=undo]:not([hidden])');
+    await t.same(async () => (await memoOf(t, '화분')).state, 'folded', '알림만 닫았는데 되돌려졌어요');
     await t.press(does('me-sub', { k: 'past' }));
     await t.press(rowOf(t, '화분 물 주기'));
     await t.sees(headOf(t, '화분 물 주기'));
@@ -237,6 +250,9 @@ async function putting(t) {
   await t.check('지난 자료의 더 보기 › 다시 꺼내기: 저장한 것으로 돌아옴', async () => {
     await openMemo(t, '화분 물 주기');
     await more(t, '지난 자료로 옮기기');
+    await t.press('#toast:not([hidden])[data-note=undo] > span[role=button]');
+    await t.gone('#toast[data-note=undo]:not([hidden])');
+    await t.same(async () => (await memoOf(t, '화분')).state, 'folded', '알림만 닫았는데 되돌려졌어요');
     await t.press(does('me-sub', { k: 'past' }));
     await t.press(rowOf(t, '화분 물 주기'));
     await more(t, '다시 꺼내기');

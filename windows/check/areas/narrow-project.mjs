@@ -244,7 +244,7 @@ async function menu(t) {
     await spread(t);
     await t.press(`${part(NAME)} ${act('more')}`);
     await t.press('.sb-menu.on >> text=이름 바꾸기');
-    await t.page.keyboard.press('Control+a');
+    await t.page.keyboard.press('ControlOrMeta+a');
     await t.page.keyboard.type('겨울 여행');
     await t.keys('Enter');
     await t.sees(part('겨울 여행'), 15);

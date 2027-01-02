@@ -6,6 +6,8 @@ import { beside, drafts, open, reads, view } from '../panel.mjs';
 
 export const title = '검토 창';
 const BAR = '#inspect-bar ', TABS = '#inspect-tabs ', PLACE = '여행';
+// 문서 파일은 자체 미리보기 안에서 읽는다. 작업 설명은 검토 창에서 직접 읽는다.
+const shopping = (t, word, seconds) => t.sees(t.page.frameLocator('#output iframe.html-frame').getByText(word), seconds);
 const SHOPPING = { write: '장보기.md', text: '# 장보기 목록\n\n- 우유\n- 달걀' };
 
 export async function run(t) {
@@ -95,7 +97,7 @@ async function bar(t, trip, list) {
   await t.check('이 결과 고정: 다른 스레드를 열어도 그 결과가 남음', async () => {
     await open(t, trip);
     await t.press(BAR + does('pin'));
-    await t.sees(/이 결과를 계속 띄워 둬요/);
+    await t.sees(/이 결과를 위에 고정해요/);
     await t.press('#tree ' + does('thread', { id: list.id }));
     await t.sees('#messages h1 >> text=장보기 목록');
     await reads(t, '/제주 2박 3일 가족 여행/');
@@ -107,11 +109,11 @@ async function bar(t, trip, list) {
   });
   await t.check('고정 해제: 다른 스레드로 가면 창이 접히고, 다시 열면 그 스레드의 결과가 보임', async () => {
     await t.press(BAR + does('pin'));
-    await t.sees(/고정을 풀었어요/);
+    await t.sees(/고정을 해제했어요/);
     await t.press('#tree ' + does('thread', { id: list.id }));
     await t.gone('#inspect');
     await beside(t);
-    await reads(t, '/장보기 목록/');
+    await shopping(t, '장보기 목록');
     await t.gone('#output >> text=/제주 2박 3일 가족 여행/');
   });
   await t.check('검토 창 닫기: x 로 닫히고, 화면을 다시 열어도 닫혀 있고, 위의 단추로 다시 열림', async () => {
@@ -123,7 +125,7 @@ async function bar(t, trip, list) {
     await t.sees('#messages h1');
     await t.gone('#inspect');
     await t.press('.panels ' + does('inspector'));
-    await reads(t, '/장보기 목록/');
+    await shopping(t, '장보기 목록');
   });
   await t.check('Ctrl+\\ : 검토 창이 접히고 다시 펼쳐짐', async () => {
     await open(t, list);
@@ -131,7 +133,7 @@ async function bar(t, trip, list) {
     await t.keys('Control+\\');
     await t.gone('#inspect');
     await t.keys('Control+\\');
-    await reads(t, '/장보기 목록/');
+    await shopping(t, '장보기 목록');
   });
 }
 
@@ -197,10 +199,10 @@ async function about(t, trip) {
 async function others(t, trip, list) {
   await t.check('이어서 고쳐 달라고 하면: 검토 창의 글이 고친 것으로 바뀜', async () => {
     await open(t, list);
-    await reads(t, '/달걀/');
+    await shopping(t, '달걀');
     await t.write('#entry', '소금도 넣어 줘');
     await t.keys('Enter');
-    await reads(t, '/소금/', 30);
+    await shopping(t, '소금', 30);
   });
   await t.check('볼 것 고르기: 프로젝트 대화 옆에서 연 결과를 같은 프로젝트의 다른 결과로 바꿔 봄', async () => {
     await open(t, list);
@@ -214,7 +216,8 @@ async function others(t, trip, list) {
     for (const [line, words] of [[trip, '/성산 일출봉/'], [list, '/달걀/']]) {
       await t.press(BAR + does('pick-job'));
       await t.press('.sheet ' + does('look', { id: line.id }));
-      await reads(t, words);
+      if (line.id === list.id) await shopping(t, '달걀');
+      else await reads(t, words);
     }
   });
   await t.check('볼 것 고르기에서 만든 것: 만든 것 목록으로 감', async () => {

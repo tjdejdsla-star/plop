@@ -38,6 +38,26 @@ async function allow(t) {
       await t.gone(CARD + ':not(.tc-held)');
     });
   }
+  await t.check('작업 목록보다 허용 카드가 먼저 오면 본문을 한 번 눌러도 그 스레드가 열림', async () => {
+    await t.press('#rail ' + does('home'));
+    await t.gone(CARD + ':not(.tc-held)');
+    const path = /\/desktop(?:\?|$)/;
+    const snapshot = await t.get('/desktop');
+    const delay = r => r.fulfill({ json: snapshot });
+    await t.page.route(path, delay);
+    let line;
+    try {
+      line = await t.give('사진 정리 도구 설치해 줘', { want: 'me' });
+      await t.press(`#side-body .tc[data-ref="${line.need.ref}"] h4`);
+      await t.page.waitForTimeout(110);
+    } finally {
+      await t.page.unroute(path, delay);
+    }
+    await t.sees(`#decision .tc[data-ref="${line.need.ref}"]`);
+    await t.same(() => t.text('#messages h1'), line.title, '다른 대화가 열렸어요');
+    await t.post('/ask/' + line.need.ref.split(':')[1], { allow: false });
+    await t.gone(HERE + ':not(.tc-held)');
+  });
   await t.check('허용 카드의 스레드 이름: 그 스레드가 열리고 거기서도 물음이 보임', async () => {
     const line = await t.give('사진 정리 도구 다시 설치해 줘', { want: 'me' });
     await atHome(t);
@@ -62,7 +82,7 @@ async function choosing(t) {
       if (!JSON.stringify(items).includes(name)) throw Error('고른 것이 대화에 남지 않았어요');
     });
   }
-  await t.check('고르는 카드 › 내일 아침에 다시 보기: 카드가 걷히고, 바꾸기 › 미루지 않기로 돌아옴', async () => {
+  await t.check('고르는 카드 › 내일 아침에 다시 보기: 카드가 걷히고, 바꾸기 › 미루기 취소로 돌아옴', async () => {
     const line = await t.give('표지 하나 더 만들어 줘', { want: 'me' });
     await atHome(t);
     await t.press(`${CARD} ${card('later')}`);
@@ -80,7 +100,7 @@ async function choosing(t) {
     // 일요일 저녁에는 처음 고른 내일 아침 외에 다른 때가 없다. 같은 때는 바꾸기 목록에 없다.
     if (monday || evening) await other('내일 아침');
     await t.sees('#side-body >> text=/내일 .*다시/');
-    await other('미루지 않기');
+    await other('미루기 취소');
     await t.sees(CARD + ':not(.tc-held)');
     await choose(t, CARD, '파랑');
     await t.phase(line.id, 'new');
@@ -92,7 +112,9 @@ async function choosing(t) {
 async function outside(t) {
   await t.check('왼쪽 메뉴의 수가 보이는 카드보다 많을 때: 나머지를 부르는 줄이 나오고, 누르면 새로 읽어 옴', async () => {
     const LIST = /\/desktop(\?|$)/, more = '#side-body ' + does('reload');
-    await t.page.route(LIST, async r => { const got = await r.fetch(), data = await got.json(); await r.fulfill({ response: got, json: { ...data, turnCount: (data.turnCount || 0) + 2 } }); });
+    // 새로 고칠 때 직전 요청은 취소된다. 앞서 받은 자료를 바로 돌려줘야 취소된 요청에 또 답하지 않는다.
+    const data = await t.get('/desktop');
+    await t.page.route(LIST, r => r.fulfill({ json: { ...data, turnCount: (data.turnCount || 0) + 2 } }));
     try {
       await t.reload();
       await t.same(() => t.text(more), '다른 요청 2개 불러오기', '남은 수가 달라요');

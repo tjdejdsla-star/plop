@@ -43,6 +43,7 @@ const turnCard=(()=>{
     tell:(text,undo)=>wToast(text,undo&&'되돌리기',undo,undo?7000:0),
     // 답을 고른 직후에는 바깥 목록뿐 아니라 열린 대화의 선택 기록도 바로 읽는다.
     after(){ if(SW.cur?.v==='th')thLoad(true); ibLoad(); SW.cardsAt=0; cardsLoad(true) },
+    readThreads(){ ibLoad(true); return cardsLoad(true,true) },
     open:x=>openThread(x.id),
     look:(x,job)=>openJobResult(job),
     compose(x){
@@ -413,6 +414,12 @@ const turnCard=(()=>{
     s.said={x,text,label,back,n:Math.max(0,every().findIndex(y=>y.card.ref===x.card.ref)),end:Date.now()+(back?8000:2600)};
     beat();
   }
+  // 넘어간 직후에도 같은 일의 시안을 다시 열면 되돌리기 표시가 선택지를 가리지 않아야 한다.
+  function reopenDraft(job){
+    const s=at.get('job:'+job);
+    if(!s||s.said&&!comparing(s.said.x.card))return;
+    Object.assign(s,{gone:0,said:null,pick:null});
+  }
   function leave(c){ Object.assign(see(c.ref),{gone:Date.now(),sign:sign(c),text:'',why:false}) }
   const refused=r=>{ if(r?.ok===false)throw Object.assign(Error(r.say||r.error||''),{plop:!!(r.say||r.error)}); return r };
   /* 보내고 답을 읽는다. 답이 없거나 안 됐다고 오면 카드는 그대로 있다 */
@@ -531,6 +538,28 @@ const turnCard=(()=>{
     const x=find(ref), w=x&&writer(x.card), text=(see(ref).text||'').trim();
     if(w&&hasWords(text))send(x,w,w.key==='note'?'거절했어요':'답을 보냈어요',{[w.key]:text});
   }
+  // 내 차례가 스레드 목록보다 먼저 올 수 있다. 처음 누른 창에서만 그 번호를 열고,
+  // 그사이 다른 곳을 누르거나 입력했으면 뒤늦게 화면을 바꾸지 않는다.
+  async function openThreadCard(x){
+    const owner=view();
+    if(!x.id||owner.thread(x.id))return owner.open(x);
+    const gate=new AbortController(), stop=()=>gate.abort(), revision=S.navRevision;
+    const current=()=>!gate.signal.aborted&&view()===owner&&S.navRevision===revision;
+    for(const type of ['pointerdown','keydown','pagehide','popstate'])window.addEventListener(type,stop,{capture:true,signal:gate.signal});
+    const timeout=setTimeout(()=>{if(current())owner.tell('스레드 목록을 불러오지 못했어요. 다시 눌러 주세요.');stop()},4000);
+    try{
+      for(const delay of [0,180,400]){
+        if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+        if(!current())return;
+        await owner.readThreads();
+        if(!current())return;
+        const thread=owner.thread(x.id);
+        if(thread)return owner.open({...x,project:thread.project});
+      }
+      owner.tell('이 스레드를 찾을 수 없어요. 목록을 확인해 주세요.');
+    }catch{if(current())owner.tell('스레드를 열지 못했어요. 다시 눌러 주세요.')}
+    finally{stop();clearTimeout(timeout)}
+  }
   function press(el){
     const [what,i]=el.dataset.tc.split(':');
     if(what==='all')return once(el.dataset.ids.split(',').map(Number));
@@ -538,7 +567,7 @@ const turnCard=(()=>{
     const ref=el.closest('.tc').dataset.ref, x=find(ref), c=x?.card, s=see(ref);
     if(what==='back')return void s.said?.back?.(el);   // 답한 카드는 서버의 목록에 더는 없다
     if(!x)return view().redraw();
-    if(what==='open')return x.id?view().open(x):view().look(x,x.job,true);
+    if(what==='open')return x.id?openThreadCard(x):view().look(x,x.job,true);
     if(what==='detail'){ s.open=!opened(c,s);view().redraw() }
     if(what==='cut'){ toggle(c,s,+i);view().redraw() }
     if(what==='raw'){ const it=c.items[+i];(s.raw||=new Map()).set(it.id,!shown(it,s));view().redraw() }
@@ -562,7 +591,7 @@ const turnCard=(()=>{
     if(what==='write')write(ref);
     if(what==='write-there')return c.form==='choose'?speak(ref):view().compose(x);   // 고르기의 다른 답은 카드에서 바로. 작성칸으로 보내면 물은 일이 답을 받고도 새 일이 또 생긴다
     if(what==='job')view().look(x,c.job);
-    if(what==='look'){ const job=c.job||Number(/^job:(\d+)$/.exec(ref)?.[1]);job?view().look(x,job,c.open==='drafts'):view().open(x) }
+    if(what==='look'){ const job=c.job||Number(/^job:(\d+)$/.exec(ref)?.[1]);job?view().look(x,job,c.open==='drafts'):openThreadCard(x) }
     if(what==='show'){
       const m=c.show[i];
       const one=m=>({kind:'image',title:m.title||m.caption||x.title,name:m.save||m.name||'그림.png',src:safe(String(m.url))});
@@ -584,7 +613,7 @@ const turnCard=(()=>{
       const a=options(c)[i];
       if(a?.open==='compose')return view().compose(x);
       if(a?.write)return speak(ref);
-      if(!a?.call)return view().open(x);
+      if(!a?.call)return openThreadCard(x);
       if(c.form==='last'&&carries(a))return send(x,a.call,'답을 보냈어요',{skip:cut(c,s)});
       if(editable(c)){
         if(editor?.ref===ref||+i!==selectedDraft(choosable(c),s))return;
@@ -722,5 +751,5 @@ const turnCard=(()=>{
       e.preventDefault();e.stopImmediatePropagation();write(ref);
     },true);
   }
-  return {narrow,edge,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,comparing,waits,heading,join:v=>{ wide=v }};
+  return {narrow,edge,list,count,every,next,pair,cards,told,chosen,allOnce,write,key,show,find,asks,listen,view,safe,refused,choices,comparing,reopenDraft,waits,heading,join:v=>{ wide=v }};
 })();

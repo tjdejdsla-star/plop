@@ -46,7 +46,7 @@ async function qr(t) {
     await t.press(s3('lkpair'));
     const first = await t.until(code, 'QR 이 그려지지 않아요');
     const says = await t.text('#wdS .s3qr');
-    for (const want of [/\d+분 남았어요/, /남에게 보이지 마세요/, /다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요/]) if (!want.test(says)) throw Error(`이 말이 없어요: ${want}`);
+    for (const want of [/\d+분 남았어요/, /다른 사람에게 보여 주지 마세요/, /다른 컴퓨터와 잇던 iPhone 이면 그 연결은 끊겨요/]) if (!want.test(says)) throw Error(`이 말이 없어요: ${want}`);
     await t.press(s3('lkpx'));
     await t.sees(s3('lkpair'));
     await t.until(async () => !(await link(t)).pairing, '닫았는데 QR 이 아직 살아 있어요');

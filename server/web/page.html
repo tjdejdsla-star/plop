@@ -1813,6 +1813,8 @@ html.wd-nar.told #v-flow .vh.vf{display:flex;position:absolute;left:0;right:0;to
 html.wd-nar.told #v-flow .stateline{max-width:calc(100% - 128px);font-size:14px}
 html.wd-nar.told #wd{--home-dot:none}
 /* 옛 창(일 창·파일 보기)이 열리면 그 창만 위로 */
+/* 작업 결과를 둔 채 AI를 고를 때는 결과(60)보다 그 창을 한 단계 앞에 둔다. */
+html.wd-on #wd[data-studio-recast]{z-index:61}
 html.wd-on.wd-lift .phone{z-index:60;background:transparent!important}
 html.wd-on.wd-lift .phone .screen{background:transparent!important}
 html.wd-on.wd-lift .phone :is(.views,.composer,.status,.island){visibility:hidden}
@@ -12038,7 +12040,7 @@ function awRows(){ awLoad(); const r=[]; if(AW.st&&AW.st.available!==false) r.pu
   if(AW.st&&AW.st.available!==false&&AW.st.on&&'always' in AW.st) r.push(s3r('plop 이 켜져 있는 동안 잠자기 방지',`<button type="button" class="s3sw" role="switch" data-s3="awakeall" aria-checked="${!!AW.st.always}" aria-label="plop 이 켜져 있는 동안 잠자기 방지"></button>`));
   return r; }
 /* 첫 일이 끝나면 물방울 말풍선 한 번(명세 4절): "아이폰에서도 이어 볼 수 있어요" + 잇기. 아이폰 잇기를 이미 했으면 없음 */
-function frPhoneSay(){ try{ if(frApp()||!S.on||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
+function frPhoneSay(){ try{ if(frApp()||!S.on||S.settingsOpen||localStorage.getItem('plopFrPhoneSaid')) return; const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const ph=T.find(x=>x.id==='phone'); if(!ph||ph.done||!firstDoneId()) return;
   if(S.page!=='plop'||S.stack.length||OFF.on) return; let bz=false; try{ bz=!!busy }catch(_){} if(bz||noteUp()) return;   // 방금 뜬 알림을 덮지 않고, 걷힌 뒤에
   localStorage.setItem('plopFrPhoneSaid','1'); toast('아이폰에서도 이어 볼 수 있어요','잇기',()=>frTodoGo('phone'),9000,3); }catch(_){} }   // 한 번뿐이라 끝난 일 알림(4)에 덮이지 않게
 // piece offline.js

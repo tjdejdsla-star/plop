@@ -76,6 +76,19 @@ async function results(t, menu) {
     await settled(t, menu);
     await follow('액자에 넣기', '액자에 넣기');
   });
+  await t.check('여러 결과 중 앞의 것을 고르면 결과 목록이 닫히고 그 결과로 감', async () => {
+    const list = '.thread-results [data-line=history]';
+    await t.press(list);
+    const rows = '.thread-strip [data-line^="result:"]';
+    await t.same(() => t.count(rows), 2, '두 결과가 함께 보이지 않아요');
+    const key = await t.attr(rows, 'data-line');
+    await t.press(rows);
+    await t.gone(rows);
+    await t.until(() => t.find(`#messages [data-card="${key}"]`).first().evaluate(el => {
+      const pane = el.closest('#log').getBoundingClientRect(), r = el.getBoundingClientRect();
+      return r.top < pane.bottom && r.bottom > pane.top;
+    }), '앞 결과로 이동하지 않아요');
+  });
 }
 
 async function drafts(t) {
@@ -83,8 +96,10 @@ async function drafts(t) {
   await t.check('시안 고르기: 넘어가기를 누르면 카드와 내 차례가 함께 사라지고, 되돌리면 돌아옴', async () => {
     id = (await t.give('간판 시안 두 개 그려 줘', { want: 'me' })).id;
     await open(t, '간판 그리기');
-    await t.same(() => t.find(HERE + ' .tc-acts button').allInnerTexts().then(l => l.join('/')), '넘어가기/1번으로 하기', '단추가 달라요');
+    await t.same(() => t.find(HERE + ' .tc-acts button').allInnerTexts().then(l => l.join('/')), '넘어가기/시안을 골라 주세요', '단추가 달라요');
     await t.sees(HERE + ' .tc-drafts [role=radio]');
+    await t.sees(HERE + ' .tc-draft-actions .tc-main:disabled');
+    await t.gone(HERE + ' .tc-drafts [aria-checked=true]');
     if (await t.count(HERE + ' [data-tc=look]')) throw Error('시안이 이미 있는데 시안 보기가 또 있어요');
     await t.press(HERE + ' [data-tc=close]');
     await t.gone(HERE + ' [data-tc=close]');
@@ -93,12 +108,32 @@ async function drafts(t) {
     await t.sees(HERE + ' [data-tc=close]');
     await t.same(() => phase(t, id), 'me', '내 차례로 돌아오지 않아요');
   });
+  await t.check('넘어간 시안은 사진으로 다시 볼 수 있고 다시 고르기를 누르면 직접 고를 때까지 기다림', async () => {
+    await t.press(HERE + ' [data-tc=close]');
+    await t.gone(HERE + ' [data-tc=close]');
+    const pic = '.rc [data-rc^="preview:"]';
+    await t.sees(pic);
+    await t.press(pic);
+    await t.until(() => t.find('.vw.on img').evaluateAll(xs => xs.some(i => i.naturalWidth > 0)), '원본 사진이 보이지 않아요');
+    await t.keys('Escape');
+    await t.gone('.vw.on img');
+    await t.press('.rc button[data-rc]:text-is("시안 다시 고르기")');
+    await t.same(() => phase(t, id), 'me', '시안을 다시 고를 수 없어요');
+    // 넘어간 뒤의 되돌리기(8초)가 남아 있어도 바로 연다.
+    await t.sees('#messages .tc-drafts [data-tc="pick:0"]', 4);
+    await t.gone('#messages .tc-drafts [aria-checked=true]');
+  });
   await t.check('좁은 창에서도: 결과와 시안 모두 넘어가기가 왼쪽에 있고 누르면 사라짐', async () => {
     await t.size(480, 800);
     await openTalk(t, '메뉴판 만들기');
     await t.press(NARROW + ' [data-rc=pass]');
     await t.gone(NARROW + ' [data-rc^=next]');
     await openTalk(t, '간판 그리기');
+    await t.press('.thread-line .line-more[data-line=list]');
+    await t.sees('.thread-line .line-body [data-line^="question:"]');
+    await t.press('.thread-line .line-body [data-line^="question:"]');
+    await t.sees('.thread-line [data-line^="question:"].line-main');
+    await t.press('.thread-line [data-line^="question:"].line-main');
     await t.press('.tc [data-tc=close]');
     await t.gone('.tc [data-tc=close]');
     await t.same(async () => await phase(t, id) === 'me', false, '내 차례가 그대로예요');

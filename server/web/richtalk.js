@@ -361,7 +361,7 @@ function rtPics(b,set){
     it.setAttribute('aria-label',[x.word||x.name||'',rule.page||rule.doc?rule.text:x.kind==='video'?'틀기':'크게 보기'].filter(Boolean).join(' ').trim());
     it.addEventListener('pointerdown',mediaStop);
     it.onclick=e=>{ e.stopPropagation();viewOpen({...pvOne(x),set,job:+it.closest('[data-card]')?.dataset.card.split(':')[1]||0}) };
-    if(rule.page)it.classList.add('rt-page');
+    if(rule.page){it.classList.add('rt-page');it.dataset.previewSrc=x.url||''}
     if(thumb){
       const f=rtPic(thumb,x.name,0,()=>{
         if(!rule.page)rtLost(it,f,x);

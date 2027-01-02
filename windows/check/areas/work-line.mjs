@@ -12,8 +12,23 @@ export async function run(t) {
     const row = await t.give('앞의 일 해 줘', { want: 'run' }), named = async (name, status) => (await t.state()).jobs.find(j => j.title === name && j.status === status);
     const { id } = await t.until(() => named('앞의 일', 'running'), '일이 시작되지 않아요', 20), turn = how => t.post(`/jobs/${id}/${how}`, {});
     await t.press(does('thread', { id: row.id }));
-    await turn('pause');
     await t.press('.thread-line .line-main');
+    await t.press('.thread-line [data-line=close]');
+    await t.gone('.thread-line .rc-step');
+    await t.press('.thread-line .line-main');
+    // 대화의 단계가 옛 상태로 와도 멈추기와 이어 하기가 같은 일에 닿아야 한다.
+    const url = '/threads/' + row.id + '?steps=3&cards=3', snapshot = await t.get(url);
+    const still = r => r.fulfill({ json: snapshot });
+    await t.page.route('**' + url, still);
+    try {
+      await t.press('.thread-line [data-line^="pause:"]');
+      await t.until(async () => !await named('앞의 일', 'running'), '멈춘 일이 계속 실행돼요');
+      await t.press('.thread-line [data-line^="resume:"]');
+      await t.until(() => named('앞의 일', 'running'), '멈춘 일을 이어 하지 않아요', 20);
+    } finally {
+      await t.page.unroute('**' + url, still);
+    }
+    await turn('pause');
     await t.sees(GO);
     await t.post('/capture', { text: '뒤의 일 해 줘', from: 'windows' });
     await t.until(() => named('뒤의 일', 'running'), '자리가 비었는데 다음 일이 시작되지 않아요', 20);

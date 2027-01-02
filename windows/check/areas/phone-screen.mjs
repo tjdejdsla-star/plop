@@ -5,7 +5,7 @@ import { WIN } from '../hand.mjs';
 import { lit, open, row, s3, said, toggle } from '../settings.mjs';
 
 export const title = '폰에서 PC 화면 보기';
-const PHONE = '내 시험 폰', SHOW = '폰에서 이 PC 화면 보기', FAR = '집 밖에서도 화면 보기';
+const PHONE = '내 시험 폰', SHOW = '폰에서 이 PC 화면 보기', FAR = '외부에서도 화면 보기';
 
 export async function run(t) {
   const port = t.plop.port + 3, far = fakes(port);
@@ -73,7 +73,7 @@ async function join(t, far, port) {
 async function refused(t, phone) {
   await t.check('집 밖의 폰: 밖에서도 보기를 켜기 전에는 열리지 않고, 어디서 켜는지 말해 줌', async () => {
     await phone.open();
-    await phone.says(/집 밖에서도 화면 보기를 켜면/);
+    await phone.says(/설정 › PC › 기기를 열고 ‘외부에서도 화면 보기’를 켜 주세요/);
     await page(t);
     await t.press(toggle(FAR));
     await t.same(() => lit(t, FAR), true, '스위치가 켜지지 않아요');

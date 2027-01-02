@@ -26,7 +26,7 @@ export async function run(t) {
     await t.give(DOCS[0] + ' 써 줘');
     await t.press('#rail ' + does('made'));
     await t.press(ITEM + ` >> text=${DOCS[0]}`);
-    await t.sees(new RegExp(DOCS[0] + '의 첫 줄이에요'));
+    await t.sees(t.page.frameLocator('#output iframe').getByText(DOCS[0] + '의 첫 줄이에요.'));
   });
   await t.check('여덟 개를 넘으면: 종류 단추가 나오고, 누르면 그 종류만 보임', async () => {
     for (const name of [...DOCS.slice(1), '점 그림', '시계 화면']) await t.post('/capture', { text: name + ' 만들어 줘', from: 'windows' });

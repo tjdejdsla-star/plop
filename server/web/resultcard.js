@@ -81,7 +81,7 @@ const resultCard=(()=>{
       const label=counts.get(name)>1?name+' ('+n+')':name;
       const hint=esc(fileHint(m)), detail=`data-hint="${hint}" aria-description="${hint}" title="${esc(m.name||label)}"`;
       const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(label)}</span>`;
-      return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(label)} 다운로드" ${detail}>${row}${ic('up','rc-down')}</a>`:b(what+':'+i,row+ic('fwd'),'rc-file',detail+` aria-label="${esc(label)}"`);
+      return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(label)} 다운로드" ${detail}>${row}${ic('up','rc-down')}</a>`:b(what+':'+i,row+ic('fwd'),'rc-file',detail+` data-preview-src="${esc(m.url||'')}" aria-label="${esc(label)}"`);
     }).join('');
   };
   // 한 작업의 시안만 모은다. 함께 만든 다른 그림, 음성, 첨부 파일은 원래 자리에 남긴다.
@@ -382,7 +382,10 @@ const resultCard=(()=>{
     s.busy=true;view().log();
     try{
       const r=turnCard.refused(await post(call.path,call.body||{},30000));
-      if(call.resume&&r?.ok)focusDraft(call.resume);
+      if(call.resume&&r?.ok){
+        turnCard.reopenDraft(call.resume.job);
+        focusDraft(call.resume);
+      }
       if(call.undo)view().tell(r.say,()=>send(k,call.undo));
       else if(call.quiet&&r?.url)view().tell('PR을 만들었어요');
       else if(r?.url&&/^https:/.test(r.url))window.open(r.url,'_blank','noopener');
@@ -518,8 +521,37 @@ const resultCard=(()=>{
   }
   let ticking=0;
   const roots=new Set();
+  // 새 답을 그리는 사이에 결과 단추가 바뀌면 브라우저의 click이 사라질 수 있다.
+  // 같은 결과의 같은 자료를 그 자리에서 짧게 눌렀을 때만 복구한다. 허용·선택·저장에는 관여하지 않는다.
+  function keepPreviewTap(root){
+    let pending;
+    const target=e=>e.target.closest?.('button.rc-file[data-preview-src],button.rt-page[data-preview-src]');
+    const same=(el,t)=>el?.isConnected&&!el.disabled&&el.closest('[data-card]')?.dataset.card===t.key&&
+      el.dataset.previewSrc===t.src&&el.dataset.rc===t.action&&el.getAttribute('aria-label')===t.name;
+    root.addEventListener('pointerdown',e=>{
+      pending=null;
+      const b=target(e),key=b?.closest('[data-card]')?.dataset.card,src=b?.dataset.previewSrc;
+      if(e.isPrimary&&!e.button&&key&&src&&!b.disabled)pending={b,key,src,action:b.dataset.rc,name:b.getAttribute('aria-label'),
+        id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
+    },true);
+    root.addEventListener('pointercancel',()=>{pending=null},true);
+    root.addEventListener('pointerup',e=>{
+      const t=pending;pending=null;
+      if(!t||t.b.isConnected||t.id!==e.pointerId||e.timeStamp-t.time>500||Math.hypot(e.clientX-t.x,e.clientY-t.y)>7)return;
+      const next=target(e);
+      if(!same(next,t))return;
+      const gate=new AbortController(),stop=()=>gate.abort();
+      for(const event of ['click','pointerdown','keydown','pagehide'])window.addEventListener(event,stop,{capture:true,signal:gate.signal});
+      setTimeout(()=>{
+        if(!gate.signal.aborted&&same(next,t)&&next.contains(root.elementFromPoint(t.x,t.y)))next.click();
+        stop();
+      },65);
+    },true);
+  }
   function listen(root){
+    if(roots.has(root))return;
     roots.add(root);
+    keepPreviewTap(root);
     ticking||=setInterval(()=>{ for(const r of roots)r.querySelectorAll('[data-rc-since]').forEach(el=>{
       const t=since(+el.dataset.rcSince,el.hasAttribute('data-rc-alone'));
       if(el.textContent!==t)el.textContent=t;

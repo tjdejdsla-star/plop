@@ -1,4 +1,4 @@
-// 설정 › 알림: 무엇을 언제 알릴지, 조용한 시간, 소리, 가리기, 시험 알림, 외부 AI 작업.
+// 설정 › 알림: 무엇을 언제 알릴지, 조용한 시간, 소리, 가리기, 테스트 알림, 외부 AI 작업.
 import { chosen, each, flips, open, pick, row } from '../settings.mjs';
 
 export const title = '설정 › 알림';
@@ -49,9 +49,9 @@ export async function run(t) {
     await show();
     await flips(t, 'noti', '외부 AI 작업', () => kept('outside'));
   });
-  await t.check('시험 알림: 이어 둔 폰이 없으면 까닭이 적혀 있고 눌러도 보내지 않음', async () => {
+  await t.check('테스트 알림: 이어 둔 폰이 없으면 까닭이 적혀 있고 눌러도 보내지 않음', async () => {
     await show();
-    await t.sees(row('시험 알림') + ' >> text=아이폰을 연결하면 보낼 수 있어요');
+    await t.sees(row('테스트 알림') + ' >> text=아이폰을 연결하면 보낼 수 있어요');
     const asked = [];
     t.page.on('request', r => r.url().includes('/push/test') && asked.push(r.url()));
     await t.find('#wdS [data-s3=testPush]').click({ force: true });   // 흐린 단추라 사람은 눌러 보기만 한다

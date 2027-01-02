@@ -82,7 +82,13 @@ export async function run(t) {
     const fold = '#shB .sh-said > button';   // 볼 파일이 없는 결과는 AI 의 말을 처음부터 펼쳐 둔다
     for (const name of ['접기', 'AI 가 남긴 말 보기', '접기']) await t.press(`${fold} >> text=${name}`);
     await t.press('#shB >> text=AI 바꿔 다시 하기');
-    await t.press('#layer .recast ' + does('recast-go'));
+    const go = '#layer .recast ' + does('recast-go');
+    await t.sees(go);
+    await t.keys('Escape');
+    await t.gone(go);
+    await t.sees('#shB >> text=가까운 빵집은 둘이에요');
+    await t.press('#shB >> text=AI 바꿔 다시 하기');
+    await t.press(go);
     await t.sees('text=다시 시작해요');
     await t.gone('#layer .recast');
   }, { seconds: 90 });

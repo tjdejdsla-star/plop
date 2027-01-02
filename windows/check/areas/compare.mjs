@@ -7,7 +7,7 @@ export const title = '시안을 한곳에서 보고 고르기';
 const tile = (n, scope = '#messages') => `${scope} .tc-drafts [data-tc="pick:${n - 1}"]`;
 const edit = '.tc-editor', field = edit + ' textarea', done = edit + ' .tc-main';
 const small = name => `.tc-draft-extras [data-tc=${name}]`;
-async function marked(t, selector) {
+async function marked(t, selector, expected) {
   const result = await t.find(selector + ' .tc-drafts [role=radio]').evaluateAll(els => els.map(el => {
     const shadow = getComputedStyle(el).boxShadow;
     const check = getComputedStyle(el.querySelector('b'), '::after');
@@ -17,7 +17,7 @@ async function marked(t, selector) {
       tick: check.content.includes('✓') && check.visibility !== 'hidden',
     };
   }));
-  if (result.filter(x => x.picked).length !== 1 || result.some(x => x.picked !== x.ring || x.picked !== x.tick))
+  if (result.length !== 3 || result.some((x, i) => x.picked !== (i + 1 === expected) || x.picked !== x.ring || x.picked !== x.tick))
     throw Error('선택한 시안 한 장에만 테두리와 체크가 함께 있어야 해요. ' + JSON.stringify(result));
 }
 // 세로 그림을 그대로 맞추면 양옆의 색이 필요하다. 편집기를 열어도 그 색과 설명판은 남는다.
@@ -36,7 +36,7 @@ const expectText = (t, selector, value) => t.same(() => t.find(selector).first()
 const draw = (name, base64) => ({ write: name, at: `작업실/drafts/${name}.png`, base64 });
 const menu = (word, title) => ({
   when: word, plan: { title }, do: [draw('아침', RED), draw('저녁', BLUE), draw('낮', RED),
-    { end: '안내판을 세 가지로 그렸어요.\n\n시안: A | 아침 | 밝게 보여요 | 작업실/drafts/아침.png\n시안: B | 저녁 | 밤에도 또렷해요 | 작업실/drafts/저녁.png\n시안: C | 낮 | 여백을 넓혔어요 | 작업실/drafts/낮.png\n요약: 안내판을 세 가지로 그렸어요.\n파일: 작업실/drafts/아침.png' }],
+    { end: '[보고]\n안내판을 세 가지로 그렸어요.\n\n조명이 어두운 복도에서는 저녁 안의 글씨가 더 잘 보여요.\n\n시안: A | 아침 | 밝게 보여요 | 작업실/drafts/아침.png\n시안: B | 저녁 | 밤에도 또렷해요 | 작업실/drafts/저녁.png\n시안: C | 낮 | 여백을 넓혔어요 | 작업실/drafts/낮.png\n요약: 안내판을 세 가지로 그렸어요.\n파일: 작업실/drafts/아침.png' }],
 });
 export async function run(t) {
   await t.start();
@@ -74,7 +74,9 @@ export async function run(t) {
     const ys = await t.find('#messages .tc-drafts [role=radio]').evaluateAll(els => els.map(el => el.getBoundingClientRect().top));
     if (ys.length !== 3 || new Set(ys).size !== 1) throw Error('세 안이 나란히 있지 않아요');
     firstEdges = JSON.stringify(await edges(t));
-    await marked(t, '#messages');
+    await marked(t, '#messages', 0);
+    await t.sees('#messages .tc-draft-actions [data-tc=unselected]:disabled');
+    if (requests.length) throw Error('처음 열었는데 답이 나갔어요');
     await t.shot('나란히');
   });
   await t.check('확대해 2번을 골라도 답이 나가지 않음', async () => {
@@ -84,7 +86,7 @@ export async function run(t) {
     await t.press('.pv-draft-pick');
     await t.gone('.vw .pv-draft-pick');
     await t.sees(tile(2) + '[aria-checked=true]');
-    await marked(t, '#messages');
+    await marked(t, '#messages', 2);
     if (requests.length) throw Error('확대만 했는데 답이 나갔어요');
   });
   await t.check('답장 자리에 2번 글을 적고 3번에 갔다 돌아온 뒤 취소하면 원래 답장이 남음', async () => {
@@ -146,8 +148,14 @@ export async function run(t) {
     await t.sees(PANE + ' >> text=포스터 그리기');
     await t.sees(tile(3, PANE));
     await openTalk(t, '포스터 그리기');
+    await marked(t, PANE, 0);
+    const n = requests.length;
+    await t.find(tile(3, PANE)).first().evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'end' }));
+    await t.find(tile(1, PANE)).first().evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'start' }));
+    await marked(t, PANE, 0);
+    if (requests.length !== n) throw Error('넘겨보기만 했는데 답이 나갔어요');
     await t.press(tile(2, PANE));
-    await marked(t, PANE);
+    await marked(t, PANE, 2);
     await t.press(small('note'));
     await t.sees(PANE + ' .ft .tc-editor');
     await expectText(t, field, '');

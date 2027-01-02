@@ -134,7 +134,7 @@ export class Hand {
   /// 칸을 비우고 쓴다.
   async write(what, text) {
     await this.press(what);
-    await this.page.keyboard.press('Control+a');
+    await this.page.keyboard.press('ControlOrMeta+a');
     await this.page.keyboard.press('Delete');
     await this.page.keyboard.type(text);
   }

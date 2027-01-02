@@ -26,7 +26,7 @@ rx!(TALL, r#"(?i)\sheight\s*=\s*["']([\d.]+)(?:px)?["']"#);
 pub fn tag(mut item: Value) -> Value {
     let url = st(&item["url"]).to_string();
     match st(&item["kind"]) {
-        "page" | "video" if media::HERE => item["thumb"] = json!(thumbs::at(&url)),
+        "page" | "video" if thumbs::system_preview(&ext(st(&item["name"]))) => item["thumb"] = json!(thumbs::at(&url)),
         "audio" if media::HERE && RARE.contains(&ext(st(&item["name"])).as_str()) => item["play_url"] = json!(format!("{url}?play=1")),
         _ => {}
     }
@@ -129,6 +129,9 @@ mod tests {
         let video = tag(json!({"kind": "video", "url": "/jobs/3/file", "name": "a.mp4"}));
         let sound = |name: &str| tag(json!({"kind": "audio", "url": "/done/3/show/0", "name": name}))["play_url"].clone();
         assert_eq!(sound("a.mp3"), Value::Null);
+        let webm = tag(json!({"kind":"video","url":"/jobs/3/file","name":"clip.WEBM"}));
+        assert_eq!(webm["thumb"], Value::Null);
+        assert_eq!(webm["url"], "/jobs/3/file");
         let here = |v: &str| if media::HERE { json!(v) } else { Value::Null };
         assert_eq!((video["thumb"].clone(), sound("a.AIFF")), (here("/done/3/thumb"), here("/done/3/show/0?play=1")));
     }

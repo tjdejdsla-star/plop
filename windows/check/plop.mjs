@@ -129,10 +129,14 @@ export class Plop {
     this.page.setDefaultTimeout(8 * SECOND);
   }
 
-  /// 이 PC 의 창이 아닌, 폰의 브라우저 한 장.
-  async phone() {
+  /// 별도 브라우저에서 작업실 또는 휴대폰 화면을 연다.
+  async browserPage(options) {
     this.far ??= await chromium.launch({ channel: WIN ? 'msedge' : undefined });
-    return this.far.newPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'ko-KR' });
+    return this.far.newPage({ locale: 'ko-KR', ...options });
+  }
+
+  async phone() {
+    return this.browserPage({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   }
 
   /// 도구를 떼어 내고 바탕 화면으로 창을 본 뒤 다시 붙는다. 새빨간 것이 창에서 차지하는 몫을 준다.
@@ -151,9 +155,9 @@ export class Plop {
   /// 화면을 보고 있다는 표시에서 끊기를 누르고, 거기 적혀 있던 글을 준다.
   cut() { return shell('window.ps1', '-Cut').trim(); }
 
-  async eyes(tour) {
-    await this.context.addInitScript({ path: join(HERE, 'seen.js') });
-    if (!tour) await this.context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
+  async eyes(tour, context = this.context) {
+    await context.addInitScript({ path: join(HERE, 'seen.js') });
+    if (!tour) await context.addInitScript(() => top === self && localStorage.setItem('plop.desktop.1.tour', '1'));
   }
 
   async stop() {

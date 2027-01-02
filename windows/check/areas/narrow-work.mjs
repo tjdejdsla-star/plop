@@ -189,7 +189,7 @@ async function talking(t) {
   await t.check('대화의 + : 사진·파일·폴더 고르기가 나오고 Esc 로 닫힘', async () => {
     await openTalk(t, '메뉴판 만들기');
     await t.press(`${TALK} .add-media`);
-    for (const name of ['사진 및 동영상', '파일 선택', 'PC 폴더 찾기']) await t.sees(`.media-menu >> text=${name}`);
+    for (const name of ['사진 및 동영상', '파일 선택', process.platform === 'darwin' ? 'Mac 폴더 찾기' : 'PC 폴더 찾기']) await t.sees(`.media-menu >> text=${name}`);
     await t.keys('Escape');
     await t.gone('.media-menu');
     await t.sees(TALK);
@@ -261,7 +261,7 @@ async function rewinding(t) {
     await menu(dots, '되돌리기');
     await t.gone(said, 15);
     await t.same(() => t.find(`${TALK} textarea`).first().inputValue(), words, '거둔 말이 쓰는 칸에 돌아오지 않아요');
-    await t.press(`${TOAST} button:text-is("옮긴 차례 보기")`);
+    await t.press(`${TOAST} button:text-is("옮긴 대화 보기")`);
     await t.sees('#wdS >> text=보관한 스레드');
     await t.sees('#wdS >> text=/되돌리기 전 · 메뉴판 만들기/');
     await openTalk(t, '메뉴판 만들기');
@@ -318,13 +318,13 @@ async function threadMenu(t) {
       await kept(true);
     };
     await put();
-    await t.sees(`${TOAST} button:text-is("실행 취소")`);
+    await t.sees(`${TOAST}[data-note="undo"] button[aria-label="실행 취소"]`);
     await t.page.evaluate(() => {   // 그사이 다른 일이 끝나도 실행 취소가 덮이지 않는다
       window.plopWide.toast('끝났어요 · 다른 일', '결과 보기');
       window.plopWide.toast('끝난 일 2개가 있어요', '보기');
     });
     await nap(700);
-    await t.press(`${TOAST} button:text-is("실행 취소")`);
+    await t.press(`${TOAST}[data-note="undo"] button[aria-label="실행 취소"]`);
     await kept(false);
     await put();
     await goTab(t, 'workbench');
