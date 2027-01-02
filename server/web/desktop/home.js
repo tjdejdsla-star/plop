@@ -112,16 +112,22 @@ function followAnswer(){
  showDoing();
  const wait=answerAfter>=0,look=saying&&sayId>0;if(!wait&&!look)return;
  const a=lastAnswer();noteAnswers();
- if(wait&&a&&+a.id>answerAfter&&(complete(a)||a.blocks)&&!doc.hidden){answerAfter=-1;renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);if(complete(a))return}
+ if(wait&&a&&+a.id>answerAfter&&(complete(a)||a.blocks)&&!doc.hidden){answerAfter=-1;deskDropSound('answer');renderHome();sayAtHome(richText(a),mediaOf(a).length||a.blocks?30000:clamp(9000,3000+a.text.length*70,30000),+a.id,false,mediaOf(a),a.blocks);if(complete(a))return}
  if(wait||!a||!complete(a))answerTimer=setTimeout(followAnswer,300)
 }
 /* 큰 물방울을 누르면: 안 본 답이 있으면 말풍선만 나오고, 없으면 여러 갈래로 갈라졌다 모인다. 말풍선이 나와 있으면 삼키고, 오가는 중이면 출렁이기만 한다 */
+// 좁은 창의 flowOn과 별개로, 지금 보이는 넓은 창에서만 같은 효과음을 쓴다.
+function deskDropSound(name){if(X.on&&!doc.hidden)sfx(name,null,'drop')}
 function tapDrop(){
- if(saying){if(q('#home-say').hidden)sea.sway();else sayAtHome('');return}
+ if(saying){
+  if(q('#home-say').hidden){deskDropSound('poke');sea.sway()}
+  else{deskDropSound('shut');sayAtHome('')}
+  return
+ }
  noteAnswers();
  const a=lastAnswer();
- if(!a||+a.id<=(seenUpTo()??Infinity)){sea.poke();return}
- answerAfter=-1;sayAtHome(richText(a),0,+a.id,true,mediaOf(a),a.blocks);followAnswer()
+ if(!a||+a.id<=(seenUpTo()??Infinity)){deskDropSound('burst');sea.poke();return}
+ deskDropSound('open');answerAfter=-1;sayAtHome(richText(a),0,+a.id,true,mediaOf(a),a.blocks);followAnswer()
 }
 /* 말풍선이 나와 있을 때 다른 곳을 누르면 큰 물방울이 도로 삼킨다. 쓰는 칸에서는 답을 보며 이어 쓸 수 있게 그대로 둔다 */
 const sayOut=()=>isHome()&&saying&&!q('#home-say').hidden;
@@ -157,7 +163,7 @@ function showDoing(){
  if(was)doingTimer=setTimeout(swap,110);else swap()   // 앞 글이 다 사라진 뒤에 새 글이 뜬다
 }
 function openSea(){
- const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock'),q('#home-doing')]),rows=new Map(),phase=new Map(),hid=new Set();
+ const cv=q('#sea'),box=q('#chat'),drop=q('#home-drop'),say=q('#home-say'),water=liveWater(name=>{if(isHome())deskDropSound(name)}),pill=waterPill(),load=waterLoad(),behind=seeThrough(box,[q('#home-flow'),q('#dock'),q('#home-doing')]),rows=new Map(),phase=new Map(),hid=new Set();
  let W=0,H=0,unit=0,raf=-1,rest=0,last=0,known=false,away=-1e6,mood='idle',talk=0,grab=null,at=[0,-.2],spare=0,old=false,wet=false,pouring=null,box0={x:0,y:0,w:0,h:0};
  new ResizeObserver(()=>{makeRoom();sea.sync()}).observe(say);
  const MODES={run:'running',me:'question',paused:'queued',wait:'queued',apply:'queued',later:'queued'};
@@ -357,7 +363,7 @@ function openSea(){
   if(!grab)return;const [x,y]=hand(e);if(Math.hypot(x-grab.x,y-grab.y)*unit>5)grab.go=1;if(!grab.go||reduce.matches)return;
   const h=water.V.home,edge=50,d=spot(q('#dock'));water.drag(clamp(edge,h.x+x-grab.x,W/unit-edge)-h.x,clamp(edge,h.y+y-grab.y,Math.min(d.y-d.h/2-edge*.6,water.V.low-water.V.R-6))-h.y);wake()
  });
- const free=()=>{if(!grab)return;const g=grab;grab=null;water.release();if(g.go){drop.dataset.moved='1';setTimeout(()=>delete drop.dataset.moved,60)}};
+ const free=e=>{if(!grab)return;const g=grab;grab=null;water.release();if(g.go){if(e.type==='pointerup')deskDropSound('lift');drop.dataset.moved='1';setTimeout(()=>delete drop.dataset.moved,60)}};
  drop.addEventListener('pointerup',free);drop.addEventListener('pointercancel',free);
  // 줄 수와 입력창 높이에 따라 목록 위 여백만 바뀌면 ResizeObserver는 울리지 않는다.
  const flow=q('#home-flow');

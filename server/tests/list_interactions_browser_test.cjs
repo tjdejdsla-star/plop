@@ -85,6 +85,13 @@ async function check(browser,width,dark){
       await swipe(-18,-48);await swipe(-20);await swipe(-86,0,true);
       assert.equal(await pin.count(),0);
       await swipe(-104);
+      assert.deepEqual(await page.locator('.dig-rail button:visible').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label'))),['고정','보관','삭제']);
+      const del=$('.dig-rail [data-command="trash"]'),archive=$('.dig-rail [data-command="archive"]');
+      for(const btn of [del,archive]){
+        const hit=await btn.boundingBox();
+        assert.ok(hit.width>=44&&hit.height>=44);
+        assert.equal(await btn.innerText(),'');
+      }
       assert.equal(await pin.innerText(),'');
       assert.equal(await pin.getAttribute('aria-label'),'고정');
       const symbol=await pin.locator('svg[aria-hidden=true]').innerHTML();
@@ -93,6 +100,13 @@ async function check(browser,width,dark){
       assert.equal(await $('.th-pg').count(),0);
       assert.deepEqual(writes,[]);
       await shot('swipe');
+      await del.tap();
+      await $('.wb-line-prompt .wb-do:enabled').waitFor();
+      await shot('confirm');
+      assert.deepEqual(writes,[]);
+      await $('.wb-line-prompt .wb-cancel').tap();
+      assert.equal(await $('.wb-line-prompt').count(),0);
+      await swipe(-104);
       await swipe(95);
       assert.equal(await pin.count(),0);
       await swipe(-106);await page.keyboard.press('Escape');
@@ -100,7 +114,7 @@ async function check(browser,width,dark){
       await swipe(-92);await $('.work-desk .lh-bar').tap({position:{x:118,y:25}});
       assert.equal(await pin.count(),0);
       assert.deepEqual(writes,[]);
-      await swipe(-100);await open.tap();await wait(150);
+      await swipe(-100);await open.tap({position:{x:22,y:20}});await wait(150);
       assert.equal(await $('.th-pg').count(),0);
       assert.equal(await pin.count(),0);
       await swipe(-98);await pin.tap();
@@ -115,7 +129,7 @@ async function check(browser,width,dark){
       const r=await open.boundingBox();
       await touch('touchStart',r.x+r.width/2,r.y+r.height/2);await wait(570);
       await touch('touchEnd');
-      assert.equal((await $('#ctx.wb-menu button').innerText()).trim(),'고정');
+      assert.deepEqual(await page.locator('#ctx.wb-menu button:visible').allTextContents(),['고정','보관','삭제']);
       await shot('press');await page.keyboard.press('Escape');
       assert.equal(await $('.th-pg').count(),0);
       await visit('memo','.dg-head .ut');

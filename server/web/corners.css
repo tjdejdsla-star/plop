@@ -6,18 +6,28 @@
   --plop-large:20px;
   --plop-speech:18px;
   --plop-fold:5px;
-  --plop-action-curve:superellipse(1.3);
-  --plop-box-curve:squircle;
+  /* SwiftUI Capsule(.continuous). 테두리와 포커스는 네이티브 윤곽을 잰 가로·세로 비율을 쓴다. */
+  --plop-action-radius:1010px / 1000px;
+  --plop-action-curve:superellipse(1.04);
+  --plop-cap-left:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4096 48' preserveAspectRatio='xMinYMid slice'%3E%3Cpath d='M36.688 48C26.124 48 20.842 48 15.156 46.202C8.948 43.943 4.057 39.052 1.798 32.844C0 28.32 0 24.96 0 24C0 23.04 0 19.68 1.798 15.156C4.057 8.948 8.948 4.057 15.156 1.798C20.842 0 26.124 0 36.688 0H4096V48Z'/%3E%3C/svg%3E");
+  --plop-cap-right:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4096 0 4096 48' preserveAspectRatio='xMaxYMid slice'%3E%3Cpath transform='scale(-1 1)' d='M36.688 48C26.124 48 20.842 48 15.156 46.202C8.948 43.943 4.057 39.052 1.798 32.844C0 28.32 0 24.96 0 24C0 23.04 0 19.68 1.798 15.156C4.057 8.948 8.948 4.057 15.156 1.798C20.842 0 26.124 0 36.688 0H4096V48Z'/%3E%3C/svg%3E");
+  /* SwiftUI RoundedRectangle(.continuous)의 8·12·14·18·20·24pt 윤곽을
+     4배율로 겹쳐 맞췄다. 기본 원호만 지원하는 브라우저에는 원래 수치를 쓴다. */
+  --plop-box-curve:superellipse(1.4);
+  --plop-box-scale:1;
   /* 아이폰의 연속 곡선은 같은 반지름의 squircle보다 일찍 휜다. */
   --plop-input-curve:superellipse(1.3);
   --plop-speech-curve:superellipse(1.5)
+}
+@supports(corner-shape:superellipse(1.04)){
+  :root,:host{--plop-action-radius:1040px / 1000px;--plop-box-scale:1.25}
 }
 @media(max-width:600px){
   :root,:host{--plop-small:12px;--plop-medium:18px;--plop-large:24px;--plop-speech:22px}
 }
 /* 모바일 웹의 채팅은 가로 회전 뒤에도 아이폰의 곡률을 쓴다. */
 @media(max-width:900px){
-  :root,:host{--plop-speech:22px}
+  :root,:host{--plop-speech:22px;--plop-medium:18px}
 }
 /* 보낸 말에만 오른쪽 아래 접힘이 있다. 상태 .me, .tog.bub, 답의 물 테두리는 제외한다. */
 .user>div,.past .user>div,.th .me:not(.rc-bar *),.home .bub:not(.tog),
@@ -74,20 +84,20 @@
 .pv-draft-pick,.pv-seg,.pv-seg button,.mm-search,.search,.searchbox,#pj-search,
 #wdS .s3find,#wdS .s3i,#wdS .s3sel,.dr .session-link,
 .th-pg .thread-results [data-line]{
-  border-radius:var(--plop-small)
+  border-radius:calc(var(--plop-small) * var(--plop-box-scale))
 }
-/* 짧은 이름표와 한 줄 답장칸은 높이가 낮아도 실행 알약으로 보이지 않게 한다. */
+/* 짧은 이름표와 넓은 화면의 답장칸은 실행 단추와 구별한다. */
 .tc .tc-opts .tc-opt em,.th-sl-origin,.mm-badge,.mm-tag,.md-ext,#wdS .acct-tag{border-radius:6px}
-.composer.sq,.app.nar.tabs .ft .comp.ln1:not(.thread-line:not(:empty)+*){border-radius:var(--plop-medium)}
+.composer.sq{border-radius:var(--plop-medium)}
 #wdS .s3x,.media-menu,.ctx,.sb-menu,
-#toast.toast,.toast,.plop-sent{border-radius:var(--plop-medium)}
-.ask,.attachment-review,#composer-dialog{border-radius:var(--plop-large)}
+#toast.toast,.toast,.plop-sent{border-radius:calc(var(--plop-medium) * var(--plop-box-scale))}
+.ask,.attachment-review,#composer-dialog{border-radius:calc(var(--plop-large) * var(--plop-box-scale))}
 
-/* 설명을 읽고 비교하는 제안은 말풍선과 같은 곡률이다. 접힌 모서리는 없다.
+/* 설명을 읽고 비교하는 제안은 일반 상자다. 말풍선 곡선은 대화에만 남긴다.
    그림이 들어간 시안은 그림·책갈피와 외곽선을 한 번만 자르므로 건드리지 않는다. */
 .tc .as-plain .tc-opt>[role=radio]{
-  border-radius:var(--plop-speech);
-  corner-shape:var(--plop-speech-curve)
+  border-radius:calc(var(--plop-medium) * var(--plop-box-scale));
+  corner-shape:var(--plop-box-curve)
 }
 /* 작성칸과 연결된 질문의 상하 모서리. 맞닿는 선은 직선이다. */
 @media(max-width:900px){
@@ -97,9 +107,14 @@
   }
   .app.nar .th-pg .ft,#dock{--tl-corner:24px}
   /* 한 줄이라도 그림 단추와 바깥 윤곽 사이에 같은 여백을 둔다. */
-  /* 아이폰 기본 메시지처럼 한 줄에서 양끝을 닫고, 글이 늘어나면 26에서 멈춘다. */
-  #composer.composer.sq,.app.nar .ft .comp.ln1:not(.thread-line:not(:empty)+*),.app.nar .qadd.comp.ln1{
-    border-radius:26px;corner-shape:var(--plop-action-curve)
+  /* 한 줄은 양끝이 닫히고 여러 줄이 되어도 모서리만 둥글게 유지한다. */
+  #composer.composer.sq,.app.nar .ft .comp.ln1:not(.thread-line:not(:empty,.draft-in-view)+*),.app.nar .qadd.comp.ln1{
+    border-radius:var(--plop-action-radius);corner-shape:var(--plop-action-curve)
+  }
+  /* 가려 둔 중복 질문은 빈 칸과 같다. 두 줄 또는 첨부가 있는 동안에만 상자로 커진다. */
+  #composer.composer.sq[data-tall],.app.nar .ft .comp.ln1[data-tall]:not(.thread-line:not(:empty,.draft-in-view)+*),
+  .app.nar .qadd.comp.ln1[data-tall]{
+    border-radius:24px;corner-shape:var(--plop-input-curve)
   }
   #decision:has(.thread-line:not(:empty))+#composer.composer.sq{
     border-radius:0 0 var(--tl-corner) var(--tl-corner);corner-shape:var(--plop-input-curve)
@@ -123,8 +138,23 @@
 .thread-line .line-acts [data-line],#wdS .s3b,#dialog-actions button,
 #composer-dialog footer button,.attachment-review footer button,
 #off-info button,#noaip button,#offp button,.spot-tip button{
-  border-radius:999px;
+  border-radius:var(--plop-action-radius);
   corner-shape:var(--plop-action-curve)
+}
+/* 채움 단추는 한쪽에 세 곡선을 써서 곧은 윗변부터 서서히 휜다.
+   좌우 끝을 높이에 맞춰 같은 배율로 그려 긴 글·두 줄에서도 늘어나지 않는다.
+   테두리가 있거나 키보드 포커스가 표시되는 동안에는 선과 그림자를 자르지 않는다. */
+@supports(mask-composite:intersect){
+  @media(forced-colors:none){
+    :is(.home.hA .home-turn,.tc .tc-main,.tc .tc-soft,.tc .tc-no,.thread-line .line-acts [data-line],
+        .md-big,.md-retry,.ask .bt button,#dialog-actions button,.attachment-review footer button,
+        #composer-dialog footer button,.dr-again,.rt-go a):not(:focus-visible){
+      mask-image:var(--plop-cap-left),var(--plop-cap-right);
+      mask-size:100% 100%;
+      mask-composite:intersect;
+      border-radius:0
+    }
+  }
 }
 /* 전송, 닫기, 번호, 회전 표시와 물방울은 원이다. 선택과 독립적인 그림 위 조작도 원이다. */
 .tc .tc-opt .tc-zoom,.tc .tc-review .tc-zoom,.tc .tc-zoom,.tc .tc-x,

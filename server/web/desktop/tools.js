@@ -268,13 +268,16 @@ function engineSliders(){
    spot.style.left=left+'px';spot.style.right=b.parentNode.clientWidth-left-b.offsetWidth+'px'
   }
   put('model',[['','알아서'],...asList(e?.ladder).map(m=>[m.id,m.name])],d.model,way);
-  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way)
+  put('effort',[['','알아서'],...HARD.filter(([v])=>can.includes(v))],d.effort,way);
+  if(d.select&&!cool)d.select(d)
  }
  fit(0);return fit
 }
 /* 끝난 일을 다시 하거나 맡긴 일의 AI 를 바꿀 때도 같은 창에 단추 하나만 더한다. 그 일을 했던 AI·모델·노력에서 시작한다.
    넓은 화면은 누른 단추 옆에, 좁은 화면(X.on 아님)은 그 위 아래쪽에 이 창만 띄운다 */
-studioRecast=async function(job,from){
+// 보내기 전 고르기는 현재 작성칸에만 반영한다. 이미 맡긴 일을 다시 설정할 때만 확인과 /jobs 요청을 쓴다.
+studioRecast=async function(job,from,select){
+ const composer=typeof select==='function';
  let spot=from;const lone=!X.on;
  const under=lone&&shOpen&&!sheet.inert?sheet:null;
  if(lone){
@@ -288,30 +291,58 @@ studioRecast=async function(job,from){
  }
  X.from=lone?null:spot;
  const engine=job.engine&&asList(D.engines).find(e=>aiK(e.name)===aiK(job.engine))?.name||'';
- const now=popup('engine','',engineMenu(engine),textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
+ const now=popup('engine','',engineMenu(engine),composer?'':textBtn('recast-go',job.rerun?'다시 하기':'바꾸기','primary')),free=now.release;
  q('#layer').dataset.at='engine';q('#layer .sheet').classList.add('recast');
+ if(composer){
+  const layer=q('#layer'),dock=from.closest('#composer'),card=q('.sheet',layer);
+  card.classList.add('home-picker');
+  from.setAttribute('aria-expanded','true');
+  const place=()=>{
+   if(!dock?.isConnected||!from.isConnected||!card.isConnected)return;
+   const b=dock.getBoundingClientRect(),o=layer.getBoundingClientRect();
+   const h=layer.offsetHeight,s=o.width/layer.offsetWidth||1;
+   const bottom=Math.min(h-5,Math.max(Math.min(148,h-5),(b.top-o.top)/s-7));
+   const x=clamp(8,(b.left-o.left)/s,layer.offsetWidth-card.offsetWidth-8);
+   card.style.left=x+'px';card.style.bottom=(h-bottom)+'px';card.style.maxHeight=(bottom-7)+'px'
+  };
+  place();
+  const resize=new ResizeObserver(place);
+  for(const el of [layer,card,dock])if(el)resize.observe(el);
+  window.visualViewport?.addEventListener('resize',place);
+  dock?.addEventListener('transitionend',place);
+  now.endPicker=()=>{
+   resize.disconnect();window.visualViewport?.removeEventListener('resize',place);
+   dock?.removeEventListener('transitionend',place);
+   from.setAttribute('aria-expanded','false')
+  }
+ }
  now.release=()=>{
   free?.();if(spot!==from)spot.remove();
+  now.endPicker?.();
   if(lone){
    host.removeAttribute('data-studio-recast');if(under)under.inert=false;
    node.hidden=!X.on;node.className=''
   }
  };
  now.recast={engine,model:'',modelName:'',effort:'',last:{...read('ai',{}),[engine]:null},picked:new Set(),job};   // picked: 손수 고른 것(모델은 그 AI 의 이름, 노력은 effort)
+ if(composer){
+  const {model='',modelName='',effort='',hard=''}=job;
+  Object.assign(now.recast,{model,modelName,effort,hard,last:{...job.last,[engine]:{model,modelName}},select})
+ }
  X.focused=from;now.fit=engineSliders();
  if(lone)q('#dialog-body button[aria-pressed=true],#dialog-body button:not(:disabled)')?.focus({preventScroll:true});
- const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
+ const [list,made]=await Promise.all([jget('/engines?models=1').catch(()=>null),composer||job.model?null:jget('/jobs/'+job.id).catch(()=>null)]);
  if(list)X.models=asList(list.engines);
  if(X.popup!==now)return;
  const pick=job.model?job:made?.job?.pick||job,ran=String(pick.model||''),ladder=asList(asList(X.models).find(e=>e.name===engine)?.ladder);
  const m=ladder.find(m=>m.id===ran)||ladder.find(m=>ran.startsWith(m.id+'-'));
  const to=now.recast,had=pick.effort||cfgExtractEff(ran);   // 목록을 기다리는 동안 손수 고른 것은 그대로 두고 나머지만 채운다
- if(engine&&!to.picked.has(engine))to.last[engine]={model:m?.id||'',modelName:m?.name||''};
+ if(engine&&list&&!to.picked.has(engine))to.last[engine]={model:m?.id||'',modelName:m?.name||''};
  if(!now.touched||to.engine===engine)pickAI(engine,{effort:to.picked.has('effort')?to.effort:had});
  now.fit(0)
 };
 async function recastGo(b){
- const now=X.popup,{job,engine,model,effort}=now.recast,say=q('.aiset>p');b.disabled=true;
+ const now=X.popup,{job,engine,model,effort,select}=now.recast,say=q('.aiset>p');if(select)return;b.disabled=true;
  try{await post('/jobs/'+encodeURIComponent(job.id)+'/config',{engine,model,effort,rerun:!!job.rerun})}
  catch(e){if(X.popup===now){now.fit(0);say.hidden=false;say.className='no';say.textContent=failure(e)}return}
  if(X.popup===now)dismiss();

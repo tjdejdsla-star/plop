@@ -1,5 +1,6 @@
 /* 홈과 작업실을 가르고, 그림·간격·글 눈금을 한 벌로 맞춘다 */
-#shell{--rail:68px}.compact{--rail:64px!important}
+#shell{--rail:68px;--strip:46px}#shell.compact{--rail:68px!important}
+#shell:not(.is-home,.low){grid-template-rows:48px minmax(0,1fr) 26px}
 svg{stroke-width:1.5}
 .icon svg,#rail svg,.empty>svg{width:18px;height:18px}
 .text svg,.select svg,.search svg,.pj svg,.new-thread svg,.option svg,#inspect-bar .icon svg,#inspect-footer .icon svg,.mini-tabs svg,.work-row .icon svg,.tab svg,.file svg,.change svg,.related svg,.stage svg{width:16px;height:16px}
@@ -24,15 +25,15 @@ svg{stroke-width:1.5}
 #statusbar{padding:0 10px 0 16px;font-size:12px}#statusbar button{font-size:12px;min-height:24px;padding:0 7px;color:var(--mute)}#statusbar .path{gap:14px}
 .tally{display:inline-flex;align-items:center;gap:3px}.tally .state{scale:.82}#statusbar .pin{margin-right:-7px}#statusbar [data-do=usage]{gap:5px;color:var(--mute)}#statusbar [data-do=usage] b{font-weight:500}#statusbar .aiName>i{width:6px;height:6px}
 /* 프로젝트 목록 */
-#projects{padding:0 4px 8px 4px}
-.heart{height:104px;justify-content:center;margin:0 0 6px;padding:0;border:0}
+#projects{padding:0 6px 10px 12px}
+.heart{height:104px;justify-content:center;margin:0;padding:0;border:0}
 .water,.water:hover:not(:disabled){width:96px;height:96px;margin:0}.water canvas{inset:-30px;width:156px;height:156px}
 /* 그림 속 방울 지름은 한 변의 54%. 캔버스의 지름 2 × 62 × .54와 중심을 맞춘다. */
 .heart .water:not(.painted)::before{inset:-17px -14px -11px}
 
 #pj-head{margin:0 5px 4px 12px;height:32px}#pj-head .icon{width:28px;height:28px;min-height:28px}#pj-head svg{width:16px;height:16px}
 /* 접는 단추는 아이폰처럼 오른쪽 끝에. 그림과 스레드 이름이 왼쪽 한 줄에 서고, 양옆 여백이 같다 */
-.branch{margin-bottom:8px}.folder,.pj{height:34px}.folder{padding:0 3px 0 0}.folder .icon{order:1}.pj{padding:0 4px 0 12px}.pj b{font-weight:640;color:var(--ink)}.pj .state{color:var(--mute);gap:5px;font-size:12px}.pj .state svg{width:12px;height:12px}.pj .truncate{margin-right:auto}
+.branch{margin-bottom:8px}.folder,.pj{height:32px}.folder{padding:0 3px 0 0}.folder .icon{order:1}.pj{padding:0 4px 0 12px}.pj b{font-weight:640;color:var(--ink)}.pj .state{color:var(--mute);gap:5px;font-size:12px}.pj .state svg{width:12px;height:12px}.pj .truncate{margin-right:auto}
 .leaf{min-height:32px;height:32px;padding:0 10px 0 12px;gap:9px;font-size:13px;font-weight:500}.leaf small{font-size:12px;font-weight:400}.small .leaf{min-height:30px;height:30px}
 .leaves{display:grid;gap:1px;padding-top:1px}.leaf{color:var(--mute)}.leaf:not(.is-done){color:var(--text)}.leaf.chosen{color:var(--ink)}.leaf .state{width:14px;margin-left:-2px}
 .leaves>.pjr{position:relative;display:flex;gap:6px;align-items:center;margin:0 0 7px 17px;padding-left:17px;color:var(--mute)}
@@ -48,7 +49,7 @@ svg{stroke-width:1.5}
 .leaf.more,.leaf.more:not(.is-done){color:var(--mute)}.leaf.more:hover{color:var(--text)}.leaf.more .state{width:auto;margin:0;gap:5px;font-size:12px}.leaf.more>svg{width:14px;height:14px;margin-right:-1px}.leaf.more[aria-expanded=true]>svg{transform:rotate(180deg)}
 /* 굵은 이름은 내 차례만 */
 .leaf.is-me,:is(.item,.work,.got,.flow).is-me b{font-weight:640;color:var(--ink)}:is(.item,.work,.got,.flow):not(.is-me) b{font-weight:500}:is(.item,.work,.got).is-done b{color:var(--text)}
-.new-thread{height:36px;margin:8px 2px 0 0;padding:0 12px;box-shadow:none;background:var(--hover)}.new-thread kbd{border:0}
+.new-thread{height:38px;margin:10px 3px 0;padding:0 13px;box-shadow:none;background:var(--hover)}.new-thread kbd{border:0}
 /* 대화 */
 .strip{padding:0 8px 0 10px}
 .headline h1{font-size:22px}.chathead{margin-bottom:20px}.chathead .text{margin-right:-4px;min-height:32px;font-size:13px}
@@ -100,8 +101,8 @@ svg{stroke-width:1.5}
 .wet .bead.edge::before{content:"";display:block;width:100%;height:100%;transform:var(--edge-motion,none)}
 .flow .what{flex:1;min-width:0}.flow b{font-size:14px;font-weight:500;line-height:20px}.flow .muted{font-size:13px;line-height:19px}
 .flow .where{width:104px;flex:none;text-align:right;color:var(--faint);font-size:13px}.flow .last{width:20px;flex:none;display:flex;justify-content:flex-end}
-.is-home #dock{padding-bottom:22px;position:relative;z-index:2}.is-home #dock,.is-home #composer{max-width:808px}.is-home #composer{width:100%;margin:0 auto}
-.is-home #entry{min-height:30px}
+.is-home #dock{padding-bottom:20px;position:relative;z-index:2;max-width:824px}.is-home #composer{max-width:750px;width:100%;margin:0 auto}
+.is-home #entry{min-height:39px}
 /* 보낸 글이 방울로 모여드는 동안에는 안내 글자를 비웠다가, 다 떠난 뒤에 떠오르게 한다 */
 .is-home #entry::placeholder{transition:color .25s}#composer.pouring #entry::placeholder{color:transparent;transition:none}
 #spill{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}#spill span{position:absolute;white-space:pre;transform-origin:50% 50%}
@@ -110,7 +111,8 @@ svg{stroke-width:1.5}
 #side-body h3{margin:14px 12px 6px;font-size:12px;font-weight:500;color:var(--faint)}
 .got{width:100%;min-height:54px;padding:6px 12px;gap:12px;justify-content:flex-start;border-radius:8px}.got b{font-weight:500}.got .muted{font-size:13px}.got small{align-self:flex-start;margin-top:3px}
 .past{padding:10px 10px 0}.past .message{font-size:14px;line-height:1.6}.past .message+.message{margin-top:14px}.past .user>div{padding:8px 14px}
-.compact #home-side{width:300px}.compact .flow .where{display:none}
+@media(max-width:1076px){#home-side{width:300px}}
+.compact .flow .where{display:none}
 @media(max-height:780px){#home-spot{--size:200px}.flow{height:50px}#home-flow{--gap:46px}}
 .got .where{width:110px;flex:none;color:var(--faint);font-size:13px}.sheet .got small,#matches .got small{width:64px;text-align:right;align-self:center;margin:0}
 #home-spot{position:relative;flex:0 1 var(--size,248px);width:var(--size,248px);min-height:100px;display:grid;grid-template-rows:minmax(0,1fr);place-items:center}
@@ -167,6 +169,24 @@ svg.gi{stroke-width:1.4px}#rail svg.gi{stroke-width:1.55px;--cut:var(--desk)}#ra
 #layer[data-at=engine] .sheet{width:max-content;max-width:560px;margin-left:-11px;border-radius:26px;transform-origin:44px calc(100% + 72px);animation:pick-in .42s var(--glide)}@keyframes pick-in{from{scale:.3;opacity:0}30%{opacity:1}}
 #layer[data-at=engine] .sheet>header[hidden]+#dialog-body{padding:12px 12px 10px}#layer[data-at=engine] .recast{margin-left:0;transform-origin:50% 0}#layer[data-at=engine] .recast #dialog-actions{border:0;padding:2px 12px 12px}.recast .primary{flex:1;justify-content:center;min-height:36px;font-size:14px}:host(.lone) #shell{display:none}:host(.lone) #layer[data-at]{align-items:flex-end;padding:0 14px calc(14px + env(safe-area-inset-bottom));background:#00000047}:host(.lone) #layer[data-at] .sheet{position:relative;width:100%;max-width:420px;transform-origin:50% 100%}.aiset{min-width:268px;animation:pick-rows .4s .03s var(--glide) backwards}@keyframes pick-rows{from{opacity:0;translate:0 6px}}.aiset>p{padding:2px 8px 6px;font-size:12px;color:var(--faint)}
 .aiset>.no{color:var(--ink)}
+:host(.lone) #layer[data-at=engine]:has(>.home-picker){padding:0;background:transparent}
+:host(.lone) #layer[data-at=engine] .sheet.home-picker{
+ position:absolute;top:auto;width:max-content;min-width:min(314px,100% - 16px);max-width:calc(100% - 16px);margin:0;
+ border-radius:calc(29px * var(--plop-box-scale,1));corner-shape:var(--plop-box-curve);
+ transform-origin:64px 100%;box-shadow:0 6px 22px #0002,inset 0 0 0 1px var(--edge);border:0
+}
+#layer[data-at=engine] .sheet.home-picker>header[hidden]+#dialog-body{padding:14px 14px 10px}
+.home-picker .aiset{min-width:0}
+.home-picker .ais{height:30px;overflow-x:auto;scrollbar-width:none;gap:0;margin-bottom:4px}
+.home-picker .ais:has(>button:only-of-type){justify-content:center}
+.home-picker .ais button{flex:0 0 auto;justify-content:center;min-width:44px;padding-inline:9px;font-size:13px;gap:5px}
+.home-picker .ais>i{border-radius:var(--plop-action-radius);corner-shape:var(--plop-action-curve)}
+.home-picker .ais :is(.ring,.aiName i){width:8px;height:8px}
+.home-picker .slideRow{height:38px;grid-template-columns:23px 94px minmax(0,1fr);padding-inline-start:9px}
+.home-picker .slideName{font-size:15px}
+.home-picker .slide{margin-right:1px}
+.home-picker .slideName.top{color:#1d1909}
+@media(max-width:340px){.home-picker .ais button{padding-inline:6px}}
 .ais{position:relative;display:flex;justify-content:space-between;height:28px;margin-bottom:2px}
 .ais button{position:relative;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:14px;font-size:13px;font-weight:500;color:var(--mute);transition:color .2s}.ais button::after{content:"";position:absolute;inset:-6px 0 -4px}.ais button:hover:not(:disabled){background:none;color:var(--ink)}.ais [aria-pressed=true]{color:var(--ink)}
 .ais>i{position:absolute;top:0;bottom:0;border-radius:14px;background:var(--chosen)}.ais>.go{transition:left .3s var(--glide),right .5s var(--heavy)}.ais>.right{transition:left .5s var(--heavy),right .3s var(--glide)}

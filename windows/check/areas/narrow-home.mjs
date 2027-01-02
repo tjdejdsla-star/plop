@@ -64,7 +64,9 @@ async function writing(t) {
     await home(t);
     await t.same(() => t.page.inputValue(BOX), '쓰다 만 글', '쓰던 글이 없어졌어요');
     await t.write(BOX, '');
-    await t.same(() => t.find(SEND).isDisabled(), true, '빈 칸인데 보내기를 누를 수 있어요');
+    // 말로 쓰기를 지원하는 브라우저에서는 빈칸에 마이크가 표시되고 보내기는 숨는다.
+    await t.same(() => t.page.locator(SEND).isDisabled(), true, '빈 칸인데 보내기를 누를 수 있어요');
+    if (!await t.count(SEND)) await t.sees('#send + .phone-go[data-control=mic]');
   });
 }
 
@@ -223,11 +225,27 @@ async function talking(t) {
     await t.page.locator('.tk-log').hover();
     // 위로 올려 다시 읽는 때. 뒤늦게 온 소식이 맨 아래로 데려가면 다시 올린다
     await t.until(async () => { await t.page.mouse.wheel(0, -900); await t.page.waitForTimeout(400); return t.count(more); }, '위로 올려도 이어 읽기가 나오지 않아요');
-    const was = await top();
-    await t.press(more);
-    await t.until(async () => await top() > was + 100, '눌러도 아래로 내려가지 않아요');
-    for (let i = 0; i < 20 && await t.count(more); i++) { await t.press(more); await t.page.waitForTimeout(600); }
+    const box = t.page.locator('.tk-log');
+    // 다음 클릭은 앞의 이동이 끝난 뒤에 한다. 마지막 프레임에 사라지는 단추를 두 번 누르지 않는다.
+    for (let i = 0; i < 20; i++) {
+      const [from, to] = await box.evaluate(e => [e.scrollTop, Math.min(e.scrollHeight - e.clientHeight, e.scrollTop + e.clientHeight * .8)]);
+      await t.press(more);
+      await t.until(async () => await top() >= to - 1, '이어 읽기가 아래로 이동하지 않아요');
+      if (!i && await top() <= from + 100) throw Error('눌러도 아래로 내려가지 않아요');
+      if (await box.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop <= 40)) break;
+      await t.sees(more);
+    }
     await t.gone(more);
+    await t.until(() => box.evaluate(e => e.scrollHeight - e.clientHeight - e.scrollTop <= 40), '마지막 줄을 보기 전에 단추가 사라졌어요');
+    // 물방울을 그리는 프레임과 관계없이 스크롤 이벤트에서 곧바로 맞춰야 한다.
+    const states = await box.evaluate(async e => {
+      const jump = to => new Promise(resolve => {
+        e.addEventListener('scroll', () => resolve(!!document.querySelector('#tkMore.on')), { once:true });
+        e.scrollTop = to;
+      });
+      return [await jump(0), await jump(e.scrollHeight)];
+    });
+    if (!states[0] || states[1]) throw Error('이어 읽기 표시가 실제 읽는 위치보다 늦어요');
   }, { seconds: 60 });
   await t.check('지난 대화의 새 대화: 앞의 말이 걷히고, 물방울을 누르면 판이 닫힘', async () => {
     if (!(await t.count(TALK))) { await home(t); await t.press(`${PANE} ${act('talk')}`); }

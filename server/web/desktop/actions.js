@@ -26,7 +26,7 @@ async function action(b,e){
  if(a==='sure'||a==='line'||/^(pr|note|notes|file)-(?!search|edit|line)/.test(a))return changeDo(a,d);
  if(a==='undo'){const f=undoing;q('#toast').hidden=true;undoing=null;if(f)await f();return}
  switch(a){
-  case 'home':goHome();break;
+  case 'home':if(b.matches('.water'))deskDropSound('open');goHome();break;
   case 'new-auto':showTool('auto',{key:'new',id:'new'});q('#auto-new')?.focus();break;
   case 'drop':if(!b.dataset.moved)tapDrop();break;
   case 'first-step':if(d.k==='send')firstTour();else if(d.k==='schedule')await action({dataset:{do:'new-auto'}});else if(window.plopLinkOpen)window.plopLinkOpen();else preferences('mac');break;
@@ -80,7 +80,7 @@ async function action(b,e){
   case 'set-scope':commitScope();break;
   case 'set-engine':{
    const order=qa('.ais button').map(n=>n.dataset.name),way=Math.sign(order.indexOf(d.name)-order.indexOf(picking().engine));
-   if(way){pickGliding(d.name,{},way);X.popup.fit(way)}
+   if(way){X.popup.touched=true;pickGliding(d.name,{},way);X.popup.fit(way)}
    break
   }
   case 'recast-go':await recastGo(b);break;
@@ -208,11 +208,7 @@ function setupEvents(){
   finally{delete b.dataset.doing}
  });
  ui.addEventListener('contextmenu',e=>{
-  const b=e.target.closest('[data-do=thread],[data-do=project],[data-do=memo-one],.work-row');if(!b||b.closest('#layer'))return;
-  const el=b.matches('.work-row')?q('[data-id]',b):b,d=el?.dataset;if(!d)return;
-  if(d.do==='memo-one'){const m=digOf(d.id);if(m?.memo){e.preventDefault();X.from=b;memoMore(m)}return}
-  const kind=d.do==='project'?'proj':'thread',id=kind==='proj'?d.p:+d.id;
-  if(id&&moreMenu(kind,id,e.clientX,e.clientY)){e.preventDefault();e.stopPropagation()}
+  if(rowMenuAt(e.target,e.clientX,e.clientY)){e.preventDefault();e.stopPropagation()}
  });
  ui.addEventListener('input',e=>{
   const el=e.target,s=X.popup;
@@ -267,6 +263,19 @@ function setupEvents(){
  q('#tabs').onwheel=e=>{if(!e.deltaX&&e.deltaY)q('#tabs').scrollLeft+=e.deltaY};
  setupGrips();openSea()
 }
+// 일부 브라우저는 Shift+F10을 눌러도 contextmenu를 보내지 않는다.
+function rowMenuAt(target,x,y){
+ const b=target?.closest?.('[data-do=thread],[data-do=project],[data-do=memo-one],.work-row');
+ if(!b||b.closest('#layer'))return false;
+ const el=b.matches('.work-row')?q('[data-id]',b):b,d=el?.dataset;if(!d)return false;
+ if(d.do==='memo-one'){
+  const m=digOf(d.id);if(!m?.memo)return false;
+  X.from=b;memoMore(m);return true
+ }
+ const kind=d.do==='project'?'proj':'thread',id=kind==='proj'?d.p:+d.id;
+ if(x==null){const r=b.getBoundingClientRect();x=r.left+Math.min(32,r.width/2);y=r.bottom}
+ return !!id&&moreMenu(kind,id,x,y)
+}
 /* 자판으로 목록 옮기기: 메뉴 목록은 옮기는 대로 오른쪽이 바뀐다 */
 function walk(zone,by){
  const rows=qa(X.tool?'.item':'button:not(:disabled)',zone).filter(b=>b.getClientRects().length);if(!rows.length)return false;
@@ -290,6 +299,8 @@ studioKeys=function(e){
  /* 얹어 둔 옛 화면의 카드에 적힌 번호 키. 그 안을 누르지 않았어도 적는 중만 아니면 듣는다 */
  if(X.aux&&!X.popup&&!mod&&!e.altKey&&/^[1-9]$/.test(key)&&!el?.matches('input,textarea,[contenteditable=true]'))return false;
  const hit=()=>{e.preventDefault();e.stopImmediatePropagation()};
+ if(!X.popup&&!mod&&!e.altKey&&!e.repeat&&(key==='ContextMenu'||key==='F10'&&e.shiftKey)
+    &&!el?.closest('input,textarea,[contenteditable=true]')&&rowMenuAt(el)){hit();return true}
  if(key==='Escape'&&q('#ctx',SR)){hit();ctxClose();return true}   // 링크로 보내기의 기간 고르기처럼 작은 메뉴가 떠 있으면 그것만 닫는다
  if(!X.popup&&turnCard.key(e,ui)){hit();return true}
  if(X.popup){

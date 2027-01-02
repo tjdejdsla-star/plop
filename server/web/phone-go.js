@@ -9,6 +9,81 @@ const phoneGo=(()=>{
   let listening=null;
   const current=el=>narOn()&&S.on&&!S.settingsOpen&&el.isConnected&&!doc.hidden&&
     (el===ta?S.page==='plop'&&!S.stack.length:!el.closest('[data-gone]'));
+  // 첫 부탁 전용이다. 대화 답장과 이미 맡긴 일의 설정은 따로 둔다.
+  const ask=doc.createElement('button'),finishPrompt='끝까지 해낼게요';
+  ask.type='button';
+  ask.className='phone-ask';
+  ask.setAttribute('aria-haspopup','dialog');
+  ask.setAttribute('aria-expanded','false');
+  let pick={},askStamp='';
+  const keyAI='plop.phone.ask.1';
+  const keepAI=()=>{
+    try{
+      // 완주만 한 번 쓰고 다음에는 고르던 노력으로 돌아간다.
+      const {engine='',model='',modelName='',effort='',hard='',last={}}=pick;
+      localStorage.setItem(keyAI,JSON.stringify({engine,model,modelName,hard,last,effort:effort==='finish'?hard:effort}))
+    }catch{}
+  };
+  try{
+    const previous=JSON.parse(localStorage.getItem(keyAI)||'null');
+    if(previous&&['engine','model','modelName','hard','effort'].every(k=>typeof previous[k]==='string')&&
+      ['','low','medium','high','xhigh'].includes(previous.effort))pick=previous
+  }catch{}
+  const askHere=()=>narOn()&&S.on&&S.page==='plop'&&!S.stack.length;
+  const onlineAI=()=>Array.isArray(D.engines)?D.engines.filter(e=>e.ok!==false):[];
+  const syncPick=()=>{
+    const available=onlineAI(),active=askHere()&&available.length>0;
+    if(available.length&&pick.engine&&!available.some(e=>e.name===pick.engine)){pick={};keepAI()}
+    const name=available.find(e=>e.name===pick.engine)?.label||AIN[aiK(pick.engine)]||pick.engine||'';
+    const effort=pick.effort==='finish'?'완주':pick.effort?cfgEffortLabel(pick.effort):'';
+    const label=pick.engine?pick.modelName||name:'';
+    if(!active){
+      if(ask.isConnected)ask.remove();
+      if(phIs(ta,finishPrompt))ta.placeholder=plopTx(wdPH());
+      return;
+    }
+    if(!ask.isConnected)ta.before(ask);
+    ask.disabled=!!(homeSubmission.pending||homeSubmission.resolving||ta.disabled||composerOffline());
+    const key=JSON.stringify([name,label,effort,pick.engine]);
+    if(key!==askStamp){
+      askStamp=key;
+      ask.classList.toggle('bare',!name&&!effort);
+      ask.setAttribute('aria-label',[plopTx('맡길 AI'),name||plopTx('알아서'),pick.modelName,effort&&plopTx(effort)].filter(Boolean).join(' · '));
+      const mark=doc.createElement('i');mark.setAttribute('aria-hidden','true');
+      const color=pick.engine&&AIC[aiK(pick.engine)];
+      if(color){mark.style.background=color;mark.style.border='none'}
+      ask.replaceChildren(mark);
+      if(label){const face=doc.createElement('span');face.textContent=label;ask.append(face)}
+      if(effort){
+        const badge=doc.createElement('small');badge.textContent=plopTx(effort);
+        badge.classList.toggle('finish',pick.effort==='finish');ask.append(badge)
+      }
+    }
+    if(!ta.disabled&&phIs(ta,WD_PH,HP_EX,finishPrompt)&&!phIs(ta,wdPH()))ta.placeholder=plopTx(wdPH());
+  };
+  function selectAI({engine,model,modelName,effort,hard,last}){
+    const next={engine,model,modelName,effort,hard,last:{...last}};
+    if(JSON.stringify(next)!==JSON.stringify(pick)){pick=next;keepAI()}
+    syncPick()
+  }
+  ask.onclick=e=>{
+    e.preventDefault();e.stopPropagation();
+    if(!ask.disabled&&askHere()&&typeof studioRecast==='function')studioRecast(pick,ask,selectAI)
+  };
+  homeSubmission.ask=()=>{
+    const wire={};
+    if(askHere()&&onlineAI().length)for(const k of ['engine','model','effort'])if(pick[k])wire[k]=pick[k];
+    return wire;
+  };
+  homeSubmission.settled=sent=>{
+    if(pick.effort==='finish'&&['engine','model','effort'].every(k=>(pick[k]||'')===(sent[k]||''))){
+      pick={...pick,effort:pick.hard||''};keepAI();syncPick()
+    }
+  };
+  const askSize=new ResizeObserver(()=>{
+    if(ask.isConnected)ta.parentNode.style.setProperty('--ask-width',Math.ceil(ask.offsetWidth)+'px')
+  });
+  askSize.observe(ask);
   function alternate(el,sendButton){
     if(!current(el)||el.disabled||el.readOnly||composerOffline())return '';
     const home=el===ta,box=home?null:mediaDrafts.get(el.dataset.in);
@@ -81,9 +156,29 @@ const phoneGo=(()=>{
     reader.onend=()=>{if(job===listening)end()};
     try{reader.start();reset();update(field)}catch{end();fail()}
   }
+  // iPhone InputPanel 기준과 일치시킨다. 줄바꿈, 첨부, 폭 변경을 모두 실제 높이로 판정한다.
+  const fields=new Set();
+  const panels=new ResizeObserver(entries=>{
+    for(const entry of entries){
+      if(!fields.has(entry.target))continue;
+      const height=entry.borderBoxSize?.[0]?.blockSize??entry.target.offsetHeight;
+      if(height)entry.target.toggleAttribute('data-tall',height>58);
+    }
+  });
+  function syncPanels(){
+    const here=narOn()&&S.on?[ta.closest('#composer'),...$$('#mn .pane:not([data-gone]) .comp.ln1')]:[];
+    for(const el of fields)if(!here.includes(el)){
+      panels.unobserve(el);fields.delete(el);el.removeAttribute('data-tall');
+    }
+    for(const el of here)if(el&&!fields.has(el)){
+      fields.add(el);panels.observe(el,{box:'border-box'});
+    }
+  }
   function sync(){
     if(listening&&!current(listening.field))end();
     if(!SR)return;
+    syncPanels();
+    syncPick();
     if(!S.on||!narOn()){
       send.parentNode?.querySelector(':scope > .phone-go')?.remove();
       for(const b of $$('.comp .phone-go'))b.remove();
@@ -97,6 +192,7 @@ const phoneGo=(()=>{
     doc.addEventListener('pointerdown',stop,true);
     doc.addEventListener('keydown',e=>{if(listening&&e.key==='Enter'){end();e.preventDefault();e.stopImmediatePropagation()}else stop(e)},true);
     doc.addEventListener('visibilitychange',end);
+    window.addEventListener('plop-composer',()=>queueMicrotask(syncPick));
     window.addEventListener('pagehide',end);
     window.addEventListener('blur',end);
     for(const n of [SR,ta])n.addEventListener('input',e=>{

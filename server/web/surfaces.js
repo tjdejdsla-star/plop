@@ -497,7 +497,7 @@ function drawerThreads(projects){
       // 제목은 대화를 열고, 옆 버튼은 이 줄의 결과만 펼친다.
       const shots=typeof pjShots==='function'?pjShots(t,3):'', ro=!!(shots&&S.drRes&&S.drRes[t.id]);
       const phase=pjSignal(t,'dr-phase'), key='dr-result-'+t.id;
-      const chat=`<button type="button" class="dr-chat${t.s==='mine'?' is-mine':''}" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
+      const chat=`<button type="button" class="dr-chat${t.s==='mine'?' is-mine':t.s==='end'?' is-past':''}" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
         ${shots&&phase?`aria-describedby="${key}-phase"`:''} title="${esc(t.t)}"><span class="dr-name" id="${key}-name">${esc(t.t)}</span>
         ${context?`<span class="dr-context">${esc(context)}</span>`:''}
         ${shots?'':phase}</button>`;
@@ -513,7 +513,7 @@ function drawerThreads(projects){
 
 function drawerFooter(own,narrow){
   const session='<button type="button" class="session-link" data-act="composers" aria-haspopup="dialog" hidden></button>';
-  const compose=`<button class="ib plus" data-act="newtalk" aria-label="새 대화" title="새 대화 (N)">${ic('drop')}</button>`;
+  const compose=`<button class="ib plus" data-act="newtalk" aria-label="새 대화" title="새 대화 (N)">${narrow?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>':ic('drop')}</button>`;
   const gear=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.7 3.3a2.45 2.45 0 0 1 4.6 0 2.45 2.45 0 0 0 3.1 1.8 2.45 2.45 0 0 1 2.3 4 2.45 2.45 0 0 0 0 3.6 2.45 2.45 0 0 1-2.3 4 2.45 2.45 0 0 0-3.1 1.8 2.45 2.45 0 0 1-4.6 0 2.45 2.45 0 0 0-3.1-1.8 2.45 2.45 0 0 1-2.3-4 2.45 2.45 0 0 0 0-3.6 2.45 2.45 0 0 1 2.3-4 2.45 2.45 0 0 0 3.1-1.8Z" transform="translate(0 1.1)"/><circle cx="12" cy="12" r="3.2"/></svg>`;
   const settings=`<button aria-haspopup="dialog" class="ib${narrow?'':' gear-label'}" data-act="legacy" data-v="set" aria-label="설정" title="설정">${gear}${narrow?'':'<span>설정</span>'}</button>`;
   /* 824: 넓을 때 '새 대화'는 서랍 머리에 이미 있다(맥 서랍과 같게 아래는 설정 · 찾기). */
@@ -527,8 +527,8 @@ function drawerNavigation(menu,active,narrow,tail='',workLink=''){
     ${n&&hot&&!(OFF&&OFF.on)?`<small class="hot">${n}</small>`:''}</button></div>`);
   if(!narrow) return rows.join('');
   const open=!!S.drawerMore;
-  return `<div class="li${active==='projects'?' on':''}" data-sel="projects"><button class="go" data-act="page" data-v="projects" ${active==='projects'?'aria-current="page"':''}>${ic('deskFolder')}<span class="t">프로젝트</span></button></div>${workLink}<div class="li"><button class="go dr-more" data-act="drmore" aria-controls="dr-more-pages" aria-expanded="${open}">
-    ${ic('grid')}<span class="t">더 보기</span>${ic('chev')}</button></div>
+  return `<div class="li${active==='projects'?' on':''}" data-sel="projects"><button class="go" data-act="page" data-v="projects" ${active==='projects'?'aria-current="page"':''}>${ic('phoneFolder')}<span class="t">프로젝트</span></button></div>${workLink}<div class="li"><button class="go dr-more" data-act="drmore" aria-controls="dr-more-pages" aria-expanded="${open}">
+    ${ic('phoneMore')}<span class="t">더 보기</span>${ic('chev')}</button></div>
     <div id="dr-more-pages" class="sub${open?' open':''}" ${open?'':'inert'}><div>${rows.join('')}${tail}</div></div>`;
 }
 

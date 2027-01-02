@@ -250,7 +250,13 @@ function threadLine({pause,move,resize,log}){
     resize();
     if(go){
       const el=a.startsWith('result:')?log().querySelector('[data-card="'+CSS.escape(go)+'"]'):root.querySelector('[data-ref="'+CSS.escape(go)+'"]');
-      if(el){news.met(go);move(el);draw()}
+      if(el){
+        // '시안 보기'를 누른 뒤에는 초점도 그 시안으로 보낸다. 초점이 아래 줄에 남으면 보이는 시안을 중복으로 표시한다.
+        if(a.startsWith('question:')&&el.closest('.app.nar')){
+          el.querySelector('.tc-drafts [role=radio][tabindex="0"]')?.focus({preventScroll:true});
+        }
+        news.met(go);move(el);draw();
+      }
     }
   }
   function sync(host,thread,rows,asks,reader){

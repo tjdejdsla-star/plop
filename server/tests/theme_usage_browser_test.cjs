@@ -12,7 +12,7 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
 (async()=>{
  const browser=process.env.WK?await webkit.launch({executablePath:process.env.WK}):await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
-  for(const [width,saved,system] of [[320,'k','light'],[390,'w','dark'],[768,'a','dark'],[980,'a','light'],[1440,'k','light']]){
+  for(const [width,saved,system] of [[320,'k','light'],[390,'w','dark'],[768,'a','dark'],[900,'k','light'],[901,'a','dark'],[980,'a','light'],[1440,'k','light']]){
    const page=await browser.newPage({viewport:{width,height:860},colorScheme:system,serviceWorkers:'block'});
    page.setDefaultTimeout(5500);
    const errors=[];
@@ -25,7 +25,7 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
      function sample(){
        const el=document.documentElement,app=document.querySelector('#wd')?.shadowRoot?.querySelector('.app');
        const bg=n=>n&&(n===el||n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))?getComputedStyle(n).backgroundColor:'';
-       const snapshot=[bg(el),bg(document.body),bg(document.querySelector('.screen')),bg(app),el.dataset.pc||'',el.hasAttribute('data-studio-wait')];
+       const snapshot=[bg(el),bg(document.body),bg(document.querySelector('.screen')),bg(app),el.dataset.pc||'',el.hasAttribute('data-studio-wait'),document.querySelector('meta[name="theme-color"]')?.content];
        if(JSON.stringify(snapshot)!==JSON.stringify(frames.at(-1)))frames.push(snapshot);
        requestAnimationFrame(sample);
      }
@@ -71,16 +71,24 @@ const state = {asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],tod
    if(!old){
      assert.deepEqual(metrics.bad,[]);assert.ok(metrics.notice>170);
      const dark=saved==='k'||(saved==='a'&&system==='dark');
-     const color=dark?'rgb(14, 14, 14)':'rgb(244, 244, 244)';
-     for(const [root,body,screen,app,theme,studioWait] of metrics.frames){
+     const color=dark?(width<=900?'rgb(0, 0, 0)':'rgb(14, 14, 14)'):'rgb(244, 244, 244)';
+     const bar=(w,isDark)=>isDark?(w<=900?'#000000':'#0e0e0e'):'#f4f4f4';
+     for(const [root,body,screen,app,theme,studioWait,tint] of metrics.frames){
        if(!theme&&!body)continue;
        assert.equal(theme,dark?'k':'w');
+       assert.equal(tint,bar(width,dark));
        assert.equal(root,studioWait&&dark?'rgb(16, 16, 16)':color);
        for(const surface of [body,screen,app])if(surface&&surface!=='rgba(0, 0, 0, 0)')assert.equal(surface,color);
      }
      if(saved==='a'){
        await page.emulateMedia({colorScheme:dark?'light':'dark'});
        await page.waitForFunction(k=>document.documentElement.dataset.pc===k,dark?'w':'k');
+       assert.equal(await page.locator('meta[name=theme-color]').getAttribute('content'),bar(width,!dark));
+     }
+     if(width===900)for(const w of [901,900]){
+       await page.setViewportSize({width:w,height:860});
+       await page.waitForFunction(c=>document.querySelector('meta[name=theme-color]').content===c,bar(w,true));
+       await page.waitForFunction(c=>getComputedStyle(document.documentElement).backgroundColor===c,w>900?'rgb(14, 14, 14)':'rgb(0, 0, 0)');
      }
      assert.deepEqual(errors,[]);
    }

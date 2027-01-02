@@ -163,7 +163,7 @@ async function room(t) {
     await t.press(plus);
     await t.sees('.media-menu');
     await redraw();
-    await t.press('.media-menu button >> text=PC 폴더 찾기');
+    await t.press('.media-menu button >> text=' + (process.platform === 'darwin' ? 'Mac' : 'PC') + ' 폴더 찾기');
     await t.write('.folder-picker input', '여행 자료');
     await t.sees('.folder-picker [data-act=pick]:has-text("여행 자료")');
     await redraw();
@@ -236,10 +236,10 @@ async function asking(t) {
 async function menu(t) {
   await t.check('프로젝트의 … 메뉴 › 고정: 고정되고, 다시 풀 수 있음', async () => {
     const pinned = async () => !!(await t.get('/projects/cards')).projects.find(p => p.name === NAME).pinned;
-    for (const [name, want] of [['맨 위에 고정', true], ['고정 풀기', false]]) {
+    for (const [name, want] of [['고정', true], ['고정 해제', false]]) {
       await spread(t);
       await t.press(`${part(NAME)} ${act('more')}`);
-      await t.press(`.sb-menu.on >> text=${name}`);
+      await t.press(`.sb-menu.on >> text="${name}"`);
       await t.until(async () => await pinned() === want, `${name} 이 되지 않아요`);
     }
   });

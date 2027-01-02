@@ -19,7 +19,9 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
     const raf=window.requestAnimationFrame.bind(window),real=performance.now.bind(performance);
     window.T={on:false,now:0,q:[],played:0};
     performance.now=()=>T.on?T.now:real();
-    window.requestAnimationFrame=f=>T.on?T.q.push(f):raf(t=>f(t));
+    // 실시간으로 이미 예약한 다음 프레임도 수동 시계가 이어받아야 첫 이동이 빠지지 않는다.
+    window.requestAnimationFrame=f=>T.on?T.q.push(f):raf(t=>T.on?T.q.push(f):f(t));
+    window.manualClock=()=>new Promise(resolve=>raf(now=>{T.now=now;T.on=true;raf(resolve)}));
     window.run=ms=>{for(let i=0;i<ms/8;i++){T.now+=8;const q=T.q;T.q=[];for(const f of q)f(T.now)}};
     Element.prototype.setPointerCapture=()=>{};
     AudioBufferSourceNode.prototype.start=function(){T.played++};
@@ -38,7 +40,7 @@ const state={asks:[],jobs:[],done:[],worker:'idle',msgs:[],talk:[],mine:[],today
    const menu=page.locator('#layer .sheet');await menu.getByRole('button',{name:'Claude',exact:true}).click();
    const at=name=>menu.getByRole('slider',{name}).elementHandle(),effort=await at('노력 정도'),model=await at('모델');
    await page.waitForFunction(()=>__plop.snd().state==='running');await page.waitForTimeout(900);
-   await page.evaluate(()=>{T.now=performance.now();T.on=true});
+   await page.evaluate(()=>manualClock());
    // what one action is heard as
    const heard=async(act,...a)=>{
     const n=await page.evaluate(()=>{run(1500);T.played=0;return __plop.snd().log.length});await act(...a);

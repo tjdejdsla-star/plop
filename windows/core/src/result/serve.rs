@@ -324,7 +324,8 @@ mod literal_tests {
             assert!(f.headers.iter().any(|(k, v)| *k == "content-security-policy" && v == files::PICTURE_CSP));
             if !crate::os::media::HERE {
                 assert_eq!(f.ctype, "image/svg+xml");
-                assert_eq!(f.path, original);
+                // A Windows temp directory can have both an 8.3 alias and its long name.
+                assert_eq!(f.path.canonicalize().unwrap(), original.canonicalize().unwrap());
             }
             assert!(f.ctype.starts_with("image/"));
         }

@@ -299,80 +299,103 @@ function digRowGestures(root,drop,pins){
   }
   function close(){
     if(!shown)return;
-    const {row,button,title,resize}=shown;shown=null;
+    const {row,rail,title,resize}=shown;shown=null;
     resize?.disconnect();
     row.classList.remove('dig-sliding');
     row.style.removeProperty('--dig-shift');
+    row.style.removeProperty('--dig-width');
     title.remove();
     window.removeEventListener('keydown',escape,true);
-    button.remove()
+    rail.remove()
   }
   function reveal(row,x){
     if(!eligible(row)){close();return}
-    if(shown&&(!shown.button.isConnected||shown.id!==identify(row)))close();
+    if(shown&&(!shown.rail.isConnected||shown.id!==identify(row)))close();
     if(row!==shown?.row){
       close();
-      const id=identify(row),button=doc.createElement('button');
-      const pin=pins?.get(row);
-      button.type='button';button.className=pin?'dig-recycle wb-slide':'dig-recycle';
-      button.title=pin?.name||'삭제';
-      if(pin)button.dataset.id=id;
+      const id=identify(row),rail=doc.createElement('div');
+      const target=pins?.get(row),phone=!!pins&&narOn();
+      const commands=target?.commands||[target||{key:'trash',name:'삭제',icon:ic('trash'),danger:true}];
+      const count=commands.length;
+      const cell=()=>phone?Math.max(44,Math.min(count>=4?52:count===3?60:68,Math.floor((row.offsetWidth-84)/count))):56;
+      const width=()=>cell()*count+8;
       const title=doc.createElement('span');
       title.setAttribute('aria-hidden','true');
       title.className='dig-slide-title';
-      title.textContent=pin?.title||row.querySelector('b')?.textContent||'메모';
-      button.setAttribute('aria-label',pin?.name||title.textContent+' 삭제');
-      button.innerHTML=pin?.icon||ic('trash');
-      button.onclick=e=>{
-        e.stopPropagation();
-        if(shown?.button!==button||!shown.ready||!eligible(row)||identify(row)!==id)return close();
-        // 목록이 갱신되는 동안 대상이나 고정 여부가 바뀌었다면 반대 동작을 실행하지 않는다.
-        const action=pin&&pins.get(row);
-        close();
-        if(!pin)drop(id);
-        else if(action&&action.kind===pin.kind&&action.id===pin.id&&action.on===pin.on)action.run()
-      };
+      title.textContent=target?.title||row.querySelector('b')?.textContent||'메모';
+      rail.className='dig-rail'+(phone?' phone-rail':'');
+      rail.setAttribute('role','group');
+      rail.setAttribute('aria-label',title.textContent+' 동작');
+      const buttons=commands.map(cmd=>{
+        const button=doc.createElement('button');
+        button.type='button';button.className='dig-recycle'+(cmd.key==='pin'?' wb-slide':'')+(cmd.danger?' is-delete':'');
+        button.title=cmd.name;
+        button.dataset.command=cmd.key;
+        if(target)button.dataset.id=id;
+        button.setAttribute('aria-label',target?cmd.name:title.textContent+' 삭제');
+        button.innerHTML=cmd.icon;
+        button.onclick=e=>{
+          e.stopPropagation();
+          if(shown?.rail!==rail||!shown.ready||!eligible(row)||identify(row)!==id)return close();
+          // 목록 갱신 뒤 같은 자리에 다른 내용이나 반대 동작이 들어온 경우에는 닫기만 한다.
+          const fresh=target&&pins.get(row);
+          const action=fresh&&(fresh.commands||[fresh]).find(a=>a.key===cmd.key&&a.name===cmd.name);
+          close();
+          if(!target)drop(id);
+          else if(fresh?.kind===target.kind&&fresh.id===target.id&&fresh.on===target.on)action?.run()
+        };
+        rail.append(button);
+        return button
+      });
       row.classList.add('dig-sliding');
       row.append(title);
-      row.after(button);
+      row.after(rail);
       window.addEventListener('keydown',escape,true);
       const position=()=>{
-        if(shown?.button!==button)return;
-        if(!row.isConnected||!button.isConnected||identify(row)!==id)return close();
-        button.style.top=(row.offsetTop+row.offsetHeight/2)+'px';
-        button.style.left=(row.offsetLeft+row.offsetWidth-52)+'px';
+        if(shown?.rail!==rail)return;
+        if(!row.isConnected||!rail.isConnected||identify(row)!==id||phone!==(!!pins&&narOn()))return close();
+        const w=width();
+        row.style.setProperty('--dig-width',w+'px');
+        rail.style.setProperty('--dig-cell',cell()+'px');
+        rail.style.width=w+'px';
+        rail.style.top=(row.offsetTop+row.offsetHeight/2)+'px';
+        rail.style.left=(row.offsetLeft+row.offsetWidth-w)+'px';
       };
       const resize=typeof ResizeObserver==='function'?new ResizeObserver(position):null;
-      shown={row,id,button,title,resize,ready:false};
+      shown={row,id,rail,buttons,title,resize,width,phone,ready:false};
       position();resize?.observe(row);resize?.observe(row.parentElement)
     }
-    const size=Math.max(0,Math.min(64,x));
-    row.style.setProperty('--dig-shift',String(size/64));
-    shown.button.style.opacity=String(size/64);
-    if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
-      shown.button.style.transform='scale('+(0.72+0.28*size/64)+')';
-    shown.button.disabled=true;
+    if(!shown)return;
+    const w=shown.width(),p=Math.max(0,Math.min(1,x/w));
+    row.style.setProperty('--dig-shift',String(p));
+    shown.rail.style.setProperty('--dig-offset',(Math.round(w*(1-p)))+'px');
+    shown.rail.style.opacity=String(Math.min(1,2*p));
+    shown.rail.setAttribute('aria-hidden','true');
+    shown.ready=false;
+    shown.buttons.forEach(b=>b.disabled=true);
   }
   function finish(row,open){
     if(!open)return close();
-    reveal(row,64);
+    reveal(row,Infinity);
     if(!shown)return;
-    shown.button.disabled=false;shown.ready=true;
+    shown.buttons.forEach(b=>b.disabled=false);
+    shown.rail.removeAttribute('aria-hidden');shown.ready=true;
   }
   root.addEventListener('pointerdown',e=>{
     if(!e.isPrimary||e.button!==0)return;
-    const row=e.target.closest?.(rows),card=e.target.closest?.(cards);
+    const row=shown?.rail.contains(e.target)?shown.row:e.target.closest?.(rows),card=e.target.closest?.(cards);
     finger=null;ignore=null;wheel=null;
-    if(shown?.button.contains(e.target))return;
     if(shown&&row!==shown.row)close();
     if(!card&&!eligible(row))return;
     if(pins&&row?.matches(pins.rows)&&((narOn()&&e.clientX<=30)||$('#ctx')))return;
-    finger={row:row||card,card,id:e.pointerId,x:e.clientX,y:e.clientY,was:!!shown,drag:false}
+    finger={row:row||card,card,id:e.pointerId,x:e.clientX,y:e.clientY,was:!!shown,drag:false,lastX:e.clientX,time:e.timeStamp,v:0}
   },true);
   root.addEventListener('pointermove',e=>{
     const f=finger;
     if(!f||f.id!==e.pointerId)return;
     const dx=f.x-e.clientX,dy=f.y-e.clientY;
+    const elapsed=e.timeStamp-f.time;
+    if(elapsed>=8){f.v=(f.lastX-e.clientX)*1000/elapsed;f.lastX=e.clientX;f.time=e.timeStamp}
     if(!f.drag){
       if(Math.hypot(dx,dy)<9)return;
       if(Math.abs(dx)<=Math.abs(dy)*1.25){finger=null;return}
@@ -380,7 +403,7 @@ function digRowGestures(root,drop,pins){
       f.drag=true;
       try{f.row.setPointerCapture(e.pointerId)}catch(_){}
     }
-    if(!f.card&&(f.was||dx>0))reveal(f.row,(f.was?64:0)+dx)
+    if(!f.card&&(f.was||dx>0||shown?.row===f.row))reveal(f.row,(f.was&&shown?shown.width():0)+dx)
   },true);
   function end(e){
     const f=finger;
@@ -389,12 +412,20 @@ function digRowGestures(root,drop,pins){
     if(!f.drag)return;
     ignore={row:f.row,until:performance.now()+400};
     const dx=f.x-e.clientX;
-    if(!f.card)finish(f.row,e.type==='pointerup'&&(f.was?dx>-22:dx>=24))
+    if(!f.card){
+      const w=shown?.width()||64;
+      const flick=shown?.phone&&Math.abs(dx)>12&&e.timeStamp-f.time<90&&Math.abs(f.v)>480;
+      const open=flick?f.v>0:(f.was?w:0)+dx>w*(f.was ? .65 : .35);
+      finish(f.row,e.type==='pointerup'?open:f.was);
+    }
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,e=>{
     if(name!=='lostpointercapture'||e.target===finger?.row)end(e)
   },true);
   root.addEventListener('click',e=>{
+    if(e.detail&&ignore?.row===shown?.row&&shown?.rail.contains(e.target)&&ignore?.until>performance.now()){
+      e.preventDefault();e.stopImmediatePropagation();ignore=null;return
+    }
     const row=e.target.closest?.(rows+','+cards);
     if(!row)return;
     const shifted=e.detail&&ignore?.row===row&&ignore.until>performance.now();

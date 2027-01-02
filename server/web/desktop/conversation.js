@@ -379,7 +379,7 @@ function loadDraft(){
  fitInput();renderControls()
 }
 function fitInput(){
- const el=q('#entry');el.style.height='auto';el.style.height=el.scrollHeight+1+'px';   // 어디까지 커지는지는 #entry 의 max-height 가 정한다
+ const el=q('#entry');el.style.height='auto';el.style.height=el.scrollHeight+'px';   // 어디까지 커지는지는 #entry 의 max-height 가 정한다
  q('#composer .widen').hidden=el.scrollHeight<=el.clientHeight+2   // 칸에 다 보이지 않을 만큼 길 때만 크게 쓰기를 준다
 }
 function promptFor(){return noAI()?'AI 를 연결하면 쓸 수 있어요':draft().effort==='finish'?'끝까지 해낼게요':X.thread&&!draft().whole&&!draft().targets.length?'답장':draft().targets.length?'공통 요청':draft().reply?'답장':X.project||X.thread?tl('{1}에 메시지',X.project||tl('프로젝트')):draft().room?tl('{1}에 요청',draft().room):'메시지 입력'}
@@ -398,7 +398,7 @@ async function pauseWork(j,on){
 }
 async function goOn(j,d){
  const key=currentKey(),text=d.text;
- X.pending.add(key);pond.send();
+ X.pending.add(key);deskDropSound('send');pond.send();
  const takeBack=sayNow(d,key,text.trim());let got=false;
  try{
   await post('/jobs/'+j+'/change',{text:text.trim()},26000);HP7.paused.delete(j);
@@ -454,7 +454,7 @@ function renderControls(){
  const d=draft(),key=currentKey(),busy=X.pending.has(key),n=d.targets.length;if(d.room&&!projectExists(d.room))d.room='';
  let label=X.thread&&!d.whole?'이 스레드':X.project?'프로젝트 전체':d.room||'프로젝트';
  if(n)label=n===1?item(d.targets[0].id)?.title||d.targets[0].title||'스레드 1개':n+'개 스레드';
- setHtml('#scope',!n&&!d.room&&!(X.thread&&d.whole)?'':btn('scope',label+' · 보낼 곳',`<span class="truncate">${esc(label)}</span>`+ic('chev'),'tool named'+(n||d.room||X.thread&&d.whole?' chosen':'')));
+ setHtml('#scope',isHome()||X.project||n||d.room?btn('scope',label+' · 보낼 곳',`<span class="truncate">${esc(label)}</span>`+ic('chev'),'tool named'+(n||d.room||X.thread&&d.whole?' chosen':'')):'');
  const mine=asList(D.engines),ai=mine.find(e=>e.name===d.engine);
  if(d.engine&&mine.length&&!ai){pickAI();return}   // 고른 AI 의 연결이 끊겼다
  const who=ai?.label||AIN[aiK(d.engine)]||d.engine,hard=hardName(d.effort);
@@ -528,7 +528,7 @@ function submissionData(d,p,id){
 }
 async function forkOff(d){
  const key=currentKey(),text=d.text.trim(),id=X.thread;if(!text){q('#entry').focus();return}
- X.pending.add(key);renderControls();pond.send();
+ X.pending.add(key);renderControls();deskDropSound('send');pond.send();
  try{
   const r=await post('/threads/'+id+'/fork',{text,job:d.redo.job||undefined},26000);
   d.text=d.redo.was;d.redo=null;keepText(key);await refresh(true);
@@ -556,7 +556,7 @@ async function sendRequest(){
  if(d.retry?.sig!==sig)d.retry={sig,rid:rid()};
  payload.rid=d.retry.rid;
  const seenTalk=Math.max(0,...asList(D.talk).map(t=>+t.id||0));   // 끝난 일의 소식 줄은 번호가 음수다
- X.pending.add(key);sayAtHome('');(isHome()?sea:pond).send();
+ X.pending.add(key);sayAtHome('');deskDropSound('send');(isHome()?sea:pond).send();
  /* 다른 데(프로젝트 전체, 스레드 여럿)로 가는 말은 이 대화에 보이지 않는다 */
  const takeBack=sayNow(d,key,payload.text,{ref:d.redo?.ref,to:payload.thread!==id&&d.reply?.title,show:!!(text.trim()||files.length)&&!(id&&(payload.targets||payload.room))});
  let got=false;

@@ -80,6 +80,9 @@ for(const width of (process.env.WIDTHS||'390,1440,768,320').split(',').map(Numbe
  // 다 읽은 대화는 맨 아래부터, 새 결과를 읽다 나가면 그때 읽던 줄부터 연다.
  await bd.evaluate(x=>x.scrollTop=250);await wait(380);
  await open(42);assert((await pos()).gap<=5);
+ // 이전 패널의 퇴장(520ms)이 끝난 뒤 WebKit에서 새 대화가 위로 튀지 않아야 한다.
+ await wait(180);
+ assert((await pos()).gap<=5);
  await open(7);assert((await pos()).gap<=5);
  await open(42);
  arrive(7);await open(7);
@@ -130,6 +133,19 @@ for(const width of (process.env.WIDTHS||'390,1440,768,320').split(',').map(Numbe
  assert((await pos()).gap<=5);
  await open(42);await open(7);
  assert((await pos()).gap<=5);
+ // 마지막 스크롤 이벤트가 오기 전에 뒤로 가도, 다 읽은 결과가 예전 중간 줄로 열리면 안 된다.
+ await open(42);
+ assert((await pos()).gap>100);
+ await bd.evaluate(x=>{
+   const leave=x.closest('.th-pg').querySelector('[data-act=back]') ||
+     x.getRootNode().querySelector('.dr [data-act=page][data-v=workbench]');
+   x.scrollTop=x.scrollHeight;
+   leave.click();
+ });
+ await wait(570);
+ await open(7);await open(42);
+ const afterBack=await pos();
+ assert(afterBack.gap<=5,JSON.stringify(afterBack));
  assert.deepEqual(errors,[]);
  console.log('OK',width);
  }catch(e){console.log('FAIL',width,e.message.slice(0,340),errors.slice(0,2),hits.slice(-12));await page.screenshot({path:out+'/failure-'+width+'.png'}); throw e}

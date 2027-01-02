@@ -444,6 +444,35 @@ async function mailFields(browser,width,height=844){
  assert(!posts.some(p=>p.startsWith('/ask/')));
  await close();
 }
+/* 스레드의 다른 답은 같은 질문으로 보낸다. 답이 필수일 때도 건너뛸 수 있을 때도 동일하다. */
+async function otherChoice(browser,width,required){
+ const card={...pick,required,acts:pick.acts.map(({sub,...a})=>a),
+   write:{path:'/ask/41',body:{},key:'text',hint:'다르게 쓰기'},
+   ...(!required?{close:{path:'/ask/41',body:{allow:false}}}:{})};
+ const t=await stage(browser,width,{asked:[41],card,height:width===320?568:844,seen:true,hasTouch:width<900});
+ const {line,posts,sent,wait,sync}=t;
+ try{
+   const options=line.getByRole('radio'),alt=line.locator('[data-tc="write-there"]'),field=line.locator('.tc-write input');
+   assert.equal(await line.locator('[data-tc=close]').count(),required?0:1);
+   assert.equal(await alt.count(),1,'카드 안에서 다른 답을 쓸 수 있어야 해요');
+   await options.nth(1).click();
+   await alt.click();
+   await field.waitFor();
+   assert.equal(await field.getAttribute('placeholder'),'다르게 쓰기');
+   assert.equal(await options.nth(1).getAttribute('aria-checked'),'true');
+   await field.fill('큰 차로 두 대 부탁해요');
+   await sync();await wait(120);
+   assert.equal(await field.inputValue(),'큰 차로 두 대 부탁해요');
+   assert.equal(await options.nth(1).getAttribute('aria-checked'),'true');
+   assert.deepEqual(posts.filter(k=>k.startsWith('/ask/')||k==='/capture'),[]);
+   if(width>900)await field.press('Enter');
+   else await line.locator('[data-tc="write"]').tap();
+   await wait(380);
+   assert.deepEqual(posts.filter(k=>k.startsWith('/ask/')||k==='/capture'),['/ask/41']);
+   assert.deepEqual(sent['/ask/41'],{text:'큰 차로 두 대 부탁해요'});
+   console.log('통과',width,required?'필수 선택':'일반 선택','고른 보기 유지와 다른 답 보내기');
+ }finally{await t.close()}
+}
 async function choose(browser,width,height){
  const at=await stage(browser,width,{asked:[41],card:pick,height,seen:true}),{line,log,geometry,sent,sync,wait}=at;
  const go=line.locator('.tc-main'),body=line.locator('.line-body');
@@ -578,9 +607,17 @@ async function design(browser,width,lang){
  assert(Math.abs(a.x-b.x)<1&&Math.abs(a.width-b.width)<1);
  const corner=(el,prop)=>el.evaluate((n,p)=>{const s=getComputedStyle(n);return [s[p],s.cornerShape]},prop);
  const top=await corner(line,'borderTopLeftRadius');
- assert.equal(top[0],phone?'24px':'20px');
+ // 개인용 컴퓨터의 큰 창은 상자, 휴대폰·좁은 창은 아이폰 입력칸의 연속 곡선이다.
+ assert.equal(top[0],at.wide?'20px':'24px');
  assert.deepEqual(top,await corner(comp,'borderBottomLeftRadius'));
- if(await page.evaluate(()=>CSS.supports('corner-shape','squircle')))assert.match(top[1],/^(squircle|superellipse\(2\))$/);
+ for(const side of ['Left','Right']){
+   assert.equal((await corner(line,'borderBottom'+side+'Radius'))[0],'0px');
+   assert.equal((await corner(comp,'borderTop'+side+'Radius'))[0],'0px');
+ }
+ if(await page.evaluate(()=>CSS.supports('corner-shape','squircle'))){
+   if(at.wide)assert.match(top[1],/^(squircle|superellipse\(2\))$/);
+   else assert.equal(top[1],'superellipse(1.3)');
+ }
  const type=async selector=>line.locator(selector).first().evaluate(n=>getComputedStyle(n).fontSize);
  assert.equal(await type('.line-main'),phone?'15px':'14px');
  assert.equal(await type('.line-top small'),'12px');
@@ -754,6 +791,7 @@ async function finishRows(browser,width,dark){
      return;
    }
    const widths=process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[390,1280];
+   for(const w of widths)for(const required of [false,true])await otherChoice(browser,w,required);
    await Promise.all(widths.map(w=>noticeAndPaste(browser,w)));
    await Promise.all(widths.map(w=>mailFields(browser,w)));
    if(!process.env.LINE_WIDTH)await Promise.all([mailFields(browser,320),mailFields(browser,390,460),mailFields(browser,1280,520)]);
@@ -771,7 +809,7 @@ async function finishRows(browser,width,dark){
    for(const w of widths)if(w<=900)await notified(browser,w,true);
    for(const w of widths)if(w>900)await limitNotice(browser,w);
    await Promise.all(widths.map(w=>folding(browser,w)));
-   for(const w of [320,390,760,1440])await Promise.all(['ko','en'].map(lang=>design(browser,w,lang)));
+   for(const w of [320,390,760,900,980,1440])await Promise.all(['ko','en'].map(lang=>design(browser,w,lang)));
    await resizeThread(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

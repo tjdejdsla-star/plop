@@ -181,6 +181,29 @@
 .line-body .tc-opt b+span{margin-top:0}
 .line-body .tc.flat .tc-acts{position:sticky;bottom:0;z-index:1;margin-top:4px;padding-block:8px;background:var(--tl-bg)}
 .line-body .tc.flat .tc-acts:last-child{margin-bottom:-12px;padding-bottom:12px}
+/* 선택과 직접 쓰기는 함께 남긴다. 긴 보기는 그 위에서 움직인다. */
+.line-body:has(.tc-choice-actions){max-height:min(58dvh,492px);scroll-padding-bottom:108px}
+.line-body .tc-here:has(.tc-choice-actions){padding-bottom:0}
+.line-body .tc-choice-actions{position:sticky;bottom:0;z-index:1;background:var(--tl-bg);padding:8px 0 0;margin-top:4px}
+.line-body .tc.flat .tc-choice-actions>.tc-acts{position:static;padding:0;margin:0}
+.line-body .tc.flat .tc-choice-actions>.tc-small{margin-block:0;line-height:20px}
+.line-body .tc-choice-actions>.tc-write{margin-block:8px}
+/* 작은 전화의 세 줄 선택도 손가락이 닿는 44px를 남긴다. */
+@media(max-width:900px) and (max-height:620px){
+ .line-body:has(.tc-choice-actions){padding-top:4px}
+ .line-body .tc.flat:has(.tc-choice-actions){
+  --tc-big:44px;
+  &>.tc-q+p{margin-top:0}
+  &>.tc-opts{margin-top:6px}
+  &>.tc-opts [role=radiogroup]{gap:5px}
+  &>.tc-opts.as-plain [role=radio],& .tc-choice-actions .tc-main{min-height:44px}
+  &>.tc-choice-actions{padding-top:4px}
+ }
+}
+@media(max-height:400px){
+ .line-body .tc-choice-actions{padding-top:4px}
+ .line-body .tc-choice-actions:has(.tc-write){position:static}
+}
 /* 고른 일의 단추도 단계가 많아 넘겨 보는 동안 그 아래에 남는다 */
 .line-acts{flex:none;display:flex;justify-content:flex-end;gap:8px;padding:8px 16px;border-top:1px solid var(--tl-rule)}
 .thread-line .line-acts [data-line]{min-height:var(--tl-action);justify-content:center;text-align:center;padding-inline:16px;border-radius:999px;background:var(--tl-soft);font-weight:640}

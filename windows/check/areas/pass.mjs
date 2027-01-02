@@ -94,7 +94,11 @@ async function results(t, menu) {
 async function drafts(t) {
   let id;
   await t.check('시안 고르기: 넘어가기를 누르면 카드와 내 차례가 함께 사라지고, 되돌리면 돌아옴', async () => {
-    id = (await t.give('간판 시안 두 개 그려 줘', { want: 'me' })).id;
+    // 짧은 화면에서 위로 돌아가 이전 부탁을 읽을 수 있도록 실제 여러 줄을 둔다.
+    const want = ['간판 시안 두 개 그려 줘', '가게 이름은 봄날이야.', '한낮과 밤을 각각 보여 줘.',
+      '낮에는 밝은 바탕을 써 줘.', '빨간색 글자가 좋아.', '밤에는 파란 바탕을 써 줘.',
+      '어두워도 글자가 잘 보이면 좋겠어.', '가게 이름은 크게 해 줘.', '두 개를 나란히 보고 고를게.'];
+    id = (await t.give(want.join('\n'), { want: 'me' })).id;
     await open(t, '간판 그리기');
     await t.same(() => t.find(HERE + ' .tc-acts button').allInnerTexts().then(l => l.join('/')), '넘어가기/시안을 골라 주세요', '단추가 달라요');
     await t.sees(HERE + ' .tc-drafts [role=radio]');
@@ -129,11 +133,38 @@ async function drafts(t) {
     await t.press(NARROW + ' [data-rc=pass]');
     await t.gone(NARROW + ' [data-rc^=next]');
     await openTalk(t, '간판 그리기');
-    await t.press('.thread-line .line-more[data-line=list]');
+    const list = '.thread-line .line-more[data-line=list]';
+    const header = '.thread-line [data-line^="question:"].line-main';
+    const pictures = '.th-bd .tc-drafts';
+    const inSight = () => t.find(pictures).first().evaluate(el => {
+      const frame = el.closest('.th-bd').getBoundingClientRect(), r = el.getBoundingClientRect();
+      return r.bottom > frame.top && r.top < frame.bottom;
+    });
+    const atPicture = async () => {
+      await t.until(inSight, '시안이 있는 자리로 돌아오지 않아요');
+      await t.gone(list);
+      await t.gone(header);
+    };
+    const atRequest = async () => {
+      await t.find('.th-bd').first().evaluate(el => { el.scrollTop = 0; });
+      await t.sees(header);
+      await t.sees(list);
+    };
+    // 같은 시안이 이미 보이면 답장칸 위에 중복으로 나오지 않는다.
+    await t.sees(pictures);
+    await atPicture();
+    await t.size(480, 420);
+    await atRequest();
+    await t.press(list);
     await t.sees('.thread-line .line-body [data-line^="question:"]');
     await t.press('.thread-line .line-body [data-line^="question:"]');
-    await t.sees('.thread-line [data-line^="question:"].line-main');
-    await t.press('.thread-line [data-line^="question:"].line-main');
+    await atPicture();
+    await atRequest();
+    await t.press(header);
+    await atPicture();
+    await t.size(480, 800);
+    await t.same(() => t.find('.th-bd .tc-draft-actions .tc-acts button').allInnerTexts().then(l => l.join('/')),
+      '넘어가기/시안을 골라 주세요', '시안의 왼쪽 단추가 달라요');
     await t.press('.tc [data-tc=close]');
     await t.gone('.tc [data-tc=close]');
     await t.same(async () => await phase(t, id) === 'me', false, '내 차례가 그대로예요');

@@ -65,6 +65,41 @@ const engine=(name,label,ladder)=>{ladder=ladder.map(([id,name,efforts=all])=>({
   assert.equal(await say(),'Opus 높음');assert.deepEqual(await send('여섯'),want);
   await open();assert.equal(await say(),'Opus 높음','and after a reload');
   await at.click();await pick('알아서');await press(effort,'Home');await shut();assert.deepEqual(await send('일곱'),[undefined,undefined,undefined]);
+  // iPhone 첫 입력은 좁은 창 전용. 이미 맡긴 일의 설정을 바꾸거나 넓은 화면의 선택을 덮지 않는다.
+  await page.setViewportSize({width:402,height:874});
+  const face=page.locator('#composer .phone-ask'),field=page.locator('#ta');
+  const reopenPhone=async()=>{
+   await page.goto(origin+'/');await page.locator('.tb-t[data-v=plop]').click();await face.waitFor();await page.evaluate(()=>document.fonts.ready)
+  };
+  await reopenPhone();
+  const panel=page.locator('#layer .home-picker');
+  assert.equal(await face.innerText(),'');
+  assert.equal(Math.round((await face.boundingBox()).width),38);
+  await face.click();await panel.waitFor();
+  await pick('Claude');await press(model,'Home','ArrowRight','ArrowRight');
+  await press(effort,'Home','ArrowRight','ArrowRight','ArrowRight','End');
+  assert.equal(await now(effort),'완주');
+  await page.waitForTimeout(450);
+  const sheetBox=await panel.boundingBox(),composeBox=await field.evaluate(el=>el.parentElement.getBoundingClientRect().toJSON());
+  assert(Math.abs(sheetBox.x-composeBox.x)<1&&Math.abs(sheetBox.y+sheetBox.height+7-composeBox.y)<1,'picker follows composer');
+  await shut();
+  assert.equal(await field.getAttribute('placeholder'),'끝까지 해낼게요');
+  assert.equal(await face.locator('small.finish').evaluate(el=>getComputedStyle(el).color),'rgb(29, 25, 9)');
+  const base=sent.length;
+  await field.fill('좁은 화면에서만');await page.locator('#send').click();
+  for(let i=0;i<100&&sent.length===base;i++)await page.waitForTimeout(50);
+  assert.equal(sent.length,base+1);
+  const {engine:kind,model:which,effort:level}=sent[base];
+  assert.deepEqual([kind,which,level],['claude','opus','finish']);
+  await page.waitForFunction(()=>!document.querySelector('.phone-ask .finish'));
+  await reopenPhone();
+  assert.deepEqual((await face.innerText()).split(/\s+/).filter(Boolean),['Opus','높음']);
+  await page.setViewportSize({width:320,height:568});await face.click();await panel.waitFor();
+  await pick('알아서');await press(effort,'Home');await shut();
+  assert.equal(await face.innerText(),'');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await page.setViewportSize({width:1180,height:800});await open();
+  assert.equal(await say(),'','narrow and wide keep separate drafts');
   await at.click();await pick('Gemini');await shut();
   engines=state.engines=engines.slice(0,1);await page.addInitScript(require('./stream_fixture.cjs'),state);await open();
   for(let i=0;i<60&&await say();i++)await page.waitForTimeout(50);

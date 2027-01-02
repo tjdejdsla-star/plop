@@ -39,17 +39,25 @@
  .screen #toast[data-note][data-dragging]{transform:translate(-50%,var(--note-y))}}
 /* 위로 밀어 닫는 알림과 마찬가지로, 목록을 민 손을 놓아도 실행하지 않는다. */
 button.dig-recycle{position:absolute;z-index:2;translate:0 -50%;display:grid;place-items:center;width:44px;height:44px;min-width:0;padding:0;border:0;border-radius:50%;corner-shape:round;background:var(--bin-bg);color:var(--bin-fg);cursor:pointer}
-button.dig-recycle:disabled{pointer-events:none}
+.dig-rail{position:absolute;z-index:2;translate:0 -50%;display:flex;align-items:center;overflow:hidden;pointer-events:none;box-sizing:border-box;height:44px;isolation:isolate}
+.dig-rail button.dig-recycle{position:relative;flex:0 0 var(--dig-cell);height:44px;translate:var(--dig-offset) 0;background:none;pointer-events:auto;touch-action:manipulation;isolation:isolate}
+.dig-rail button.dig-recycle::before{content:"";position:absolute;z-index:-1;width:44px;height:44px;border-radius:50%;corner-shape:round;background:var(--bin-bg)}
+.phone-rail button.dig-recycle::before{width:40px;height:40px}
+.phone-rail button.dig-recycle:not(.is-delete){--bin-bg:var(--well,var(--pick));--bin-fg:var(--ink)}
+.phone-rail button.dig-recycle.is-delete{--bin-bg:var(--ink);--bin-fg:var(--paper)}
+.dig-rail button.dig-recycle:disabled{pointer-events:none}
+.dig-rail button.dig-recycle:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){.dig-rail button.dig-recycle{translate:none}}
 button.dig-recycle .gi{width:18px;height:18px;pointer-events:none;stroke-width:1.75}
 /* 글 전용 행에서도 제목의 앞을 잘라 내지 않고, 손을 놓은 뒤에도 어느 메모인지 읽을 수 있게 한다. */
 button.dig-sliding{position:relative}
 button.dig-sliding::after{
- content:"";position:absolute;inset:2px 62px 2px 0;background:currentColor;pointer-events:none;
+ content:"";position:absolute;inset:1px calc(var(--dig-width,64px) * var(--dig-shift) + 4px) 1px 0;background:currentColor;pointer-events:none;
  opacity:calc(.045 * var(--dig-shift));border-radius:16px;corner-shape:var(--plop-input-curve,round)
 }
 button.dig-sliding>:not(.dig-slide-title){opacity:calc(1 - 2 * var(--dig-shift));translate:calc(-12px * var(--dig-shift)) 0}
 button.dig-sliding>.dig-slide-title{
- position:absolute;left:12px;right:72px;top:50%;translate:calc(10px * (1 - var(--dig-shift))) -50%;opacity:calc(2 * var(--dig-shift) - 1);
+ position:absolute;left:12px;right:calc(var(--dig-width,64px) + 8px);top:50%;translate:calc(10px * (1 - var(--dig-shift))) -50%;opacity:calc(2 * var(--dig-shift) - 1);
  pointer-events:none;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
  overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:15px;font-weight:600;line-height:20px;color:var(--ink)
 }

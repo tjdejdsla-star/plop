@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require(process.env.PW||'playwright'),sample=require('./draft_skip_browser_test.cjs');
 const web=path.resolve(__dirname,'../web'),origin='https://plop.test';
 async function check(browser,width,dark=false){
- const wide=width>=900,{data,state,ask,drafts}=sample();
+ const wide=width>900,{data,state,ask,drafts}=sample();
  drafts.items=drafts.items.slice(0,2);
  for(const a of drafts.items)a.file.kind='html';
  ask(0);
@@ -56,6 +56,26 @@ async function check(browser,width,dark=false){
      await page.waitForFunction(({img,h})=>img.complete&&img.naturalHeight===h,{img:await img.elementHandle(),h});
    };
    await loaded(width<360?600:250);
+   if(!wide){
+     // A question already visible in the conversation occupies no space above the composer.
+     const target='#wd .pane:not([data-gone]) .th-pg .thread-line.draft-in-view + .comp.ln1';
+     const field=page.locator(target);
+     await field.waitFor({state:'visible'});
+     const text=field.locator('textarea');
+     const pill=()=>field.evaluate(n=>{
+       const r=getComputedStyle(n).borderTopLeftRadius.split(' ').map(parseFloat);
+       return !n.hasAttribute('data-tall')&&Math.min(...r)>=n.offsetHeight/2-.5;
+     });
+     assert.ok(await pill(),'시안이 보이면 한 줄 답장칸은 독립된 알약이다');
+     await text.fill('시안의 제목\n크기를 키워 줘');
+     await page.locator(target+'[data-tall]').waitFor();
+     assert.equal(await field.evaluate(n=>getComputedStyle(n).borderTopLeftRadius),'24px');
+     await text.fill('');
+     await page.locator(target+':not([data-tall])').waitFor();
+     assert.ok(await pill(),'두 줄을 지우면 다시 알약으로 돌아온다');
+     await text.blur();
+     await loaded(width<360?600:250);
+   }
    const [i,j,pin,button]=await Promise.all([choices.first(),choices.nth(1),marked,preview].map(el=>el.boundingBox()));
    assert.equal(await choices.count(),2);
    assert.ok(j.x>=i.x+i.width-1&&Math.abs(j.y-i.y)<2);

@@ -48,7 +48,7 @@ const cases={
  async 'macOS 27.3 calls it something else and has no one-click way'(open){
   const mac={files:true,accessibility:false,screen:true,control:{name:'시스템 및 앱 보호 기능 오버라이드',quick:false},automation:[{id:'finder',name:'Finder',ok:true},{id:'mail',name:'Mail',ok:null}]};
   const row=await (await open({mac})).permissions();
-  assert.deepEqual((await row.nth(1).innerText()).split('\n').map(s=>s.trim()).filter(Boolean),['시스템 및 앱 보호 기능 오버라이드','시스템 설정에서 + 로 plop 을 더하고, 다룰 앱을 골라요','열기']);
+  assert.deepEqual((await row.nth(1).innerText()).split('\n').map(s=>s.trim()).filter(Boolean),['시스템 및 앱 보호 기능 오버라이드','시스템 설정에서 + 를 눌러 plop 을 추가하고, 조작할 앱을 선택해요','열기']);
   assert.match(await row.nth(3).innerText(),/켜짐/);
  }
 };

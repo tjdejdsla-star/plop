@@ -186,7 +186,8 @@ const turnCard=(()=>{
     /* 할 것이 하나뿐이면 왼쪽은 내 차례에서 빼기다. 휴대폰 앱만 할 수 있는 것은 단추 대신 그렇게 적는다 */
     const skip=c.close?b('close','넘어가기','tc-no',off):'', left=no?act(no,'tc-no'):skip;
     const go=!main?b('look',c.open==='drafts'?'시안 보기':'열기','tc-main',keys?'data-tc-top':''):main.on?act(main,'tc-main'):'<small>아이폰에서 할 수 있어요</small>';
-    const pics=!s.why&&(drawn(c)||choose&&plain(c)), picks=pics?chooser(c,s,b,off,c.picks?skip:'',keys,[],view().showsPick?.(x)):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
+    // 다른 답을 적는 동안에도 선택 상태와 확정 단추는 그대로 둔다.
+    const pics=(!s.why||choose)&&(drawn(c)||choose&&plain(c));
     const last=c.form==='last', many=last&&c.items?.length>1;
     // 한 통의 마지막 확인은 메일 항목 안에만 조각이 남아 있어도 같은 카드로 보인다.
     const item=last&&!many&&!c.release_review&&c.items?.[0]?.parts;
@@ -199,7 +200,11 @@ const turnCard=(()=>{
       (url?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.where.label||'열기')}</a>`:'')+(c.job&&c.kind!=='ask'&&!here&&main?b('job','결과 보기'):'');
     const single=c.picks?.length===1, whole=c.release_review||single;   // 하나뿐인 시안은 보고 정하게 온전히 보인다. 스레드에서는 바로 위 결과에 크게 있다
     const shots=(single&&here?[]:c.show||[]).slice(0,3).map((m,i)=>picture(m)?b('show:'+i,`<img alt="" src="${esc(picture(m))}" loading="lazy">${whole?`<span class="tc-zoom" aria-hidden="true">${ic('expand')}</span>`:''}`,'',`aria-label="${esc([m.caption||m.title||m.name,'크게 보기'].filter(Boolean).join(' '))}"`):'').join('');
-    if(apart&&(!here||choose&&c.required))more.push(b('write-there',esc(c.write.hint||'쓰기')));
+    // 고르기는 필수 여부와 무관하게 서버가 제공한 같은 물음의 쓰기 경로를 쓴다.
+    if(apart&&(!here||choose))more.push(b('write-there',esc(c.write.hint||'쓰기')));
+    const inline=here&&choose&&pics&&c.write&&!comparing(c);
+    const tail=(apart||last&&!s.why?'':writing(c,s,b,off))+(choose||pics||!main&&c.write?pair('','',more):pair(left,go,more));
+    const picks=pics?chooser(c,s,b,off,c.picks?skip:'',keys,[],view().showsPick?.(x),inline?tail:''):choose?`<div class="tc-pick" role="group">${[main,no,...rest].filter(Boolean).sort((a,b)=>!!b.rec-!!a.rec).map(a=>act(a,a.rec?'tc-main':'tc-no',`<b>${esc(a.label)}</b>${a.sub?`<span>${esc(a.sub)}</span>`:''}`)).join('')}</div>`:'';
     const deadline=c.until&&Number.isFinite(+c.until)?`<small data-tc-until="${+c.until}">${remain(c.until)}</small>`:'';
     const tools=`${deadline}${c.later?.options?.length?b('later',ic('clock'),'tc-x tc-later',`aria-label="${esc(c.later.options[0].label)}에 다시 보기" title="${esc(c.later.options[0].label)}에 다시 보기"`+off):''}${c.close&&(no||choose||!c.acts?.length&&c.write)?b('close',ic('x'),'tc-x','aria-label="내 차례에서 빼기" title="내 차례에서 빼기"'+off):''}`;
     /* 스레드 안에서는 상자와 이름 줄 없이 물음부터. 어느 스레드인지와 내 차례 표시는 화면 머리에 있다 */
@@ -211,7 +216,7 @@ const turnCard=(()=>{
       ${shots?`<div class="tc-shots${whole?' tc-review':''}">${shots}</div>`:''}${links?`<div class="tc-links">${links}</div>`:''}
       ${many?`<div class="tc-list"${here?'':' tabindex="0"'}>${listed(c,s,b,off)}</div>`:''}
       ${detail&&!folds&&opened(c,s)?`<div class="tc-more${c.html||last?'':' tc-code'}" tabindex="0">${detail}</div>`:''}
-      ${picks}${apart||last&&!s.why?'':writing(c,s,b,off)}${choose||pics||!main&&c.write?pair('','',more):pair(left,go,more)}</section>`;
+      ${picks}${inline?'':tail}</section>`;
   }
   /* 고르기. 줄을 누르면 골라지고 밝은 단추 하나로 정한다. 처음에는 추천한 것이 골라져 있다. 보기마다 그림이 있으면 이름과 설명과 그 그림이 한 덩이다.
      놓는 모양은 서버가 그림의 비율과 설명 길이로 정한다(choice.look_of): side 나란히, rows 줄마다, stage 크게 하나 */
@@ -433,7 +438,7 @@ const turnCard=(()=>{
       tab(false,'핵심만','M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M8 9h8v6H8Z')+
       tab(true,'전체 화면','M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 19h2')+'</div>';
   }
-  function chooser(c,s,b,off,no,keys=true,more=[],there=false){   // there: 같은 그림이 옆 창에 있어 여기서는 이름만
+  function chooser(c,s,b,off,no,keys=true,more=[],there=false,tail=''){   // there: 같은 그림이 옆 창에 있어 여기서는 이름만
     const draft=comparing(c);
     if(draft&&s.question!==sign(c))Object.assign(s,{question:sign(c),whole:false,marks:[],page:0,pick:null,notes:[],request:''});
     const acts=choosable(c), on=draft?selectedDraft(acts,s):picked(acts,s);
@@ -465,7 +470,7 @@ const turnCard=(()=>{
     const actions=draft?draftActions(c,b,off,no,acts[on],on,more):pair(no,b('act:'+acts[on].i,`${on+1}번으로 하기`,'tc-main',(keys?'data-tc-top':'')+off),more);
     return `<div ${draft?'data-count="'+acts.length+'"':''} class="tc-opts as-${look}${choice}${draft?' tc-drafts'+(acts.length>4?' many':acts.length===2?' duo':''):''}"><div role="radiogroup" aria-label="${esc(c.text)}" style="--n:${acts.length}">${acts.map((a,n)=>`<div class="tc-opt">${
       b('pick:'+n,(withPicture?`<span class="tc-pic">${img(a)}</span>`:'')+words(a,n),'',`role="radio" aria-checked="${n===on}"${draft?' tabindex="'+(n===Math.max(0,on)?0:-1)+'"':''}${off}`)}${withPicture?big(a):''}${draft?bookmark(a,n):''}</div>`).join('')}</div>${
-      draft?draftStrip(acts,s,b,c):look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${actions}`;
+      draft?draftStrip(acts,s,b,c):look==='stage'?`<div class="tc-stage">${img(acts[on])}${big(acts[on])}</div>`:''}</div>${tail?`<div class="tc-choice-actions">${actions}${tail}</div>`:actions}`;
   }
   /* 고르기를 말로 적은 것(프로젝트 대화). 물음, 추천 한 줄, 선택 */
   function told(x){

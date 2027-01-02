@@ -76,7 +76,9 @@ function threadReading() {
   // 이전 줄을 교체하기 전에 실제로 옮겨 간 곳을 저장하고, 끝으로 돌아왔으면 옛 자리를 비운다.
   function beforeRender() {
     const id=thread(), box=thV;
-    if (!id || box!==scroller || !usable(box) || !box.contains(thLog)) return;
+    if (!id || box!==scroller || !usable(box)) return;
+    // 작업실의 대화는 shadow DOM 안의 슬롯에 있다. 사라진 패널의 위치는 저장하지 않는다.
+    if (!box.contains(thLog) && !box.contains(thLog.parentElement?.assignedSlot || null)) return;
     const top=box.scrollTop;
     if (!pending && top===S.thTop) return;
     cancelAnimationFrame(pending);
@@ -105,8 +107,18 @@ function threadReading() {
     const rect=row.getBoundingClientRect();
     if (!rect.height) return false;
     const y=row.dataset.read!==m.id?0:m.y<0 && m.h>0?m.y*rect.height/m.h:m.y;
-    const delta=rect.top-box.getBoundingClientRect().top-y;
-    if (Math.abs(delta)>0.6) box.scrollTop+=delta;
+    const top=box.getBoundingClientRect().top;
+    const delta=rect.top-top-y;
+    if (Math.abs(delta)>0.6) {
+      let target=box.scrollTop+delta;
+      // WebKit이 스크롤을 정수로 반올림해도 위쪽 2px 경계에서 읽던 줄이 바뀌지 않게 한다.
+      const prev=row.previousElementSibling;
+      if (row.dataset.read===m.id && y>=0 && prev && prev.dataset.read===m.prev) {
+        const edge=prev.getBoundingClientRect().bottom-top-delta;
+        if (edge<=2 && edge+target-Math.round(target)>2) target=Math.ceil(target);
+      }
+      box.scrollTop=target;
+    }
     S.thTop=box.scrollTop;
     S.thUp=!nearBottom();
     if (!S.thUp) remember(id,null);

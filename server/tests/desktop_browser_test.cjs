@@ -146,7 +146,11 @@ async function test(){
   assert.match(await folderControl.getAttribute('aria-label'),/작업 폴더 · 자동 찾기/);
   assert(await l('#working-folder button svg').isVisible());
   assert.equal(await controls.innerText(),'');assert.match(await controls.getAttribute('aria-label'),/^권한 · Basic · 기본값$/);   // 기본값이면 방패만
-  assert.deepEqual(await l('.inputActions :is(.icon,.tool)').evaluateAll(b=>b.filter(e=>e.offsetWidth&&!e.matches('.send,.named')).map(e=>e.offsetWidth+'x'+e.offsetHeight).filter((v,i,a)=>a.indexOf(v)===i)),['28x28']);
+  // StudioCompose에서 첨부와 전송은 32, 나머지 그림 단추는 28이다.
+  for(const [buttons,size] of [['.inputActions :is(.send,[data-do="attach"])',32],['.inputActions :is(.icon,.tool):not(.send,.named,[data-do="attach"])',28]]){
+    const hits=await l(buttons).evaluateAll(items=>items.filter(b=>b.offsetWidth).map(b=>[b.offsetWidth,b.offsetHeight]));
+    assert(hits.length>0&&hits.every(([w,h])=>w===size&&h===size),JSON.stringify(hits))
+  }
   assert.match(await l('.leaf .state[data-state=me]').first().evaluate(e=>[e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).backgroundColor).join(' ')+getComputedStyle(e,'::before').backgroundColor),/rgb\((248, 198, 0|255, 214, 10)\)/);
   await page.keyboard.press('Escape');
   assert(await folderControl.isVisible()&&await controls.isVisible());
@@ -308,7 +312,7 @@ async function test(){
   assert.match(await l('#attached').innerText(),/확인.txt/);
   assert.match(await l('#scope').innerText(),/프로젝트 전체/);
   await doIt('scope','#scope');await doIt('thread-only');await doIt('set-scope');
-  assert.equal(await l('#scope button').count(),0);
+  assert.equal(await l('#scope button').innerText(),'이 스레드');
   await openScope();assert(await l('[data-do=thread-only][aria-pressed=true]').isVisible());
   await doIt('all-targets');await doIt('set-scope');await doIt('send','#composer');
   await wait(400);

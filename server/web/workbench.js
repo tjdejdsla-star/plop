@@ -1,7 +1,7 @@
 const WB={sort:'priority', direction:1, items:null, seq:0, failed:false, filter:'all', query:'', pins:new Set()};
 const wbDate=new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric'});
 const wbTime=new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-const wbFilters={all:'전체',me:'내 차례',run:'하는 중',paused:'멈춤',apply:'반영 대기',new:'새 결과',done:'지난 대화',pin:'고정',later:'나중에'};
+const wbFilters={all:'전체',me:'내 차례',run:'하는 중',paused:'멈춤',apply:'반영 대기',new:'새 결과',done:'지난 스레드',pin:'고정',later:'나중에'};
 const wbMain=['all','me','run'];
 const wbMatch=(r,k)=>k==='all'||(k==='pin'?r.pinned:r.phase===k);
 const wbItem=id=>(WB.items||[]).find(t=>t.id===+id);
@@ -179,12 +179,19 @@ function wbMenu(action,id,t,at){
   const trigger=$$('.work-desk [data-act]').find(b=>b.dataset.act===action&&(!id||+b.dataset.id===id)&&b.offsetWidth);
   if(!trigger) return;
   const filter=action==='wbMore';
+  const source=trigger.closest('.wb-row')?.querySelector('.wb-open');
+  const target=!filter&&source&&wbPinTarget(source);
+  const commands=target&&(target.commands||[target]);
+  if(!filter&&!commands)return;
   const sort=(label,key)=>[label,()=>{WB.sort=WB.sort===key?'priority':key;WB.direction=key==='updated'?-1:1;wbReorder(action)},WB.sort===key?'on':'',''];
   const items=filter?$$('.wb-tabs .wb-extra').map(b=>{
     const key=b.dataset.v;
     return [wbFilters[key],()=>{WB.filter=key;wbReorder(action)},WB.filter===key?'on':'',b.querySelector('span').textContent];
   }).filter(x=>x[2]||x[3]).concat(narOn()?[['새로고침',wbLoad,'','']]:[sort('최근 활동순','updated'),sort('이름순','title'),sort('프로젝트순','project')]):[
-    [t.pinned?'고정 해제':'고정',()=>wbAction('wbPin',id),WB.pins.has(id)?'off':'']
+    ...commands.map(cmd=>[cmd.name,()=>{
+      const row=wbPinTarget(source);
+      if(row&&row.id===id&&row.on===target.on)(row.commands||[row]).find(c=>c.key===cmd.key)?.run()
+    }])
   ];
   if(!items.length)return;
   const r=trigger.getBoundingClientRect();
@@ -198,7 +205,7 @@ function wbMenu(action,id,t,at){
     count.textContent=items[i][3];
     b.append(count);
   });
-  else keys.forEach(b=>b.insertAdjacentHTML('afterbegin',wbPinIcon(t.pinned)));
+  else keys.forEach((b,i)=>b.insertAdjacentHTML('afterbegin',commands[i].icon));
   menu._wbTrigger=trigger;
   placeContextMenu(menu);
 }
@@ -232,15 +239,76 @@ const wbSwipeRows='.wb-open,.dr-chat[data-id],.dr .sl .go[data-id],.pjl[data-tid
 function wbPinIcon(on){return ic(on?'wbUnpin':'wbPin')}
 function wbPinTarget(b){
   if(!b.matches(wbSwipeRows))return;
-  const work=b.matches('.wb-open'),project=b.closest('[data-pj]')?.dataset.pj;
+  const work=b.matches('.wb-open'),project=!b.dataset.tid&&!b.dataset.id&&b.closest('[data-pj]')?.dataset.pj;
   if(!work&&!+FEAT?.lineopt)return;
   const id=project||+(b.dataset.tid||b.dataset.id);
   const raw=work?wbItem(id):project?cardsAll().find(p=>p.name===project):(findThread(id)||findT(id)[1]?.raw);
   if(!raw||!id||WB.pins.has(id))return;
   const kind=work?'work':project?'project':'thread', on=!!raw.pinned;
   const title=raw.title||raw.name||b.querySelector('.wb-name b,.dr-name,.pjn b,.tt,.t,.tx b')?.firstChild?.textContent||String(id);
-  return {id,kind,title,on,icon:wbPinIcon(on),name:on?'고정 해제':'고정',
+  const pin={id,kind,title,on,key:'pin',icon:wbPinIcon(on),name:on?'고정 해제':'고정',
     run:()=>work?wbAction('wbPin',id):wbPinLine(kind,id,raw,on)};
+  if(!narOn())return pin;
+  // KThreadRow / projectSlide와 같은 순서. 프로젝트 고정은 기존 길게 누르기 메뉴에 남긴다.
+  const remove={key:'trash',name:'삭제',icon:ic('trash'),danger:true,
+    run:()=>wbLinePrompt(b,project?'project':'thread',id,title)};
+  const rename={key:'rename',name:'이름 변경',icon:ic('pencil'),run:()=>wbLinePrompt(b,'project',id,title,true)};
+  const archive={key:'archive',name:raw.archived?'꺼내기':'보관',icon:ic(raw.archived?'turn':'arch'),
+    run:()=>loArchive(id,!raw.archived).catch(()=>{})};
+  return {...pin,commands:project?(id===LOOSE?[rename]:[rename,remove]):[pin,archive,remove]};
+}
+// 앱의 KThreadDelete처럼 확인할 때만 삭제한다. 서버가 작업 중이라고 알리면 중단 여부를 따로 묻는다.
+async function wbLinePrompt(trigger,kind,id,title,rename=false){
+  if($('.wb-line-prompt'))return;
+  const project=kind==='project',host=ctxHome(),dlg=doc.createElement('dialog');
+  dlg.className='wb-line-prompt';
+  dlg.setAttribute('aria-labelledby','wb-line-head');
+  dlg.setAttribute('aria-describedby',rename?'wb-line-body':project?'wb-line-body wb-line-info':'wb-line-info');
+  const head=rename?'이름 바꾸기':project?'이 프로젝트를 삭제할까요?':'이 스레드를 삭제할까요?';
+  dlg.innerHTML='<h2 id="wb-line-head">'+head+'</h2>'+(project?'<p id="wb-line-body" translate="no"></p>':'')+
+    (rename?'<input type="text" aria-label="새 이름" maxlength="60" autocomplete="off">':'<p id="wb-line-info" class="wb-explain" role="status">확인 중</p>')+
+    '<div><button type="button" class="wb-cancel" autofocus>취소</button><button type="button" class="wb-do" disabled></button></div>';
+  const go=dlg.querySelector('.wb-do'),cancel=dlg.querySelector('.wb-cancel'),input=dlg.querySelector('input');
+  if(project)dlg.querySelector('#wb-line-body').textContent=title;
+  if(!rename)go.classList.add('wb-danger');
+  host.append(dlg);
+  const rect=trigger.getBoundingClientRect(),ctrl=new AbortController();
+  let force=false;
+  const close=()=>{ctrl.abort();dlg.close();dlg.remove();if(trigger.isConnected)trigger.focus({preventScroll:true})};
+  cancel.onclick=close;
+  dlg.oncancel=e=>{e.preventDefault();close()};
+  dlg.onclick=e=>{if(e.target===dlg){
+    const r=dlg.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()
+  }};
+  dlg.onkeydown=e=>{e.stopPropagation();if(input&&e.key==='Enter'&&!e.isComposing){e.preventDefault();go.click()}};
+  go.textContent=rename?'저장':'삭제';
+  go.onclick=()=>{
+    if(go.disabled||!dlg.open)return;
+    go.disabled=true;
+    close();
+    if(rename){renameProject(id,input.value.trim());return}
+    delGo(kind,id,force,rect.x+rect.width/2,rect.y+rect.height/2)
+  };
+  dlg.showModal();
+  if(input){
+    input.value=id;input.focus();input.select();
+    input.oninput=()=>{const v=input.value.trim();go.disabled=!v||v===id};
+    return
+  }
+  const path=project?'/projects/delete-info?name='+encodeURIComponent(id):'/threads/'+id+'/delete-info';
+  const clock=setTimeout(()=>ctrl.abort(),4500);
+  const info=await jget(path,ctrl.signal).catch(()=>null);
+  clearTimeout(clock);
+  if(!dlg.open)return;
+  force=!!info&&(info.can_close===false||(info.can_close==null&&+info.running>0));
+  const body=dlg.querySelector('.wb-explain');
+  body.replaceChildren();
+  const add=s=>{const line=doc.createElement('span');line.textContent=s;body.append(line)};
+  if(project&&info?.threads>0)add('스레드 '+info.threads+'개가 함께 삭제됩니다.');
+  if(force)add('진행 중이거나 답을 기다리는 일도 멈춰요.');
+  add('최근 삭제된 항목에서 30일 동안 복구할 수 있어요.');
+  go.textContent=force?'멈추고 삭제':'삭제';go.disabled=false;
 }
 // 오른쪽 단추와 길게 누른 메뉴도 방금 눌렀던 줄을 대상으로 한다.
 function wbPinLine(kind,key,raw,on){

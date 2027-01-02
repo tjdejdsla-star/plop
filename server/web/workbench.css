@@ -12,7 +12,8 @@
 .wb-cap button{all:inherit;padding:0;display:inline-flex;align-items:center;gap:6px;pointer-events:none}
 .wb-cap button span{display:none}
 .wb-cap button svg{display:none}
-.app.nar .wb-cap{padding:6px 0 0}
+.app.nar .wb-cap{padding:0}
+.app.nar .wb-cap:first-child{padding-top:4px}
 .app.nar .wb-cap button{pointer-events:auto;min-height:44px;font-size:13px;font-weight:500;letter-spacing:0;cursor:pointer}
 .app.nar .wb-cap button span{display:inline}
 .app.nar .wb-cap button svg{display:block;width:11px;height:11px;stroke-width:2.4;transition:rotate .2s}
@@ -76,6 +77,29 @@ button.dig-recycle.wb-slide .gi{width:25px;height:25px;stroke-width:1.4}
 button.wb-slide:hover{--bin-bg:var(--pick)}
 button.wb-slide:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
 button.wb-slide:active .gi{opacity:.65}
+.phone-rail button.dig-recycle .gi{width:22px;height:22px;stroke-width:1.55}
+.phone-rail button.dig-recycle:active .gi{opacity:.62}
+dialog.wb-line-prompt{
+ margin:auto;padding:20px 16px 16px;max-width:none;width:min(320px,calc(100vw - 32px));
+ top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);
+ max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;background:var(--phone-paper,var(--paper));color:var(--phone-text,var(--ink));font:inherit;
+ border:0;border-radius:32px;corner-shape:var(--plop-box-curve,squircle);
+ box-shadow:0 9px 36px #0002;text-align:left;overscroll-behavior:contain;overflow-wrap:anywhere
+}
+.wb-line-prompt::backdrop{background:rgb(0 0 0/.26)}
+.wb-line-prompt h2{margin:0 14px;font-size:17px;line-height:1.35;font-weight:650;letter-spacing:-.025em}
+.wb-line-prompt p{margin:5px 14px 0;color:var(--phone-sub,var(--ink2));font-size:15px;line-height:1.33;word-break:keep-all}
+.wb-line-prompt #wb-line-body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.wb-line-prompt .wb-explain span{display:block}
+.wb-line-prompt div{display:flex;justify-content:flex-end;margin-top:20px;gap:8px}
+.wb-line-prompt button,.wb-line-prompt input{min-width:0;min-height:48px;border:0;font:inherit;font-size:16px;padding:8px 12px;background:var(--phone-pick,var(--pick));color:var(--phone-text,var(--ink))}
+.wb-line-prompt input{display:block;width:100%;margin-top:12px;border-radius:var(--plop-medium,18px);corner-shape:squircle;font-size:16px}
+.wb-line-prompt button{display:flex;align-items:center;justify-content:center;text-align:center;flex:1;border-radius:999px;corner-shape:var(--plop-action-curve);font-weight:580;line-height:1.3}
+.wb-line-prompt .wb-do:not(.wb-danger){background:var(--phone-text,var(--ink));color:var(--phone-paper,var(--paper))}
+.wb-line-prompt .wb-danger{color:#b61a1e}
+.t-dark .wb-line-prompt .wb-danger,:host([data-theme=dark]) .wb-line-prompt .wb-danger,[data-theme=dark] .wb-line-prompt .wb-danger{color:#ff9894}
+.wb-line-prompt button:disabled{opacity:.52}
+.wb-line-prompt :focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 :is(.wb-open,.dr-chat,.dr .sl .go,.pjl[data-tid],.wr[data-act="thread"],.dr .go[data-pj],.pjh[data-pj]>.pjgo){
   touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none
 }
@@ -96,7 +120,13 @@ button.wb-slide:active .gi{opacity:.65}
 .wb-status:is([data-phase=apply],[data-phase=later],[data-phase=wait],[data-phase=paused]) i{width:7px;height:7px;border-radius:1.5px;background:#8c8c8c}
 /* 굵은 이름은 내 차례만 */
 .wb-row .wb-name b,.app.nar .wb-name b{font-weight:440}.wb-row.is-me .wb-name b,.app.nar .wb-row.is-me .wb-name b{font-weight:640}.wb-row.is-done .wb-name b{color:var(--ink2)}
-.wb-row.is-done .wb-status{width:0}.app.nar .wb-open .wb-status{right:-6px}.app.nar .wb-row.is-done .wb-open{grid-template-columns:minmax(0,1fr) auto}.app.nar .wb-row.is-done .wb-name{padding-right:14px}
+.wb-row.is-done .wb-status{width:0}.app.nar .wb-open .wb-status{right:-4px}
+.app.nar .wb-row.is-done .wb-open{min-height:44px;grid-template-columns:minmax(0,1fr) auto}
+.app.nar .wb-row.is-done .wb-name{padding-right:14px}
+/* iPhone에서 밀어 꺼낸 동작의 오른쪽 끝은 목록이 아니라 화면에 맞춘다. */
+.app.nar .wb-open.dig-sliding::after{left:-20px;right:calc(var(--dig-width) * var(--dig-shift) - 16px)}
+.app.nar .wb-open.dig-sliding>.dig-slide-title{left:-4px;right:calc(var(--dig-width) * var(--dig-shift) - 4px)}
+.app.nar .wb-row>.dig-rail{translate:20px -50%}
 .wb-status[data-phase=run] i{width:11.5px;height:11.5px;border:1.5px solid var(--ink);border-right-color:transparent;animation:wb-turn 1s linear infinite}
 @keyframes wb-turn{to{transform:rotate(1turn)}}
 .wb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

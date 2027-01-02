@@ -42,7 +42,7 @@ html.wd-on #attBtn.with-folder{position:relative}
 html.wd-on #attBtn.with-folder:after{content:'';position:absolute;width:7px;height:7px;border-radius:50%;background:currentColor;right:4px;top:4px;box-shadow:0 0 0 2px var(--white)}
 
 /* A shared, expanding footer for the mobile home screen and project conversations. */
-:is(html.wd-on .phone #composer,.app .comp.ln1):has(> :is(.quick-folder,.lvb,#wdLv)){
+:is(html.wd-on .phone #composer,.app .comp.ln1):has(> :is(.quick-folder,.lvb,#wdLv,.phone-ask)){
  --tools-room:0px;--edit-room:44px;--tool-ink:var(--ink2,var(--s-mute));
  display:grid;grid-template-columns:40px minmax(0,1fr) auto auto 40px;
  grid-template-rows:auto auto var(--tools-room);align-items:end;gap:0;
@@ -79,6 +79,25 @@ html.wd-on #attBtn.with-folder:after{content:'';position:absolute;width:7px;heig
      visibility:visible;opacity:1;transform:none;transition-delay:.045s
    }
  }
+ &#composer:has(>.phone-ask) {
+   grid-template-columns:40px calc(var(--ask-width,38px) + 8px) minmax(0,1fr) auto auto 40px;
+   & > :is(#wdMac,#wdLv,.quick-folder){height:38px;max-width:clamp(40px,100vw - 280px,80px)}
+   &:has(>#wdMac){--ask-limit:clamp(38px,100vw - 286px,164px)}
+   &:has(>#wdMac) > #wdLv {max-width:44px}
+   @media(max-width:390px){
+     &:has(>#wdMac) > #wdMac {width:40px;padding:0;font-size:0}
+     &:has(>#wdMac) > #wdMac::before {content:"";width:17px;height:11px;border:1.5px solid currentColor;border-radius:3px;box-shadow:0 5px 0 -3px currentColor}
+     &:has(>#wdMac) > .phone-ask {padding:0}
+     &:has(>#wdMac) > .phone-ask span {display:none}
+     &:has(>#wdMac) > .phone-ask:has(small) i {display:none}
+     &:has(>#wdMac) > .phone-ask small {padding-inline:5px}
+   }
+   &:not(:focus-within,.tools-open)>#ta{padding-inline-start:calc(54px + var(--ask-width,38px))}
+   & > .quick-folder{grid-column:3}
+   & > #wdMac{grid-column:4}
+   & > #wdLv{grid-column:5}
+   & > :is(#send,.phone-go){grid-column:6}
+ }
  /* 진행 줄이 있으면 답장만 남은 높이 안에서 스크롤한다. */
  #mn .th-pg .ft:has(.line-work) &{
    grid-template-rows:auto minmax(0,1fr) var(--tools-room);
@@ -104,6 +123,6 @@ html.wd-on #attBtn.with-folder:after{content:'';position:absolute;width:7px;heig
  .phone #composer:has(#wdMac) > #wdMac{max-width:54px}
 }
 @media(prefers-reduced-motion:reduce){
- :is(html.wd-on .phone #composer,.app .comp.ln1):has(> :is(.quick-folder,.lvb,#wdLv)),
+ :is(html.wd-on .phone #composer,.app .comp.ln1):has(> :is(.quick-folder,.lvb,#wdLv,.phone-ask)),
  :is(html.wd-on .phone #composer,.app .comp.ln1) > :is(#ta,[data-in],.quick-folder,.lvb,#wdLv,#wdMac){transition:none!important}
 }

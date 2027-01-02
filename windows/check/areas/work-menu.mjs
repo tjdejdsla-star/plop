@@ -59,14 +59,15 @@ async function ofThread(t, id, other) {
   await t.check('스레드 메뉴를 자판으로: 위아래 화살표로 옮기고 Enter 로 고름', async () => {
     await open(t, leaf('커튼 고르기'));
     const at = () => focused(t);
-    await t.same(at, '맨 위에 고정', '첫 줄에서 시작하지 않아요');
+    await t.same(at, '고정', '첫 줄에서 시작하지 않아요');
     await t.keys('ArrowDown');
-    await t.until(async () => await at() !== '맨 위에 고정', '아래 화살표로 옮겨 가지 않아요');
+    await t.until(async () => await at() !== '고정', '아래 화살표로 옮겨 가지 않아요');
     await t.keys('ArrowUp', 'ArrowUp');
     await t.same(at, '지우기', '위 화살표로 끝줄에 가지 않아요');
     await t.keys('Home', 'Enter');
     await t.until(async () => (await t.threads()).find(l => l.id === id).pinned, '첫 줄이 골라지지 않아요');
-    await choose(t, leaf('커튼 고르기'), '고정 풀기');
+    await choose(t, leaf('커튼 고르기'), '고정 해제');
+    await t.until(async () => (await t.threads()).some(l => l.id === id && !l.pinned), '고정 해제가 반영되지 않아요');
   });
   await t.check('목록의 스레드에서 Shift+F10: 마우스 없이도 메뉴가 나오고, Esc 하면 그 줄로 돌아옴', async () => {
     await t.press(leaf('커튼 고르기'));
@@ -77,16 +78,16 @@ async function ofThread(t, id, other) {
     await t.gone('.sb-menu');
     await t.until(async () => (await focused(t)).includes('커튼 고르기'), '초점이 그 줄로 돌아오지 않아요');
   });
-  await t.check('맨 위에 고정, 고정 풀기: 목록 맨 앞으로 갔다가 제자리로', async () => {
+  await t.check('고정, 고정 해제: 목록 맨 앞으로 갔다가 제자리로', async () => {
     const two = async () => (await titles(t)).filter(n => /고르기/.test(n));
     const back = (await two()).at(-1);
-    await choose(t, leaf(back), '맨 위에 고정');
+    await choose(t, leaf(back), '고정');
     await t.until(async () => (await two())[0] === back, '맨 앞으로 오지 않아요');
     await t.until(async () => (await t.threads()).find(l => l.title === back).pinned, '몸통에 고정이 없어요');
     await t.reload();
     await t.press('#rail ' + does('main'));
     await t.until(async () => (await two())[0] === back, '다시 읽으니 고정이 풀렸어요');
-    await choose(t, leaf(back), '고정 풀기');
+    await choose(t, leaf(back), '고정 해제');
     await t.until(async () => (await two()).at(-1) === back, '제자리로 돌아가지 않아요');
   });
   await t.check('안 읽음으로: 본 스레드가 다시 새 결과가 됨', async () => {
@@ -242,12 +243,12 @@ async function ofProject(t) {
     await t.same(() => t.count('#tool-list .item'), 1, '다른 프로젝트의 것이 섞였어요');
     await t.press('#rail ' + does('main'));
   });
-  await t.check('프로젝트 맨 위에 고정, 고정 풀기', async () => {
+  await t.check('프로젝트 고정, 고정 해제', async () => {
     const order = () => t.page.locator('#tree .pj').evaluateAll(all => all.map(b => b.dataset.p).filter(Boolean).join());
-    await choose(t, project(TRIP), '맨 위에 고정');
+    await choose(t, project(TRIP), '고정');
     await t.same(order, `${TRIP},${HOME}`, '맨 위로 오지 않아요');
     await t.until(async () => (await card(t, TRIP)).pinned, '몸통에 고정이 없어요');
-    await choose(t, project(TRIP), '고정 풀기');
+    await choose(t, project(TRIP), '고정 해제');
     await t.until(async () => !(await card(t, TRIP)).pinned, '고정이 풀리지 않아요');
   });
   await t.check('프로젝트 알림 조용히, 알림 다시 받기', async () => {

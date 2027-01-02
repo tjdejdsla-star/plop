@@ -1,6 +1,6 @@
 /* 물방울: 아이폰·Mac 앱과 같은 식과 같은 값(PlopLiveWater·PlopLiveMotions). 몸짓은 물에 힘만 주고, 늘어나고 끊기고 출렁이는 것은 식이 만든다.
    liveWater() 하나가 물 한 덩어리다. 길이는 큰 물방울 반지름이 62 인 단위, 그리는 것은 waterGL 이 맡는다. */
-function liveWater(){
+function liveWater(cue){
 /* 물방울 엔진
    움직임을 그림으로 그려 넣지 않는다. 몸짓은 물에 "힘"과 "바라는 모양"만 주고, 나머지(출렁임·뒤따름·가라앉음)는 아래 식이 만든다.
    - 겉면 떨림: 레일리의 물방울 진동. n차 떨림 빠르기 ∝ sqrt(n(n-1)(n+2)/r^3). 작은 방울은 빨리, 큰 방울은 느리게 떤다.
@@ -51,6 +51,8 @@ class Sat{constructor(a,x=M.x,y=M.y,o={}){Object.assign(this,{x,y,z:0,vx:M.vx*.5
 const axis3=(o,a,x,y,z)=>{const s=1.5*a;o[0]+=s*(x*x-y*y)/2;o[1]+=s*x*y;o[2]+=a*(z*z-(x*x+y*y)/2)};
 const add=(a,x,y,o)=>{
  const s=new Sat(a,x,y,o);
+ // 손에 반응해 갈라진 방울만 소리를 낸다. 가만히 있거나 다른 일을 하는 동안은 조용하다.
+ if(reaction)s.byHand=true;
  // 줄은 효과용 파편 때문에 등록이 빠지지 않게 한다. 그림 한도의 우선순위는 drops에서 정한다.
  if(sats.length<17||o?.seat)sats.push(s);
  return s
@@ -116,7 +118,7 @@ function step(){
     const o=Math.min(60,15.5*Math.pow(62/Math.max(s.r,8),.9));
     for(let i=0;i<3;i++){s.v[i]+=(o*o*(t[i]-s.q[i])-2*.2*o*s.v[i])*DT;s.q[i]+=s.v[i]*DT}lim(s.q,0,3,.24,.33);
     if(s.ret){const dx=M.x-s.x,dy=M.y-s.y,d=Math.hypot(dx,dy,M.z-s.z);
-      if(!s.hit&&M.r>10&&d<M.r*.98){s.hit=1;jolt(s.vx||dx,s.vy||dy,cl(Math.sqrt(s.a)*2.1,.12,1)*s.jolt)}
+      if(!s.hit&&M.r>10&&d<M.r*.98){s.hit=1;if(s.byHand)cue?.('join');jolt(s.vx||dx,s.vy||dy,cl(Math.sqrt(s.a)*2.1,.12,1)*s.jolt)}
       if((d+s.r*.9<M.r*.9||d<3)&&!(s.reel&&s.a>.0015)){if(!s.own)M.vr+=30*s.a;if(s.own){M.r=Math.max(M.r,Math.min(V.R*I.rs,Math.hypot(M.r,s.r)));M.vr=Math.max(M.vr,0);CR=Math.max(CR,Math.min(1,M.r/V.R))}drop(s)}}
   }
   gx+=(I.gx-gx)*DT*14;gy+=(I.gy-gy)*DT*14;
@@ -157,7 +159,7 @@ function sip(s){const p=s.cap,r0=p.r0,ar=cl(Math.sqrt(p.a0)*2.4),dt=DT*pace*p.f;
   const y=r0*(.12+.74*ss(p.l*1.05)),neck=2*g+y*y*(1/r0+1/Math.max(M.r,r0));
   s.kk=Math.max(.7,on?mix(Math.max(neck,r0*.60*ss((p.l-.35)/.80)),1.5,ss((p.k-.72)/.28)):mix(Math.min(p.k0,g),neck,ss((p.gB-g)/Math.max(.5,p.gB-p.gL))));
   const pull=near*(1-ss((p.k-.05)/.80));I.rs+=.050*ar*bell(p.k*.92);
-  if(!s.hit&&p.k>.24){s.hit=1;jolt(-c,-n,cl(Math.sqrt(p.a0)*2.1,.12,1)*s.jolt*.42)}
+  if(!s.hit&&p.k>.24){s.hit=1;if(s.byHand)cue?.('join');jolt(-c,-n,cl(Math.sqrt(p.a0)*2.1,.12,1)*s.jolt*.42)}
   if(p.k>=1||D<M.r*.5||p.t>2.5){if(!s.own)M.vr+=30*s.a;else{M.r=Math.max(M.r,Math.min(V.R*I.rs,Math.hypot(M.r,s.r)));M.vr=Math.max(M.vr,0);CR=Math.max(CR,Math.min(1,M.r/V.R))}drop(s);return}
   TG.x+=c*pull*ar;TG.y+=n*pull*ar;I.x+=c*5*pull*ar;I.y+=n*5*pull*ar;
   const o=15.5*Math.pow(62/Math.max(r0,8),.9)*.8,z=[0,0,0];axis3(z,.20*pull-.24*ss((p.k-.34)/.5),c,n,0);for(let i=0;i<3;i++){s.v[i]+=(o*o*(z[i]-s.q[i])-2*.75*o*s.v[i])*DT;s.q[i]+=s.v[i]*DT}lim(s.q,0,3,.24,.33);
@@ -413,7 +415,9 @@ const TR={on:false,d:0,need:0,r:0,b:0,slow:0,last:0,out:[]};
 const spot=f=>{const u=Math.random(),big=Math.random()<.38;TR.d=0;TR.r=big?rnd(8.4,12.4):2.8+4.2*u*u;TR.b=.36*(rnd(-1,1)+rnd(-1,1));TR.need=V.R*Math.min(2.6,.22-.92*Math.log(1-.95*Math.random()))*f};
 function shed(r,x,y){
   if(TR.out.some(o=>Math.hypot(o.s.x-x,o.s.y-y)<V.R*Math.sqrt(o.s.at)+r+3))return false;   // 이미 남은 방울 위에는 겹쳐 남지 않는다
-  const a=(r/V.R)**2,s=add(a,x,y,{a0:a*.5,ga:30,vx:M.vx*.10,vy:M.vy*.10,k:0,c:24,jolt:1.1,pin:true,kin:-1});TR.out.push({s,t:0,age:0,life:rnd(.9,1.7),go:0});return true}
+  const a=(r/V.R)**2,s=add(a,x,y,{a0:a*.5,ga:30,vx:M.vx*.10,vy:M.vy*.10,k:0,c:24,jolt:1.1,pin:true,kin:-1});
+  if(!sats.includes(s))return false;
+  s.byHand=true;cue?.('drip');TR.out.push({s,t:0,age:0,life:rnd(.9,1.7),go:0});return true}
 function trailStep(){
   const R=V.R,on=D.on,sp=Math.hypot(M.vx,M.vy);
   if(TR.out.length)TR.out=TR.out.filter(o=>sats.includes(o.s));
