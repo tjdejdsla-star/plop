@@ -72,6 +72,23 @@ const resultCard=(()=>{
       ||{html:'웹 문서',pdf:'PDF',image:'그림',video:'영상',audio:'소리',text:'텍스트'}[viewAs(m)]||'파일';
     return kind+(m.url&&!viewAs(m)?' 다운로드':' 열기');
   };
+  // 가운데만 줄인다. 끝의 버전·확장자·동명 파일 번호는 한 덩어리로 남긴다.
+  const letters=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+  function fileName(label){
+    const chars=letters?Array.from(letters.segment(label),x=>x.segment):Array.from(label);
+    if(chars.length<=10)return esc(label);
+    const end=/\.[a-z0-9]{1,8}(?: \(\d+\))?$/i.exec(label)?.[0]||'';
+    const keep=Math.min(chars.length-3,Math.max(end.length+3,Math.min(12,Math.ceil(chars.length*.44))));
+    let cut=chars.length-keep;
+    // 버전 앞의 낱말은 가능하면 통째로 남긴다.
+    const space=chars.slice(cut,chars.length-end.length-2).findIndex(c=>/[\s_-]/.test(c));
+    if(space>=0&&space<5&&!/[\s_-]/.test(chars[cut-1]))cut+=space+1;
+    else if(space<0&&cut>6){
+      const prev=chars.slice(cut-3,cut).findLastIndex(c=>/[\s_-]/.test(c));
+      if(prev>=0)cut-=2-prev;
+    }
+    return `<bdi>${esc(chars.slice(0,cut).join(''))}</bdi><bdi>${esc(chars.slice(cut).join(''))}</bdi>`;
+  }
   const fileRows=(files,b,what='file')=>{
     const names=files.map(m=>called(m.name)), counts=new Map(), seen=new Map();
     for(const name of names)counts.set(name,(counts.get(name)||0)+1);
@@ -80,7 +97,7 @@ const resultCard=(()=>{
       seen.set(name,n);
       const label=counts.get(name)>1?name+' ('+n+')':name;
       const hint=esc(fileHint(m)), detail=`data-hint="${hint}" aria-description="${hint}" title="${esc(m.name||label)}"`;
-      const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${esc(label)}</span>`;
+      const row=ic(m.kind==='page'?'webwin':typeOf(m.name)[2])+`<span>${fileName(label)}</span>`;
       return m.url&&!viewAs(m)?`<a class="rc-file" href="${esc(safe(m.url)+(m.url.includes('?')?'&':'?')+'download=1')}" download aria-label="${esc(label)} 다운로드" ${detail}>${row}${ic('up','rc-down')}</a>`:b(what+':'+i,row+ic('fwd'),'rc-file',detail+` data-preview-src="${esc(m.url||'')}" aria-label="${esc(label)}"`);
     }).join('');
   };

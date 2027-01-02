@@ -57,7 +57,13 @@ try{
     const threadContext=rail?'.home .rail [data-id="7"] small':'.dr-chat[data-id="7"] .dr-context';
     const phase=rail?'.home .rail [data-act="pendingApps"] span':'.dr-chat[data-id="82"] .dr-phase';
     assert.equal(await $(threadContext).innerText(),rail?'plop · #7':'#7');
-    assert.equal(await $(phase).innerText(),rail?'반영 대기 1건':'반영 대기');
+    if(rail)assert.equal(await $(phase).innerText(),'반영 대기 1건');
+    else for(const [id,status,mark] of [[82,'반영 대기','m-rest'],[86,'하는 중','m-turn'],[7,'새 결과','m-ring']]){
+      const icon=$(`.dr-chat[data-id="${id}"] .dr-phase`);
+      assert.equal(await icon.getAttribute('aria-label'),status);
+      assert.equal(await icon.innerText(),'');
+      assert.ok(await icon.locator('.'+mark).isVisible());
+    }
     assert.ok(await $('.dr').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
     assert.equal(await $('.dr').evaluate(n=>n.querySelector('.dr-history').scrollWidth<=n.clientWidth),true);
     if(narrow){

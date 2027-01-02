@@ -42,11 +42,14 @@ function pickedThumb(f){
 // then shrink thumbnails slightly before allowing horizontal scrolling.
 function fitPicked(row,files){
   const photos=files.filter(f=>f.thumb).length, docs=files.length-photos;
-  const gap=photos===6?8:12;
-  const gaps=Math.max(0,files.length-1)*gap;
+  // With four or more mixed items keep the full tap targets and put removal below.
+  const stacked=files.length>=4 && photos>0;
+  row.classList.toggle('picked-stack',stacked);
+  const gap=8;
+  const gaps=Math.max(0,files.length-1)*gap+(stacked?0:44*photos);
   row.style.setProperty('--picked-gap',gap+'px');
-  row.style.setProperty('--photo-share',photos?'calc((100cqw - '+(gaps+132*docs)+'px) / '+photos+')':'58px');
-  row.style.setProperty('--file-share',docs?'calc((100cqw - '+gaps+'px - '+photos+' * var(--picked-width)) / '+docs+')':'190px');
+  row.style.setProperty('--photo-share',photos?'calc((100cqw - '+(gaps+(stacked?132:196)*docs)+'px) / '+photos+')':'58px');
+  row.style.setProperty('--file-share',docs?'calc((100cqw - '+gaps+'px - '+photos+' * var(--picked-width)) / '+docs+')':'230px');
   if(!row._pickedEdges){
     const update=()=>{
       const x=row.scrollLeft, end=row.scrollWidth-row.clientWidth;

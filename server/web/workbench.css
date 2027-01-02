@@ -26,9 +26,9 @@
 .app.nar .work-desk{--pad:20px;--row:60px;--hit:44px}
 .mn .pane[data-key="p:workbench"]{transition-property:left,opacity}
 .work-desk .ib[data-act]{flex:none}
-.app.nar .work-desk .lt2{height:62px;margin-bottom:4px;gap:8px;margin-right:-4px}
+.app.nar :is(.work-desk,.dg) .lt2{height:62px;margin-bottom:4px;gap:8px;margin-right:-4px}
 .work-desk .wb-more svg{stroke-width:2.8}
-.app.nar .work-desk .lt2 .ib{width:44px;height:44px;color:var(--ink);background:var(--glass);box-shadow:var(--rim),var(--float,0 2px 10px rgb(0 0 0/.06))}
+.app.nar :is(.work-desk,.dg) .lt2 .ib{flex:none;width:44px;height:44px;color:var(--ink);background:var(--glass);box-shadow:var(--rim),var(--float,0 2px 10px rgb(0 0 0/.06))}
 .app.nar .work-desk .wb-reload,.app:not(.nar) .work-desk .wb-find,.work-desk .wb-close,.work-desk.finding .wb-lens{display:none}
 .work-desk.finding .wb-close{display:block}
 .wb-field{display:flex;align-items:center;gap:10px;flex:none;min-height:44px;margin:10px var(--pad) 0;color:var(--ink3);border-bottom:1px solid var(--hair)}
@@ -44,7 +44,7 @@
 .wb-proj svg{width:15px;height:15px;color:var(--ink3)}
 .wb-tabs{display:flex;border-bottom:1px solid var(--hair)}
 .wb-tabs button{position:relative;flex:1 1 0;min-width:max-content;height:42px;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font-size:var(--t-row);font-weight:600;letter-spacing:-.006em;color:var(--ink3);transition:color .14s}
-.app.nar .wb-tabs button{height:44px;font-size:15px}
+.app.nar :is(.wb-tabs,.dg-head .ut) button{height:44px;font-size:15px;font-weight:600}
 .wb-tabs span{font-size:var(--t-sub);font-weight:500;font-variant-numeric:tabular-nums}
 .wb-tabs span:empty,.wb-tabs .wb-extra:not([aria-pressed=true]){display:none}
 .wb-tabs button:is(:hover,[aria-pressed=true]){color:var(--ink)}
@@ -59,7 +59,17 @@
 @media(hover:none){.wb-row:hover:not(.active)::before{content:none}}
 /* Time, mark and arrow at the end of the row, as in the app, sized to the web's smaller text. */
 .wb-open{width:100%;min-height:var(--row);display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;column-gap:6px;padding:8px 0;text-align:left;color:var(--ink);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.wb-open{touch-action:pan-y pinch-zoom;transition:width .18s var(--m-out)}
 .wb-open:active .wb-name{opacity:.6}
+.wb-slide[hidden]{display:none}
+.wb-slide{position:absolute;inset:4px 0 4px auto;display:grid;place-items:center;text-align:center;width:88px;min-height:44px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;white-space:nowrap;translate:calc(100% - var(--wb-slide,100%)) 0;transition:translate .18s var(--m-out)}
+.wb-row:is(.sliding,.slid){overflow:clip}
+.wb-row:is(.sliding,.slid) .wb-open{width:calc(100% - var(--wb-slide,96px));height:var(--wb-height)}
+.wb-row:is(.sliding,.slid) .wb-name b{display:block;white-space:nowrap;text-overflow:ellipsis}
+.wb-row:is(.sliding,.slid) .wb-actions{visibility:hidden}
+.wb-row.sliding :is(.wb-slide,.wb-open){transition:none}
+.wb-row.sliding .wb-slide{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.wb-slide,.wb-open{transition:none}}
 .wb-name{min-width:0;padding-right:6px}
 .wb-name b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all;font-size:var(--t-row);font-weight:600;line-height:20px;letter-spacing:-.012em}
 .app.nar .wb-name b{font-size:16px;font-weight:500;line-height:22px;letter-spacing:-.016em}

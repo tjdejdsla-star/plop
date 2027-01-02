@@ -17,7 +17,7 @@
 .pjs.on .cv{rotate:180deg}
 /* 하는 중 고리와 기다림 네모. 작업실 줄(workbench.css)과 같은 모양 */
 .m-turn{box-sizing:border-box;width:11.5px;height:11.5px;border:1.5px solid var(--ink);border-right-color:transparent;border-radius:50%;animation:wb-turn 1s linear infinite}
-.m-rest{width:7px;height:7px;border-radius:1.5px;background:#9a9a9a}
+.m-rest{width:7px;height:7px;border-radius:1.5px;background:#8c8c8c}
 @media(prefers-reduced-motion:reduce){.m-turn{animation:none;rotate:-35deg}}
 .pjx{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s var(--pjf),visibility 0s .28s}
 .pjs.on>.pjx{grid-template-rows:1fr;visibility:visible;transition-delay:0s}

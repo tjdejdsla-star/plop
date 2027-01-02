@@ -1,15 +1,14 @@
 /* 좁은 화면의 메모. 카드 더미, 저장한 그림 벽, 적용한 줄, 하나를 연 장 */
 .dg {--spring:linear(0,.018 2.2%,.137 6.9%,.55 17.8%,.759 24.2%,.908 31.3%,.986 38.3%,1.018 45.5%,1.027 52.9%,1.022 62%,1.004 81%,1);font-size:16px;line-height:24px;color:var(--ink2);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-.dg .dg-head {flex:none;position:relative;z-index:3}
+.dg .dg-head {flex:none;display:flex;flex-direction:column;position:relative;z-index:3}
 .dg .bd {flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:16px 20px 32px}
 .dg .bd::-webkit-scrollbar {display:none}
 .dg :is(b,h2,h3,h4,p,ul) {margin:0;padding:0}
 .dg :is(em,i,small) {font-style:normal}
-.dg .ut {gap:0;margin-inline:20px}
+.dg .ut {gap:0;margin:14px 20px 0}
 .dg .ut .dg-tab-title {position:relative;display:inline-flex;align-items:center}
 .dg .ut .dg-tab-title>small {position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);display:flex;align-items:center;overflow:visible}
 @media (max-width:360px) {
-  .dg .ut .dg-tab-title {font-size:14px}
   .dg .ut .dg-tab-title>small {left:calc(100% + 4px);font-size:11px}
 }
 

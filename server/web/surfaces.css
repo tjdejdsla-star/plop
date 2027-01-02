@@ -138,8 +138,11 @@
   color:var(--ink);font:500 var(--t-body)/1.4 var(--ff);letter-spacing:-.012em;border-radius:12px;
 }
 .dr-chat .dr-name,.dr-chat .dr-context {grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dr-chat .dr-context,.dr-chat .dr-phase {color:var(--ink3);font-size:var(--t-meta);font-weight:450}
-.dr-chat .dr-phase {grid-area:1/2/3/3;align-self:center;color:var(--ink2)}
+.dr-chat .dr-context {color:var(--ink3);font-size:var(--t-meta);font-weight:450}
+.dr-chat .dr-phase {grid-area:1/2/3/3;align-self:center}
+.dr-chat:not(:has(.dr-context)) .dr-name {grid-row:1/3}
+.dr-phase {display:grid;place-items:center;width:20px;height:20px;flex:none}
+.app .dr .dr-chat.is-mine .dr-name {font-weight:640}
 .app .dr .dr-chat:active {background:var(--pick)}
 @media (hover:hover) {
   .app .dr .dr-chat:hover {background:var(--pick)}
@@ -147,7 +150,7 @@
 .app .dr .dr-chat:focus-visible {outline:2px solid var(--ink2);outline-offset:-2px}
 .app.nar .dr .dr-chat {min-height:48px;padding:9px 12px;font-size:15px}
 .app.nar .dr .dr-chats .slab {font-size:13px}
-.app.nar .dr-chat :is(.dr-context,.dr-phase) {font-size:12.5px}
+.app.nar .dr-chat .dr-context {font-size:12.5px}
 .app.nar .dr .foot {padding-top:0;height:48px;gap:8px}
 .app.nar .dr .foot .ib {width:44px;height:44px;flex:none}
 /* 12-17 사용자: 새 대화는 글자 없이 물방울 하나. 오른쪽 찾기·설정과 같은 20/1.85 선 그림, 같은 유리 44 */
@@ -195,6 +198,10 @@
 .app.nar .pal .pin input {font-size:16px;min-width:0}
 .app.nar .pal .pin .ib {flex:none;width:44px;height:44px}
 .app.nar #pall {min-height:0;overscroll-behavior:contain}
+#pall .pal-empty {padding-block:14px 4px;color:var(--ink2);font-weight:500}
+#pal-draft:not([hidden]) {display:flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 12px;margin:0 8px 8px;border-radius:12px;font:560 var(--t-row)/1.4 var(--ff);color:var(--ink);background:var(--pick)}
+#pal-draft svg {width:16px;height:16px;stroke-width:1.8}
+#pal-draft:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
 .app.nar #pall .pi {min-height:46px;align-items:center}
 .app.nar #pall .pi b {font-size:15px}
 .app.nar #pall .pi small {flex:0 1 auto;min-width:0}
@@ -258,20 +265,25 @@
 .lh-t {display:none}
 .app.nar .lh-bar {position:relative}
 .app.nar .lh-bar .lh-t {display:flex;position:absolute;left:72px;right:72px;top:0;height:66px;align-items:center;justify-content:center;font-size:17px;font-weight:600;letter-spacing:-.2px;color:var(--ink);white-space:nowrap;overflow:hidden;pointer-events:none}
-.app.nar .work-desk .lh-bar .lh-t {height:62px}
+.app.nar :is(.work-desk,.dg) .lh-bar .lh-t {height:62px}
 .app.nar .lh-bar h1.big {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-/* 12-17 결과 그림 잇기(서랍): 접힌 채가 기본, 이름 뒤 화살표로 0.26초에 펼침. 선과 그림은 프로젝트의 .pjr 그대로 */
-.dr-chat .dr-nm {display:flex;align-items:center;min-width:0}
-.dr-chat .dr-nm>span:first-child {overflow:hidden;text-overflow:ellipsis}
-.dr-chat .dr-res {flex:none;display:grid;place-items:center;width:28px;height:28px;margin:-6px 0;color:var(--ink3);cursor:pointer}
-.dr-chat .dr-res svg {width:14px;height:14px;stroke-width:1.8;transition:rotate .26s var(--m-out)}
-.dr-chat .dr-res[aria-expanded="true"] svg {rotate:180deg}
+/* 결과 펼치기는 제목 길이와 무관하게 상태 표시 바로 앞에 놓는다. */
+.dr .dr-result-row {display:grid;grid-template-columns:minmax(0,1fr) 44px 36px;align-items:center}
+.app.nar .dr .dr-result-row {grid-template-columns:minmax(0,1fr) 44px 32px}
+.app .dr .dr-result-row .dr-chat {grid-template-columns:minmax(0,1fr);padding-inline-end:2px;min-height:44px}
+.app.nar .dr .dr-result-row .dr-chat {min-height:48px}
+.dr .dr-res {display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--ink2);border-radius:12px;cursor:pointer}
+.dr .dr-res svg {width:16px;height:16px;stroke-width:1.8;transition:rotate .26s var(--m-out)}
+.dr .dr-res[aria-expanded="true"] svg {rotate:180deg}
+.dr .dr-res:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+@media (hover:hover) {.dr .dr-res:hover {background:var(--pick)}}
+.dr .dr-res:active {background:var(--pick)}
 .dr .dr-shots {display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s var(--m-out),opacity .26s var(--m-out),visibility 0s .26s}
 .dr .dr-shots.open {grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
 .dr .dr-shots>div {overflow:hidden;min-height:0}
 .dr .dr-shots .pjr {margin:0 0 8px 16px;min-height:48px}
 .app.nar .dr .dr-shots .pjr {margin-left:12px}
-@media (prefers-reduced-motion:reduce) {.dr .dr-shots,.dr-chat .dr-res svg {transition:none}}
+@media (prefers-reduced-motion:reduce) {.dr .dr-shots,.dr .dr-res svg {transition:none}}
 
 .comp .draft-where{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px;max-width:82%;font-size:13px;color:var(--ink);background:var(--pick)}
 .comp .draft-where span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

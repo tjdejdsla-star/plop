@@ -7,6 +7,9 @@
 - 대화 속 스레드 이름을 누르면 해당 작업이 열려요. 이름이 길어도 안내와 본문이 겹치지 않아요.
 - 과정에서 지금 어느 부분을 다시 확인하는지 보여 줘요. 항목을 펼쳤다가 접어도 읽던 줄을 따라갈 수 있어요.
 - 메일 제목과 받는 사람, 본문, 첨부파일을 한곳에서 확인할 수 있어요.
+- 검색어를 원래 대소문자 그대로 초안 끝에 넣을 수 있어요. 전송은 직접 보내기를 눌렀을 때만 해요.
+- 긴 파일명에서도 버전과 확장자가 보여요. 첨부파일을 열 때 삭제가 잘못 눌리지 않도록 두 영역을 나눴어요.
+- 작은 창에서도 대화 제목과 작업 상태를 알아보기 쉽게 하고, 목록에서 결과를 따로 펼칠 수 있게 했어요.
 - 같은 이름으로 다시 찍은 화면도 이전 시안과 구분해요. 이어서 부탁할 때 처음 만든 전후 사진도 다시 열 수 있어요.
 - 새로고침 직후에 메모나 다른 터미널을 누르면 그 화면에 머물러요.
 - 넘어간 시안을 다시 열면 바로 고를 수 있어요.
@@ -42,6 +45,9 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 - Open the related task by selecting its name in a conversation. Longer names stay separate from the reply.
 - See which review step is active. Expanding or collapsing a step keeps your place.
 - Review the subject, recipients, message, and attachments together before sending mail.
+- Add a search term to your draft without sending it or changing its capitalization.
+- Long file names keep their version and extension visible. Opening and removing attachments use separate buttons.
+- In compact windows, see the conversation title and task status at a glance and expand results from the list.
 - Screenshots saved under the same name are distinguished from the previous round of drafts.
 - Choose a draft as soon as you reopen a skipped set.
 - Open a conversation with one tap even if its Your turn card appears before the list loads.

@@ -12,6 +12,14 @@ async function action(b,e){
  const d=b.dataset,a=d.do,id=+d.id,job=+d.job;
  const keep=X.popup?.type==='search'?[]:['view','theme','dismiss','set-engine','recast-go','target','add-target','all-targets','thread-only','remove-target','set-scope','au-w','au-when-save','discard-edit','save-file','create','expand-done','chat-go','rules-save','rule-pr'];
  if(['mode-choose','mode-back','mode-yes'].includes(a)&&X.popup?.key!==currentKey()){dismiss();return}
+ if(a==='append-query'){
+  const entry=q('#entry'),text=q('#query')?.value.trim();
+  if(!text||b.hidden||entry?.disabled||entry?.readOnly||!entry?.getClientRects().length||X.popup?.key!==currentKey())return;
+  dismiss(false);
+  const end=entry.value.length,join=end&&!/\s$/.test(entry.value)?' ':'';
+  entry.setRangeText(join+text,end,end,'end');
+  entry.dispatchEvent(new Event('input',{bubbles:true,composed:true}));entry.focus();return
+ }
  if(X.popup&&!keep.includes(a))dismiss(false);
  if(a.startsWith('au-'))return autoAct(a.slice(3),d);
  if(a.startsWith('me-'))return memoDo(a.slice(3),d);

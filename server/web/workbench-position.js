@@ -38,6 +38,7 @@ const wbView=(()=>{
   }
   function detach(){
     observer?.disconnect();
+    wbCloseSlide();
     if(box)box.onscroll=null;
     desk=box=lastParts=lastControls=lastRows=null;
   }
@@ -63,7 +64,7 @@ const wbView=(()=>{
       detach();
       desk=live;
       box=$('.work-scroll',desk);
-      box.onscroll=()=>capture();
+      box.onscroll=()=>{wbCloseSlide();capture()};
       box.onpointerdown=box.oncontextmenu=wbHold;
       observer??=new ResizeObserver(restore);
       observer.observe(box);
@@ -81,7 +82,7 @@ const wbView=(()=>{
       const {controls,rows}=wbRows();
       if(!mounted&&!reset&&lastParts[0]!==WB.items)capture();
       if(controls!==lastControls)$('#wb-tools',desk).innerHTML=controls;
-      if(rows!==lastRows)box.innerHTML=rows;
+      if(rows!==lastRows){wbCloseSlide();box.innerHTML=rows}
       lastControls=controls;lastRows=rows;lastParts=parts;
       if(reset)box.scrollTop=0;
       if(btn?.act&&!active.isConnected&&!SR.activeElement){

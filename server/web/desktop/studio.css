@@ -185,6 +185,7 @@ svg.gi{stroke-width:1.4px}#rail svg.gi{stroke-width:1.55px;--cut:var(--desk)}#ra
 .legend{gap:14px;padding:12px 10px 4px}#layer[data-at=keys] .sheet{width:300px}#layer[data-at] .key-row{padding:7px 10px;border:0}
 #layer[data-at=scope] .per-thread{margin:2px 4px 6px;padding:8px 6px 2px;border-top:0}#layer[data-at=scope] .per-thread+.per-thread{border-top:1px solid var(--line)}#layer:not([data-at]) #choices:empty+#instructions .per-thread:first-child{border-top:0;margin-top:0;padding-top:0}
 #choices:empty+#instructions .per-thread:only-of-type [data-do=remove-target]{display:none}
+#layer[data-find] [data-do="append-query"]:not([hidden]){margin-top:8px;min-height:44px;background:var(--chosen)}
 #layer[data-find] .sheet>header{display:none}#layer[data-find] #dialog-body{padding:0 8px 10px}#layer[data-find] .searchbox{border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0 -8px 8px;padding:16px 18px;background:var(--paper)}#layer[data-find] .searchbox input{font-size:15px}#layer[data-find] .option{min-height:38px}
 /* 진행 기록 */
 summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:pointer}summary::-webkit-details-marker{display:none}summary svg.gi{width:14px;height:14px}details[open]>summary svg.gi{rotate:90deg}

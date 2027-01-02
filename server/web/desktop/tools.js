@@ -146,12 +146,16 @@ async function receipt(entry){
 function searchDialog(files=false){
  const s=popup('search',files?'파일 내용 검색':'찾기',
   `<label class="searchbox">${ic('search')}<input id="query" placeholder="${files?'현재 폴더에서 찾기':'이름이나 할 일로 찾기'}" autocomplete="off" autofocus></label>
-  <div id="matches"></div><div id="chats"></div><div id="hits"></div>`,'',true);
+  <div id="matches"></div><div id="chats"></div><div id="hits"></div>
+  <button type="button" class="option" data-do="append-query" hidden>${ic('plus')}<b></b></button>`,'',true);
  s.onlyFiles=files;q('#layer').dataset.find='1';if(!files)digLoad();search('')
 }
 function search(value){
  const only=/^\s*>/.test(value),word=value.replace(/^\s*>/,'').trim().toLowerCase(),s=X.popup;
  s.controller?.abort();s.controller=new AbortController();clearTimeout(s.searchTimer);
+ const add=q('[data-do="append-query"]'),entry=q('#entry');
+ add.hidden=!word||only||s.onlyFiles||s.key!==currentKey()||!entry?.getClientRects().length||entry.disabled||entry.readOnly;
+ if(!add.hidden)add.querySelector('b').textContent=entry.value.trim()?'초안 끝에 추가':'입력칸에 넣기';
  const match=(...arr)=>arr.join(' ').toLowerCase().includes(word);
  const projects=names().filter(p=>p&&word&&match(p)).slice(0,5),threads=ids().filter(t=>match(t.title,t.project,t.engine,t.sub)).slice(0,word?10:7),
  results=!word?[]:made().filter(f=>match(f.t,f.p)&&!threads.some(t=>t.job===+f.id)).slice(0,5);
@@ -175,6 +179,7 @@ function search(value){
   try{
    const v=await jget('/files/search?'+query,c.signal);if(X.popup!==s||c.signal.aborted)return;
    const rows=asList(v.hits).map(h=>option('hit',h.path+' · '+h.line,'doc',{path:h.path,line:h.line},String(h.text).slice(0,150))).join('');
+   if(rows&&!q('#matches button'))setHtml('#matches','');
    setHtml('#hits',`<h3>현재 작업의 파일</h3>${rows||'<p class="muted">찾은 것이 없어요</p>'}`)
   }catch{if(!c.signal.aborted&&X.popup===s)setHtml('#hits','<p class="muted">파일에서 찾지 못했어요</p>')}
  },260)

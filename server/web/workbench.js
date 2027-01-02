@@ -129,6 +129,7 @@ function wbRows(){
         <span class="wb-status" data-phase="${esc(phase)}"><i aria-hidden="true"></i><span class="wb-sr">${esc(status)}</span></span>
         ${ic('chev','wb-go')}
       </button>
+      <button type="button" class="wb-slide" data-act="wbPin" data-id="${t.id}" hidden${WB.pins.has(+t.id)?' disabled':''}>${t.pinned?'고정 해제':'고정'}</button>
       <button class="wb-actions" data-act="wbActions" data-id="${t.id}" aria-label="${esc(t.title)} 동작" aria-haspopup="menu">${ic('more')}</button>
     </div>`;
   }).join('');
@@ -198,6 +199,7 @@ function wbMenu(action,id,t,at){
   placeContextMenu(menu);
 }
 function wbAction(a,id,v,keys=false){
+  wbCloseSlide();
   const t=wbItem(id);
   if(a==='wbMore'||(a==='wbActions'&&t))return wbMenu(a,id,t);
   if(a==='wbReload') return wbLoad();
@@ -219,9 +221,74 @@ function wbAction(a,id,v,keys=false){
     post('/threads/'+id+'/pin',{on:!t.pinned}).then(()=>{SW.cardsAt=0; cardsLoad(true)},()=>wToast('고정 변경 실패')).finally(()=>{ WB.pins.delete(id); wbLoad() });
   }
 }
+// 밀기는 단추만 드러낸다. 손을 뗄 때는 대화를 열지도, 고정을 바꾸지도 않는다.
+let wbSlideOff;
+function wbCloseSlide(){ wbSlideOff?.(); }
+function wbSlideStart(e,b){
+  if(!e.isPrimary||(narOn()&&e.clientX<=30)||$('#ctx'))return;  // 왼쪽 가장자리는 서랍
+  const row=b.parentElement, action=$('.wb-slide',row);
+  if(!action||action.disabled)return;
+  const wasOpen=!action.hidden, height=b.offsetHeight;
+  wbCloseSlide();
+  if(wasOpen){row.classList.add('slid');action.hidden=false}
+  const ctl=new AbortController(), opts={signal:ctl.signal,capture:true};
+  let dragging=false, offset=0;
+  const close=wbSlideOff=()=>{
+    ctl.abort();
+    row.classList.remove('sliding','slid');
+    row.style.removeProperty('--wb-slide');
+    row.style.removeProperty('--wb-height');
+    action.hidden=true;
+    wbSlideOff=null;
+  };
+  const move=m=>{
+    if(m.pointerId!==e.pointerId)return;
+    const dx=e.clientX-m.clientX, dy=Math.abs(e.clientY-m.clientY);
+    if(!dragging){
+      if(Math.max(Math.abs(dx),dy)<10)return;
+      if(Math.abs(dx)<1.4*dy||(!wasOpen&&dx<0)||$('#ctx')||!row.isConnected)return close();
+      dragging=true;
+      row.style.setProperty('--wb-height',height+'px');
+      row.classList.add('sliding');
+      action.hidden=false;
+    }
+    const width=action.offsetWidth;
+    offset=Math.max(0,Math.min(width,(wasOpen?width:0)+dx));
+    row.style.setProperty('--wb-slide',offset+'px');
+  };
+  const up=m=>{
+    if(m.pointerId!==e.pointerId)return;
+    if(!dragging&&!wasOpen)return close();
+    // 터치 종료 뒤 따라오는 합성 클릭만 막는다. 다음 탭이나 키보드 클릭은 통과한다.
+    const stop=c=>{if(c.detail){c.preventDefault();c.stopImmediatePropagation()}};
+    b.addEventListener('click',stop,{capture:true,once:true});
+    const clear=()=>b.removeEventListener('click',stop,true);
+    b.addEventListener('pointerdown',clear,{once:true});
+    setTimeout(()=>{clear();b.removeEventListener('pointerdown',clear)},400);
+    if(!dragging||offset<action.offsetWidth*.45)return close();
+    row.classList.remove('sliding');
+    row.classList.add('slid');
+    row.style.removeProperty('--wb-slide');
+    window.removeEventListener('pointermove',move,true);
+    window.removeEventListener('pointerup',up,true);
+  };
+  window.addEventListener('pointermove',move,opts);
+  window.addEventListener('pointerup',up,opts);
+  window.addEventListener('pointercancel',close,opts);
+  window.addEventListener('blur',close,opts);
+  SR.addEventListener('pointerdown',p=>{if(!row.contains(p.target)||!p.isPrimary)close()},opts);
+  window.addEventListener('keydown',k=>{
+    if(k.key==='Escape'){k.preventDefault();k.stopPropagation();close();b.focus({preventScroll:true})}
+  },opts);
+}
 function wbHold(e){
   const b=e.target.closest?.('.wb-open');
-  if(b) holdMenu(e,at=>wbMenu('wbActions',+b.dataset.id,wbItem(b.dataset.id),at));
+  if(!b)return;
+  if(e.type==='pointerdown'&&e.pointerType==='touch')wbSlideStart(e,b);
+  holdMenu(e,at=>{
+    wbCloseSlide();
+    if(b.isConnected)wbMenu('wbActions',+b.dataset.id,wbItem(b.dataset.id),at);
+  });
 }
 // Right click, or a long press where the browser sends no contextmenu event (iOS Safari).
 function holdMenu(e,menu){

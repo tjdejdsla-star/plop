@@ -490,13 +490,18 @@ function drawerThreads(projects){
     <div class="slab"><span>${title}</span>${more}</div>
     ${list.map(t=>{
       const context=stamps.get(t.id)||'';
-      // 12-17 확정: 결과 그림이 있는 줄만 이름 뒤 작은 화살표, 누르면 줄 아래로 선과 그림(셋까지 + "+N")이 펼쳐진다.
+      // 제목은 대화를 열고, 옆 버튼은 이 줄의 결과만 펼친다.
       const shots=typeof pjShots==='function'?pjShots(t,3):'', ro=!!(shots&&S.drRes&&S.drRes[t.id]);
-      const status=t.raw.pending_app?'반영 대기':({mine:'내 차례',run:'진행 중'})[t.s], dot=!t.raw.pending_app&&status;
-      return `<button type="button" class="dr-chat" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
-        title="${esc(t.t)}">${shots?`<span class="dr-name dr-nm"><span>${esc(t.t)}</span><span class="dr-res" data-act="drres" data-id="${t.id}" role="button" aria-expanded="${ro}" aria-label="결과 그림 ${ro?'접기':'펼치기'}">${ic('chev')}</span></span>`:`<span class="dr-name">${esc(t.t)}</span>`}
+      const phase=pjSignal(t,'dr-phase'), key='dr-result-'+t.id;
+      const chat=`<button type="button" class="dr-chat${t.s==='mine'?' is-mine':''}" data-act="thread" data-id="${t.id}" ${t.id===selected?'aria-current="page"':''}
+        ${shots&&phase?`aria-describedby="${key}-phase"`:''} title="${esc(t.t)}"><span class="dr-name" id="${key}-name">${esc(t.t)}</span>
         ${context?`<span class="dr-context">${esc(context)}</span>`:''}
-        ${status?`<span class="dr-phase"${dot?` role="img" aria-label="${status}"><i class="${t.s}"></i>`:'>'+status}</span>`:''}</button>${shots?`<div class="dr-shots${ro?' open':''}"><div>${shots}</div></div>`:''}`;
+        ${shots?'':phase}</button>`;
+      if(!shots) return chat;
+      return `<div class="dr-result-row">${chat}
+        <button type="button" class="dr-res" data-act="drres" data-id="${t.id}" aria-expanded="${ro}" aria-controls="${key}" aria-describedby="${key}-name" aria-label="결과 그림 ${ro?'접기':'펼치기'}">${ic('chev')}</button>
+        <span id="${key}-phase">${phase}</span></div>
+        <div id="${key}" class="dr-shots${ro?' open':''}" ${ro?'':'inert'}><div>${shots}</div></div>`;
     }).join('')}
   </section>` : '';
   return {pins:group('고정됨',pinned),chats:group('채팅',recent,`<button data-act="history">${ic('clock')}대화 기록</button>`)};

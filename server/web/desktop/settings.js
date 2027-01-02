@@ -21,7 +21,7 @@ s3Look=function(){
  const view=(name,a,b)=>s3r(name,choice('view',name,[['simple',a],['expert',b]],(wide?easy():!XV())?'simple':'expert'));
  if(wide)seen.push(view('보기 방식','간단히','자세히'));else end.push(view('작업 과정','접어 두기','펼쳐 두기'));   // 좁은 화면에서는 결과를 보는 방식만 바뀐다
  if(lang)seen.push(lang);
- end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일 이름 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||'','nt-choice'));
+ end.push(s3r('설명 수준',choice('report','설명 수준',[['easy','요약'],['mid','파일명 포함'],['pro','전체 정보']].filter(([k])=>RP_LVS.some(x=>x.id===k)),RP_LV,reportSaving?' aria-disabled="true"':''),reportSaving?'':reportMessage||'','nt-choice'));
  return s3box('화면',seen)+s3box('결과',end)+s3box('소리',sound)
 };
 

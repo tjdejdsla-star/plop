@@ -23,10 +23,20 @@ const pjSorted=p=>[...p.threads].sort((a,b)=>ORD[a.s]-ORD[b.s]);
 // 새 결과는 사람이 눌러야 본 것이 되므로 저절로 고르지 않는다.
 const pjFirst=p=>p&&pjSorted(p).find(t=>t.s!=='new');
 // 목록의 표시: 노란 점 내 차례, 고리 하는 중, 검은 점 안 본 결과, 회색 네모 기다림·멈춤. 본 것은 없다.
-const pjRest=t=>['wait','paused','later'].includes(t.raw?.phase);
-const pjMark=(s,rest)=>s==='end'||!s?'':rest?'<i class="m-rest"></i>':s==='run'?'<i class="m-turn"></i>':markOf({s});
+const pjRest=t=>t.raw?.pending_app||t.raw?.queued||['wait','paused','later','apply'].includes(t.raw?.phase);
+const pjMark=(s,rest)=>rest?'<i class="m-rest"></i>':s==='end'||!s?'':s==='run'?'<i class="m-turn"></i>':markOf({s});
 const pjState=p=>p.loose&&pjLoose().length?'mine':pjSorted(p)[0]?.s;
 const PJS={mine:'내 차례',run:'하는 중',new:'새 결과'};
+// 서랍과 프로젝트는 같은 표시를 쓰고, 상태 이름은 화면 읽기에 남긴다.
+function pjSignal(t,cls='mk'){
+  const rest=pjRest(t);
+  const label=!rest?PJS[t.s]:t.raw.pending_app?'반영 대기':({apply:'반영 대기',paused:'멈춤',later:'나중에'})[t.raw.phase]||'기다림';
+  return label?`<span class="${cls}" role="img" aria-label="${label}">${pjMark(t.s,rest)}</span>`:'';
+}
+function pjNote(t){
+  const note=t.s==='mine'?t.ask:t.s==='run'?workMeta(t).desc:'';
+  return [t.t,PJS[t.s],'진행 중','기다림','멈춤'].includes(note?.trim())?'':note;
+}
 const pjCur=()=>{ const d=!narOn()&&selOf('projects'), p=d&&findT(d.id)[0]; return p?p.n:LOOSE; };
 
 // 결과의 사진·문서·화면만. 썸네일이 없거나 깨지면 뒤에 깔린 문서 그림이 보인다.
@@ -40,9 +50,8 @@ function pjShots(t,max=2){
   return `<div class="pjr">${L.slice(0,max).map((u,i)=>`<button data-act="done" data-id="${t.id}" aria-label="${esc(t.t)} 결과 ${i+1}">${ic('doc')}${u?`<img data-src="${esc(u.charAt(0)==='/'?API+u:u)}" alt="">`:''}</button>`).join('')}${L.length>max?`<small>+${L.length-max}</small>`:''}</div>`;
 }
 function pjRow(t,cur){
-  const when=t.s==='end'?tookOf(t):'';   // 12-17 사용자 "프로젝트의 일에도 날짜는 없애고": 때는 빼고 첫 일의 걸린 시간만(앱과 같게)
-  const sub=t.raw?.pending_app?'반영 대기':t.s==='mine'?t.ask||PJS.mine:t.s==='run'?workMeta(t).desc||PJS.run:when;
-  return `<button class="row pjl is-${t.s}${cur?' cur':''}" data-act="pick" data-v="th:${t.id}" data-tid="${t.id}"${cur?' aria-current="true"':''}><span class="tx"><span class="tt">${esc(t.t)}${pinMark(t)}${isMutedT(t.id)?MUTEI:''}</span>${sub?`<span class="lt">${esc(sub)}</span>`:''}</span><span class="mk"${PJS[t.s]?` role="img" aria-label="${pjRest(t)?'멈춤':PJS[t.s]}"`:''}>${pjMark(t.s,pjRest(t))}</span></button>${pjShots(t)}`;
+  const sub=t.s==='end'&&!pjRest(t)?tookOf(t):pjNote(t);
+  return `<button class="row pjl is-${t.s}${cur?' cur':''}" data-act="pick" data-v="th:${t.id}" data-tid="${t.id}"${cur?' aria-current="true"':''}><span class="tx"><span class="tt">${esc(t.t)}${pinMark(t)}${isMutedT(t.id)?MUTEI:''}</span>${sub?`<span class="lt">${esc(sub)}</span>`:''}</span>${pjSignal(t)}</button>${pjShots(t)}`;
 }
 function pjSection(p,sel,made){
   const extra=p.loose?pjLoose():[], rows=pjSorted(p), state=pjState(p), mine=extra.length+rows.filter(t=>t.s==='mine').length;

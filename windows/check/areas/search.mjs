@@ -58,6 +58,20 @@ async function window(t) {
     await t.same(at(t, 'memo'), 'page', '고른 줄이 열리지 않아요');
     await home(t);
   });
+  await t.check('찾던 파일명은 대소문자 그대로 넣고, 쓰던 초안이 있으면 끝에 붙이고 전송하지 않기', async () => {
+    const add = '#layer ' + does('append-query'), before = (await t.threads()).length;
+    for (const [draft, label] of [['', '입력칸에 넣기'], ['파일을 봐 줘', '초안 끝에 추가']]) {
+      const query = 'Poster-Final.PDF';
+      await t.write('#entry', draft);
+      await look(t, query);
+      await t.same(() => t.text(add), label, '초안에 맞는 단추가 보이지 않아요');
+      await t.press(add);
+      await t.gone(SHEET);
+      await t.same(() => t.page.inputValue('#entry'), draft ? draft + ' ' + query : query, '초안이나 파일 이름이 달라졌어요');
+      await t.same(async () => (await t.threads()).length, before, '전송하지 않았는데 스레드가 생겼어요');
+    }
+    await t.write('#entry', '');
+  });
   await t.check('찾기: 없는 말은 없다고 하고, Enter 를 쳐도 그대로이며, 바깥을 누르면 닫힘', async () => {
     await look(t, '세상에없는말');
     await t.sees('#matches >> text=찾은 것이 없어요');

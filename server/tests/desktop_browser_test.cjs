@@ -263,6 +263,14 @@ async function test(){
   await field.click();await page.getByRole('button',{name:'1번 표시',exact:true}).waitFor();
   await doIt('locate');assert.equal(await editor.inputValue(),projectDraft);
   console.log('PASS review per file, line quotes, file view, read-only job log and preview coordinates');
+  const searchTerm='AI Music_Poster.PDF',beforeSearch=await editor.inputValue();
+  await page.keyboard.press('Control+k');await l('#query').fill(searchTerm);await wait(350);
+  await l('#query').press('Enter');
+  assert.equal(await editor.inputValue(),beforeSearch);
+  const append=l('[data-do=append-query]');
+  await append.focus();await append.press('Enter');
+  assert.equal(await editor.inputValue(),beforeSearch+(beforeSearch&&!/\s$/.test(beforeSearch)?' ':'')+searchTerm);
+  await editor.fill(beforeSearch);
   await page.keyboard.press('Control+k');await l('#query').fill('다른 이름 2');
   await l('#matches').getByRole('button',{name:'다른 이름 2 열기'}).click();await wait(350);
   assert.match(await l('#messages').innerText(),/스레드 3의 대화/);

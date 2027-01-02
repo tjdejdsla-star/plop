@@ -206,6 +206,8 @@
 #attached>.redo{max-width:100%}#attached .redo .text{min-height:23px;padding:0 6px;font-size:12px;font-weight:640;color:var(--ink)}
 #attached .icon{min-height:23px;height:23px;width:23px}
 #attached svg{width:14px;height:14px}
+#attached .icon[data-do="remove-file"]{flex:none;width:32px;height:32px}
+@media (pointer:coarse){#attached .icon[data-do="remove-file"]{width:44px;height:44px}}
 #chat.hovering:after{content:"여기에 놓아 첨부";display:grid;place-items:center;background:var(--blur);position:absolute;inset:8px;border:2px dashed var(--edge);border-radius:14px;pointer-events:none;z-index:4}
 #activity{flex:none;background:var(--side);border-top:1px solid var(--line);padding:4px 22px 11px}
 .mini-tabs{margin-bottom:2px;gap:6px}
