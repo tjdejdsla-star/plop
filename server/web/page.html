@@ -7156,12 +7156,13 @@ function attTake(list,at,room,busy,done){ var files=[].slice.call(list||[]); if(
   done() }
 /* 붙여 넣은 것에 사진·파일이 있으면 첨부한다. 휴대폰에서 복사한 사진은 파일 주소나 이름이 글로 함께 와서, 글이 그것뿐이면 글은 버린다.
    따로 쓴 글이나 표(엑셀 칸)가 함께 오면 글로 붙는다. */
-var ATT_ADDR=/^((file|content|ph|assets-library):.*|https?:\/\/\S+|\/(private\/)?var\/(mobile|folders)\/.*|~?\/[^\t]*\.(jpe?g|png|heic|heif|gif|webp|tiff?|bmp|mov|mp4|m4v|pdf)|\S+\.(jpe?g|png|heic|heif|gif|webp|tiff?|bmp|mov|mp4|m4v|pdf))$/i;
+var ATT_ADDR=/^((file|content|ph|assets-library):.*|https?:\/\/\S+|\/(private\/)?var\/(mobile|folders)\/.*|(?:(?:~?\/|[a-z]:[\\/]|\\\\)[^\t]*|\S+)\.(jpe?g|png|heic|heif|gif|webp|tiff?|bmp|mov|mp4|m4v|pdf))$/i;
 /* 클립보드가 사진 이름을 image.png로 바꾼 경우에도 날짜·시각이나 번호가 붙은 캡처 이름은 알아본다. */
 var ATT_SHOT=/^(?:스크린 ?샷|(?:화면 )?캡처|screen ?shot|screen capture|capture)[ _-](?:\([0-9]+\)|[0-9]+(?:(?:[-._:] ?| )(?:at |오[전후] )?[0-9]+)*(?: ?[ap]m)?(?: \([0-9]+\))?)\.(?:jpe?g|png|heic|heif|gif|webp|tiff?|bmp)$/i;
 function attPaste(e,take){ var cd=e.clipboardData, fs=cd&&cd.files; if(!fs||!fs.length) return;
   var text=String(cd.getData('text/plain')||'').trim(), names=[].map.call(fs,function(f){ return String(f.name||'').normalize('NFC') });
   if(text&&(/<table\b/i.test(cd.getData('text/html'))||!text.split(/\s*[\r\n]+\s*/).every(function(l){
+    l=l.trim().replace(/^"([^"]+)"$/,'$1');  // Windows의 ‘경로로 복사’는 주소에 따옴표를 붙인다.
     return names.indexOf(l.normalize('NFC'))>-1||ATT_ADDR.test(l)||ATT_SHOT.test(l.normalize('NFKC'))
   }))) return;
   e.preventDefault(); take(fs) }

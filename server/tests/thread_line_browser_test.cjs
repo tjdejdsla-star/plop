@@ -95,6 +95,43 @@ async function attach(page,wide,files=pdf){
    await page.locator('.th-pg .draft-media .inspect:enabled').last().waitFor();
  }
 }
+async function noticeAndPaste(browser,width){
+ const at=await stage(browser,width,{seen:true,hasTouch:width<=900});
+ const {page,wide,visible,more,sync,close}=at;
+ const title='다음 달 전시 초대장 인쇄 일정과 작품 목록, 가족 초청 행사 안내';
+ more.push({...said(80),lead:{say:'['+title+'](plop:thread/9) 스레드에서 열어요.',body:'안내문을 다듬었어요.'}});
+ await sync();
+ const chip=visible('.has-lead .rt-th');
+ await chip.waitFor();
+ const metrics=await chip.evaluate(el=>{
+  const p=el.parentElement;
+  return [el.textContent,Math.round(p.nextElementSibling.getBoundingClientRect().top-p.getBoundingClientRect().bottom),
+    el.offsetWidth<=280, p.scrollWidth<=p.clientWidth+1];
+ });
+ assert.deepEqual(metrics,[title,8,true,true],'긴 스레드 이름과 본문 간격 '+width);
+ const field=visible(wide?'#entry':'.th-pg .comp textarea');
+ await field.focus();
+ const took=await field.evaluate((el,img)=>{
+  function paste(text,addImage=true,table=false){
+   const data=new DataTransfer();
+   if(addImage)data.items.add(new File([Uint8Array.from(atob(img),c=>c.charCodeAt(0))],'image.png',{type:'image/png'}));
+   data.setData('text/plain',text);
+   if(table)data.setData('text/html','<table><tr><td>표</td></tr></table>');
+   const e=new ClipboardEvent('paste',{clipboardData:data,bubbles:true,composed:true,cancelable:true});
+   el.dispatchEvent(e);
+   return e.defaultPrevented;
+  }
+  const name='C:\\Users\\me\\사진 앨범\\전시.jpg';
+  return [paste('사진을 올릴게요'),paste(name,false),paste(name,true,true),
+      paste('위치는 '+name),paste('"'+name+'"'),paste('\\\\server\\photos\\전시 기념.png')];
+ },photo.toString('base64'));
+ assert.deepEqual(took,[false,false,false,false,true,true]);
+ const files=page.locator(wide?'#attached [data-do=remove-file]':'.th-pg .draft-media .inspect:enabled');
+ await files.nth(1).waitFor();
+ assert.equal(await files.count(),2);
+ assert.equal(await field.inputValue(),'');
+ await close();
+}
 async function preparing(browser,width){
  const waiting={kind:'step',job:21,round:1,s:'w',t:'꽃 시장 가는 길',ai:'claude',now:'준비하는 중',plan:[]};
  const phone=width<=640;
@@ -586,6 +623,7 @@ async function limitNotice(browser,width){
  const browser=await chromium.launch({executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  try{
    const widths=process.env.LINE_WIDTH?[+process.env.LINE_WIDTH]:[390,1280];
+   await Promise.all(widths.map(w=>noticeAndPaste(browser,w)));
    await Promise.all((process.env.LINE_WIDTH?widths:[320,390,1280,1440]).map(w=>preparing(browser,w)));
    await Promise.all((process.env.LINE_WIDTH?widths:[320,360,390,1280]).flatMap(w=>[compact(browser,w,0),compact(browser,w,4)]));
    await Promise.all([false,true].map(tools=>fileReply(browser,tools)));

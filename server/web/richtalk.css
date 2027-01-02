@@ -148,12 +148,12 @@ button.rt-it:active{opacity:.72}
 .rt-say,.md.has-lead>:first-child{font-size:13px;font-weight:400;line-height:24px;color:var(--s-mute);overflow-wrap:anywhere;text-wrap:pretty}
 .rt-say{min-width:0}
 :is(.rt-say,.md.has-lead>:first-child) .rt-th[class]{box-sizing:border-box;max-width:min(calc(100% - 2px),280px);font-size:13px}
-.md.has-lead>.md-p:first-child{padding-block:2px;letter-spacing:-.01em;word-break:keep-all}
+.md.has-lead>.md-p:first-child{margin-bottom:0;padding-block:2px;letter-spacing:-.01em;word-break:keep-all}
 .md.has-lead>.md-p:first-child+*{margin-top:8px}
 :is(.rt,.md) button.rt-th[class]:focus-visible{outline:2px solid var(--s-ink);outline-offset:2px}
 @media(pointer:coarse){
   .md.has-lead>.md-p:first-child button.rt-th[class]{position:relative;overflow:visible}
-  .md.has-lead>.md-p:first-child button.rt-th[class]::after{content:"";position:absolute;inset:-11px -4px}
+  .md.has-lead>.md-p:first-child button.rt-th[class]::after{content:"";position:absolute;inset:-11px -1px}
 }
 .th-reply-body.has-lead:has(>:only-child){padding:0;box-shadow:none!important}   /* 전할 말이 윗말뿐이면 옮겼다는 줄처럼 말풍선 없이 */
 @media(hover:hover){:is(.rt,.md) button.rt-th[class]:hover{background:color-mix(in srgb,var(--s-ink) 12%,transparent)}}
