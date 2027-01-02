@@ -148,10 +148,10 @@ pub fn read(s: &Store, line: &str, lenient: bool, now: f64) -> Option<New> {
     let (bare, got) = extras(s, &line, now);
     // 한 번짜리에 '언제까지·몇 번'은 뜻이 없으니 원래 글로 읽는다
     let odd = |rule: &Rule| !rule.repeats() && (got.more.until.is_some() || got.more.max_runs.is_some());
-    let first = (got != Extras::default()).then(|| when::find(&bare, now)).flatten().filter(|f| !odd(&f.when.rule));
+    let first = (got != Extras::default()).then(|| when::find_in(&bare, now, lenient)).flatten().filter(|f| !odd(&f.when.rule));
     let (found, got) = match first {
         Some(f) => (f, got),
-        None => (when::find(&line, now)?, Extras::default()),
+        None => (when::find_in(&line, now, lenient)?, Extras::default()),
     };
     let remind = remind_text(&found.rest);
     if remind.is_none() && !found.lenient && !lenient && !actionable(&found.rest) {

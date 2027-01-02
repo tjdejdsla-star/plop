@@ -114,6 +114,29 @@ async function join_(t, home) {
 }
 
 async function work(t, home) {
+  await t.check('화면: 연결한 컴퓨터를 새 창에서 보도록 요청하고 현재 작업실은 그대로 둠', async () => {
+    const screen = s3('mcscreen', { v: HOME });
+    await t.sees(screen, 20);
+    // 창을 여는 지점만 대신 받아 실제 화면 공유는 시작하지 않는다. 입장 주소는 기록하지 않는다.
+    await t.page.evaluate(() => {
+      window.restoreOpen = window.open;
+      window.open = (start, target) => ({
+        location: { replace(value) {
+          const u = new URL(value);
+          window.askedForScreen = !start && target === '_blank' && u.hostname.endsWith('.localhost') &&
+            u.pathname === '/.plop/enter' && !!u.searchParams.get('t') && u.searchParams.get('to') === '/macview/index.html';
+        } },
+        close() {},
+      });
+    });
+    try {
+      await t.press(screen);
+      await t.until(() => t.page.evaluate(() => window.askedForScreen), '그 컴퓨터의 화면을 열지 않아요', 15);
+      await t.sees(s3('mcopen', { v: HOME }));
+    } finally {
+      await t.page.evaluate(() => { window.open = window.restoreOpen; delete window.restoreOpen; delete window.askedForScreen; });
+    }
+  });
   await t.check('열기: 집 컴퓨터의 plop 이 그대로 열림. 거기 있던 스레드가 보이고, 아래에 집 컴퓨터의 이름이 보임', async () => {
     await t.press(s3('mcopen', { v: HOME }));
     await t.until(() => away(t), '집 컴퓨터의 화면으로 가지 않아요', 20);

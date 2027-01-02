@@ -199,10 +199,12 @@ async function talking(t) {
     await t.sees(`${TALK} >> text=30째 날에는`, 20);
     await t.find('.tk-log').first().evaluate(e => { e.scrollTop = e.scrollHeight; });
     await t.press('button.plop-sent.sent-find[aria-label*="옛이야기"]');
-    await t.until(() => t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first().evaluate(e => {
+    const sentVisible = () => t.find(`${TALK} .tk-me:has-text("옛이야기 하나 들려줘")`).first().evaluate(e => {
       const pane = e.closest('.tk-log').getBoundingClientRect(), r = e.getBoundingClientRect();
       return r.top >= pane.top && r.bottom <= pane.bottom;
-    }), '보낸 말이 있는 자리로 가지 않아요');
+    });
+    await t.until(sentVisible, '보낸 말이 있는 자리로 가지 않아요');
+    await t.never(async () => !(await sentVisible()), '보낸 말이 잠깐만 보이고 다시 아래로 내려가요', 0.6);
     await t.page.locator('.tk-log').hover();
     // 위로 올려 다시 읽는 때. 뒤늦게 온 소식이 맨 아래로 데려가면 다시 올린다
     await t.until(async () => { await t.page.mouse.wheel(0, -900); await t.page.waitForTimeout(400); return t.count(more); }, '위로 올려도 이어 읽기가 나오지 않아요');

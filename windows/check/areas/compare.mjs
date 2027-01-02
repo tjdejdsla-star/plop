@@ -171,4 +171,14 @@ export async function run(t) {
     const last = requests.at(-1);
     if (requests.length !== 3 || last.key || !last.again || last.note !== '모두 다시') throw Error(JSON.stringify(requests));
   });
+  await t.check('이전 시안을 보고 최신 시안으로 돌아와도 새 답이 나가지 않음', async () => {
+    const round = n => `.rc-rounds:text-is("${n}차 시안")`;
+    await t.sees(round(2), 30);
+    for (const n of [1, 2]) {
+      await t.press(round(3 - n));
+      await t.press(`.ctx button:text-is("${n}차 시안")`);
+      await t.sees(round(n));
+    }
+    if (requests.length !== 3) throw Error('판을 바꾸는 동안 답이 나갔어요');
+  });
 }

@@ -171,5 +171,11 @@ async function working(t) {
     await t.sees('#hits >> text=10% 싸게', 15);
     await t.keys('Escape');
     await t.gone(SHEET);
+    await look(t, '>파일 내용 찾기');
+    await t.press(row(t, '파일 내용 찾기'));
+    await t.write(QUERY, '10% 싸게');
+    await t.press('#hits ' + does('hit') + ':has-text("봄-할인-포스터.md")');
+    await t.gone(SHEET);
+    await t.sees('#output .source .chosen:has-text("10% 싸게")');
   });
 }

@@ -131,9 +131,12 @@ async function star(t) {
     for (const text of ['다섯 가지', '다섯 가지 더']) await t.post('/capture', { text, from: 'windows' });
     await t.until(async () => (await t.state()).done.length >= 10, '열 개가 끝나지 않아요', 120);
     await t.reload();
-    await open(t, 'help');
+    await t.sees('#home-drop', 40);
     await t.page.evaluate(() => localStorage.removeItem('plopFrPhoneSaid'));
-    await t.sees('.toast.on >> text=아이폰에서도 이어 볼 수 있어요');   // 떠 있는 알림이 이 줄을 가리지 않는지도 본다
+    // 잇기 안내는 홈에 있을 때 뜬다. 안내가 떠 있는 동안 도움말을 열어도 눌리는지 본다.
+    await t.sees('#toast >> text=아이폰에서도 이어 볼 수 있어요', 20);
+    await open(t, 'help');
+    await t.sees(s3('hpstar'));
     await t.outside(() => t.press(s3('hpstar')), /github\.com/);
     await t.sees('#wdS .s3foot a:text-is("GitHub")');
     await t.reload();

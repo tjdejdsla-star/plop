@@ -78,6 +78,10 @@ async function failing(t) {
     const { id } = await t.give('방 크기 재 줘', { want: 'me', room: ROOM });
     if (!await t.count('#tree')) await t.press('#rail ' + does('main'));
     await t.press('#tree ' + does('project', { p: ROOM }));
+    await t.press('#messages [id^="turn-job:"] [data-do=look][aria-label="방 크기 재기 옆에서 보기"]');
+    await t.same(() => t.text('#beside-head b'), '방 크기 재기', '실패한 스레드가 옆에 열리지 않아요');
+    await t.same(() => t.text('#messages h1'), ROOM, '옆에서 보기가 프로젝트 대화를 닫았어요');
+    await t.press('#beside-head ' + does('beside-back'));
     await t.press('#messages [id^="turn-job:"] [data-do=thread][aria-label="방 크기 재기 열기"]');
     await t.same(() => t.text('#beside-head b'), '방 크기 재기', '물어본 스레드가 열리지 않아요');
     await t.same(() => t.text('#messages h1'), ROOM, '프로젝트 대화를 벗어났어요');

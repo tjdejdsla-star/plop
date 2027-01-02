@@ -40,6 +40,8 @@
     '.gr-lg button': '도표 › 선 하나만 보기', '.gr-sw': '도표 › 표로 바꾸기', '.gr-more': '도표 › 더 보기' };
   function onCard(e) {
     // 같은 동작을 아래 줄과 대화 본문에 함께 쓴다. 번호나 바뀌는 진행 문구와 무관하게 동작별로 확인한다.
+    // 파일 검색은 data-line 에 행 번호를 싣는다. 진행 줄의 동작명과 나눠 기록한다.
+    if (e.matches('#hits [data-do=hit][data-line]')) return '파일 내용 찾기 › 찾은 줄 열기';
     if (e.hasAttribute('data-line')) return '스레드 진행 줄 › ' + e.dataset.line.split(':')[0];
     const part = Object.keys(PARTS).find(c => e.matches(c));
     if (part) return PARTS[part];

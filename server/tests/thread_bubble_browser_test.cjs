@@ -57,6 +57,22 @@ const said=(id,who,text,done)=>({kind:'talk',id,who,text,at:1792039560+id,done,a
       await page.waitForTimeout(120);
       assert(Math.abs(await gap())<=1);
     }
+    // 같은 프레임에 다른 작업 소식이 오면 아직 scroll 이벤트가 오기 전이다.
+    // 읽던 곳에서 위아래로 움직이다 맨 아래로 돌아가도, 직전 위치로 끌려가지 않는다.
+    for(const [i,fromEnd] of [0,180,0,340].entries()){
+      await pane.evaluate(n=>n.scrollTop=n.scrollHeight-n.clientHeight-280);
+      await page.waitForTimeout(120);
+      assert(Math.abs(await gap()-280)<=1);
+      done=!done;
+      const immediate=await pane.evaluate((n,{s,fromEnd})=>{
+        n.scrollTop=n.scrollHeight-n.clientHeight-fromEnd;
+        window.events.dispatchEvent(new MessageEvent('state',{data:JSON.stringify(s)}));
+        return n.scrollHeight-n.clientHeight-n.scrollTop;
+      },{s:{...state(),done:[{id:100+i,title:'새 소식',at:1792039574,ok:true}]},fromEnd});
+      assert(Math.abs(immediate-fromEnd)<=1,`새 소식과 동시에 이동 ${fromEnd} → ${immediate}`);
+      await pane.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      assert(Math.abs(await gap()-fromEnd)<=1,`다시 그린 뒤 ${fromEnd} 유지`);
+    }
     assert.deepEqual(errors,[]);
     console.log('OK',colorScheme,width);
     await page.close();

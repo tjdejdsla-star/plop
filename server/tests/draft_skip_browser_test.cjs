@@ -41,7 +41,13 @@ async function check(browser,width,room){
  const wide=width>900,{data,state,ask,docs,drafts,file}=sample();
  const page=await browser.newPage({viewport:{width,height:844},hasTouch:!wide,serviceWorkers:'block',reducedMotion:'reduce'});
  const errors=[],close=data['/threads/3'].need.close;
- let failOnce=true;
+ let failOnce=true,retry=true,canOpen=false;
+ const result=data['/threads/3'].items[0],opened=[];
+ function available(on){
+  drafts.round=1;drafts.resume=on;drafts.state=on?'closed':'open';
+  result.next=on?[{id:'resume_drafts',label:'시안 다시 고르기',do:'post',place:'dock',primary:true,
+   url:'/jobs/103/pick',body:{skip:false,round:1,shown:drafts.items.map(a=>a.key)}}]:[];
+ }
  page.setDefaultTimeout(5000);
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(require('./stream_fixture.cjs'),state);
@@ -53,6 +59,13 @@ async function check(browser,width,room){
   if(docs[p])return r.fulfill({contentType:'text/plain; charset=utf-8',body:docs[p]});
   if(p.endsWith('/thumb'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><text x="20" y="60">'+docs[p.slice(0,-6)]+'</text></svg>'});
   if(p==='/jobs/103/pick'){
+   const body=req.postDataJSON();
+   if(body.skip===false){
+    opened.push(body);
+    if(retry){retry=false;return r.fulfill({json:{ok:false,say:'다시 열지 못했어요.'}})}
+    available(false);ask(0);canOpen=false;
+    return r.fulfill({json:{ok:true}});
+   }
    ask(3);
    return r.fulfill({json:{ok:true,pending:true,say:'다음 주제의 시안을 골라 주세요.'}});
   }
@@ -61,6 +74,7 @@ async function check(browser,width,room){
     failOnce=false;
     return r.fulfill({json:{ok:false,say:'다시 눌러 주세요.'}});
    }
+   if(canOpen)available(true);
    ask(req.postDataJSON().undo?0:null);
   }
   return r.fulfill({json:data[p]||{ok:true}});
@@ -99,6 +113,24 @@ async function check(browser,width,room){
   await button('넘어가기').waitFor();
   assert.deepEqual(await groups.allTextContents(),['모아보기']);
   await picker.nth(1).click();
+  // 선택한 채 넘어갔다가 곧바로 다시 열기. 실패해도 되돌리기는 남고, 성공하면 8초를 기다리지 않는다.
+  canOpen=true;
+  await skip();
+  await sync();
+  const again=button('시안 다시 고르기');
+  await again.click({timeout:3500});
+  await page.getByText('다시 열지 못했어요.',{exact:true}).first().waitFor();
+  await button('되돌리기').waitFor();
+  assert.equal(await picker.count(),0);
+  await Promise.all([page.waitForResponse(r=>r.url()===origin+'/jobs/103/pick'),again.click()]);
+  await sync();
+  await picker.first().waitFor({timeout:3500});
+  await button('되돌리기').waitFor({state:'hidden',timeout:2000});
+  assert.equal(await picker.count(),3);
+  assert.equal(await page.locator('[data-ref="job:103"]:visible [role=radio][aria-checked=true]').count(),0);
+  assert.equal(opened.length,2);
+  for(const body of opened){assert.equal(body.round,1);assert.equal(body.skip,false);assert.deepEqual(body.shown,drafts.items.map(a=>a.key))}
+  await picker.nth(1).click();
   const [picked]=await Promise.all([page.waitForResponse(r=>r.url()===origin+'/jobs/103/pick'),button('2번으로 하기').click()]);
   assert.equal(picked.request().postDataJSON().key,'B');
   await sync();
@@ -128,7 +160,7 @@ async function check(browser,width,room){
    await doc.waitFor({state:'hidden'});
   }
   assert.deepEqual(errors,[]);
-  console.log(width,room?'프로젝트':'스레드','넘어가기, 되돌리기, 다음 주제, 시안 여섯 개와 비교 문서 확인');
+  console.log(width,room?'프로젝트':'스레드','넘어가기, 되돌리기, 다시 고르기, 다음 주제, 시안 여섯 개와 비교 문서 확인');
  }finally{await page.close()}
 }
 module.exports=sample;

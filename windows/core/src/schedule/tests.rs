@@ -61,6 +61,20 @@ fn only_a_request_with_a_time_becomes_a_booking() {
 }
 
 #[test]
+fn explicit_weekday_schedule_preserves_the_condition_without_scheduling_plain_chat() {
+    let p = plop();
+    let text = "평일 아침 9시에 실패한 테스트가 있으면 원인을 찾아서 고쳐 줘";
+    let n = line::read(p.store(), text, true, now()).unwrap();
+    assert_eq!(n.text, "실패한 테스트가 있으면 원인을 찾아서 고쳐 줘");
+    assert_eq!(n.when.rule.days, Some(vec![0, 1, 2, 3, 4]));
+    assert_eq!(n.when.rule.at.as_deref(), Some("09:00"));
+    assert!(read(&p, text).is_none());
+    for phrase in ["내일 9시에 있는 회의 자료", "평일 아침 9시까지 작성한 글을 모아 줘"] {
+        assert!(line::read(p.store(), phrase, true, now()).is_none(), "{phrase}");
+    }
+}
+
+#[test]
 fn words_about_how_often_and_until_when_are_kept_apart() {
     let p = plop();
     let n = read(&p, "매일 아침 9시에 10번만 물 마시라고 알려 줘").unwrap();

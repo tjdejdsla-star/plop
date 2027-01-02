@@ -37,7 +37,11 @@ pub struct Found {
 
 /// 글에 때가 분명히 있으면 읽는다.
 pub fn find(text: &str, now: f64) -> Option<Found> {
-    ko::find(text, now).or_else(|| if en::fits(text) { en::find(text, now) } else { None })
+    find_in(text, now, false)
+}
+
+pub(super) fn find_in(text: &str, now: f64, booking: bool) -> Option<Found> {
+    ko::find(text, now, booking).or_else(|| if en::fits(text) { en::find(text, now) } else { None })
 }
 
 /// 글 전체가 때일 때 읽는다. "2026-11-29T08:00"처럼 적은 것도 받는다.

@@ -42,7 +42,11 @@ const turnCard=(()=>{
     redraw:()=>render(false),
     tell:(text,undo)=>wToast(text,undo&&'되돌리기',undo,undo?7000:0),
     // 답을 고른 직후에는 바깥 목록뿐 아니라 열린 대화의 선택 기록도 바로 읽는다.
-    after(){ if(SW.cur?.v==='th')thLoad(true); ibLoad(); SW.cardsAt=0; cardsLoad(true) },
+    after(){
+      if(SW.cur?.v==='th')thLoad(true);
+      if(S.on&&S.page==='projects'&&!S.stack.length&&S.sel.projects?.startsWith('room:'))roomLoad(S.sel.projects.slice(5),true);
+      ibLoad();SW.cardsAt=0;cardsLoad(true);
+    },
     readThreads(){ ibLoad(true); return cardsLoad(true,true) },
     open:x=>openThread(x.id),
     look:(x,job)=>openJobResult(job),

@@ -239,7 +239,8 @@ function Tray-Menu {
         }
         $menu = Until { $open = Named '#32768'; if ((Shown $open) -and [Win]::Menu($open)) { $open } } '메뉴가 열리지 않아요' 5
         $whose = (Get-Process -Id ([Win]::Owner($menu)) -ErrorAction SilentlyContinue).ProcessName
-        if ($whose -eq 'plop' -or $try -eq 3) { return $menu }
+        if ($whose -eq 'plop') { return $menu }
+        if ($try -eq 3) { Close-Menu; throw "plop 대신 $whose 메뉴가 열렸어요" }
         Write-Host "     옆 그림($whose)의 메뉴가 열려 다시 누름"
         $null = Close-Menu
     }
@@ -247,8 +248,22 @@ function Tray-Menu {
 function Close-Menu { Press-Keys 0x1B; $null = Until { -not (Shown (Named '#32768')) } 'Esc 를 눌러도 메뉴가 남아요' }
 function Line-Of($menu, $name) { $line = [Win]::Menu($menu) | Where-Object { $_.Text -like "$name*" } | Select-Object -First 1; Must $line "메뉴에 없어요: $name"; $line }
 function Pick($name, $menu = (Tray-Menu)) {
-    $at = (Line-Of $menu $name).At
-    Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2)
+    $line = Line-Of $menu $name
+    foreach ($attempt in 1, 2) {
+        $at = $line.At
+        try {
+            Click $menu (($at.L + $at.Rt) / 2) (($at.T + $at.B) / 2)
+            break
+        } catch {
+            # 마우스가 가는 동안 메뉴가 닫혀 바탕 화면만 남은 경우. Win.Click은 이때 누름을 보내지 않는다.
+            if ($attempt -ne 1 -or "$_" -notmatch '\[Progman\]' -or (Shown $menu)) { throw }
+            Write-Host '     누르기 전에 트레이 메뉴가 닫혀 같은 항목을 한 번 더 확인'
+            $menu = Tray-Menu
+            $again = Line-Of $menu $name
+            Must ($again.Text -eq $line.Text -and $again.Ticked -eq $line.Ticked) '누르기 전에 메뉴 내용이 바뀌었어요'
+            $line = $again
+        }
+    }
     $null = Until { -not (Shown $menu) } "메뉴에서 $name 을(를) 눌렀는데 메뉴가 그대로 있어요"
 }
 

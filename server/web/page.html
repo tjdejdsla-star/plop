@@ -5784,7 +5784,7 @@ function applyState(st){
   var openAsks=decisionReceipts.active(st.asks||[]), sig=JSON.stringify(openAsks);
   if(sig!==askSig&&!askAnim){ var n0=D.asks.length; askSig=sig; D.asks=openAsks.map(function(a){ return {id:a.id,card:a.card||null,thread:+a.thread||0,kind:a.kind||'확인',title:String(a.title||''),what:String(a.what||''),why:String(a.why||''),from:String(a.from||''),mac:!!a.mac,remember:!!a.remember,cat:PM_ID.test(String(a.cat||''))?String(a.cat):'',left:a.left_min==null?null:Math.max(0,Math.round(+a.left_min||0)),always:a.can_always===true,job:aqJob(a.job),say:aqS(a.say,160),does:aqList(a.does),yes:aqS(a.if_yes,300),no:aqS(a.if_no,300),brief:aqBrief(a.brief),yesL:aqS(a.yes_label,12),noL:aqS(a.no_label,12),fix_label:aqS(a.fix_label,30),detail:typeof a.detail==='string'?a.detail.slice(0,1500):''} }); renderAsks(); remLoad(); if(!first&&D.asks.length>n0){ pmLoad(); bump('ask'); haptic('warning','note',undefined,'alert') }   /* pmLoad: the settings may have been changed somewhere else since this page read them, and a card's "앞으로 묻지 않기" depends on them */ }
   var seenDone={}, hadDone=D.done.length; D.done.forEach(function(d){ if(d.id!=null) seenDone[d.id]=1 });
-  D.done=(st.done||[]).map(function(d){ return {id:d.id!=null?d.id:null,title:String(d.title||''),at:d.at||'',day:d.day||'',cat:d.cat||'',path:d.path||'',summary:d.summary||'',file:normFile(d.file),thumb:normThumb(d.thumb),explain:normThumb(d.explain),diagram:normThumb(d.diagram),shots:shotsNorm(d.shots),pick:pickNorm(d.pick),topic:d.topic?String(d.topic).slice(0,16):'',report:rpNorm(d.report),next:nextNorm(d.next),plan:typeof d.plan==='boolean'?d.plan:null,fresh:!!d.fresh&&!doneLook[d.id]} });   if(st.report_level && st.report_level!==RP_LV){ ++reportVersion; rpLevelSet(st.report_level); }   // 1.15.1: done[].report {head, changes[{before,after}], missed, evidence_n}, state.report_level.  API v1.5: done[].file = {url,kind,name} when the result can be shown; v1.6: done[].thumb, a small picture of it
+  D.done=(st.done||[]).map(function(d){ return {id:d.id!=null?d.id:null,took:Number.isFinite(d.took)&&d.took>=0?d.took:null,title:String(d.title||''),at:d.at||'',day:d.day||'',cat:d.cat||'',path:d.path||'',summary:d.summary||'',file:normFile(d.file),thumb:normThumb(d.thumb),explain:normThumb(d.explain),diagram:normThumb(d.diagram),shots:shotsNorm(d.shots),pick:pickNorm(d.pick),topic:d.topic?String(d.topic).slice(0,16):'',report:rpNorm(d.report),next:nextNorm(d.next),plan:typeof d.plan==='boolean'?d.plan:null,fresh:!!d.fresh&&!doneLook[d.id]} });   if(st.report_level && st.report_level!==RP_LV){ ++reportVersion; rpLevelSet(st.report_level); }   // 1.15.1: done[].report {head, changes[{before,after}], missed, evidence_n}, state.report_level.  API v1.5: done[].file = {url,kind,name} when the result can be shown; v1.6: done[].thumb, a small picture of it
   if(!first&&hadDone){ var fresh=D.done.filter(function(d){ return d.id!=null&&!seenDone[d.id] }); if(fresh.length===1&&!shOpen) doneToast(fresh[0]); else if(fresh.length>1&&!shOpen) toast('끝난 일 '+fresh.length+'개가 있어요','보기',seeProjects,0,4) }   // what just came out is one tap away
   (st.done||[]).forEach(function(d,i){ var o=D.done[i]; if(o){ o.show=normShow(d.show); o.log=normThumb(d.log) } });   // 플롭-475: done[].show(바로 보여 줄 소리·영상·그림)·log. 두 줄 위 D.done 줄은 다른 고침과 겹치지 않게 그대로 두고 여기서 붙인다
   // plopfix-89: Mac memory running low (state.sessions.low, state.ram) and a job that has just stopped also get a line; the stopped job is said last so it wins
@@ -7484,7 +7484,7 @@ function mpFill(){ var box=$('#mpBox'); if(!box) return; box.textContent=''; box
    state.talk = [{id, role:"me"|"hub", text, at, day, done, failed?}], oldest first, the last 30.  POST /talk/new {} starts afresh.
    A vague text may be taken by the talk first and handed to the list: its bubble then says so and the new jobs show up in state. */
 var tkReady=false; setTimeout(function(){ tkReady=true },600);   // bubbles that are already there when the page opens do not pop
-var talkOn=false, talkPending=false, talkCut='', talkSeen='', tkBox=$('#talk'), tkLog=$('#tkLog'), tkChip=$('#tkChip'), tkRun=false, tkStick=true, tkLast=0;
+var talkOn=false, talkPending=false, talkCut='', talkSeen='', tkBox=$('#talk'), tkLog=$('#tkLog'), tkChip=$('#tkChip'), tkRun=false, tkStick=true, tkVisiting=false, tkLast=0;
 try{ talkCut=localStorage.getItem('plop7tc')||''; talkSeen=localStorage.getItem('plop7ts')||'' }catch(e){}
 D.talk=D.talk||[];
 function tkFind(id){ for(var i=0;i<D.talk.length;i++) if(D.talk[i].id===id) return D.talk[i]; return null }
@@ -7593,12 +7593,12 @@ function talkOptimistic(text,opt){ var now=new Date(), at=('0'+now.getHours()).s
   var show=opt&&opt.bare?(att||'첨부한 파일을 보냈어요'):String(text||'').trim();
   D.talk.push({id:qid,role:'me',text:show,att:opt&&opt.bare?'':att,at:at,day:day,done:true,failed:false,local:true,tmp:true,sending:true,rawText:text,rawOpt:opt});
   D.talk.push({id:rid,role:'hub',text:'',at:at,day:day,done:false,failed:false,local:true,tmp:true,live:true,waitAt:performance.now()});
-  talkPending=true; tkStick=true; talkRender();
+  talkPending=true; tkVisiting=false; tkStick=true; talkRender();
   const owner={qid,rid};
   sendTok.begin(tkLog,owner,show,{source:document.getElementById('send'),current:()=>talkOn, jump:tkMore,
     land:()=>tkPin(true),
     find:()=>tkLog.querySelector(':scope > .tk-me[data-id="'+CSS.escape(owner.qid)+'"]'),
-    visit:()=>{ tkHold(); tkStick=false; tkAuto=false; }});
+    visit:()=>{ tkHold(); tkVisiting=true; tkStick=false; tkAuto=false; }});
   return owner }
 function talkAdopt(o,realQ,realR){ if(!o) return;
   if(realQ&&o.qid!==realQ){ var mq=tkFind(o.qid); if(mq){ var elQ=tkLog.querySelector(':scope > [data-id="'+o.qid+'"]'); var dupQ=tkFind(realQ);
@@ -7726,7 +7726,7 @@ function talkOpen(v){ v=!!v; if(!v) sendTok.cancel(tkLog); talkDim(false); if(ta
   talkOn=v; document.getElementById('wd')?.toggleAttribute('data-talking',v); window.dispatchEvent(new Event('plop-talk')); tkBox.classList.toggle('on',v); tkBox.setAttribute('aria-hidden',v?'false':'true');
   ta.placeholder=v?'답장':'메시지 입력';
   listAway(v);                                                                               // the job drops go up into the big drop, or come back out of it (drop7.js)
-  if(v){ tkStick=true; talkRender(); tkPin(true);
+  if(v){ tkVisiting=false; tkStick=true; talkRender(); tkPin(true);
     if(!reduce&&(!gl||fastGL)){
       var shown=tkLog.lastElementChild;
       if(shown&&shown.classList.contains('tk-plop')&&!shown.classList.contains('tk-trace'))
@@ -7747,7 +7747,8 @@ function talkOpen(v){ v=!!v; if(!v) sendTok.cancel(tkLog); talkDim(false); if(ta
 function tkEnd(){ var mx=tkLog.scrollHeight-tkLog.clientHeight, n=tkLog.lastElementChild, p, f=tkLog.firstElementChild; while(n&&(!n._t||n.classList.contains('tk-trace'))) n=n.previousElementSibling; if(!n||mx<1) return mx;
   p=n.previousElementSibling; if(n.classList.contains('tk-plop')&&p&&p.classList.contains('tk-me')&&p.offsetHeight<tkLog.clientHeight*.4) n=p;
   return Math.max(0,Math.min(mx,n.offsetTop-f.offsetTop)) }
-tkLog.addEventListener('scroll',function(){ if(tkGl||(tkH===tkH&&tkLog.clientHeight!==tkH)) return; tkWake(); tkStick=tkLog.scrollTop>=tkEnd()-24 });   // not while it glides, and not while its height is on the move (the keyboard): there the list is not yet back at its end, and that must not count as "I scrolled away"
+// 보낸 말로 이동할 때 첫 몇 프레임은 아직 맨 아래다. 창 높이가 바뀌어도 자동 스크롤이 이동을 가로채지 않게 한다.
+tkLog.addEventListener('scroll',function(){ if(tkVisiting||tkGl||(tkH===tkH&&tkLog.clientHeight!==tkH)) return; tkWake(); tkStick=tkLog.scrollTop>=tkEnd()-24 });   // not while it glides, and not while its height is on the move (the keyboard): there the list is not yet back at its end, and that must not count as "I scrolled away"
 /* 14판 (실제 아이폰 녹화 07:53: the list jumped when my line was added, again when the answer came, and when the keyboard went): the list is kept at its end by gliding there,
    not by a jump; while its own height changes (the keyboard, the app's box) it is held at the end frame by frame; a finger on it ends the glide at once */
 var tkGl=0, bubN=0, tkH=-1;   // tkH: the height of the list when it was last looked after
@@ -7756,8 +7757,8 @@ function tkPin(now){ if(!talkOn) return; var mx=tkEnd(), gap=mx-tkLog.scrollTop;
   if(tkGl) return; var last=performance.now();
   tkGl=requestAnimationFrame(function step(t){ var dt=Math.min(.05,Math.max(.001,(t-last)/1000)), m2=tkEnd(), g=m2-tkLog.scrollTop; last=t;
     if(!talkOn||g<1){ tkGl=0; return } tkLog.scrollTop+=Math.max(1,g*Math.min(1,dt*12)); tkGl=requestAnimationFrame(step) }) }
-function tkHold(){ if(tkGl){ cancelAnimationFrame(tkGl); tkGl=0; tkStick=tkLog.scrollTop>=tkEnd()-24 } }
-['pointerdown','touchstart','wheel'].forEach(function(ev){ tkLog.addEventListener(ev,tkHold,{passive:true}) });
+function tkHold(){ tkVisiting=false; if(tkGl){ cancelAnimationFrame(tkGl); tkGl=0; tkStick=tkLog.scrollTop>=tkEnd()-24 } }
+['pointerdown','touchstart','wheel','keydown'].forEach(function(ev){ tkLog.addEventListener(ev,tkHold,{passive:true}) });
 tkLog.addEventListener('animationend',function(e){ var n=e.target.closest&&e.target.closest('.pop'); if(!n||n.parentElement!==tkLog) return;   // 플롭-124: a bubble that has finished forming lets go of its forming (each one ends as it would be anyway). Held by a hundred bubbles, with the little drop in the box always moving, every frame cost about 3 ms on the Mac
   if(!n.getAnimations||n._popT) return; (function look(){ n._popT=setTimeout(function(){ n._popT=0; if(!n.classList.contains('pop')) return;
     if(n.getAnimations({subtree:true}).some(function(a){ return a.playState==='running' })) look(); else n.classList.remove('pop') },80) })() });
@@ -7789,7 +7790,7 @@ tkBox.addEventListener('touchmove',function(e){ var p=tkPu, t=e.touches[0]; tkWa
 function tkLet(e){ if(e.touches&&e.touches.length) return; tkHand=false; tkWake(); var p=tkPu; tkPu=null; if(!p||!p.on) return;
   if(e.type==='touchend'&&(p.d>64||(p.d>24&&p.v>.6))){ talkOpen(false); setTimeout(function(){ if(!tkPu) tkLog.style.transform='' },620) } else { if(e.type==='touchend') waterFx('lift'); tkLog.classList.add('back'); tkLog.style.transform=''; setTimeout(function(){ tkLog.classList.remove('back') },380) } }   // far enough, or flicked: in it goes; otherwise it comes back
 tkBox.addEventListener('touchend',tkLet,{passive:true}); tkBox.addEventListener('touchcancel',tkLet,{passive:true});
-tkMore.onclick=function(){ haptic('select'); tkLog.scrollBy({top:tkLog.clientHeight*.8,behavior:reduce?'auto':'smooth'}) };
+tkMore.onclick=function(){ tkHold(); haptic('select'); tkLog.scrollBy({top:tkLog.clientHeight*.8,behavior:reduce?'auto':'smooth'}) };
 $('#tkDrop').addEventListener('pointerdown',function(){ waterFx('press'); press.x=press.y=0; dent.t=1; dent.v+=5; ripple(0,0,.045); main.vw+=.08; setTimeout(function(){ dent.t=0 },160) });
 $('#tkDrop').onclick=function(){ main.vr+=60; talkOpen(false) };
 tkChip.onclick=function(){ talkOpen(true) };
@@ -7801,7 +7802,7 @@ $('#tkNew').onclick=function(){ var L=D.talk; if(L.length){ talkCut=L[L.length-1
 /* the drop has taken in a question and nothing to do: the words melt in it and the answer is written out below */
 function answer(){ phase='answer'; setState('답하는 중'); closeMouth(); main.tw=.05; main.vw+=.08; main.by=homeY(); main.ox=0; main.gx=main.gy=0; dim(false); layout();
   chars.forEach(function(c){ c.ta=0 });
-  at(talkOn?260:560,function(){ busy=false; phase='idle'; main.tw=.035; talkPending=false; var wasOn=talkOn; talkOpen(true); if(!wasOn) tkAuto=true; tkStick=true; tkPin(!wasOn); layout(); if(pend) applyState(pend); idleState() }) }
+  at(talkOn?260:560,function(){ busy=false; phase='idle'; main.tw=.035; talkPending=false; var wasOn=talkOn; talkOpen(true); if(!wasOn) tkAuto=true; if(tkStick) tkPin(!wasOn); layout(); if(pend) applyState(pend); idleState() }) }
 
 /* sample mode: questions are told apart by a simple rule, and a stand-in answer is written out */
 function isAsk(s){ s=s.trim(); if(/(해\s*줘|해\s*주세요|하기|해야|만들어|써\s*줘|찾아\s*줘|정리|짜\s*줘|바꿔|고쳐)/.test(s)) return false;
@@ -9868,7 +9869,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     var sig=JSON.stringify([items.map(function(it){ var lv=it.kind==='talk'&&it.who!=='me'?talkLive(it.id):null;
       return [it.kind,it.id,it.at,it.q,it.pick,it.chose,it.t,it.text&&it.text.length,it.lead&&it.lead.say,it.done,it.failed,it.ai,it.model,(it.media||[]).length,lv&&[lv.done,lv.failed,(lv.media||[]).length],thCard&&thCard.sign(it)] }),
       S.thDrafts,thLiveSig(d),S.pend.map(function(p){ return [p.text,p.st] }),!!d,thWaiting(),d&&d.origin,d&&d.delivery]);
-    if(sig===S.thSig&&!first) return; S.thSig=sig; thOrigin(); var prevTop=thV.scrollTop, stick=!keep&&!S.thUp&&(first||nearBottom()||(S.thGo||0)>Date.now());
+    if(sig===S.thSig&&!first) return; S.thSig=sig; thReading.beforeRender(); thOrigin(); var prevTop=thV.scrollTop, stick=!keep&&!S.thUp&&(first||nearBottom()||(S.thGo||0)>Date.now());
     var fg=doc.createDocumentFragment();
     if(!d&&!S.pend.length){ var w=el('div','th-dots'); w.append(el('i'),el('i'),el('i')); fg.appendChild(w) }
     else if(!items.length&&!S.pend.length) fg.appendChild(el('div','th-empty','아직 나눈 말이나 맡긴 일이 없어요'));
@@ -9967,7 +9968,7 @@ window.__plop={snd:function(){ return {set:{s:SN.s,h:SN.h,tone:SN.tone,ui:SN.ui,
     var body=n.querySelector('.th-reply-body'), meta=n.querySelector(':scope > small'); body.textContent=''; if(!String(lv.text||'').trim()&&lv.done===false){ var dd=el('div','th-dots'); dd.append(el('i'),el('i'),el('i')); body.appendChild(dd) } else thWords(body,String(lv.text||'').trim(),lv.lead); if(meta&&lv.done!==false) thMark(meta,lv.failed?'stopped':n===thLog.lastElementChild?'ended':'')
     if(stick){ thV.scrollTop=thV.scrollHeight; S.thTop=thV.scrollTop } else { thV.scrollTop=prevTop; S.thTop=thV.scrollTop } if(lv.done!==false) thLoad(true) }
   /* 플롭-475: 답이 흘러나오는 동안 thStream 이 말풍선 글을 다시 그리면 붙어 있던 소리·영상·그림 칸이 지워진다. 그 칸을 떼어 두었다 도로 붙인다(같은 차례 안에서 붙이므로 듣던 소리가 끊기지 않는다). thStream 본문은 다른 고침과 줄이 겹쳐 감싸는 꼴로 둔다 */
-  var thStream0=thStream; thStream=function(id){ var n=thLog.querySelector('.th-pl[data-tid="'+CSS.escape(id)+'"]'), md=n&&n.querySelector('.md-list'), stick=!S.thUp&&nearBottom(); thStream0(id); if(!n||!n.isConnected||n.querySelector('.md-list')) return;
+  var thStream0=thStream; thStream=function(id){ thReading.beforeRender(); var n=thLog.querySelector('.th-pl[data-tid="'+CSS.escape(id)+'"]'), md=n&&n.querySelector('.md-list'), stick=!S.thUp&&nearBottom(); thStream0(id); if(!n||!n.isConnected||n.querySelector('.md-list')) return;
     var lv=talkLive(id); if(!md&&lv&&lv.media&&lv.media.length) md=mediaListEl(lv.media,{compact:true}); if(!md) return; n.querySelector('.th-reply-body').appendChild(md);
     if(stick){ thV.scrollTop=thV.scrollHeight; S.thTop=thV.scrollTop } };
   function codexText(steps){
@@ -10580,7 +10581,7 @@ function threadHTML(id,m){ const [p,t]=findT(id); if(!t) return `<div class="pg"
   return `<div class="pg th-pg" data-thread="${+id}">${DH(PN(p.n),t.t,'<span class="thread-results"></span><button type="button" hidden class="thread-latest" title="최신 메시지로 이동" aria-label="최신 메시지로 이동"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="8.5"/><path d="M10 5.8v8.4m-3.7-3.7 3.7 3.7 3.7-3.7"/></svg><span>최신</span></button>'+inspB(m)+moreB(t.id,'thread')+(m.controls||''),!m.deep).replace('</small>',lvTag(t.id)+'</small>')}<nav class="thread-strip"></nav><div class="bd th-bd">${body2(m,msgs,side,true)}</div>${foot('<div class="thread-line"></div>'+comp(`${p.n===LOOSE?'':PN(p.n)+' · '}답장`,'th:'+id))}</div>`; }
 /* room-1217 프로젝트 대화방: 여기에 말하면 plop 이 그 프로젝트 안에서 줄을 열거나 이어 맡기고, 끝남과 내 차례가 여기로 돌아온다.
    자료는 서버 GET /project/P/room 한 장(있는 기록을 모은 것). 시작·단계 소식은 작은 회색 줄로 보인다. 줄은 오른쪽에서 밀려오는 장으로 연다. */
-const RMD={data:{},at:{},busy:{},later:{}};
+const RMD={data:{},at:{},busy:{},later:{},again:new Set()};
 const RM_SLIDE=430;
 const rmFlights=new WeakMap();
 const rmKey=i=>i.talk!=null?'t'+i.talk:i.entry!=null?'e'+i.entry:'m'+(i.id??i.at);
@@ -10607,11 +10608,14 @@ function rmReconcile(was,items){
 }
 function rmBottom(all){ requestAnimationFrame(()=>{ for(const b of $$('#mn .pane:not([data-gone]) .rm-pg .bd')) if(all||b.scrollHeight-b.scrollTop-b.clientHeight<180) b.scrollTop=b.scrollHeight; }); }
 function roomLoad(n,force){
+  // 답하기 직전 요청이 아직 오는 중이면 다 받자마자 한 번만 다시 읽는다.
+  if(force&&RMD.busy[n]){RMD.again.add(n);return}
   const soon=6000-(Date.now()-(RMD.at[n]||0));
   if(RMD.busy[n]||(!force&&soon>0)){   // 건너뛴 사이에 끝난 일이 "시작했어요" 로 남지 않게 때가 되면 한 번 더 읽는다
     RMD.later[n]??=setTimeout(()=>{ delete RMD.later[n]; if(S.on&&S.page==='projects'&&S.sel.projects==='room:'+n) roomLoad(n); },Math.max(soon,1000));
     return;
   }
+  clearTimeout(RMD.later[n]);delete RMD.later[n];
   RMD.busy[n]=1;
   jget('/project/'+encodeURIComponent(n)+'/room?limit=80&cards=1&names=1').then(r=>{
     const was=RMD.data[n]; RMD.at[n]=Date.now();
@@ -10622,7 +10626,10 @@ function roomLoad(n,force){
     RMD.data[n]=r;
     if(!was||JSON.stringify(was.items)!==JSON.stringify(r.items)){ renderMain(); rmBottom(!was||was.items.some(i=>i.tmp)); }
     clearTimeout(RMD.poll); if(r.items.some(i=>i.k==='reply'&&i.wait)) RMD.poll=setTimeout(()=>roomLoad(n,true),2000);   // 답을 쓰는 동안은 2초마다
-  }).catch(()=>{ RMD.at[n]=Date.now(); }).finally(()=>{ RMD.busy[n]=0; });
+  }).catch(()=>{ RMD.at[n]=Date.now(); }).finally(()=>{
+    RMD.busy[n]=0;
+    if(RMD.again.delete(n)&&S.on&&S.page==='projects'&&S.sel.projects==='room:'+n)roomLoad(n,true);
+  });
 }
 function roomOpen(n,focus){
   S.sel.projects='room:'+n; S.stack=[]; S.narBase=true; S.pjOpen[n]=true; pjKeep(); renderMain(); rmBottom(true);
@@ -12031,7 +12038,7 @@ function frTodoGo(id){ if(id==='send'){ if(S.on) go('plop'); setTimeout(()=>{ co
 function durSay(sec){ sec=Math.round(+sec||0); if(!sec) return ''; if(sec<60) return sec+'초'; if(sec<3600){ const m=Math.floor(sec/60), s=sec%60; return m+'분'+(s?' '+s+'초':''); } const h=Math.floor(sec/3600), m=Math.round(sec%3600/60); return h+'시간'+(m?' '+m+'분':''); }
 const tookSay=sec=>{ const d=durSay(sec); return d?d+' 걸렸어요':''; };
 /* 줄 밑글에는 첫 일이 끝났을 때 한 번만(처음 해 볼 것 상자가 있는 동안 가장 먼저 끝난 일). 그 밖에는 결과 자세히의 "걸린 시간" */
-function firstDoneId(){ try{ const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const sd=T.find(x=>x.id==='send'); if(!T.length||!sd||!sd.done) return null; const L=(D.done||[]).filter(x=>x.took); if(!L.length) return null; return String(L.reduce((a,b)=>+a.id<+b.id?a:b).id); }catch(_){ return null; } }
+function firstDoneId(){ try{ const T=D.firstrun&&Array.isArray(D.firstrun.todo)?D.firstrun.todo:[]; const sd=T.find(x=>x.id==='send'); if(!T.length||!sd||!sd.done) return null; const L=(D.done||[]).filter(x=>x.id!=null&&x.took!=null); if(!L.length) return null; return String(L.reduce((a,b)=>+a.id<+b.id?a:b).id); }catch(_){ return null; } }
 function tookOf(t){ try{ const j=t&&t.raw&&t.raw.end&&t.raw.end.job; if(!j||String(j)!==firstDoneId()) return ''; const d=(D.done||[]).find(x=>String(x.id)===String(j)); return d&&d.took?tookSay(d.took):''; }catch(_){ return ''; } }
 /* 설정: 일하는 동안 Mac 깨워 두기(GET·POST /awake) */
 const AW={st:null,at:0};
@@ -12046,7 +12053,7 @@ function frPhoneSay(){ try{ if(frApp()||!S.on||S.settingsOpen||localStorage.getI
 // piece offline.js
 setInterval(()=>{ try{ offTick(); frPhoneSay(); }catch(_){} },1000);
 setInterval(()=>{ try{ if(FEAT==null&&typeof featLoad==='function') featLoad(); frCheck(); frField(); naDraw(); }catch(_){} },1500);
-try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; D.tools=st.tools||null; const T={}; (st.done||[]).forEach(d=>{ if(d&&d.id!=null&&d.took) T[d.id]=d.took }); (D.done||[]).forEach(d=>{ if(T[d.id]) d.took=T[d.id] }); } }catch(_){} return r; }; }catch(e){}
+try{ const _ap=applyState; applyState=function(st){ const r=_ap.apply(this,arguments); try{ if(st){ if(Array.isArray(st.asks)){ const M={}; st.asks.forEach(x=>{ if(x&&x.fix_label) M[x.id]=String(x.fix_label) }); (D.asks||[]).forEach(x=>{ if(M[x.id]) x.fix_label=M[x.id]; else delete x.fix_label; }); }   /* 305 옛 정리가 fix_label 을 버려서 다시 붙임 */ D.firstrun=st.firstrun&&typeof st.firstrun==='object'?st.firstrun:null; D.tools=st.tools||null; } }catch(_){} return r; }; }catch(e){}
 /*/fr-1211*/
 /*nt-1211*/
 /* ---------- 알림 고르기·조용히·기척·최근 삭제·내 자료·문제 한 줄 (완성도 앱-넘김-알림-지우기.md 1·3·4·6·8·9절, 12-11) ----------

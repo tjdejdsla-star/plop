@@ -8,6 +8,12 @@
 - 과정에서 지금 어느 부분을 다시 확인하는지 보여 줘요. 항목을 펼쳤다가 접어도 읽던 줄을 따라갈 수 있어요.
 - 메일 제목과 받는 사람, 본문, 첨부파일을 한곳에서 확인할 수 있어요.
 - 같은 이름으로 다시 찍은 화면도 이전 시안과 구분해요.
+- 넘어간 시안을 다시 열면 바로 고를 수 있어요.
+- 내 차례 카드가 목록보다 먼저 떠도 한 번 눌러 대화로 이동할 수 있어요.
+- 대화를 내리는 순간 새 소식이 와도 방금 읽던 자리로 되돌아가지 않아요.
+- 긴 답에서 보낸 말로 이동할 때 화면이 다시 아래로 내려가던 문제를 고쳤어요.
+- 자동화에서 ‘실패한 테스트 확인하기’를 고르면 평일 오전 9시로 예약돼요.
+- 첫 작업이 1초 안에 끝나도 아이폰 연결 안내를 볼 수 있어요.
 
 **설치**
 1. 아래 Assets에서 `plop-1.22.3-setup.exe`를 받으세요. 1.22.2를 쓰고 있다면 설정에서 업데이트할 수 있어요.
@@ -36,6 +42,12 @@ Windows 11과 Claude Code 또는 Codex 같은 AI 도구의 계정이 필요해�
 - See which review step is active. Expanding or collapsing a step keeps your place.
 - Review the subject, recipients, message, and attachments together before sending mail.
 - Screenshots saved under the same name are distinguished from the previous round of drafts.
+- Choose a draft as soon as you reopen a skipped set.
+- Open a conversation with one tap even if its Your turn card appears before the list loads.
+- A new update no longer pulls you back up when you scroll to the end of a conversation.
+- Jumping back to your message in a long reply now keeps it in view.
+- The failed test automation example now schedules the check for 9 a.m. on weekdays.
+- The iPhone connection tip also appears when your first task finishes in under a second.
 
 **Install**
 1. Download `plop-1.22.3-setup.exe` from Assets below. If you’re on 1.22.2, you can also update in Settings.

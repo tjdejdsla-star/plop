@@ -67,8 +67,26 @@ function threadReading() {
       thSeen();
       if (S.thUp) {
         cancelAnimationFrame(pending);
-        pending=requestAnimationFrame(()=>capture(box,id));
+        pending=requestAnimationFrame(()=>{ pending=0; capture(box,id); });
       }
+    }
+    S.thTop=top;
+  }
+  // 스크롤과 새 소식이 한 프레임에 겹치면 scroll 이벤트보다 먼저 화면을 다시 그릴 수 있다.
+  // 이전 줄을 교체하기 전에 실제로 옮겨 간 곳을 저장하고, 끝으로 돌아왔으면 옛 자리를 비운다.
+  function beforeRender() {
+    const id=thread(), box=thV;
+    if (!id || box!==scroller || !usable(box) || !box.contains(thLog)) return;
+    const top=box.scrollTop;
+    if (!pending && top===S.thTop) return;
+    cancelAnimationFrame(pending);
+    pending=0;
+    if (nearBottom()) {
+      S.thUp=false;
+      remember(id,null);
+    } else if (S.thUp || top < S.thTop-2) {
+      S.thUp=true;
+      capture(box,id);
     }
     S.thTop=top;
   }
@@ -130,6 +148,7 @@ function threadReading() {
     listeners?.abort();
     cancelAnimationFrame(restoreFrame);
     cancelAnimationFrame(pending);
+    pending=0;
     if (!box) return;
     listeners = new AbortController();
     const options = {passive:true, signal:listeners.signal};
@@ -159,5 +178,5 @@ function threadReading() {
     if (scroller && S.thUp) capture(scroller,thread());
     flush();
   });
-  return {mount,restore,reopen,settle,latest,half:()=>marks.get(thread())?.half,forget:()=>remember(+S.th?.id,null)};
+  return {mount,beforeRender,restore,reopen,settle,latest,half:()=>marks.get(thread())?.half,forget:()=>remember(+S.th?.id,null)};
 }

@@ -212,7 +212,7 @@ fn turn(sense: Sense, ex: &Extra, now: f64) -> Option<(Rule, f64)> {
 }
 
 /// 글에서 때를 찾는다. 확실할 때만.
-pub fn find(text: &str, now: f64) -> Option<Found> {
+pub(super) fn find(text: &str, now: f64, booking: bool) -> Option<Found> {
     let mut t = one_line(text);
     if !(4..=2000).contains(&t.chars().count()) {
         return None;
@@ -229,7 +229,9 @@ pub fn find(text: &str, now: f64) -> Option<Found> {
     let mut best: Option<(usize, Sense, String)> = None;
     for a in starts(&t) {
         let Some((s, b)) = scan(&t, a) else { continue };
-        if !(lenient || sure(&s, a == 0, has(&PUNCT_END, &t[b..]), &t[b..])) {
+        // 예약 칸에서 맨 앞에 반복 주기와 시각을 명시해도 “실패한”을 뒤의 명사를 꾸미는 말로만 읽으면 시각을 놓친다.
+        let scheduled = booking && a == 0 && s.rep.is_some() && s.hm.is_some() && s.close == Some(Close::At);
+        if !(lenient || scheduled || sure(&s, a == 0, has(&PUNCT_END, &t[b..]), &t[b..])) {
             continue;
         }
         let Some(sense) = resolve(&s, wall, lenient) else {
