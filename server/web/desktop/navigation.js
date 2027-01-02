@@ -187,7 +187,10 @@ function renderTabs(){
  tabEdges()
 }
 function step(to){
- const at=X.trail[X.at];if(at&&JSON.stringify(at)===JSON.stringify(to))return;
+ const at=X.trail[X.at];
+ // 처음 그린 홈은 알림과 새로고침 복원을 기다린다. 그 뒤 직접 연 곳은 뒤늦은 복원으로 덮지 않는다.
+ if(at)S.navRevision=(S.navRevision||0)+1;
+ if(at&&JSON.stringify(at)===JSON.stringify(to))return;
  X.trail=X.trail.slice(0,X.at+1).concat(to).slice(-60);X.at=X.trail.length-1
 }
 function visit(p='',id=0,mode='push',tool='',resultJob=0){

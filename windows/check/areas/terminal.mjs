@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { does, WIN } from '../hand.mjs';
+import { nap } from '../plop.mjs';
 import { chosen, ground, open, place, view } from '../panel.mjs';
 
 export const title = '터미널';
@@ -168,6 +169,10 @@ async function many(t, line) {
     await t.press(TABS + 'button', { nth: 3 });
     await says(t, '둘째-10');
     await type(t, echo('이어서-' + plus(6, 6)));
+    await says(t, '이어서-12');
+    // 먼저 누른 탭을 늦게 도착한 새로고침 복원이 작업 출력으로 되돌리지 않아야 한다.
+    await nap(700);
+    if (!(await t.count(SHELL)) || (await t.text(TABS + 'button.chosen')) !== (await tabs(t))[3]) throw Error('방금 고른 두 번째 터미널이 닫혔어요');
     await says(t, '이어서-12');
   });
   await t.check('긴 출력: 끝까지 보이고, 위로 올리면 처음부터 있음', async () => {
