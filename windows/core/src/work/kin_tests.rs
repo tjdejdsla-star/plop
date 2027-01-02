@@ -165,10 +165,14 @@ fn hear_after(past: usize, wide: usize, lines: [usize; 2], early: bool) -> [Stri
         done("요약: 고쳤어요\n파일: 없음")
     });
     d.start();
+    // 실제 스레드 요청처럼 등록을 마치면 일꾼을 깨운다. 5초 주기 점검에 맡기면 두 일이 서로를 기다리다 시간이 모자란다.
     for i in 0..past {
-        d.until(hand(&d, &format!("지난 일{i}"), &home), "done");
+        let id = hand(&d, &format!("지난 일{i}"), &home);
+        super::kick(&d.app);
+        d.until(id, "done");
     }
     let ids = ["갑", "을"].map(|t| hand(&d, t, &home));
+    super::kick(&d.app);
     ids.iter().for_each(|id| {
         d.until(*id, "done");
     });
